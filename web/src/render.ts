@@ -6,6 +6,7 @@ export interface RenderNode {
   kind: string;
   element_kind: string | null;
   element_id: string | null;
+  parent_id: string | null;
   name: string;
   x: number;
   y: number;
@@ -114,25 +115,39 @@ function wrap(text: string, width: number): string[] {
   return lines;
 }
 
-export function renderSvg(
-  view: RenderView,
-  onSelect?: (n: RenderNode) => void,
-  invalidRelationships: Set<string> = new Set(),
-): SVGSVGElement {
-  const maxX = Math.max(400, ...view.nodes.map((n) => n.x + n.width)) + 40;
-  const maxY = Math.max(300, ...view.nodes.map((n) => n.y + n.height)) + 40;
+export interface RenderOptions {
+  /** Relationship ids that break Archi's rules (drawn red). */
+  invalid?: Set<string>;
+  /** Selected diagram object / connection ids. */
+  selected?: Set<string>;
+  /** Source object while the connect tool waits for a target. */
+  connectSource?: string | null;
+  /** Minimum drawing size, e.g. the visible canvas area. */
+  minWidth?: number;
+  minHeight?: number;
+}
+
+export const HANDLE = 8;
+
+/** Draws a view. Hit-testing relies on `data-id` (nodes, connections) and `data-handle` (resize). */
+export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGElement {
+  const invalid = opts.invalid ?? new Set<string>();
+  const selected = opts.selected ?? new Set<string>();
+  const maxX = Math.max(opts.minWidth ?? 400, ...view.nodes.map((n) => n.x + n.width + 200));
+  const maxY = Math.max(opts.minHeight ?? 300, ...view.nodes.map((n) => n.y + n.height + 200));
   const svg = el("svg", { width: maxX, height: maxY, viewBox: `0 0 ${maxX} ${maxY}` });
   svg.appendChild(markers());
 
   const nodes = [...view.nodes].sort((a, b) => a.depth - b.depth);
+  const hasChildren = new Set(nodes.map((n) => n.parent_id).filter((p): p is string => p !== null));
   for (const n of nodes) {
     const g = el("g", { class: "node", "data-id": n.id });
     if (n.element_kind === "Junction") {
       g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: "#000" }));
     } else {
       g.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height, fill: n.fill_color ?? defaultFill(n), rx: n.kind === "Note" ? 0 : 2 }));
-      // Containers (have children drawn on top) put the label at the top; leaf figures centre it.
-      const top = n.kind === "Group" || nodes.some((c) => c.depth > n.depth && c.x >= n.x && c.y >= n.y && c.x + c.width <= n.x + n.width && c.y + c.height <= n.y + n.height);
+      // Containers put the label at the top; leaf figures centre it.
+      const top = n.kind === "Group" || hasChildren.has(n.id);
       const lines = wrap(n.name, n.width - 8);
       const lineH = 15;
       const y0 = top || n.kind === "Note" ? n.y + 16 : n.y + n.height / 2 - ((lines.length - 1) * lineH) / 2 + 4;
@@ -142,26 +157,26 @@ export function renderSvg(
         g.appendChild(t);
       });
     }
-    if (onSelect) g.addEventListener("click", () => onSelect(n));
+    if (n.id === opts.connectSource) g.classList.add("connect-source");
     svg.appendChild(g);
   }
 
   for (const c of view.connections) {
     const style = LINE_STYLE[c.relationship_kind ?? ""] ?? {};
-    const invalid = c.relationship_id !== null && invalidRelationships.has(c.relationship_id);
-    const attrs: Record<string, string> = { class: invalid ? "conn invalid" : "conn", points: c.points.map((p) => p.join(",")).join(" ") };
+    const isInvalid = c.relationship_id !== null && invalid.has(c.relationship_id);
+    const points = c.points.map((p) => p.join(",")).join(" ");
+    const cls = ["conn", isInvalid ? "invalid" : "", selected.has(c.id) ? "selected" : ""].filter(Boolean).join(" ");
+    const attrs: Record<string, string> = { class: cls, points };
     if (style.dash) attrs["stroke-dasharray"] = style.dash;
     if (style.start) attrs["marker-start"] = `url(#${style.start})`;
     if (style.end) attrs["marker-end"] = `url(#${style.end})`;
-    if (invalid) {
-      const line = el("polyline", attrs);
-      const title = el("title", {});
-      title.textContent = `Invalid relationship: ${c.relationship_kind}`;
-      line.appendChild(title);
-      svg.appendChild(line);
-    } else {
-      svg.appendChild(el("polyline", attrs));
-    }
+    svg.appendChild(el("polyline", attrs));
+    // Wide transparent twin for easier clicking.
+    const hit = el("polyline", { class: "conn-hit", points, "data-id": c.id });
+    const title = el("title", {});
+    title.textContent = (isInvalid ? "Invalid: " : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
+    hit.appendChild(title);
+    svg.appendChild(hit);
     if (c.name) {
       const mid = c.points[Math.floor(c.points.length / 2) - (c.points.length % 2 === 0 ? 1 : 0)];
       const next = c.points[Math.min(c.points.indexOf(mid) + 1, c.points.length - 1)];
@@ -169,6 +184,16 @@ export function renderSvg(
       t.textContent = c.name;
       svg.appendChild(t);
     }
+  }
+
+  // Selection outlines on top; a resize handle when exactly one object is selected.
+  const sel = nodes.filter((n) => selected.has(n.id));
+  for (const n of sel) {
+    svg.appendChild(el("rect", { class: "selection", x: n.x - 2, y: n.y - 2, width: n.width + 4, height: n.height + 4, "data-id": n.id }));
+  }
+  if (sel.length === 1) {
+    const n = sel[0];
+    svg.appendChild(el("rect", { class: "handle", x: n.x + n.width - HANDLE / 2, y: n.y + n.height - HANDLE / 2, width: HANDLE, height: HANDLE, "data-handle": n.id }));
   }
   return svg;
 }

@@ -19,6 +19,8 @@ pub struct RenderNode {
     /// ArchiMate element type for `DiagramObject`, else `None`.
     pub element_kind: Option<String>,
     pub element_id: Option<String>,
+    /// Containing diagram object, `None` for top-level objects.
+    pub parent_id: Option<String>,
     pub name: String,
     pub x: f64,
     pub y: f64,
@@ -85,6 +87,7 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
 
     fn walk<'a>(
         objs: &'a [DiagramObject],
+        parent: Option<&str>,
         origin: (f64, f64),
         depth: u32,
         elements: &HashMap<&str, &Element>,
@@ -115,6 +118,7 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
                 kind: o.kind.clone(),
                 element_kind: element.map(|e| e.kind.clone()),
                 element_id: o.archimate_element.clone(),
+                parent_id: parent.map(str::to_string),
                 name,
                 x: rect.x,
                 y: rect.y,
@@ -125,10 +129,10 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
-            walk(&o.children, (rect.x, rect.y), depth + 1, elements, nodes, rects, pending);
+            walk(&o.children, Some(o.common.id.as_str()), (rect.x, rect.y), depth + 1, elements, nodes, rects, pending);
         }
     }
-    walk(&diagram.children, (0.0, 0.0), 0, &element_kinds, &mut nodes, &mut rects, &mut pending);
+    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &mut nodes, &mut rects, &mut pending);
 
     let connections = pending
         .into_iter()

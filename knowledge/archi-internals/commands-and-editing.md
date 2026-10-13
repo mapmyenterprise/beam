@@ -238,3 +238,20 @@ Design points:
 7. **Dirty tracking:** store `save_point = undo_stack.len()` like `markSaveLocation()`.
 8. **Locks:** keep `locked` as data; enforce in the UI/interaction layer, not in core commands
    (matches Archi and keeps jArchi-oracle parity, since jArchi ignores locks).
+
+---
+
+## 8. Status in Beam (2026-10-13)
+Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
+- Primitive ops (`InsertItem/RemoveItem`, `InsertObject/RemoveObject`, `InsertConnection/RemoveConnection`,
+  `SetBounds`, `SetName`) return their inverse; removals address by id, so indices are captured at apply
+  time. A command is one transaction, rolled back as a whole if an op fails.
+- `targetConnections` is derived on write (`io.rs`), never stored, so no op has to maintain back-references.
+- Commands: `create_element` (default folder per `catalog.rs`), `add_to_view`, `create_connection`
+  (validated with `rules::Rules::check`), `set_bounds` (move/resize, one step for many objects),
+  `rename`, `delete_from_view`, `delete_from_model`; `undo`/`redo`, save point = `markSaveLocation`.
+- **Oracle:** `tests/build-fixture-deletes.ajs` lets real Archi (jArchi `delete()`) delete an element, a
+  relationship and a nested diagram object from `basic.archimate`; `tests/edit_oracle.rs` checks Beam
+  produces the identical XML tree, that undo restores the original exactly and redo reapplies.
+- Not yet: reconnect (and its propagation to other views), reparenting on drag, bendpoint editing,
+  views/folders/notes/groups creation, properties, ARM.

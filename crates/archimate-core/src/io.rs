@@ -3,6 +3,8 @@
 //! Child order on write follows the EMF feature order in `archimate.ecore`
 //! (features, documentation, properties for concepts).
 
+use std::collections::HashMap;
+
 use crate::model::*;
 use crate::xml::{self, Node};
 use crate::Error;
@@ -94,7 +96,8 @@ fn read_item(node: &Node) -> Item {
 
 fn read_object(node: &Node) -> DiagramObject {
     let mut o = DiagramObject {
-        common: read_common(node, &["archimateElement"], &["bounds", "child", "sourceConnection"]),
+        // `targetConnections` is a derived back-reference: dropped here, recomputed on write.
+        common: read_common(node, &["archimateElement", "targetConnections"], &["bounds", "child", "sourceConnection"]),
         kind: local_type(node),
         archimate_element: node.attr("archimateElement").map(str::to_string),
         ..Default::default()
@@ -228,16 +231,35 @@ fn write_item(item: &Item) -> Node {
                 n.set_attr("viewpoint", vp.clone());
             }
             write_common_children(&mut n, &d.common);
-            n.children.extend(d.children.iter().map(write_object));
+            let targets = target_connections(&d.children);
+            n.children.extend(d.children.iter().map(|o| write_object(o, &targets)));
             n
         }
         Item::Other(node) => node.clone(),
     }
 }
 
-fn write_object(o: &DiagramObject) -> Node {
+/// Target object id -> ids of connections ending there, in document order (Archi's `targetConnections`).
+fn target_connections(objects: &[DiagramObject]) -> HashMap<String, Vec<String>> {
+    fn walk(objects: &[DiagramObject], out: &mut HashMap<String, Vec<String>>) {
+        for o in objects {
+            for c in &o.source_connections {
+                out.entry(c.target.clone()).or_default().push(c.common.id.clone());
+            }
+            walk(&o.children, out);
+        }
+    }
+    let mut out = HashMap::new();
+    walk(objects, &mut out);
+    out
+}
+
+fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> Node {
     let mut n = typed("child", &o.kind);
     write_common_attrs(&mut n, &o.common);
+    if let Some(ids) = targets.get(&o.common.id) {
+        n.set_attr("targetConnections", ids.join(" "));
+    }
     if let Some(el) = &o.archimate_element {
         n.set_attr("archimateElement", el.clone());
     }
@@ -261,7 +283,7 @@ fn write_object(o: &DiagramObject) -> Node {
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
     n.children.extend(tail.children);
-    n.children.extend(o.children.iter().map(write_object));
+    n.children.extend(o.children.iter().map(|c| write_object(c, targets)));
     n
 }
 

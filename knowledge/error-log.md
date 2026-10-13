@@ -835,3 +835,18 @@
   2026-10-13). wasm-pack nicht per `cargo install`, sondern als npm-devDependency (`web/package.json`,
   vorgebautes Binary). Die eigenen Crates brauchen kein `windows-sys`.
 - **Tags:** #toolchain #windows #smart-app-control #rust #wasm-pack
+
+### 2026-10-13 — `model.close()` gibt es in jArchi nicht
+- **Engine:** GraalJS | **jArchi:** 1.12.0 | **Kontext:** Headless (`tests/build-fixture-deletes.ajs`)
+- **Fehlermeldung:**
+  ```
+  TypeError: invokeMember (close) on com.archimatetool.script.dom.model.ArchimateModelProxy failed due to: Unknown identifier: close
+  ```
+- **Ursache:** `ArchimateModelProxy` hat kein `close()`. Headless (kein Workbench) liest
+  `$.model.load(pfad)` die Datei **jedes Mal frisch** über `IEditorModelManager.load(file)`
+  (`jarchi/.../dom/model/Model.java#load`); im GUI wird dagegen ein schon offenes Modell
+  wiederverwendet.
+- **Lösung / Regel:** Für mehrere unabhängige Szenarien aus derselben Datei headless einfach erneut
+  `$.model.load(src)` aufrufen und mit `m.save(andererPfad)` speichern; kein Schließen nötig.
+  Im GUI würde dasselbe Skript das bereits geänderte Modell zurückbekommen.
+- **Tags:** #headless #model-load #api #fixture

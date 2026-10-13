@@ -1,0 +1,42 @@
+/*
+ * Oracle for archimate-core's delete cascades: real Archi deletes things from
+ * tests/fixtures/basic.archimate, and saves each result as an expected model.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-deletes.ajs
+ *
+ * Scenarios (each starts from a fresh load of basic.archimate):
+ *  delete-model-place-order : element "Place Order" deleted from the model
+ *                             (relationships + all view references go with it)
+ *  delete-model-realization : relationship Shop App -> Order Service deleted from the model
+ *  delete-view-app-server   : diagram object "App Server" (with nested children) deleted from
+ *                             "Main View" only; the model keeps its elements
+ *
+ * Output: tests/fixtures/expected/<scenario>.archimate
+ */
+console.log("=== build-fixture-deletes ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+
+function scenario(name, action) {
+  var m = $.model.load(source);
+  action(m);
+  m.save(dir + "/fixtures/expected/" + name + ".archimate");
+  console.log(name + ": elements=" + $(m).find("element").size() + " relationships=" + $(m).find("relationship").size());
+  // No close() in jArchi; headless, every $.model.load() reads a fresh copy from disk.
+}
+
+scenario("delete-model-place-order", function (m) {
+  $(m).find("element").filter(function (e) { return e.name === "Place Order"; }).first().delete();
+});
+
+scenario("delete-model-realization", function (m) {
+  $(m).find("realization-relationship").filter(function (r) { return r.source.name === "Shop App"; }).first().delete();
+});
+
+scenario("delete-view-app-server", function (m) {
+  var view = $(m).find("view").filter(function (v) { return v.name === "Main View"; }).first();
+  $(view).find("element").filter(function (o) { return o.name === "App Server"; }).first().delete();
+});
+
+console.log("=== done ===");

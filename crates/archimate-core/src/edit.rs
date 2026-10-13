@@ -1,0 +1,640 @@
+//! Editing with undo/redo.
+//!
+//! Design (knowledge/archi-internals/commands-and-editing.md §7): every user command compiles to
+//! a list of primitive [`Op`]s. Applying an op returns its inverse; a command is one transaction,
+//! rolled back as a whole if any op fails. Removals address objects by id, so list indices are
+//! captured when the op runs, not when the command is built (a known weakness of Archi's
+//! GEF commands).
+//!
+//! Delete cascades follow Archi:
+//! - [`Editor::delete_from_model`] = `DeleteCommandHandler`: the concepts, all their relationships
+//!   recursively (incl. relationships on relationships), and every diagram object/connection that
+//!   references them in any view.
+//! - [`Editor::delete_from_view`] = `DiagramCommandFactory.createDeleteDiagramObjectCommand`: the
+//!   diagram objects with their children and all attached connections; the model is untouched.
+
+use std::collections::HashSet;
+
+use serde::Serialize;
+
+use crate::catalog::{self, FOLDER_RELATIONS};
+use crate::model::*;
+use crate::rules::{Rules, Violation};
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
+#[serde(tag = "error", rename_all = "kebab-case")]
+pub enum EditError {
+    #[error("not found: {id}")]
+    NotFound { id: String },
+    #[error("unknown element type: {kind}")]
+    UnknownType { kind: String },
+    #[error("model has no top-level folder of type '{folder}'")]
+    MissingFolder { folder: String },
+    #[error("relationship not allowed: {violation:?}")]
+    NotAllowed { violation: Violation },
+    #[error("nothing to do")]
+    Empty,
+}
+
+/// Primitive, invertible model change.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    /// Insert into a folder (`index: None` = append).
+    InsertItem { folder: String, index: Option<usize>, item: Item },
+    RemoveItem { id: String },
+    /// Insert into a diagram or into a diagram object (nesting).
+    InsertObject { parent: String, index: Option<usize>, object: DiagramObject },
+    RemoveObject { id: String },
+    /// Insert into the `sourceConnections` of a diagram object.
+    InsertConnection { owner: String, index: Option<usize>, connection: Connection },
+    RemoveConnection { id: String },
+    SetBounds { id: String, bounds: Option<Bounds> },
+    SetName { id: String, name: Option<String> },
+}
+
+// ───────────────────────── model navigation (mutable) ─────────────────────────
+
+fn item_id(item: &Item) -> Option<&str> {
+    match item {
+        Item::Element(e) => Some(&e.common.id),
+        Item::Relationship(r) => Some(&r.common.id),
+        Item::Diagram(d) => Some(&d.common.id),
+        Item::Other(n) => n.attr("id"),
+    }
+}
+
+fn folders_mut<'a>(folders: &'a mut [Folder], f: &mut dyn FnMut(&mut Folder) -> bool) -> bool {
+    for folder in folders {
+        if f(folder) || folders_mut(&mut folder.folders, f) {
+            return true;
+        }
+    }
+    false
+}
+
+fn diagrams_mut(model: &mut Model, f: &mut dyn FnMut(&mut Diagram) -> bool) -> bool {
+    folders_mut(&mut model.folders, &mut |folder| {
+        folder.items.iter_mut().any(|i| match i {
+            Item::Diagram(d) => f(d),
+            _ => false,
+        })
+    })
+}
+
+/// Visit every child list in a subtree; `f(parent_id, children)` returns true to stop.
+fn child_lists_mut(
+    parent: &str,
+    children: &mut Vec<DiagramObject>,
+    f: &mut dyn FnMut(&str, &mut Vec<DiagramObject>) -> bool,
+) -> bool {
+    if f(parent, children) {
+        return true;
+    }
+    for c in children.iter_mut() {
+        let id = c.common.id.clone();
+        if child_lists_mut(&id, &mut c.children, f) {
+            return true;
+        }
+    }
+    false
+}
+
+fn all_child_lists_mut(model: &mut Model, f: &mut dyn FnMut(&str, &mut Vec<DiagramObject>) -> bool) -> bool {
+    diagrams_mut(model, &mut |d| {
+        let id = d.common.id.clone();
+        child_lists_mut(&id, &mut d.children, f)
+    })
+}
+
+fn find_object_mut<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut DiagramObject> {
+    for o in list.iter_mut() {
+        if o.common.id == id {
+            return Some(o);
+        }
+        if let Some(found) = find_object_mut(&mut o.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn object_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut DiagramObject> {
+    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut DiagramObject> {
+        for f in folders.iter_mut() {
+            for item in f.items.iter_mut() {
+                if let Item::Diagram(d) = item {
+                    if let Some(o) = find_object_mut(&mut d.children, id) {
+                        return Some(o);
+                    }
+                }
+            }
+            if let Some(o) = in_folders(&mut f.folders, id) {
+                return Some(o);
+            }
+        }
+        None
+    }
+    in_folders(&mut model.folders, id)
+}
+
+fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
+    match op {
+        Op::InsertItem { folder, index, item } => {
+            let id = item_id(&item).unwrap_or_default().to_string();
+            let mut slot = Some(item);
+            let ok = folders_mut(&mut model.folders, &mut |f| {
+                if f.common.id != folder {
+                    return false;
+                }
+                let at = index.unwrap_or(f.items.len()).min(f.items.len());
+                f.items.insert(at, slot.take().unwrap());
+                true
+            });
+            ok.then_some(Op::RemoveItem { id }).ok_or(EditError::NotFound { id: folder })
+        }
+        Op::RemoveItem { id } => {
+            let mut inverse = None;
+            folders_mut(&mut model.folders, &mut |f| match f.items.iter().position(|i| item_id(i) == Some(&id)) {
+                Some(at) => {
+                    let item = f.items.remove(at);
+                    inverse = Some(Op::InsertItem { folder: f.common.id.clone(), index: Some(at), item });
+                    true
+                }
+                None => false,
+            });
+            inverse.ok_or(EditError::NotFound { id })
+        }
+        Op::InsertObject { parent, index, object } => {
+            let id = object.common.id.clone();
+            let mut slot = Some(object);
+            let ok = all_child_lists_mut(model, &mut |pid, list| {
+                if pid != parent {
+                    return false;
+                }
+                let at = index.unwrap_or(list.len()).min(list.len());
+                list.insert(at, slot.take().unwrap());
+                true
+            });
+            ok.then_some(Op::RemoveObject { id }).ok_or(EditError::NotFound { id: parent })
+        }
+        Op::RemoveObject { id } => {
+            let mut inverse = None;
+            all_child_lists_mut(model, &mut |pid, list| match list.iter().position(|o| o.common.id == id) {
+                Some(at) => {
+                    let object = list.remove(at);
+                    inverse = Some(Op::InsertObject { parent: pid.to_string(), index: Some(at), object });
+                    true
+                }
+                None => false,
+            });
+            inverse.ok_or(EditError::NotFound { id })
+        }
+        Op::InsertConnection { owner, index, connection } => {
+            let id = connection.common.id.clone();
+            let o = object_mut(model, &owner).ok_or(EditError::NotFound { id: owner })?;
+            let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
+            o.source_connections.insert(at, connection);
+            Ok(Op::RemoveConnection { id })
+        }
+        Op::RemoveConnection { id } => {
+            let mut inverse = None;
+            all_child_lists_mut(model, &mut |_, list| {
+                for o in list.iter_mut() {
+                    if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
+                        let connection = o.source_connections.remove(at);
+                        inverse = Some(Op::InsertConnection { owner: o.common.id.clone(), index: Some(at), connection });
+                        return true;
+                    }
+                }
+                false
+            });
+            inverse.ok_or(EditError::NotFound { id })
+        }
+        Op::SetBounds { id, bounds } => {
+            let o = object_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let old = std::mem::replace(&mut o.bounds, bounds);
+            Ok(Op::SetBounds { id, bounds: old })
+        }
+        Op::SetName { id, name } => {
+            let mut old = None;
+            let mut found = false;
+            folders_mut(&mut model.folders, &mut |f| {
+                for item in f.items.iter_mut() {
+                    let common = match item {
+                        Item::Element(e) => &mut e.common,
+                        Item::Relationship(r) => &mut r.common,
+                        Item::Diagram(d) => &mut d.common,
+                        Item::Other(_) => continue,
+                    };
+                    if common.id == id {
+                        old = std::mem::replace(&mut common.name, name.clone());
+                        found = true;
+                        return true;
+                    }
+                }
+                false
+            });
+            if !found {
+                let o = object_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+                old = std::mem::replace(&mut o.common.name, name);
+            }
+            Ok(Op::SetName { id, name: old })
+        }
+    }
+}
+
+/// Apply ops in order; on failure undo the ones already applied. Returns the inverses in apply order.
+fn run(model: &mut Model, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
+    let mut inverses = Vec::with_capacity(ops.len());
+    for op in ops {
+        match apply(model, op) {
+            Ok(inv) => inverses.push(inv),
+            Err(e) => {
+                for inv in inverses.into_iter().rev() {
+                    apply(model, inv).expect("rollback of a just-applied op cannot fail");
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(inverses)
+}
+
+// ───────────────────────── ids ─────────────────────────
+
+/// Archi-style ids (`id-` + 32 hex chars, `UUIDFactory.createID`). Seeded by the caller
+/// (crypto random in the browser, fixed in tests) so the core needs no OS randomness.
+#[derive(Debug, Clone)]
+pub struct IdGen(u64);
+
+impl IdGen {
+    pub fn new(seed: u64) -> Self {
+        IdGen(seed | 1)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        // xorshift64*
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    pub fn next_id(&mut self) -> String {
+        format!("id-{:016x}{:016x}", self.next_u64(), self.next_u64())
+    }
+}
+
+// ───────────────────────── editor ─────────────────────────
+
+#[derive(Debug, Clone)]
+struct Transaction {
+    label: String,
+    /// Ops to apply, in reverse order, to step back (undo stack) or forward again (redo stack).
+    ops: Vec<Op>,
+}
+
+/// Result of a command that created things.
+#[derive(Debug, Clone, Serialize)]
+pub struct Created {
+    /// Model concept (element or relationship) id, if one was created.
+    pub concept: Option<String>,
+    /// Diagram object or connection id.
+    pub diagram: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct History {
+    pub undo: Option<String>,
+    pub redo: Option<String>,
+    pub dirty: bool,
+}
+
+pub struct Editor {
+    model: Model,
+    undo: Vec<Transaction>,
+    redo: Vec<Transaction>,
+    /// `undo.len()` at the last save (`CommandStack.markSaveLocation`); `None` = unreachable.
+    save_point: Option<usize>,
+    ids: IdGen,
+}
+
+impl Editor {
+    pub fn new(model: Model, seed: u64) -> Self {
+        Editor { model, undo: Vec::new(), redo: Vec::new(), save_point: Some(0), ids: IdGen::new(seed) }
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    pub fn history(&self) -> History {
+        History {
+            undo: self.undo.last().map(|t| t.label.clone()),
+            redo: self.redo.last().map(|t| t.label.clone()),
+            dirty: self.save_point != Some(self.undo.len()),
+        }
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.save_point = Some(self.undo.len());
+    }
+
+    fn commit(&mut self, label: &str, ops: Vec<Op>) -> Result<(), EditError> {
+        if ops.is_empty() {
+            return Err(EditError::Empty);
+        }
+        let inverses = run(&mut self.model, ops)?;
+        self.undo.push(Transaction { label: label.to_string(), ops: inverses });
+        // A save point in the discarded redo branch can never be reached again.
+        if self.save_point.is_some_and(|p| p >= self.undo.len()) {
+            self.save_point = None;
+        }
+        self.redo.clear();
+        Ok(())
+    }
+
+    pub fn undo(&mut self) -> Option<String> {
+        let tx = self.undo.pop()?;
+        let ops = run(&mut self.model, tx.ops.into_iter().rev().collect()).expect("undo of a committed transaction");
+        self.redo.push(Transaction { label: tx.label.clone(), ops });
+        Some(tx.label)
+    }
+
+    pub fn redo(&mut self) -> Option<String> {
+        let tx = self.redo.pop()?;
+        let ops = run(&mut self.model, tx.ops.into_iter().rev().collect()).expect("redo of an undone transaction");
+        self.undo.push(Transaction { label: tx.label.clone(), ops });
+        Some(tx.label)
+    }
+
+    fn top_folder(&self, kind: &str) -> Result<String, EditError> {
+        self.model
+            .folders
+            .iter()
+            .find(|f| f.kind.as_deref() == Some(kind))
+            .map(|f| f.common.id.clone())
+            .ok_or_else(|| EditError::MissingFolder { folder: kind.to_string() })
+    }
+
+    fn diagram(&self, id: &str) -> Result<&Diagram, EditError> {
+        self.model.diagrams().find(|d| d.common.id == id).ok_or_else(|| EditError::NotFound { id: id.to_string() })
+    }
+
+    fn new_object(&mut self, element_id: &str, kind: &str, x: i32, y: i32, size: Option<(i32, i32)>) -> DiagramObject {
+        let (w, h) = size.unwrap_or_else(|| catalog::default_size(kind));
+        DiagramObject {
+            common: Common { id: self.ids.next_id(), ..Default::default() },
+            kind: "DiagramObject".into(),
+            archimate_element: Some(element_id.to_string()),
+            bounds: Some(Bounds { x, y, width: w, height: h }),
+            ..Default::default()
+        }
+    }
+
+    /// New element in its default folder, placed on a view (`parent` = view id or a diagram object
+    /// to nest into; coordinates are relative to it). Like Archi's palette create.
+    pub fn create_element(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        name: &str,
+        x: i32,
+        y: i32,
+        size: Option<(i32, i32)>,
+    ) -> Result<Created, EditError> {
+        let t = catalog::element_type(kind).ok_or_else(|| EditError::UnknownType { kind: kind.to_string() })?;
+        let folder = self.top_folder(t.folder)?;
+        let element = Element {
+            common: Common {
+                id: self.ids.next_id(),
+                name: (!name.is_empty() || kind != "Junction").then(|| name.to_string()),
+                ..Default::default()
+            },
+            kind: kind.to_string(),
+        };
+        let element_id = element.common.id.clone();
+        let object = self.new_object(&element_id, kind, x, y, size);
+        let created = Created { concept: Some(element_id), diagram: object.common.id.clone() };
+        self.commit(
+            &format!("New {}", spaced(kind)),
+            vec![
+                Op::InsertItem { folder, index: None, item: Item::Element(element) },
+                Op::InsertObject { parent: parent.to_string(), index: None, object },
+            ],
+        )?;
+        Ok(created)
+    }
+
+    /// Put an existing element on a view (drag from the model tree).
+    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32) -> Result<Created, EditError> {
+        let kind = self
+            .model
+            .element(element_id)
+            .map(|e| e.kind.clone())
+            .ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
+        let object = self.new_object(element_id, &kind, x, y, None);
+        let created = Created { concept: None, diagram: object.common.id.clone() };
+        self.commit("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        Ok(created)
+    }
+
+    /// New relationship + connection between two diagram objects of `view`, validated with Archi's
+    /// rules (the connection-policy check).
+    pub fn create_connection(
+        &mut self,
+        view: &str,
+        source_object: &str,
+        target_object: &str,
+        kind: &str,
+    ) -> Result<Created, EditError> {
+        let d = self.diagram(view)?;
+        let element_of = |id: &str| -> Result<String, EditError> {
+            let mut found = None;
+            walk_objects(&d.children, &mut |o| {
+                if o.common.id == id {
+                    found = o.archimate_element.clone();
+                }
+            });
+            found.ok_or_else(|| EditError::NotFound { id: id.to_string() })
+        };
+        let (source, target) = (element_of(source_object)?, element_of(target_object)?);
+        Rules::new(&self.model).check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
+
+        let folder = self.top_folder(FOLDER_RELATIONS)?;
+        let relationship = Relationship {
+            common: Common { id: self.ids.next_id(), ..Default::default() },
+            kind: kind.to_string(),
+            source,
+            target,
+        };
+        let connection = Connection {
+            common: Common { id: self.ids.next_id(), ..Default::default() },
+            kind: "Connection".into(),
+            source: source_object.to_string(),
+            target: target_object.to_string(),
+            archimate_relationship: Some(relationship.common.id.clone()),
+            bendpoints: Vec::new(),
+        };
+        let created = Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() };
+        self.commit(
+            &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
+            vec![
+                Op::InsertItem { folder, index: None, item: Item::Relationship(relationship) },
+                Op::InsertConnection { owner: source_object.to_string(), index: None, connection },
+            ],
+        )?;
+        Ok(created)
+    }
+
+    /// Move and/or resize diagram objects in one undo step. Bounds are relative to the parent.
+    pub fn set_bounds(&mut self, changes: &[(String, Bounds)]) -> Result<(), EditError> {
+        let label = if changes.iter().all(|(id, b)| {
+            self.current_bounds(id).is_some_and(|old| old.width == b.width && old.height == b.height)
+        }) {
+            "Move"
+        } else {
+            "Resize"
+        };
+        let ops = changes.iter().map(|(id, b)| Op::SetBounds { id: id.clone(), bounds: Some(*b) }).collect();
+        self.commit(label, ops)
+    }
+
+    fn current_bounds(&self, id: &str) -> Option<Bounds> {
+        let mut found = None;
+        for d in self.model.diagrams() {
+            walk_objects(&d.children, &mut |o| {
+                if o.common.id == id {
+                    found = o.bounds;
+                }
+            });
+        }
+        found
+    }
+
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EditError> {
+        self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: Some(name.to_string()) }])
+    }
+
+    /// Delete diagram objects and/or connections from a view; the model is untouched.
+    pub fn delete_from_view(&mut self, view: &str, ids: &[String]) -> Result<(), EditError> {
+        let d = self.diagram(view)?;
+        let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let ops = view_removal_ops(d, |o| selected.contains(o.common.id.as_str()), |c| selected.contains(c.common.id.as_str()));
+        self.commit("Delete from View", ops)
+    }
+
+    /// Delete concepts from the model with Archi's cascade.
+    pub fn delete_from_model(&mut self, ids: &[String]) -> Result<(), EditError> {
+        let mut concepts: HashSet<String> = HashSet::new();
+        for id in ids {
+            if self.model.element(id).is_none() && !self.model.relationships().any(|r| &r.common.id == id) {
+                return Err(EditError::NotFound { id: id.clone() });
+            }
+            concepts.insert(id.clone());
+        }
+        // Relationships of deleted concepts, recursively (relationships on relationships).
+        loop {
+            let before = concepts.len();
+            for r in self.model.relationships() {
+                if concepts.contains(&r.source) || concepts.contains(&r.target) {
+                    concepts.insert(r.common.id.clone());
+                }
+            }
+            if concepts.len() == before {
+                break;
+            }
+        }
+
+        let mut ops = Vec::new();
+        for d in self.model.diagrams() {
+            ops.extend(view_removal_ops(
+                d,
+                |o| o.archimate_element.as_ref().is_some_and(|e| concepts.contains(e)),
+                |c| c.archimate_relationship.as_ref().is_some_and(|r| concepts.contains(r)),
+            ));
+        }
+        // Relationships before elements, so undo re-inserts elements first.
+        for r in self.model.relationships().filter(|r| concepts.contains(&r.common.id)) {
+            ops.push(Op::RemoveItem { id: r.common.id.clone() });
+        }
+        for e in self.model.elements().filter(|e| concepts.contains(&e.common.id)) {
+            ops.push(Op::RemoveItem { id: e.common.id.clone() });
+        }
+        self.commit("Delete", ops)
+    }
+}
+
+/// `BusinessActor` -> `Business Actor` for undo labels.
+fn spaced(kind: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in kind.chars().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn walk_objects<'a>(objects: &'a [DiagramObject], f: &mut dyn FnMut(&'a DiagramObject)) {
+    for o in objects {
+        f(o);
+        walk_objects(&o.children, f);
+    }
+}
+
+/// Ops that remove the selected objects (with their subtrees) and connections from one diagram,
+/// plus every connection attached to anything removed, recursively.
+fn view_removal_ops(
+    d: &Diagram,
+    select_object: impl Fn(&DiagramObject) -> bool,
+    select_connection: impl Fn(&Connection) -> bool,
+) -> Vec<Op> {
+    // Objects to remove: selected ones and their descendants; remember the top-most for the ops.
+    let mut removed: HashSet<&str> = HashSet::new();
+    let mut tops: Vec<&str> = Vec::new();
+    fn mark<'a>(objs: &'a [DiagramObject], inside: bool, sel: &dyn Fn(&DiagramObject) -> bool, removed: &mut HashSet<&'a str>, tops: &mut Vec<&'a str>) {
+        for o in objs {
+            let hit = inside || sel(o);
+            if hit {
+                removed.insert(&o.common.id);
+                if !inside {
+                    tops.push(&o.common.id);
+                }
+            }
+            mark(&o.children, hit, sel, removed, tops);
+        }
+    }
+    mark(&d.children, false, &select_object, &mut removed, &mut tops);
+
+    // Connections, with their owner (= source object).
+    let mut connections: Vec<(&Connection, &str)> = Vec::new();
+    walk_objects(&d.children, &mut |o| connections.extend(o.source_connections.iter().map(|c| (c, o.common.id.as_str()))));
+
+    let mut dead: HashSet<&str> = HashSet::new();
+    loop {
+        let before = dead.len();
+        for (c, _) in &connections {
+            if select_connection(c)
+                || removed.contains(c.source.as_str())
+                || removed.contains(c.target.as_str())
+                || dead.contains(c.target.as_str())
+            {
+                dead.insert(&c.common.id);
+            }
+        }
+        if dead.len() == before {
+            break;
+        }
+    }
+
+    // Connections owned by surviving objects need their own op; the rest go with their owner.
+    let mut ops: Vec<Op> = connections
+        .iter()
+        .filter(|(c, owner)| dead.contains(c.common.id.as_str()) && !removed.contains(owner))
+        .map(|(c, _)| Op::RemoveConnection { id: c.common.id.clone() })
+        .collect();
+    ops.extend(tops.into_iter().map(|id| Op::RemoveObject { id: id.to_string() }));
+    ops
+}

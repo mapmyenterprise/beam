@@ -7,7 +7,9 @@ UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` fo
 > Status: early. Opens `.archimate` files, shows the model tree, renders views (nesting,
 > bendpoints, layer colours, relationship notation) and saves them back without losing data.
 > Checks relationships against ArchiMate 3.2 rules exactly as Archi does (verified cell by cell
-> against real Archi) and lists invalid ones. Editing is still to come.
+> against real Archi) and lists invalid ones. Editing with undo/redo: create elements from a
+> palette, connect (only relationship types Archi allows are offered), move, resize, rename, delete
+> from view or from model (same cascade as Archi, verified against real Archi).
 
 ## Layout
 
