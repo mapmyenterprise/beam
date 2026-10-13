@@ -4,6 +4,7 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+use archimate_core::rules::{self, Rules};
 use archimate_core::view::render_view;
 use archimate_core::{from_archimate_xml, to_archimate_xml, Item, Model};
 
@@ -43,6 +44,14 @@ fn folder_tree(f: &archimate_core::Folder) -> TreeNode {
         children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), kind, children: vec![] });
     }
     TreeNode { id: f.common.id.clone(), name: f.common.name.clone().unwrap_or_default(), kind: "folder".into(), children }
+}
+
+#[derive(Serialize)]
+struct IssueView {
+    #[serde(flatten)]
+    issue: rules::Issue,
+    source_name: String,
+    target_name: String,
 }
 
 #[wasm_bindgen]
@@ -88,6 +97,29 @@ impl ArchiModel {
             .find(|d| d.common.id == view_id)
             .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view(&self.model, diagram))
+    }
+
+    /// Relationships Archi would refuse to create as they stand (invalid type, junction rules,
+    /// dangling references). Archi itself does not check this on load.
+    pub fn validate(&self) -> Result<JsValue, JsError> {
+        let names: std::collections::HashMap<&str, String> = self
+            .model
+            .elements()
+            .map(|e| (e.common.id.as_str(), e.common.name.clone().unwrap_or_else(|| e.kind.clone())))
+            .chain(self.model.relationships().map(|r| (r.common.id.as_str(), r.kind.clone())))
+            .collect();
+        let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| format!("<missing {id}>"));
+        let issues: Vec<IssueView> = rules::validate(&self.model)
+            .into_iter()
+            .map(|issue| IssueView { source_name: name(&issue.source), target_name: name(&issue.target), issue })
+            .collect();
+        to_js(&issues)
+    }
+
+    /// Relationship types Archi would allow between two concepts (by id), in Archi's menu order.
+    #[wasm_bindgen(js_name = validRelationships)]
+    pub fn valid_relationships(&self, source_id: &str, target_id: &str) -> Result<JsValue, JsError> {
+        to_js(&Rules::new(&self.model).valid_relationships(source_id, target_id))
     }
 
     /// First editing operation; real editing will go through a command/undo layer.

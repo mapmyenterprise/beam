@@ -114,7 +114,11 @@ function wrap(text: string, width: number): string[] {
   return lines;
 }
 
-export function renderSvg(view: RenderView, onSelect?: (n: RenderNode) => void): SVGSVGElement {
+export function renderSvg(
+  view: RenderView,
+  onSelect?: (n: RenderNode) => void,
+  invalidRelationships: Set<string> = new Set(),
+): SVGSVGElement {
   const maxX = Math.max(400, ...view.nodes.map((n) => n.x + n.width)) + 40;
   const maxY = Math.max(300, ...view.nodes.map((n) => n.y + n.height)) + 40;
   const svg = el("svg", { width: maxX, height: maxY, viewBox: `0 0 ${maxX} ${maxY}` });
@@ -144,11 +148,20 @@ export function renderSvg(view: RenderView, onSelect?: (n: RenderNode) => void):
 
   for (const c of view.connections) {
     const style = LINE_STYLE[c.relationship_kind ?? ""] ?? {};
-    const attrs: Record<string, string> = { class: "conn", points: c.points.map((p) => p.join(",")).join(" ") };
+    const invalid = c.relationship_id !== null && invalidRelationships.has(c.relationship_id);
+    const attrs: Record<string, string> = { class: invalid ? "conn invalid" : "conn", points: c.points.map((p) => p.join(",")).join(" ") };
     if (style.dash) attrs["stroke-dasharray"] = style.dash;
     if (style.start) attrs["marker-start"] = `url(#${style.start})`;
     if (style.end) attrs["marker-end"] = `url(#${style.end})`;
-    svg.appendChild(el("polyline", attrs));
+    if (invalid) {
+      const line = el("polyline", attrs);
+      const title = el("title", {});
+      title.textContent = `Invalid relationship: ${c.relationship_kind}`;
+      line.appendChild(title);
+      svg.appendChild(line);
+    } else {
+      svg.appendChild(el("polyline", attrs));
+    }
     if (c.name) {
       const mid = c.points[Math.floor(c.points.length / 2) - (c.points.length % 2 === 0 ? 1 : 0)];
       const next = c.points[Math.min(c.points.indexOf(mid) + 1, c.points.length - 1)];

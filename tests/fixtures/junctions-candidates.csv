@@ -1,0 +1,17 @@
+source,target,relationship,verdict
+J1,C,TriggeringRelationship,allowed
+J1,C,FlowRelationship,rejected
+J1,Goal,TriggeringRelationship,rejected
+D,J1,TriggeringRelationship,allowed
+Goal,J1,TriggeringRelationship,rejected
+J1,B,TriggeringRelationship,allowed
+G,J2,CompositionRelationship,allowed
+L,J2,AggregationRelationship,allowed
+X,J2,CompositionRelationship,rejected
+G,J2,ServingRelationship,allowed
+J2,X,ServingRelationship,allowed
+Actor,R,AssociationRelationship,rejected
+R,Role,AssociationRelationship,rejected
+Thing,R,AssociationRelationship,allowed
+R,Thing,AssociationRelationship,allowed
+Actor,Role,InfluenceRelationship,rejected

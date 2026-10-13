@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Fixture Junctions" id="id-40aef1c53a1a411c8d158c35fe524075" version="5.0.0">
+  <folder name="Strategy" id="id-21ecc43ce54248d1a5ce10bc1a7248c2" type="strategy"/>
+  <folder name="Business" id="id-65f131fd053047d48733bc01acd7dfa4" type="business">
+    <element xsi:type="archimate:BusinessProcess" name="A" id="id-96ec0157b2b447b9b1b7da4819bb419d"/>
+    <element xsi:type="archimate:BusinessProcess" name="B" id="id-a19551af2d484c35adbbce67ecbcda17"/>
+    <element xsi:type="archimate:BusinessEvent" name="C" id="id-bb7d9343332649a9833d5a58d38b0843"/>
+    <element xsi:type="archimate:BusinessEvent" name="D" id="id-95b67917f9284eb58bcfb8abeaf7a6ca"/>
+    <element xsi:type="archimate:BusinessProcess" name="P1" id="id-37b1b96443af424dae71116f6f89469d"/>
+    <element xsi:type="archimate:BusinessActor" name="X" id="id-ca4994b9d7fc490da7c13d2cf1a5db6e"/>
+    <element xsi:type="archimate:BusinessActor" name="Actor" id="id-e93f90942d564d7f8d5f96d4d153607c"/>
+    <element xsi:type="archimate:BusinessRole" name="Role" id="id-29e2708f28be453784a3b06526c412a4"/>
+    <element xsi:type="archimate:BusinessObject" name="Thing" id="id-999d0d6e140645a0bee7fa1a64c60227"/>
+  </folder>
+  <folder name="Application" id="id-32bba7831d1747e8bf56e3a31ad20fa8" type="application">
+    <element xsi:type="archimate:ApplicationService" name="S1" id="id-0097e03e3d0840689ef3d6291224feae"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="id-b2c27c0d2b354037875f7c0ae8016f35" type="technology"/>
+  <folder name="Motivation" id="id-afb608138c6c454bae0b8775b349f07c" type="motivation">
+    <element xsi:type="archimate:Goal" name="Goal" id="id-602ee645190d40e28c0991f51abc1a63"/>
+  </folder>
+  <folder name="Implementation &amp; Migration" id="id-571ed111101d403785211e8b0b78881d" type="implementation_migration"/>
+  <folder name="Other" id="id-94945a8b60f64d06b3bede723d00e988" type="other">
+    <element xsi:type="archimate:Junction" name="J1" id="id-4e624af8f68b4069a3e559d4afa81974"/>
+    <element xsi:type="archimate:Grouping" name="G" id="id-fc6ab9982a964a6cb5e7382749758f0b"/>
+    <element xsi:type="archimate:Location" name="L" id="id-5edab41d619c4d8e87a2385d89ef3cce"/>
+    <element xsi:type="archimate:Junction" name="J2" id="id-30af7e9064244c29853e1e0dae172bb3"/>
+  </folder>
+  <folder name="Relations" id="id-a1f7a6ae7afb45038df2031cdca84f27" type="relations">
+    <element xsi:type="archimate:TriggeringRelationship" name="A-J1" id="id-46c2b551c6804d7bac1b2350ea48c43e" source="id-96ec0157b2b447b9b1b7da4819bb419d" target="id-4e624af8f68b4069a3e559d4afa81974"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="J1-B" id="id-2725f100fb664aed9318f80e23e020df" source="id-4e624af8f68b4069a3e559d4afa81974" target="id-a19551af2d484c35adbbce67ecbcda17"/>
+    <element xsi:type="archimate:ServingRelationship" name="S1-J2" id="id-5763654902c9432c9f687806bbdcf218" source="id-0097e03e3d0840689ef3d6291224feae" target="id-30af7e9064244c29853e1e0dae172bb3"/>
+    <element xsi:type="archimate:ServingRelationship" name="J2-P1" id="id-6f68adfa70984842aab186dbd95927bd" source="id-30af7e9064244c29853e1e0dae172bb3" target="id-37b1b96443af424dae71116f6f89469d"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="R" id="id-00148dd2107947828fd85d445279354d" source="id-e93f90942d564d7f8d5f96d4d153607c" target="id-29e2708f28be453784a3b06526c412a4"/>
+  </folder>
+  <folder name="Views" id="id-16074f03992a40f4a3a9277bdfa3030e" type="diagrams"/>
+</archimate:model>

@@ -9,3 +9,6 @@ license.workspace = true
 quick-xml = "0.36"
 serde = { workspace = true }
 thiserror = "1"
+
+[build-dependencies]
+quick-xml = "0.36"

@@ -15,9 +15,16 @@ Alle Modelle in `tests/models/` sind per `.gitignore` ausgenommen und **reproduz
 | `tests/models/convert-probe.archimate` | BROKEN-TEST | 8 | 4 | 0 | Kopie von `broken-test.archimate` | Wegwerf-Kopie für schreibende Probes (z. B. Typkonvertierung `concept.type = …`). Bei Bedarf neu kopieren. |
 | `tests/models/generated.archimate` | SAMPLE-FROM-SPEC | 9 | 8 | 1 | `tests/build-from-spec.ajs` + `tests/spec/sample.json` | Aus JSON-Spec generiert: Elemente über mehrere Schichten, 2 Specializations, genestete View mit Verbindungen. |
 
-Committete Referenz-Fixtures (nicht gitignored) liegen in `tests/fixtures/` (z. B. `basic.archimate`,
-erzeugt von `tests/build-fixture-basic.ajs`) — die enthalten Views und taugen als read-only Ziel für
-Style-/View-Probes.
+Committete Referenz-Fixtures (nicht gitignored) liegen in `tests/fixtures/`, alle von echtem Archi
+erzeugt und von den Rust-Tests per `include_str!` gelesen:
+
+| Fixture | Erzeugt von | Prüft (Rust) |
+|---|---|---|
+| `basic.archimate` | `build-fixture-basic.ajs` | Round-Trip, View-Geometrie (`tests/roundtrip.rs`); auch read-only Ziel für Style-/View-Probes |
+| `relationship-matrix.csv` | `build-fixture-relationship-matrix.ajs` | kompilierte Relationship-Matrix, Zelle für Zelle (`tests/rules_oracle.rs`) |
+| `junctions.archimate` + `junctions-candidates.csv` | `build-fixture-junctions.ajs` | Junction-/Endpoint-Regeln gegen `createRelationship`-Urteile (`tests/rules_oracle.rs`) |
+
+Fixtures nur bewusst neu erzeugen (IDs ändern sich bei jedem Lauf).
 
 ### Defekte in `broken-test.archimate` (gezielt eingebaut)
 | Defekt | Details | Testet |

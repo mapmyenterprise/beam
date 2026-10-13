@@ -1,0 +1,63 @@
+/*
+ * Dumps Archi's relationship matrix (type level) as the oracle for archimate-core's rules.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-relationship-matrix.ajs
+ *
+ * Uses $.model.isAllowedRelationship(rel, src, tgt), which calls
+ * ArchimateModelUtils.isValidRelationship(EClass, EClass, EClass). The pseudo concept
+ * "Relationship" is passed as "archimate-relationship" (abstract EClass); if Archi rejects that
+ * name, those rows/columns are skipped and reported.
+ *
+ * Output: tests/fixtures/relationship-matrix.csv  (source,target,allowed relationships joined by |)
+ */
+console.log("=== build-fixture-relationship-matrix ===");
+
+// Concept order of relationships.xml (Archi 5.10), EClass names.
+var CONCEPTS = ["ApplicationCollaboration", "ApplicationComponent", "ApplicationEvent", "ApplicationFunction",
+  "ApplicationInteraction", "ApplicationInterface", "ApplicationProcess", "ApplicationService", "Artifact",
+  "Assessment", "BusinessActor", "BusinessCollaboration", "BusinessEvent", "BusinessFunction",
+  "BusinessInteraction", "BusinessInterface", "BusinessObject", "BusinessProcess", "BusinessRole",
+  "BusinessService", "Capability", "CommunicationNetwork", "Constraint", "Contract", "CourseOfAction",
+  "DataObject", "Deliverable", "Device", "DistributionNetwork", "Driver", "Equipment", "Facility", "Gap", "Goal",
+  "Grouping", "ImplementationEvent", "Junction", "Location", "Material", "Meaning", "Node", "Outcome", "Path",
+  "Plateau", "Principle", "Product", "Relationship", "Representation", "Requirement", "Resource", "Stakeholder",
+  "SystemSoftware", "TechnologyCollaboration", "TechnologyEvent", "TechnologyFunction", "TechnologyInteraction",
+  "TechnologyInterface", "TechnologyProcess", "TechnologyService", "Value", "ValueStream", "WorkPackage"];
+
+var RELATIONSHIPS = ["CompositionRelationship", "AggregationRelationship", "AssignmentRelationship",
+  "RealizationRelationship", "ServingRelationship", "AccessRelationship", "InfluenceRelationship",
+  "TriggeringRelationship", "FlowRelationship", "SpecializationRelationship", "AssociationRelationship"];
+
+function kebab(name) {
+  if (name === "Relationship") return "archimate-relationship";
+  return name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
+}
+
+var lines = ["source,target,allowed"];
+var skipped = 0, cells = 0;
+for (var s = 0; s < CONCEPTS.length; s++) {
+  for (var t = 0; t < CONCEPTS.length; t++) {
+    var allowed = [];
+    var ok = true;
+    for (var r = 0; r < RELATIONSHIPS.length; r++) {
+      try {
+        if ($.model.isAllowedRelationship(kebab(RELATIONSHIPS[r]), kebab(CONCEPTS[s]), kebab(CONCEPTS[t]))) {
+          allowed.push(RELATIONSHIPS[r]);
+        }
+      } catch (e) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) { skipped++; continue; }
+    cells++;
+    lines.push(CONCEPTS[s] + "," + CONCEPTS[t] + "," + allowed.join("|"));
+  }
+}
+console.log("cells: " + cells + ", skipped (type name rejected): " + skipped);
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var out = dir + "/fixtures/relationship-matrix.csv";
+$.fs.writeFile(out, lines.join("\n") + "\n");
+console.log("Saved: " + out);
+console.log("=== done ===");

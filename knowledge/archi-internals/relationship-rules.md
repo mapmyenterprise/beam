@@ -175,7 +175,22 @@ Why `build.rs` and not `include_str!` plus runtime parsing:
 Test strategy: one jArchi oracle script that loops over all 61×61×11 element/junction combinations with
 `$.model.isAllowedRelationship(relType, srcType, tgtType)` (`jarchi/.../dom/model/Model.java` l.129)
 and prints a CSV. The check is purely type-level, so it needs no elements, and it takes kebab-case
-names. The `Relationship` pseudo concept cannot be passed (it throws `Invalid type name.`), so cover
-the relationship rows by creating real relationships.
+names. The `Relationship` pseudo concept **can** be passed as `"archimate-relationship"` (the abstract
+EClass; `getMapEClass` folds it). *Verified 2026-10-13:* all 3844 cells come back.
 `cargo test` then compares that CSV to `MATRIX`. A second script, which builds Junction scenarios
 with `model.createRelationship`, covers §3.
+
+## 7. Status in Beam (2026-10-13)
+Implemented as recommended: `crates/archimate-core/build.rs` compiles `data/relationships.xml`
+(a byte-identical copy of Archi's) into `MATRIX: [[u16; 62]; 62]`; `src/rules.rs` ports
+`isValidRelationship` 1:1 (own-endpoint guard, junction one-hop and same-type rules,
+Grouping/Location exemption) and adds `validate(model)` for existing relationships, judged as if
+newly created (the relationship itself is ignored).
+
+Oracle tests (`crates/archimate-core/tests/rules_oracle.rs`):
+- `tests/fixtures/relationship-matrix.csv` from `tests/build-fixture-relationship-matrix.ajs`:
+  3844 cells × 11 types, all identical.
+- `tests/fixtures/junctions.archimate` + `junctions-candidates.csv` from
+  `tests/build-fixture-junctions.ajs`: 16 concept-level verdicts from `createRelationship`, all identical.
+  Notable verdicts: Grouping `serving` into a junction is allowed (the indirect check passes, so the
+  exemption doesn't matter); `X -composition-> J` on a serving junction is rejected (mixed types).

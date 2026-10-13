@@ -1,0 +1,88 @@
+/*
+ * Oracle for the concept-level relationship rules (junctions, Grouping/Location exemption,
+ * relationship-to-own-endpoint). Builds scenario model, asks Archi (createRelationship) about
+ * candidate relationships, records the verdicts and removes any that were created.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-junctions.ajs
+ *
+ * Output: tests/fixtures/junctions.archimate  (scenario model, candidates NOT included)
+ *         tests/fixtures/junctions-candidates.csv  (source,target,relationship,verdict)
+ */
+console.log("=== build-fixture-junctions ===");
+
+var m = $.model.create("Fixture Junctions");
+var els = {};
+function el(type, name) { return (els[name] = m.createElement(type, name)); }
+function rel(type, name, s, t) { return (els[name] = m.createRelationship(type, name, els[s], els[t])); }
+
+// Scenario 1: triggering through a junction (A -> J1 -> B)
+el("business-process", "A");
+el("business-process", "B");
+el("business-event", "C");
+el("business-event", "D");
+el("goal", "Goal");
+el("junction", "J1");
+rel("triggering-relationship", "A-J1", "A", "J1");
+rel("triggering-relationship", "J1-B", "J1", "B");
+
+// Scenario 2: Grouping/Location structural exemption on a junction with serving relationships
+el("grouping", "G");
+el("location", "L");
+el("application-service", "S1");
+el("business-process", "P1");
+el("business-actor", "X");
+el("junction", "J2");
+rel("serving-relationship", "S1-J2", "S1", "J2");
+rel("serving-relationship", "J2-P1", "J2", "P1");
+
+// Scenario 3: relationships attached to relationships
+el("business-actor", "Actor");
+el("business-role", "Role");
+el("business-object", "Thing");
+rel("assignment-relationship", "R", "Actor", "Role");
+
+var candidates = [
+  // [source, target, relationship]
+  ["J1", "C", "triggering-relationship"],     // indirect A->C ok, same type
+  ["J1", "C", "flow-relationship"],           // mixed types on junction
+  ["J1", "Goal", "triggering-relationship"],  // indirect A->Goal not allowed
+  ["D", "J1", "triggering-relationship"],     // indirect D->B ok
+  ["Goal", "J1", "triggering-relationship"],  // indirect Goal->B not allowed
+  ["J1", "B", "triggering-relationship"],     // duplicate is fine for the rules
+  ["G", "J2", "composition-relationship"],    // exempt from junction rules
+  ["L", "J2", "aggregation-relationship"],    // exempt from junction rules
+  ["X", "J2", "composition-relationship"],    // not exempt
+  ["G", "J2", "serving-relationship"],        // exemption only for aggregation/composition
+  ["J2", "X", "serving-relationship"],        // indirect S1->X serving
+  ["Actor", "R", "association-relationship"], // own endpoint
+  ["R", "Role", "association-relationship"],  // own endpoint
+  ["Thing", "R", "association-relationship"], // association to a relationship
+  ["R", "Thing", "association-relationship"], // relationship as source
+  ["Actor", "Role", "influence-relationship"] // plain matrix rejection
+];
+
+var lines = ["source,target,relationship,verdict"];
+var allowed = 0;
+for (var i = 0; i < candidates.length; i++) {
+  var c = candidates[i];
+  var verdict;
+  try {
+    var r = m.createRelationship(c[2], "candidate", els[c[0]], els[c[1]]);
+    verdict = "allowed";
+    allowed++;
+    r.delete();
+  } catch (e) {
+    if (String(e).indexOf("Invalid relationship") < 0) { throw e; }
+    verdict = "rejected";
+  }
+  var eclass = c[2].replace(/(^|-)([a-z])/g, function (_, d, ch) { return ch.toUpperCase(); });
+  lines.push(c[0] + "," + c[1] + "," + eclass + "," + verdict);
+  console.log("  " + c[0] + " -[" + c[2] + "]-> " + c[1] + " : " + verdict);
+}
+console.log("candidates: " + candidates.length + ", allowed: " + allowed);
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+m.save(dir + "/fixtures/junctions.archimate");
+$.fs.writeFile(dir + "/fixtures/junctions-candidates.csv", lines.join("\n") + "\n");
+console.log("Saved fixtures/junctions.archimate + junctions-candidates.csv");
+console.log("=== done ===");

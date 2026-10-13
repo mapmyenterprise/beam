@@ -3,6 +3,7 @@
 //! Reference implementation is Archi (`sources/archi`, see `knowledge/archi-internals/`).
 
 pub mod model;
+pub mod rules;
 pub mod view;
 pub mod xml;
 

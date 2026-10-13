@@ -1,2 +1,3 @@
 # Fixtures are written by real Archi and must stay byte-identical (CRLF on Windows).
 tests/fixtures/*.archimate -text
+tests/fixtures/*.csv -text

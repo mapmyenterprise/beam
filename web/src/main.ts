@@ -25,11 +25,53 @@ const saveBtn = $<HTMLButtonElement>("save");
 
 let model: ArchiModel | null = null;
 let fileName = "model.archimate";
+let invalid = new Set<string>();
+
+interface Issue {
+  relationship_id: string;
+  relationship_kind: string;
+  source_name: string;
+  target_name: string;
+  reason: string;
+}
+
+const REASON_TEXT: Record<string, string> = {
+  "not-allowed": "not allowed between these types",
+  "dangling-reference": "points to a missing concept",
+  "unknown-type": "unknown type",
+  "own-endpoint": "attached to its own endpoint",
+  "junction-indirect": "invalid through the junction",
+  "junction-mixed-types": "mixed relationship types on a junction",
+};
+
+const short = (kind: string) => kind.replace(/Relationship$/, "");
+
+function buildProblems(issues: Issue[]) {
+  if (issues.length === 0) return;
+  const d = document.createElement("details");
+  d.className = "problems";
+  d.open = true;
+  const s = document.createElement("summary");
+  s.textContent = `Problems (${issues.length})`;
+  d.appendChild(s);
+  for (const i of issues) {
+    const div = document.createElement("div");
+    div.className = "problem";
+    div.textContent = `${short(i.relationship_kind)}: ${i.source_name} → ${i.target_name}`;
+    const why = document.createElement("small");
+    why.textContent = REASON_TEXT[i.reason] ?? i.reason;
+    div.appendChild(why);
+    d.appendChild(div);
+  }
+  treeEl.appendChild(d);
+}
 
 function showView(id: string) {
   if (!model) return;
   const view = model.renderView(id) as RenderView;
-  canvas.replaceChildren(renderSvg(view, (n) => (status.textContent = `${n.element_kind ?? n.kind}: ${n.name}`)));
+  canvas.replaceChildren(
+    renderSvg(view, (n) => (status.textContent = `${n.element_kind ?? n.kind}: ${n.name}`), invalid),
+  );
   treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === id));
 }
 
@@ -45,7 +87,7 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, firstView: { id?: str
       parent.appendChild(d);
     } else {
       const div = document.createElement("div");
-      div.className = n.kind === "view" ? "item view" : "item";
+      div.className = n.kind === "view" ? "item view" : invalid.has(n.id) ? "item invalid" : "item";
       div.textContent = n.name || `(${n.kind})`;
       div.title = n.kind;
       div.dataset.id = n.id;
@@ -68,8 +110,12 @@ function load(xml: string, name: string) {
   }
   fileName = name;
   const s = model.summary() as Summary;
-  status.textContent = `${s.name} — ${s.elements} elements, ${s.relationships} relationships, ${s.views} views (format ${s.version ?? "?"})`;
+  const issues = model.validate() as Issue[];
+  invalid = new Set(issues.map((i) => i.relationship_id));
+  status.textContent = `${s.name} — ${s.elements} elements, ${s.relationships} relationships, ${s.views} views (format ${s.version ?? "?"})` +
+    (issues.length ? ` — ⚠ ${issues.length} invalid relationship${issues.length === 1 ? "" : "s"}` : "");
   treeEl.replaceChildren();
+  buildProblems(issues);
   const firstView: { id?: string } = {};
   buildTree(model.tree() as TreeNode[], treeEl, firstView);
   if (firstView.id) showView(firstView.id);
