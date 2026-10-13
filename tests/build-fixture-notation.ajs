@@ -1,0 +1,104 @@
+/*
+ * Visual oracle for Beam's renderer: a model showing every element type (both figure types),
+ * every relationship type (incl. access variants and directed association), groups, notes and
+ * nesting, plus Archi's own renderings of each view.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-notation.ajs
+ *
+ * Output: tests/fixtures/notation.archimate
+ *         tests/fixtures/notation/<view>.png  (Archi raster rendering, scale 1)
+ *         tests/fixtures/notation/<view>.svg  (Archi SVG export)
+ */
+console.log("=== build-fixture-notation ===");
+
+var TYPES = [
+  "resource", "capability", "value-stream", "course-of-action",
+  "business-actor", "business-role", "business-collaboration", "business-interface", "business-process",
+  "business-function", "business-interaction", "business-event", "business-service", "business-object",
+  "contract", "representation", "product",
+  "application-component", "application-collaboration", "application-interface", "application-function",
+  "application-interaction", "application-process", "application-event", "application-service", "data-object",
+  "node", "device", "system-software", "technology-collaboration", "technology-interface", "path",
+  "communication-network", "technology-function", "technology-process", "technology-interaction",
+  "technology-event", "technology-service", "artifact", "equipment", "facility", "distribution-network", "material",
+  "stakeholder", "driver", "assessment", "goal", "outcome", "principle", "requirement", "constraint", "meaning", "value",
+  "work-package", "deliverable", "implementation-event", "plateau", "gap",
+  "grouping", "location", "junction"
+];
+
+function label(type) {
+  return type.split("-").map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
+}
+
+var m = $.model.create("Fixture Notation");
+var els = {};
+TYPES.forEach(function (t) { els[t] = m.createElement(t, t === "junction" ? "" : label(t)); });
+
+// Element grids: 6 columns, default size 120x55 (Junction 15x15, Grouping kept small to fit the grid).
+function grid(name, figureType) {
+  var v = m.createArchimateView(name);
+  TYPES.forEach(function (t, i) {
+    if (figureType === 1 && t === "junction") { return; }
+    var col = i % 6, row = Math.floor(i / 6);
+    var size = t === "junction" ? [15, 15] : [120, 55];
+    var o = v.add(els[t], 20 + col * 150, 20 + row * 80, size[0], size[1]);
+    o.figureType = figureType;
+  });
+  return v;
+}
+var vType0 = grid("Elements type 0", 0);
+var vType1 = grid("Elements type 1", 1);
+
+// Relationships: one row per variant, source at x=20, target at x=360.
+var vRel = m.createArchimateView("Relationships");
+var row = 0;
+function relRow(type, srcType, tgtType, caption, setup) {
+  var s = m.createElement(srcType, label(srcType));
+  var t = m.createElement(tgtType, label(tgtType));
+  var r = m.createRelationship(type, caption, s, t);
+  if (setup) { setup(r); }
+  var y = 20 + row * 75;
+  var ds = vRel.add(s, 20, y, 120, 55);
+  var dt = vRel.add(t, 360, y, 120, 55);
+  vRel.add(r, ds, dt);
+  row++;
+}
+relRow("composition-relationship", "application-component", "application-component", "Composition");
+relRow("aggregation-relationship", "application-component", "application-component", "Aggregation");
+relRow("assignment-relationship", "business-actor", "business-role", "Assignment");
+relRow("realization-relationship", "application-component", "application-service", "Realization");
+relRow("specialization-relationship", "business-actor", "business-actor", "Specialization");
+relRow("serving-relationship", "application-service", "business-process", "Serving");
+relRow("access-relationship", "business-process", "business-object", "Access write", function (r) { r.accessType = "write"; });
+relRow("access-relationship", "business-process", "business-object", "Access read", function (r) { r.accessType = "read"; });
+relRow("access-relationship", "business-process", "business-object", "Access readwrite", function (r) { r.accessType = "readwrite"; });
+relRow("access-relationship", "business-process", "business-object", "Access unspecified", function (r) { r.accessType = "access"; });
+relRow("influence-relationship", "goal", "goal", "Influence", function (r) { r.influenceStrength = "++"; });
+relRow("triggering-relationship", "business-process", "business-process", "Triggering");
+relRow("flow-relationship", "business-process", "business-process", "Flow");
+relRow("association-relationship", "business-actor", "business-object", "Association");
+relRow("association-relationship", "business-actor", "business-object", "Association directed", function (r) { r.associationDirected = true; });
+
+// Misc: group, note, nesting, fill colour, long label wrapping.
+var vMisc = m.createArchimateView("Misc");
+var group = vMisc.createObject("group", 20, 20, 400, 200);
+group.name = "A Group";
+var node = m.createElement("node", "Server with nested");
+var sw = m.createElement("system-software", "OS");
+var dNode = group.add(node, 20, 40, 300, 140);
+dNode.add(sw, 20, 40, 120, 55);
+var note = vMisc.createObject("note", 460, 20, 185, 80);
+note.text = "A note with\ntwo lines";
+var colored = vMisc.add(m.createElement("business-actor", "Coloured fill"), 460, 130, 120, 55);
+colored.fillColor = "#ff9999";
+vMisc.add(m.createElement("application-component", "A much longer label that has to wrap over lines"), 460, 210, 120, 70);
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+m.save(dir + "/fixtures/notation.archimate");
+[["elements-type0", vType0], ["elements-type1", vType1], ["relationships", vRel], ["misc", vMisc]].forEach(function (p) {
+  $.model.renderViewToFile(p[1], dir + "/fixtures/notation/" + p[0] + ".png", "PNG", { scale: 1, margin: 10 });
+  $.model.renderViewToSVG(p[1], dir + "/fixtures/notation/" + p[0] + ".svg", true);
+  console.log("rendered " + p[0]);
+});
+console.log("elements: " + TYPES.length + ", relationship rows: " + row);
+console.log("=== done ===");

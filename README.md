@@ -10,6 +10,8 @@ UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` fo
 > against real Archi) and lists invalid ones. Editing with undo/redo: create elements from a
 > palette, connect (only relationship types Archi allows are offered), move, resize, rename, delete
 > from view or from model (same cascade as Archi, verified against real Archi).
+> Views use the ArchiMate notation as Archi draws it: all 60 element types in both figure types
+> and all relationship notations, compared side by side with renderings from real Archi.
 
 ## Layout
 

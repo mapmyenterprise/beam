@@ -29,6 +29,14 @@ pub struct RenderNode {
     /// Nesting depth; draw in ascending order so parents sit behind children.
     pub depth: u32,
     pub fill_color: Option<String>,
+    pub line_color: Option<String>,
+    pub font_color: Option<String>,
+    /// Archi figure type: 0 = box with corner icon, 1 = full notation shape.
+    pub figure_type: u8,
+    /// `ITextAlignment`: 1 left, 2 center, 4 right (`None` = figure default).
+    pub text_alignment: Option<u8>,
+    /// `ITextPosition`: 0 top, 1 centre, 2 bottom (`None` = figure default).
+    pub text_position: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -39,6 +47,13 @@ pub struct RenderConnection {
     pub relationship_id: Option<String>,
     pub name: String,
     pub points: Vec<(f64, f64)>,
+    pub line_color: Option<String>,
+    /// Access relationship: 0 write (default), 1 read, 2 unspecified (`access`), 3 read/write.
+    pub access_type: u8,
+    /// Directed association.
+    pub directed: bool,
+    /// Influence strength label (`+`, `++`, …).
+    pub strength: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +89,11 @@ impl Rect {
         let s = sx.min(sy).min(1.0);
         (cx + dx * s, cy + dy * s)
     }
+}
+
+/// An attribute not modelled explicitly (kept in `extra_attrs`).
+fn attr(c: &Common, key: &str) -> Option<String> {
+    c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
 }
 
 pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
@@ -125,7 +145,12 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
                 width: rect.w,
                 height: rect.h,
                 depth,
-                fill_color: o.common.extra_attrs.iter().find(|(k, _)| k == "fillColor").map(|(_, v)| v.clone()),
+                fill_color: attr(&o.common, "fillColor"),
+                line_color: attr(&o.common, "lineColor"),
+                font_color: attr(&o.common, "fontColor"),
+                figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
+                text_alignment: attr(&o.common, "textAlignment").and_then(|v| v.parse().ok()),
+                text_position: attr(&o.common, "textPosition").and_then(|v| v.parse().ok()),
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
@@ -186,6 +211,10 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
                 relationship_id: c.archimate_relationship.clone(),
                 name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),
                 points,
+                line_color: attr(&c.common, "lineColor"),
+                access_type: rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0),
+                directed: rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true"),
+                strength: rel.and_then(|r| attr(&r.common, "strength")),
             })
         })
         .collect();

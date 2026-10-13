@@ -11,9 +11,9 @@ async function loadSample(page: Page) {
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
 }
 
-/** Diagram node whose label is exactly `name` (single-line labels). */
+/** Diagram node whose label is exactly `name` (labels may wrap over several text lines). */
 function node(page: Page, name: string) {
-  return page.locator("svg g.node", { has: page.locator("text", { hasText: new RegExp(`^${name}$`) }) });
+  return page.locator(`svg g.node[data-name="${name}"]`);
 }
 
 async function box(page: Page, name: string) {
@@ -51,7 +51,7 @@ async function counts(page: Page) {
 test("renders the sample model", async ({ page }) => {
   await loadSample(page);
   await expect(page.locator("svg g.node")).toHaveCount(11);
-  await expect(page.locator("svg polyline.conn")).toHaveCount(6); // the nested Composition App Server -> Runtime is hidden, as in Archi
+  await expect(page.locator("svg g.conn")).toHaveCount(6); // the nested Composition App Server -> Runtime is hidden, as in Archi
   await expect(node(page, "Shop App")).toBeVisible();
   await expect(page.locator(".problems")).toHaveCount(0);
   await page.screenshot({ path: `${SCREENS}/01-sample.png` });
@@ -150,7 +150,7 @@ test("connect offers only the relationship types Archi allows", async ({ page })
   await expect(menu.locator("button")).toHaveText(["Realization", "Serving", "Triggering", "Flow", "Association"]);
   await menu.locator("button", { hasText: "Realization" }).click();
 
-  await expect(page.locator("svg polyline.conn")).toHaveCount(7);
+  await expect(page.locator("svg g.conn")).toHaveCount(7);
   expect(await counts(page)).toEqual({ elements: 14, relationships: 10 });
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New Realization (Ctrl+Z)");
   await expect(page.locator(".problems")).toHaveCount(0);
@@ -161,7 +161,7 @@ test("delete from view keeps the model, delete from model cascades", async ({ pa
   await node(page, "Order").click();
   await page.keyboard.press("Delete");
   await expect(node(page, "Order")).toHaveCount(0);
-  await expect(page.locator("svg polyline.conn")).toHaveCount(5);
+  await expect(page.locator("svg g.conn")).toHaveCount(5);
   expect(await counts(page)).toEqual({ elements: 13, relationships: 9 });
   await page.keyboard.press("Control+z");
 
@@ -171,12 +171,12 @@ test("delete from view keeps the model, delete from model cascades", async ({ pa
   await page.keyboard.press("Shift+Delete");
   await expect(node(page, "Place Order")).toHaveCount(0);
   expect(await counts(page)).toEqual({ elements: 12, relationships: 5 });
-  await expect(page.locator("svg polyline.conn")).toHaveCount(2);
+  await expect(page.locator("svg g.conn")).toHaveCount(2);
   await page.screenshot({ path: `${SCREENS}/03-after-delete-from-model.png` });
 
   await page.keyboard.press("Control+z");
   expect(await counts(page)).toEqual({ elements: 13, relationships: 9 });
-  await expect(page.locator("svg polyline.conn")).toHaveCount(6);
+  await expect(page.locator("svg g.conn")).toHaveCount(6);
 });
 
 test("rename by double-click", async ({ page }) => {
@@ -224,7 +224,7 @@ test("invalid relationships in a loaded file are listed and drawn red", async ({
   await expect(page.locator("#status")).toContainText("⚠ 1 invalid relationship");
   await expect(page.locator(".problems summary")).toHaveText("Problems (1)");
   await expect(page.locator(".problems")).toContainText("Triggering: Obj → Actor");
-  await expect(page.locator("svg polyline.conn.invalid")).toHaveCount(1);
+  await expect(page.locator("svg g.conn.invalid")).toHaveCount(1);
 });
 
 test("save downloads the edited model and clears the unsaved marker", async ({ page }) => {

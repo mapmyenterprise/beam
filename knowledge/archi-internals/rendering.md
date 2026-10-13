@@ -254,3 +254,18 @@ and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px 
 3. Connection decorations exactly as in the table in §6, plus line curves (r ≤ 14) and line jumps (r = 5), both on by default.
 4. Labels: Segoe UI 9 pt / 12 px, 4 px padding, TOP/CENTER default, clipped connection labels.
 5. Paint all connections after all objects ([diagram-model.md](diagram-model.md) §7).
+
+## 10. Status in Beam (2026-10-13)
+- `web/src/notation/`: all 60 element figures (type 0 body + corner icon, type 1 notation shape,
+  type-1 text areas) translated from `FIG/elements/*Figure.java`; `business.ts` holds the figure
+  classes Archi shares across layers (`shared`), reused by `technology.ts` and `other.ts`.
+- `web/src/render.ts`: per-layer default fills, derived line colour (×0.7f), darker (×0.9f), Segoe UI
+  12 px, 4 px text margin, TOP/CENTER default, icon text inset, soft wrap that splits long words like
+  Draw2d ("Representatio" / "n"); Group tab, Note dog-ear; connection decorations from the Draw2d
+  templates in §6 (incl. access variants, directed association, influence strength); clipped labels.
+- **Visual oracle:** `tests/build-fixture-notation.ajs` has real Archi render 4 views to
+  `tests/fixtures/notation/*.png|svg` (150 % scale on this machine); `web/e2e/notation.spec.ts`
+  screenshots Beam at the same scale. Compared side by side: shapes, icons, text placement match.
+- Known gaps: icons use stroke-width 1 (Archi's 150 % export draws 1-device-px hairlines, so ours look
+  slightly heavier at HiDPI); no line curves/jumps yet; figures that position themselves from the text
+  assume CENTER/TOP; Grouping type 1 tab ignores label width; Junction OR type not drawn.

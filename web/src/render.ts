@@ -1,5 +1,8 @@
-// SVG rendering of a RenderView produced by the Rust core.
-// Colours/line styles approximate Archi's defaults; see knowledge/archi-internals/rendering.md.
+// SVG rendering of a RenderView produced by the Rust core, following Archi's figures
+// (knowledge/archi-internals/rendering.md). Element shapes and icons live in ./notation.
+
+import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
+import { fmt, inner } from "./notation/shapes";
 
 export interface RenderNode {
   id: string;
@@ -14,6 +17,11 @@ export interface RenderNode {
   height: number;
   depth: number;
   fill_color: string | null;
+  line_color: string | null;
+  font_color: string | null;
+  figure_type: number;
+  text_alignment: number | null;
+  text_position: number | null;
 }
 
 export interface RenderConnection {
@@ -23,6 +31,10 @@ export interface RenderConnection {
   relationship_id: string | null;
   name: string;
   points: [number, number][];
+  line_color: string | null;
+  access_type: number;
+  directed: boolean;
+  strength: string | null;
 }
 
 export interface RenderView {
@@ -30,89 +42,6 @@ export interface RenderView {
   name: string;
   nodes: RenderNode[];
   connections: RenderConnection[];
-}
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const LAYER_FILL: [RegExp, string][] = [
-  [/^(Capability|ValueStream|Resource|CourseOfAction)$/, "#f5deaa"],
-  [/^(Business|Contract$|Representation$|Product$)/, "#ffffb5"],
-  [/^(Application|DataObject$)/, "#b5ffff"],
-  [/^(Technology|Node$|Device$|SystemSoftware$|CommunicationNetwork$|Path$|Artifact$|Equipment$|Facility$|DistributionNetwork$|Material$)/, "#c9e7b7"],
-  [/^(Stakeholder|Driver|Assessment|Goal|Outcome|Principle|Requirement|Constraint|Meaning|Value)$/, "#ccccff"],
-  [/^(WorkPackage|ImplementationEvent)$/, "#ffe0e0"],
-  [/^(Deliverable|Plateau|Gap)$/, "#e0ffe0"],
-  [/^Location$/, "#fbb875"],
-];
-
-function defaultFill(n: RenderNode): string {
-  if (n.kind === "Group") return "#d2d7d7";
-  if (n.kind === "Note") return "#ffffff";
-  const k = n.element_kind ?? "";
-  if (k === "Grouping") return "none";
-  return LAYER_FILL.find(([re]) => re.test(k))?.[1] ?? "#ffffff";
-}
-
-interface LineStyle {
-  dash?: string;
-  start?: string;
-  end?: string;
-}
-
-const LINE_STYLE: Record<string, LineStyle> = {
-  CompositionRelationship: { start: "diamond-filled" },
-  AggregationRelationship: { start: "diamond-hollow" },
-  AssignmentRelationship: { start: "dot", end: "arrow-filled" },
-  RealizationRelationship: { dash: "4 3", end: "triangle-hollow" },
-  ServingRelationship: { end: "arrow-open" },
-  AccessRelationship: { dash: "2 2", end: "arrow-open-small" },
-  InfluenceRelationship: { dash: "6 3", end: "arrow-open" },
-  TriggeringRelationship: { end: "arrow-filled" },
-  FlowRelationship: { dash: "6 3", end: "arrow-filled" },
-  SpecializationRelationship: { end: "triangle-hollow" },
-  AssociationRelationship: {},
-};
-
-function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const e = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-}
-
-function markers(): SVGDefsElement {
-  const defs = el("defs", {});
-  const add = (id: string, path: string, fill: string, refX: number, w = 12, h = 10) => {
-    const m = el("marker", { id, viewBox: `0 0 ${w} ${h}`, refX, refY: h / 2, markerWidth: w, markerHeight: h, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" });
-    m.appendChild(el("path", { d: path, fill, stroke: "#000" }));
-    defs.appendChild(m);
-  };
-  add("diamond-filled", "M0,5 L6,1 L12,5 L6,9 Z", "#000", 0);
-  add("diamond-hollow", "M0,5 L6,1 L12,5 L6,9 Z", "#fff", 0);
-  add("dot", "M1,5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0", "#000", 1);
-  add("arrow-filled", "M0,0 L12,5 L0,10 Z", "#000", 12);
-  add("arrow-open", "M0,0 L12,5 L0,10", "none", 12);
-  add("arrow-open-small", "M0,1 L8,5 L0,9", "none", 8);
-  add("triangle-hollow", "M0,0 L12,5 L0,10 Z", "#fff", 12);
-  return defs;
-}
-
-/** Word-wrap a label into lines that fit `width` (rough char-width estimate). */
-function wrap(text: string, width: number): string[] {
-  const maxChars = Math.max(4, Math.floor(width / 6.5));
-  const lines: string[] = [];
-  for (const para of text.split(/\r?\n/)) {
-    let line = "";
-    for (const word of para.split(/\s+/)) {
-      if (line && (line + " " + word).length > maxChars) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = line ? line + " " + word : word;
-      }
-    }
-    lines.push(line);
-  }
-  return lines;
 }
 
 export interface RenderOptions {
@@ -129,6 +58,255 @@ export interface RenderOptions {
 
 export const HANDLE = 8;
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Archi default view font: Segoe UI 9 pt = 12 px at 96 DPI (FontFactory).
+const FONT = `12px "Segoe UI", system-ui, sans-serif`;
+const LINE_HEIGHT = 16;
+const TEXT_MARGIN = 4;
+const ALIGN_LEFT = 1;
+const ALIGN_CENTER = 2;
+const ALIGN_RIGHT = 4;
+const POS_TOP = 0;
+const POS_CENTRE = 1;
+
+function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
+/** Parse figure markup (strings from ./notation) into a group. */
+function markup(svg: string): SVGGElement {
+  const g = el("g", {});
+  g.innerHTML = svg;
+  return g;
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(s: string): number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return s.length * 6.5;
+  measureCtx.font = FONT;
+  return measureCtx.measureText(s).width;
+}
+
+/** Soft word wrap like Draw2d's TextFlow: break at spaces, split words that don't fit. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const para of text.split(/\r?\n/)) {
+    let line = "";
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (textWidth(candidate) <= width || !line) {
+        line = candidate;
+      } else {
+        lines.push(line);
+        line = word;
+      }
+      // A single word wider than the box is broken by characters ("Representatio" / "n").
+      while (textWidth(line) > width && line.length > 1) {
+        let cut = line.length - 1;
+        while (cut > 1 && textWidth(line.slice(0, cut)) > width) cut--;
+        lines.push(line.slice(0, cut));
+        line = line.slice(cut);
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function drawText(g: SVGGElement, text: string, area: Box, align: number, position: number, color: string) {
+  if (!text) return;
+  const box = { x: area.x + TEXT_MARGIN, y: area.y + TEXT_MARGIN, width: area.width - 2 * TEXT_MARGIN, height: area.height - 2 * TEXT_MARGIN };
+  const lines = wrap(text, Math.max(box.width, 1));
+  const total = lines.length * LINE_HEIGHT;
+  const top = position === POS_TOP ? box.y : position === POS_CENTRE ? box.y + (box.height - total) / 2 : box.y + box.height - total;
+  const anchor = align === ALIGN_LEFT ? "start" : align === ALIGN_RIGHT ? "end" : "middle";
+  const x = align === ALIGN_LEFT ? box.x : align === ALIGN_RIGHT ? box.x + box.width : box.x + box.width / 2;
+  lines.forEach((line, i) => {
+    const t = el("text", { x: fmt(x), y: fmt(top + i * LINE_HEIGHT + 12), "text-anchor": anchor, fill: color });
+    t.textContent = line;
+    g.appendChild(t);
+  });
+}
+
+// ── non-ArchiMate figures ──
+
+function groupFigure(n: RenderNode, c: Colors): string {
+  // GroupFigure TABBED: tab = max(w/2, textWidth + 8) capped at w, height max(18, font height).
+  const r = inner(n);
+  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.name) + 8));
+  const tabH = 18;
+  return (
+    `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(tabW)}" height="${tabH}" fill="${c.darker}" stroke="${c.line}"/>` +
+    `<rect x="${fmt(r.x)}" y="${fmt(r.y + tabH)}" width="${fmt(r.width)}" height="${fmt(r.height - tabH)}" fill="${c.fill}" stroke="${c.line}"/>`
+  );
+}
+
+function noteFigure(n: RenderNode, c: Colors): string {
+  // NoteFigure DOGEAR: bottom-right corner cut by 13 px.
+  const r = inner(n);
+  const x2 = r.x + r.width;
+  const y2 = r.y + r.height;
+  return `<path d="M${fmt(r.x)},${fmt(r.y)} H${fmt(x2)} V${fmt(y2 - 13)} L${fmt(x2 - 13)},${fmt(y2)} H${fmt(r.x)} Z" fill="${c.fill}" stroke="${c.line}"/>`;
+}
+
+function drawNode(n: RenderNode, hasChildren: boolean): SVGGElement {
+  const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name });
+  const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
+  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: "#000000" };
+  const fontColor = n.font_color ?? "#000000";
+
+  if (n.element_kind === "Junction") {
+    g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: n.fill_color ?? "#000000" }));
+    return g;
+  }
+  if (n.kind === "Group") {
+    g.appendChild(markup(groupFigure(n, colors)));
+    drawText(g, n.name, { x: n.x, y: n.y - 1, width: n.width, height: 18 }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor);
+    return g;
+  }
+  if (n.kind === "Note") {
+    g.appendChild(markup(noteFigure(n, colors)));
+    drawText(g, n.name, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor);
+    return g;
+  }
+
+  const fig = figureFor(n.element_kind ?? "");
+  const type1 = n.figure_type === 1 && fig.body1 !== undefined;
+  let svg = type1 ? fig.body1!(n, colors) : fig.body0(n, colors);
+  if (!type1 && fig.icon) svg += fig.icon(n, colors);
+  g.appendChild(markup(svg));
+
+  const leftByDefault = n.element_kind === "Grouping";
+  const align = n.text_alignment ?? (leftByDefault ? ALIGN_LEFT : ALIGN_CENTER);
+  const position = n.text_position ?? POS_TOP;
+  let area: Box = { x: n.x, y: n.y, width: n.width, height: n.height };
+  if (type1) {
+    area = fig.text1?.(area) ?? area;
+  } else if (fig.icon && position === POS_TOP) {
+    // calculateTextControlBounds: keep text clear of the corner icon.
+    const inset = (fig.iconOffset ?? 20) - 4;
+    if (align === ALIGN_CENTER) area = { ...area, x: area.x + inset, width: area.width - 2 * inset };
+    else area = { ...area, width: area.width - inset };
+  }
+  // A container's label stays at the top; that is Archi's default anyway (TOP).
+  void hasChildren;
+  drawText(g, n.name, area, align, position, fontColor);
+  return g;
+}
+
+// ── connections ──
+
+type Pt = [number, number];
+
+/**
+ * Draw2d decoration: `template` points (x ≤ 0 points back along the line) scaled by `scale`,
+ * placed at `tip` and rotated to face away from `ref` (the neighbouring point).
+ */
+function decoration(tip: Pt, ref: Pt, template: Pt[], scale: Pt): Pt[] {
+  const angle = Math.atan2(tip[1] - ref[1], tip[0] - ref[0]);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return template.map(([x, y]) => {
+    const sx = x * scale[0];
+    const sy = y * scale[1];
+    return [tip[0] + sx * cos - sy * sin, tip[1] + sx * sin + sy * cos];
+  });
+}
+
+const ARROW: Pt[] = [[0, 0], [-1, 1], [-1, -1]]; // Draw2d TRIANGLE_TIP
+const DIAMOND: Pt[] = [[0, 0], [-2, 2], [-4, 0], [-2, -2]];
+
+const polygon = (pts: Pt[], fill: string, stroke: string) =>
+  `<polygon points="${pts.map((p) => p.map(fmt).join(",")).join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+const polyline = (pts: Pt[], stroke: string) =>
+  `<polyline points="${pts.map((p) => p.map(fmt).join(",")).join(" ")}" fill="none" stroke="${stroke}" stroke-width="1"/>`;
+
+interface ConnStyle {
+  dash?: string;
+  source?: (tip: Pt, ref: Pt, color: string) => string;
+  target?: (tip: Pt, ref: Pt, color: string) => string;
+}
+
+const filledArrow = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [7, 3]), color, color);
+const openArrow = (tip: Pt, ref: Pt, color: string) => polyline(decoration(tip, ref, [[-1, 1], [0, 0], [-1, -1]], [7, 3]), color);
+const hollowTriangle = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [10, 7]), "#ffffff", color);
+const diamond = (hollow: boolean) => (tip: Pt, ref: Pt, color: string) =>
+  polygon(decoration(tip, ref, DIAMOND, [5, 3]), hollow ? "#ffffff" : color, color);
+const ball = (tip: Pt, ref: Pt, color: string) => {
+  // BallEndpoint: radius 3, centre pulled back 3 px from the end.
+  const [cx, cy] = decoration(tip, ref, [[-3, 0]], [1, 1])[0];
+  return `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="3" fill="${color}" stroke="${color}"/>`;
+};
+const halfArrow = (tip: Pt, ref: Pt, color: string) => polyline(decoration(tip, ref, [[-1, -1], [0, 0]], [9, 4]), color);
+
+function connectionStyle(c: RenderConnection): ConnStyle {
+  switch (c.relationship_kind) {
+    case "CompositionRelationship": return { source: diamond(false) };
+    case "AggregationRelationship": return { source: diamond(true) };
+    case "AssignmentRelationship": return { source: ball, target: filledArrow };
+    case "RealizationRelationship": return { dash: "2 2", target: hollowTriangle };
+    case "SpecializationRelationship": return { target: hollowTriangle };
+    case "ServingRelationship": return { target: openArrow };
+    case "AccessRelationship": {
+      // IAccessRelationship: 0 write (default), 1 read, 2 unspecified, 3 read/write.
+      const read = c.access_type === 1 || c.access_type === 3;
+      const write = c.access_type === 0 || c.access_type === 3;
+      return { dash: "2 2", source: read ? openArrow : undefined, target: write ? openArrow : undefined };
+    }
+    case "InfluenceRelationship": return { dash: "6 3", target: openArrow };
+    case "TriggeringRelationship": return { target: filledArrow };
+    case "FlowRelationship": return { dash: "6 3", target: filledArrow };
+    case "AssociationRelationship": return { target: c.directed ? halfArrow : undefined };
+    default: return {};
+  }
+}
+
+function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolean, selected: boolean) {
+  const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.line_color ?? "#000000";
+  const style = connectionStyle(c);
+  const pts = c.points as Pt[];
+  const points = pts.map((p) => p.map(fmt).join(",")).join(" ");
+  const g = el("g", { class: ["conn", invalid ? "invalid" : "", selected ? "selected" : ""].filter(Boolean).join(" ") });
+  const line = el("polyline", { points, fill: "none", stroke: color, "stroke-width": invalid || selected ? 2 : 1 });
+  if (style.dash) line.setAttribute("stroke-dasharray", style.dash);
+  g.appendChild(line);
+  let deco = "";
+  if (style.source && pts.length > 1) deco += style.source(pts[0], pts[1], color);
+  if (style.target && pts.length > 1) deco += style.target(pts[pts.length - 1], pts[pts.length - 2], color);
+  if (deco) g.appendChild(markup(deco));
+  svg.appendChild(g);
+
+  // Wide transparent twin for easier clicking.
+  const hit = el("polyline", { class: "conn-hit", points, "data-id": c.id });
+  const title = el("title", {});
+  title.textContent = (invalid ? "Invalid: " : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
+  hit.appendChild(title);
+  svg.appendChild(hit);
+
+  // Label at the middle of the polyline (ConnectionLocator MIDDLE); influence appends its strength.
+  let text = c.name;
+  if (c.strength && !text.includes(c.strength)) text = text ? `${text} ${c.strength}` : c.strength;
+  if (text) {
+    const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    let half = lengths.reduce((a, b) => a + b, 0) / 2;
+    let i = 0;
+    while (i < lengths.length - 1 && half > lengths[i]) half -= lengths[i++];
+    const f = lengths[i] ? half / lengths[i] : 0;
+    const mx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+    const my = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+    // CLIPPED label strategy: the line is cut where the label sits.
+    const w = textWidth(text) + 2;
+    g.appendChild(el("rect", { x: fmt(mx - w / 2), y: fmt(my - 8), width: fmt(w), height: 16, fill: "#ffffff", class: "label-bg" }));
+    const t = el("text", { x: fmt(mx), y: fmt(my + 4), "text-anchor": "middle", fill: "#000000" });
+    t.textContent = text;
+    g.appendChild(t);
+  }
+}
+
 /** Draws a view. Hit-testing relies on `data-id` (nodes, connections) and `data-handle` (resize). */
 export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGElement {
   const invalid = opts.invalid ?? new Set<string>();
@@ -136,54 +314,21 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   const maxX = Math.max(opts.minWidth ?? 400, ...view.nodes.map((n) => n.x + n.width + 200));
   const maxY = Math.max(opts.minHeight ?? 300, ...view.nodes.map((n) => n.y + n.height + 200));
   const svg = el("svg", { width: maxX, height: maxY, viewBox: `0 0 ${maxX} ${maxY}` });
-  svg.appendChild(markers());
 
   const nodes = [...view.nodes].sort((a, b) => a.depth - b.depth);
   const hasChildren = new Set(nodes.map((n) => n.parent_id).filter((p): p is string => p !== null));
   for (const n of nodes) {
-    const g = el("g", { class: "node", "data-id": n.id });
-    if (n.element_kind === "Junction") {
-      g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: "#000" }));
-    } else {
-      g.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height, fill: n.fill_color ?? defaultFill(n), rx: n.kind === "Note" ? 0 : 2 }));
-      // Containers put the label at the top; leaf figures centre it.
-      const top = n.kind === "Group" || hasChildren.has(n.id);
-      const lines = wrap(n.name, n.width - 8);
-      const lineH = 15;
-      const y0 = top || n.kind === "Note" ? n.y + 16 : n.y + n.height / 2 - ((lines.length - 1) * lineH) / 2 + 4;
-      lines.forEach((line, i) => {
-        const t = el("text", { x: n.kind === "Note" ? n.x + 6 : n.x + n.width / 2, y: y0 + i * lineH, "text-anchor": n.kind === "Note" ? "start" : "middle" });
-        t.textContent = line;
-        g.appendChild(t);
-      });
-    }
-    if (n.id === opts.connectSource) g.classList.add("connect-source");
-    svg.appendChild(g);
+    svg.appendChild(drawNode(n, hasChildren.has(n.id)));
   }
 
+  // Archi paints all connections after all objects.
   for (const c of view.connections) {
-    const style = LINE_STYLE[c.relationship_kind ?? ""] ?? {};
-    const isInvalid = c.relationship_id !== null && invalid.has(c.relationship_id);
-    const points = c.points.map((p) => p.join(",")).join(" ");
-    const cls = ["conn", isInvalid ? "invalid" : "", selected.has(c.id) ? "selected" : ""].filter(Boolean).join(" ");
-    const attrs: Record<string, string> = { class: cls, points };
-    if (style.dash) attrs["stroke-dasharray"] = style.dash;
-    if (style.start) attrs["marker-start"] = `url(#${style.start})`;
-    if (style.end) attrs["marker-end"] = `url(#${style.end})`;
-    svg.appendChild(el("polyline", attrs));
-    // Wide transparent twin for easier clicking.
-    const hit = el("polyline", { class: "conn-hit", points, "data-id": c.id });
-    const title = el("title", {});
-    title.textContent = (isInvalid ? "Invalid: " : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
-    hit.appendChild(title);
-    svg.appendChild(hit);
-    if (c.name) {
-      const mid = c.points[Math.floor(c.points.length / 2) - (c.points.length % 2 === 0 ? 1 : 0)];
-      const next = c.points[Math.min(c.points.indexOf(mid) + 1, c.points.length - 1)];
-      const t = el("text", { x: (mid[0] + next[0]) / 2, y: (mid[1] + next[1]) / 2 - 4, "text-anchor": "middle" });
-      t.textContent = c.name;
-      svg.appendChild(t);
-    }
+    drawConnection(svg, c, c.relationship_id !== null && invalid.has(c.relationship_id), selected.has(c.id));
+  }
+
+  const source = nodes.find((n) => n.id === opts.connectSource);
+  if (source) {
+    svg.appendChild(el("rect", { class: "connect-outline", x: source.x - 2, y: source.y - 2, width: source.width + 4, height: source.height + 4 }));
   }
 
   // Selection outlines on top; a resize handle when exactly one object is selected.
