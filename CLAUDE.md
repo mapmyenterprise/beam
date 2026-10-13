@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+## What this is
+**Beam**: a web ArchiMate modeller. Rust core (`crates/archimate-core`) compiled to WASM
+(`crates/archimate-wasm`, wasm-bindgen), Vite + TypeScript UI (`web/`) rendering views as SVG.
+**Archi** (Eclipse/EMF desktop tool) is the reference implementation; real Archi run headless via
+jArchi is the **test oracle**.
+
+## Sources of truth
+- `knowledge/archi-internals/`: how Archi works, with citations into `sources/`. Read the
+  relevant file **before** implementing a model, file-format, rendering or editing feature.
+- `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`: read-only
+  shallow clones (gitignored, `tools/clone-sources.ps1`). Never edit them.
+- When the source and the knowledge files disagree, the source wins: fix the knowledge file.
+- `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
+
+## Rust/WASM rules
+- `archimate-core` stays free of WASM/JS dependencies, so it can be tested with plain `cargo test`.
+- **Lossless I/O:** anything not modelled goes into `extra_attrs` / `extra_children`. A load/save
+  round trip of an Archi file must reproduce the same XML tree (attribute order aside);
+  `crates/archimate-core/tests/roundtrip.rs` checks this.
+- Follow Archi's naming: xsi:type names (`DiagramObject`, `Note`, `Group`, `Connection`) and EMF
+  feature order on write.
+- The JS boundary passes plain objects (serde-wasm-bindgen, maps as objects). Keep the model on
+  the Rust side.
+- Toolchain on this machine: `stable-x86_64-pc-windows-gnu` (no Visual Studio), target
+  `wasm32-unknown-unknown`. wasm-pack is an npm devDependency of `web/` (`cargo install wasm-pack` fails on GNU: no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+
+## Commands
+```sh
+cargo test
+cd web && npm run dev        # wasm-pack (dev) + vite
+cd web && npm run build      # wasm-pack (release) + tsc + vite build
+```
+
+## Oracle workflow (jArchi, headless)
+```powershell
+powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
+  -Script "tests\<name>.ajs" [-Model "<file>.archimate"] -TimeoutSec 180
+```
+- To add a fixture, write a `tests/build-fixture-*.ajs` that builds the case with the jArchi API and
+  saves to `tests/fixtures/`, run it, commit the output, and add a Rust test that reads it.
+- To verify output, have Beam write a file, then load it in Archi with a probe script. Archi must
+  accept it and report the expected contents.
+- Archi rejects invalid ArchiMate relationships in `createRelationship`. Treat that as the
+  specification (`knowledge/archi-internals/relationship-rules.md`).
+- For jArchi script work, use the `jarchi-specialist` agent and the `jarchi-*` skills. Read
+  `knowledge/jarchi-vs-javascript.md`, `engines-nashorn-vs-graal.md`, `headless-cli.md`, `error-log.md`.
+
+## Golden rules for jArchi scripts
+1. No Node/browser APIs in `.ajs` (no `require`, `fetch` or `setTimeout`). Use the jArchi globals and `Java.type`.
+2. Headless-safe: no `selection`, no GUI dialogs (they hang the CLI until timeout).
+3. Engine-portable: no `for each`, no `with`, no Nashorn-only builtins.
+4. Write only to `tests/models/` (gitignored sandbox) or `tests/fixtures/` (committed fixtures).
+5. Clear a specialization with `null`, never `""`.
+6. Any traversal over composition relationships carries a visited set (self-loops exist).
+7. Close the Archi GUI before a headless run (workspace lock).
+
+## Every error becomes knowledge
+When something fails (a jArchi script, an Archi quirk, a format surprise), fix it, then add an
+entry to `knowledge/error-log.md` and harden the matching knowledge file. Format and modelling
+findings go into `knowledge/archi-internals/`.

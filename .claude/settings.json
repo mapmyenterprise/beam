@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -ExecutionPolicy Bypass -File \"tools\\run-jarchi.ps1\"*)",
+      "Bash(powershell -File \"tools\\run-jarchi.ps1\"*)",
+      "Read(//C/Users/Peter Steinbacher/Documents/Archi/**)",
+      "Bash(git status*)",
+      "Bash(git add*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ],
+    "deny": []
+  }
+}

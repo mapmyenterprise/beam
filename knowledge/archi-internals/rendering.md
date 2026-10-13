@@ -1,0 +1,256 @@
+# Archi rendering (figures, colours, fonts, connection decorations)
+
+Reference: Archi `release_5.10.0`. Paths are relative to `sources/`.
+`ED = archi/com.archimatetool.editor/src/com/archimatetool/editor`, `FIG = ED/diagram/figures`.
+Archi draws with GEF/Draw2d on SWT `Graphics`. Draw2d classes (`PolygonDecoration`,
+`PolylineDecoration`, `ChopboxAnchor`, `XYLayout`, `TextFlow`) are **not** in `sources/`, so their
+defaults below come from Draw2d's documented behaviour and are marked *(Draw2d)*.
+Model side (bounds, bendpoints, z-order): [diagram-model.md](diagram-model.md).
+
+## 1. Figure lookup
+
+The element/relationship → figure class mapping lives in each UI provider's `createEditPart()`
+(`ED/ui/factory/**/<Type>UIProvider.java`, e.g. `AbstractServiceUIProvider` →
+`new ArchimateElementEditPart(ServiceFigure.class)`).
+
+| Figure (`FIG/elements/`) | Used for |
+|---|---|
+| `ServiceFigure`, `ProcessFigure`, `FunctionFigure`, `InteractionFigure`, `EventFigure`, `InterfaceFigure`, `CollaborationFigure` | all Business/Application/Technology variants (via `Abstract*UIProvider`) |
+| `ObjectFigure` | BusinessObject, DataObject. `ContractFigure` extends it |
+| `ApplicationComponentFigure`, `ArtifactFigure`, `NodeFigure`, `DeviceFigure`, `SystemSoftwareFigure`, `CommunicationNetworkFigure`, `PathFigure`, `EquipmentFigure`, `FacilityFigure`, `DistributionNetworkFigure`, `MaterialFigure` | one each |
+| `BusinessActorFigure`, `BusinessRoleFigure`, `ProductFigure`, `RepresentationFigure`, `LocationFigure`, `GroupingFigure`, `JunctionFigure` | one each |
+| `StakeholderFigure`, `DriverFigure`, `AssessmentFigure`, `GoalFigure`, `OutcomeFigure`, `PrincipleFigure`, `RequirementFigure`, `ConstraintFigure`, `MeaningFigure`, `ValueFigure` | motivation (`AbstractMotivationFigure`) |
+| `ResourceFigure`, `CapabilityFigure`, `ValueStreamFigure`, `CourseOfActionFigure` | strategy |
+| `WorkPackageFigure`, `DeliverableFigure`, `PlateauFigure`, `GapFigure` (+ `EventFigure` for ImplementationEvent) | implementation & migration |
+| `FIG/diagram/GroupFigure`, `NoteFigure`, `DiagramModelReferenceFigure`, `DiagramImageFigure`, `LegendFigure` | non-ArchiMate objects |
+| `FIG/connections/*ConnectionFigure`, `FIG/diagram/LineConnectionFigure` | relationships / plain connections |
+
+## 2. Default sizes
+
+| What | Value | Source |
+|---|---|---|
+| ArchiMate element | 120 × 55 (prefs `DEFAULT_ARCHIMATE_FIGURE_WIDTH/HEIGHT`) | `ED/preferences/PreferenceInitializer.java`, `AbstractArchimateElementUIProvider#getDefaultUserPreferenceSize` |
+| Base fallback | 120 × 55 | `ED/ui/factory/IGraphicalObjectUIProvider.java#defaultSize()` |
+| Function / Principle, figure type 1 | `min(w,h)` square = 55 × 55 | `AbstractFunctionUIProvider`, `PrincipleUIProvider` |
+| Junction 15×15 · Group/Grouping 400×140 · Note 185×80 · Legend 210×320 · Image 200×150 · Diagram ref 120×55 | | see [diagram-model.md](diagram-model.md) §3 |
+
+Size resolution for `-1` bounds: `AbstractDiagramModelObjectFigure#getDefaultSize` (diagram-model.md §3).
+
+## 3. Colours
+
+### 3.1 Default fill colour
+
+Lookup order (`ED/ui/ColorFactory.java#getDefaultFillColor`):
+1. the object's `fillColor` attribute (`"#rrggbb"`, parsed by `convertStringToRGB`);
+2. the user preference `"defaultFillColor" + eClass.getName()`;
+3. the preference *default* (a product customisation file);
+4. `IGraphicalObjectUIProvider#getDefaultColor()`, else white.
+
+| Group | RGB | Hex | Element types (provider → constant in `AbstractArchimateElementUIProvider`) |
+|---|---|---|---|
+| Business | 255,255,181 | `#ffffb5` | Actor, Role, Collaboration, Interface, Process, Function, Interaction, Event, Service, Object, Contract, Representation, Product |
+| Application | 181,255,255 | `#b5ffff` | Component, Collaboration, Interface, Function, Interaction, Process, Event, Service, DataObject |
+| Technology (incl. physical) | 201,231,183 | `#c9e7b7` | Node, Device, SystemSoftware, TechCollaboration/Interface/Path/CommunicationNetwork, Tech Function/Process/Interaction/Event/Service, Artifact, Equipment, Facility, DistributionNetwork, Material |
+| Motivation | 204,204,255 | `#ccccff` | Stakeholder, Driver, Assessment, Goal, Outcome, Principle, Requirement, Constraint, Meaning, Value |
+| Strategy | 245,222,170 | `#f5deaa` | Resource, Capability, ValueStream, CourseOfAction |
+| Impl & Migration | 255,224,224 | `#ffe0e0` | WorkPackage, Deliverable, ImplementationEvent, Plateau, Gap |
+| Location | 237,207,226 | `#edcfe2` | `LocationUIProvider.defaultColor` |
+| Grouping | 255,255,255 | `#ffffff` | `GroupingUIProvider.defaultColor` |
+| Junction | 0,0,0 | `#000000` | `JunctionUIProvider#getDefaultColor` (fill **and** line black) |
+| Group (visual) | 210,215,215 | `#d2d7d7` | `diagram/GroupUIProvider` |
+| Diagram reference | 220,235,235 | `#dcebeb` | `diagram/DiagramModelReferenceUIProvider` |
+| Note, Image, other | 255,255,255 | `#ffffff` | `AbstractGraphicalObjectUIProvider.defaultColor` |
+
+Line 31 of `AbstractArchimateElementUIProvider.java` is empty: there's no separate "physical" colour.
+
+### 3.2 Line colours
+
+- **Elements** (`AbstractDiagramModelObjectFigure#getLineColor`): if `deriveElementLineColor` (feature,
+  default **true**; pref `DERIVE_ELEMENT_LINE_COLOR` true) → `ColorFactory.getDerivedLineColor(fill)`:
+  ```java
+  float contrastFactor = 0.7f;
+  new RGB((int)(r * contrastFactor), (int)(g * contrastFactor), (int)(b * contrastFactor));
+  ```
+  Otherwise use `lineColor`, then the preference `DEFAULT_ELEMENT_LINE_COLOR`, then the provider's
+  `getDefaultLineColor()` = **(92,92,92)** (`AbstractGraphicalObjectUIProvider.defaultLineColor`).
+  Junction gives black.
+- **Connections** (`AbstractDiagramConnectionFigure#setLineColor`): use `lineColor`, then the
+  preference `DEFAULT_CONNECTION_LINE_COLOR`, then the provider value = **black**
+  (`AbstractArchimateRelationshipUIProvider`, `DiagramConnectionUIProvider`). A selected or
+  feedback connection is drawn in `(0,0,255)` with width+1, but only when pref
+  `SHOW_SELECTED_CONNECTIONS` is on (default false).
+- Derived line colours with Java float math (I checked these by evaluating the same float-precision
+  expression): business `#b2b27e`, application `#7eb2b2`, technology `#8ca180`,
+  motivation `#8e8eb2`, strategy `#ab9b77`, impl/migration `#b29c9c`, location `#a5909e`,
+  white `#b2b2b2`, group `#939696`, diagram ref `#9aa4a4`.
+- **Darker shade** for secondary faces (component nubs, node box side, group tab):
+  `ColorFactory.getDarkerColor(c)` = each channel `(int)(c * 0.9f)`.
+- **Font colour**: `fontColor` or black for figures and connection labels (`setFontColor`, `setLabelFontColor`).
+- **Icon colour**: feature `iconColor` or black. Light grey when disabled (`getIconColor`).
+
+### 3.3 Alpha and gradient
+
+- `alpha` (fill, 0–255, default 255) and `lineAlpha` (feature, default 255) feed `graphics.setAlpha(...)`
+  before fill and outline respectively, e.g. `FIG/RectangleFigureDelegate.java#fill/#drawOutline`.
+  Viewpoint-ghosted (disabled) figures use `min(100, alpha)` fill alpha and lineAlpha 100
+  (`AbstractDiagramModelObjectFigure#getAlpha/#getLineAlpha`). The icon image is always drawn at alpha 255.
+- `gradient` (feature, default `-1` none, pref `DEFAULT_GRADIENT`): `FIG/FigureUtils.java#createGradient`
+  makes a linear gradient from the fill colour to **white**, with the same alpha at both ends. The far
+  end is pushed 15 % beyond the figure so it never reaches pure white:
+
+| value | Direction | from → to |
+|---|---|---|
+| 0 | TOP | `(x, y)` → `(x, bottom + 0.15·h)` |
+| 1 | LEFT | `(x, y)` → `(right + 0.15·w, y)` |
+| 2 | RIGHT | `(right, y)` → `(x − 0.15·w, y)` |
+| 3 | BOTTOM | `(x, bottom)` → `(x, y − 0.15·h)` |
+
+SVG: `<linearGradient gradientUnits="userSpaceOnUse">` with these coordinates, `stop-color` fill → `#fff`.
+
+### 3.4 Outline offset, line width and line style
+
+- `AbstractDiagramModelObjectFigure#applyLineWidthOffset`: on screen at 100 % with width 1 the rect is
+  shrunk by `(-1,-1)`, so the outline sits inside `[x, x+w-1]`. For even widths it shrinks by `w/2`.
+  For odd widths >1 it translates by `w/2` and resizes by `-w`. For non-SWT graphics (the SVG export)
+  it does nothing. In SVG, use `x+0.5, y+0.5, w-1, h-1` for a 1-px stroke.
+- Element `lineStyle` (`setLineStyle`): solid; dashed `[8,4]`; dotted `[2,4]`; `NONE (3)` = no outline.
+  `GroupingUIProvider` defaults it to **dashed**. Everything else defaults to solid
+  (`AbstractGraphicalObjectUIProvider#getDefaultFeatureValue`).
+- `lineWidth` (default 1) applies to both elements and connections.
+
+## 4. Figure types (alternate figures) and corner icons
+
+`IDiagramModelArchimateObject.getType()` (0 or 1) chooses the shape. Every element provider has
+`hasAlternateFigure() == true` (`AbstractArchimateElementUIProvider`). Pattern
+(`FIG/elements/NodeFigure.java`):
+```java
+public IFigureDelegate getFigureDelegate() {
+    return getDiagramModelArchimateObject().getType() == 0 ? fFigureDelegate1 /*Rectangle*/ : fFigureDelegate2 /*Box*/;
+}
+protected void drawFigure(Graphics g) { super.drawFigure(g); if(type == 0) drawIcon(g); }
+public int getIconOffset() { return type == 0 ? 20 : 0; }   // text inset for the icon
+```
+- **Type 0** = "box with small icon": a rectangle (`RectangleFigureDelegate`) or a rounded rectangle
+  with arc 20×20 (`RoundedRectangleFigureDelegate`: Process, Function, Event, Service, Capability,
+  CourseOfAction). Motivation elements use the cut-corner octagon from
+  `AbstractMotivationFigure#createFigurePath` (INSET = 10). The type-specific glyph is drawn in the top-right corner.
+- **Type 1** = the full ArchiMate notation shape, for example `BoxFigureDelegate` (Node: a 3-D box with
+  `EDGE_SIZE = 14` and the darker colour on the top and right faces), `ServiceFigureDelegate` (a "pill" with
+  `arc = (min(h, 0.8·w), h)`), `ProcessFigureDelegate`, `CylinderFigureDelegate` (Role),
+  `ParallelogramFigureDelegate` (Constraint), `ApplicationComponentFigure` (custom path: body indented by 10, two
+  20×13 nubs at y+10 and y+30 filled with the darker colour).
+  Exceptions: Grouping type 0 = rectangle, type 1 = tabbed. Junction has no types.
+- **Corner icons are vector glyphs, not bitmaps.** Each figure has a static `IIconDelegate.drawIcon(graphics, fg, bg, Point origin)`,
+  and the origin comes from `getIconOrigin()`, e.g. ApplicationComponent `(right-14, y+19)`,
+  BusinessActor `(right-11, y+4)`, Node `(right-18, y+8)`, Service `(right-20, y+7)`, Process `(right-18, y+10)`.
+  Glyphs use line width 1, antialiasing and the icon colour. Copy the path code per figure from
+  `FIG/elements/*Figure.java` (`iconDelegate` field). The same delegates draw the relationship icons
+  (`FIG/connections/*#getIconDelegate`, 13×13 px).
+- The PNG icons in `archi/com.archimatetool.editor/img/archimate/*.png` (+ `@2x`) belong to the
+  palette, the model tree and the legend (`ED/ui/IArchiImages.java`, `ARCHIMATE_IMGPATH = "img/archimate/"`).
+  They don't appear on the canvas.
+- The user image (`imagePath`, `imagePosition`) is drawn by `FIG/IconicDelegate.java#drawIcon`. It's clipped
+  to the figure, uses the 3×3 positions with offsets, and `FILL` (9) scales it to cover the figure (aspect fill, centred).
+- Feature `iconVisible`: 0 = show the glyph only if there's no image, 1 = always, 2 = never (`isIconVisible`).
+
+## 5. Text
+
+- Constants: `ITextPosition` TOP 0 / CENTRE 1 / BOTTOM 2. `ITextAlignment` LEFT 1 / CENTER 2 / RIGHT 4.
+- Defaults: elements use CENTER + TOP (prefs `DEFAULT_ARCHIMATE_FIGURE_TEXT_ALIGNMENT/POSITION`).
+  Group, Grouping, Note and Sticky use LEFT. Connections use CENTER alignment and MIDDLE position.
+- Layout (`FIG/AbstractTextControlContainerFigure.java`): a Draw2d `TextFlow` in a `FlowPage`, inside a `GridLayout`
+  with **4 px** margins (`getTextControlMarginWidth/Height`). `TextPositionDelegate` maps position to
+  vertical `SWT.TOP/CENTER/BOTTOM` and alignment to horizontal grid alignment. Word wrap comes from pref
+  `ARCHIMATE_FIGURE_WORD_WRAP_STYLE = 1` (0 = Hard, 1 = **Soft**, 2 = Truncated per `ED/preferences/DiagramAppearancePreferencePage.java` `WORD_WRAP_STYLES` + `messages.properties`; passed to Draw2d `ParagraphTextLayout`).
+- Icon inset: when the position is TOP and the icon is visible, the text box is narrowed by
+  `iconOffset − 4` on both sides for CENTER, or on the right only for RIGHT (`calculateTextControlBounds`).
+  Several figures override this (Box: `+EDGE_SIZE` top, ApplicationComponent type 1: `x += 18`).
+- Text is `TextRenderer.getDefault().render(obj, name)` (label expressions; renderers in `ED/ui/textrender/`, e.g. `NameRenderer`, `PropertiesRenderer`, `IfRenderer`).
+- Connection label (`FIG/connections/AbstractDiagramConnectionFigure.java#setLabelLocator`):
+  at SOURCE/TARGET a `ConnectionEndpointLocator`; at MIDDLE a `ConnectionLocator(MIDDLE)` with
+  `relativePosition`, gap 5. Pref `CONNECTION_LABEL_STRATEGY` defaults to **CLIPPED**: the line is clipped
+  around the label rectangle expanded by 1 px horizontally (`clipTextLabel`), so the label looks
+  "cut into" the line. Influence appends `strength` (`InfluenceConnectionFigure#setText`).
+
+### Default font (`ED/ui/FontFactory.java#getDefaultViewOSFontData`)
+
+| OS | Font |
+|---|---|
+| Windows | `Segoe UI`, 9 pt, normal (scaled when DPI ≠ 96) |
+| Linux / other | `Sans`, 9 pt |
+| macOS | `Lucida Grande`, 12 pt (9 pt if `FONT_SCALING`) |
+
+The model's `font` attribute is an SWT `FontData` string (`"1|Segoe UI|9.0|0|WINDOWS|…"`), and
+`""`/null means default (pref `DEFAULT_VIEW_FONT`). At 96 DPI, 9 pt is 12 px.
+
+## 6. Connections
+
+Base: `RoundedPolylineConnection extends PolylineConnection`. Prefs `USE_LINE_CURVES` and
+`USE_LINE_JUMPS` both default to **true** (`PreferenceInitializer`).
+- Curves: each bendpoint becomes an arc of radius `min(14, seg/2)` approximated with 6 segments
+  (`CURVE_MAX_RADIUS = 14`, `MAX_ITER = 6`).
+- Jumps: where this segment crosses another connection's segment (and is "steeper", `angle > con_angle`),
+  it draws a half circle of radius 5 (`JUMP_MAX_RADIUS`). Not within 5 px of any end point.
+- Decorations are child figures placed at the end point and rotated towards the adjacent point. The
+  line is not shortened, so filled decorations simply cover it.
+
+*(Draw2d)* `PolygonDecoration` / `PolylineDecoration` default template = triangle `(0,0) (-1,1) (-1,-1)`,
+default scale `(7,3)`, i.e. a 7 px long, 6 px wide arrow. `PolygonDecoration` fills with its
+background colour, which falls back to the connection's foreground (line) colour.
+
+| Relationship (`FIG/connections/`) | Line | Source end | Target end |
+|---|---|---|---|
+| Composition | solid | `PathDrawnPolygonDecoration`, template `(0,0)(-2,2)(-4,0)(-2,-2)` × scale `(5,3)` → diamond 20 long × 12 wide, **filled with line colour** | – |
+| Aggregation | solid | same diamond, `fillShape` uses **white** (hollow) | – |
+| Assignment | solid | `BallEndpoint`: filled circle radius 3 (7×7) in line colour, centre pulled back 3 px from the end | `PolygonDecoration()` default filled arrow |
+| Realization | dash `{2}` | – | `PolygonDecoration` scale `(10,7)`, **white** fill (hollow triangle 10×14) |
+| Specialization | solid | – | same hollow triangle `(10,7)` |
+| Serving | solid | – | `PolylineDecoration()` open arrow `(7,3)` |
+| Access | dash `{2}` | READ (1) and READ_WRITE (3): open arrow at **source** | WRITE (0, default) and READ_WRITE: open arrow at target. UNSPECIFIED (2) has none |
+| Influence | dash `{6,3}` | – | open arrow `PolylineDecoration()` |
+| Triggering | solid | – | filled `PolygonDecoration()` |
+| Flow | dash `{6,3}` | – | filled `PolygonDecoration()` |
+| Association | solid | – | when `directed`: `PolylineDecoration` template `(0,0)(-1,-1)` scale `(9,4)`, a **half arrow** (one barb) |
+
+Access type values are from `IAccessRelationship` (`WRITE_ACCESS` is also the `default:` branch,
+`AccessConnectionFigure#refreshVisuals`). Dashes use `setLineStyle(SWT.LINE_CUSTOM); setLineDash(new float[]{…})`
+(SWT pixel units; I haven't checked how they scale with line width).
+
+Junction arrows: when the end object is a Junction whose feature `hideJunctionArrows` is true,
+Assignment, Access, Flow, Influence, Realization, Serving and Triggering drop the decoration at that end
+(`AbstractArchimateConnectionFigure#usePlainJunctionTargetDecoration/SourceDecoration`).
+
+Plain connections (`FIG/diagram/LineConnectionFigure.java`, `type` bit flags): filled arrow scale `(10,6)`,
+hollow `(10,7)` with a white background, line arrow `(8,5)`. Dashed `{4}`, dotted `{1,4}`.
+
+## 7. Junction, Group, Note
+
+- **Junction** (`FIG/elements/JunctionFigure.java#paintFigure`): AND → `fillOval(bounds)` in the fill colour
+  (black). OR → oval outline only (`FigureUtils.drawOvalPath`) in the line colour with `lineWidth`, using
+  bounds after `applyLineWidthOffset`. No text. `EllipseAnchor`.
+- **Group** (`FIG/diagram/GroupFigure.java`): TABBED (default) = tab `tabWidth = max(w/2, textWidth+8)`
+  (capped at w) × `tabHeight = max(18, fontHeight)`. The tab is filled with the darker colour and the body
+  `(x, y+tabH, w, h-tabH)` with the fill colour. RECTANGLE = a plain rectangle.
+- **Grouping** (`FIG/elements/GroupingFigure.java`): same idea, but `tabWidth = w/1.4`, both parts use the
+  fill colour, and the outline is dashed by default.
+- **Note** (`FIG/diagram/NoteFigure.java`): DOGEAR = path with the bottom-right corner cut by 13 px.
+  RECTANGLE, or NONE (no border). Text uses soft wrap, LEFT/TOP by default.
+- **Diagram reference**: a rectangle plus the diagram-type glyph at `(right-18-lineWidth, y+6)`, text inset 22.
+
+## 8. SVG export plugin (reference implementation)
+
+`archi/com.archimatetool.export.svg/src/com/archimatetool/export/svg/`: `AbstractExportProvider#initialiseGraphics`
+paints the **same Draw2d figures** onto Apache Batik `SVGGraphics2D`, through `GraphicsToGraphics2DAdaptor`
+(Graphiti) and `ExtendedGraphicsToGraphics2DAdaptor`. Text is exported as shapes by default (`textAsShapes = true`)
+and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px margin
+(`getViewportBounds`), and `SVGExportProvider` sets the `viewBox`. Exporting a sample model from Archi
+(File → Export → View as SVG) gives pixel-exact golden files to diff our renderer against. Note that
+`applyLineWidthOffset` is skipped there, so strokes are centred on the geometry.
+
+## 9. Things a Rust/SVG renderer has to copy
+
+1. Fill = attribute or the per-layer default above. Line = `fill × 0.7f` (derived, on by default) or explicit/default.
+2. Figure type 0/1 per element: type 0 = (rounded) rect or octagon + vector corner glyph, type 1 = notation shape.
+3. Connection decorations exactly as in the table in §6, plus line curves (r ≤ 14) and line jumps (r = 5), both on by default.
+4. Labels: Segoe UI 9 pt / 12 px, 4 px padding, TOP/CENTER default, clipped connection labels.
+5. Paint all connections after all objects ([diagram-model.md](diagram-model.md) §7).

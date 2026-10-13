@@ -1,0 +1,15 @@
+{
+  "_comment": "Local Archi/jArchi setup used by tools/run-jarchi.ps1 to generate and verify reference .archimate files (test oracle). Adjust paths per machine, or point archiExe at a portable Archi (e.g. tools/archi/Archi.exe).",
+  "archiExe": "C:\\Program Files\\Archi\\Archi.exe",
+  "archiVersion": "5.10.0",
+  "cliApplication": "com.archimatetool.commandline.app",
+  "jArchiVersion": "1.12.0",
+  "scriptEngineLib": "js-scriptengine-24.1.2 (GraalVM JS)",
+  "engines": ["nashorn", "graaljs"],
+  "defaultEngine": "graaljs",
+  "scriptExtension": ".ajs",
+  "userScriptsDir": "C:\\Users\\peter\\Documents\\Archi\\scripts",
+  "dataLocation": "C:\\Users\\peter\\Documents\\Archi",
+  "dropinsDir": "C:\\Users\\peter\\AppData\\Roaming\\Archi\\dropins",
+  "testModelsDir": "tests/models"
+}

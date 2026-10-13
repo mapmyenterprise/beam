@@ -1,0 +1,837 @@
+# jArchi Fehler-Log (wachsende Wissens-DB)
+
+> **Jeder zurückgemeldete Fehler wird hier als Eintrag festgehalten.** Ziel: derselbe
+> Fehler passiert nie zweimal. Verallgemeinerbare Regeln zusätzlich in
+> [jarchi-vs-javascript.md](jarchi-vs-javascript.md) bzw.
+> [engines-nashorn-vs-graal.md](engines-nashorn-vs-graal.md) härten.
+>
+> Capture-Workflow: siehe Skill `jarchi-knowledge-capture`.
+
+## Eintragsformat (kopieren)
+```
+### YYYY-MM-DD — <Kurztitel>
+- **Engine:** Nashorn | GraalJS | beide | unbekannt
+- **jArchi:** 1.12.0
+- **Kontext:** GUI | Headless
+- **Fehlermeldung:**
+  ```
+  <wörtliche Meldung / Stacktrace>
+  ```
+- **Auslösender Code:**
+  ```js
+  <minimaler Ausschnitt>
+  ```
+- **Ursache:** <warum>
+- **Lösung / Regel:** <was stattdessen tun>
+- **Verlinkt nach:** quirks/engines/patterns? <ja/nein, wohin>
+- **Tags:** #selectors #headless #engine #java-interop #properties #view …
+```
+
+---
+
+<!-- Neue Einträge ans ENDE anhängen, chronologisch. -->
+
+> Die ersten Einträge (2026-06-16) wurden aus der Analyse produktiver jArchi-Skripte
+> rekonstruiert; die Fixes standen dort als Kommentare/Workarounds im Code.
+
+### 2026-06-16 — `throw` zum Abbrechen crasht die Script-Engine (PolyglotException)
+- **Engine:** GraalJS (vermutlich beide)
+- **jArchi:** 1.11.0
+- **Kontext:** GUI & Headless
+- **Fehlermeldung:**
+  ```
+  PolyglotException / Engine-Absturz beim Beenden via throw
+  ```
+- **Auslösender Code:**
+  ```js
+  if (!targetElem) { throw "Kein Element gefunden"; }   // crasht die Engine
+  ```
+- **Ursache:** Ein nicht gefangenes `throw` (besonders eines Strings) zum frühen Beenden
+  reißt die GraalVM-Polyglot-Laufzeit ab, statt das Skript sauber zu stoppen.
+- **Lösung / Regel:** Zum Abbrechen **immer `exit()`** verwenden, nie `throw`.
+  `throw` nur für echte Fehler in `try/catch`-Blöcken.
+- **Verlinkt nach:** engines ✔, jarchi-vs-javascript ✔
+- **Tags:** #engine #graaljs #control-flow #exit
+
+### 2026-06-16 — `element.prop(name, zahl)` mit Number-Wert schlägt unter GraalJS fehl
+- **Engine:** GraalJS
+- **jArchi:** 1.11.0
+- **Kontext:** GUI & Headless
+- **Auslösender Code:**
+  ```js
+  element.prop("Level", level);   // level ist eine Number -> Fehler
+  ```
+- **Ursache:** `prop(key, value)` erwartet einen String; GraalJS konvertiert Number nicht
+  implizit.
+- **Lösung / Regel:** Werte vor dem Setzen explizit casten: `element.prop(key, String(level))`.
+- **Verlinkt nach:** engines ✔, api-cheatsheet ✔
+- **Tags:** #engine #graaljs #properties #typecast
+
+### 2026-06-16 — Specialization leeren: `""` wirkt nicht, `null` nötig
+- **Engine:** beide
+- **Kontext:** GUI
+- **Auslösender Code:**
+  ```js
+  targetElem.specialization = "";    // löscht die Specialization NICHT korrekt
+  ```
+- **Ursache:** Zum Entfernen einer Specialization muss `null` gesetzt werden, nicht ein
+  Leerstring.
+- **Lösung / Regel:** `el.specialization = (wert === "") ? null : wert;`
+- **Tags:** #properties #specialization
+
+### 2026-06-16 — Java-String aus `Files.readAllBytes` ist kein JS-String
+- **Engine:** beide
+- **Kontext:** GUI & Headless
+- **Auslösender Code:**
+  ```js
+  var content = new java.lang.String(bytes, StandardCharsets.UTF_8);
+  content.slice(1);          // schlägt fehl: .slice ist keine Java-Methode
+  ```
+- **Ursache:** `java.lang.String` hat Java-Methoden (`.length()`), nicht die JS-String-API
+  (`.length`, `.slice`, Regex).
+- **Lösung / Regel:** Java-String immer mit `String(content)` in einen JS-String wandeln,
+  bevor JS-Methoden verwendet werden.
+- **Verlinkt nach:** jarchi-vs-javascript ✔
+- **Tags:** #java-interop #strings
+
+### 2026-06-16 — Beim Iterieren über eine Collection nicht gleichzeitig löschen
+- **Engine:** beide
+- **Kontext:** GUI
+- **Ursache:** `coll.each(o => o.delete())` während der Iteration führt zu inkonsistentem
+  Verhalten.
+- **Lösung / Regel:** Zu löschende Objekte erst in eine separate Collection (`$("#null")`)
+  oder ein Array sammeln, danach in einer zweiten Schleife `.delete()`.
+- **Tags:** #collections #delete #iteration
+
+### 2026-06-16 — `bounds` ist ein Snapshot, kein Live-Objekt
+- **Engine:** beide
+- **Kontext:** GUI
+- **Auslösender Code:**
+  ```js
+  obj.bounds.x *= 2;     // wirkungslos – verändert nur eine Kopie
+  ```
+- **Ursache:** `obj.bounds` liefert ein Kopie-Objekt; direkte Mutation wird nicht zurückgeschrieben.
+- **Lösung / Regel:** Bounds auslesen, verändern, **komplett neu zuweisen**:
+  `var b = obj.bounds; b.x *= 2; obj.bounds = b;`
+- **Verlinkt nach:** api-cheatsheet ✔
+- **Tags:** #view #bounds #layout
+
+### 2026-06-16 — Headless: Pfade mit Leerzeichen abgeschnitten (Modell/Skript nicht gefunden)
+- **Engine:** —
+- **jArchi:** 1.11.0
+- **Kontext:** Headless (CLI)
+- **Fehlermeldung:**
+  ```
+  java.io.IOException: Could not load model: C:\Users\Peter
+  java.lang.RuntimeException: Script Provider not found for file: C:\Users\Peter
+  ```
+- **Auslösender Code:** Aufruf von Archi mit `--loadModel <pfad mit leerzeichen>` über
+  PowerShell `Start-Process -ArgumentList @('--loadModel', $Model)`.
+- **Ursache:** (1) Archis Eclipse-CLI-Parser trennt unquotierte Argumente am Leerzeichen.
+  (2) PowerShell 5.1 `Start-Process -ArgumentList @(array)` setzt KEINE Quotes um Elemente
+  mit Leerzeichen. Ein Pfad wie „…\Proton Drive\…" wurde so bei `C:\Users\Peter` abgeschnitten.
+- **Lösung / Regel:** Einen einzigen Argument-String bauen und jeden Pfad explizit quoten:
+  `... --loadModel "<pfad>" --script.runScript "<pfad>"`. (Im `tools/run-jarchi.ps1` umgesetzt.)
+- **Verlinkt nach:** headless-cli ✔
+- **Tags:** #headless #cli #paths #powershell
+
+### 2026-06-16 — Headless: ExitCode null trotz Erfolg; Fehler nur in STDERR
+- **Kontext:** Headless (CLI)
+- **Ursache:** Archis Eclipse-Launcher gibt häufig keinen ExitCode zurück (null), auch bei
+  erfolgreichem Lauf. Manche Skriptfehler landen nur in STDERR, Exit-Code bleibt 0.
+- **Lösung / Regel:** null-ExitCode als 0 werten UND STDERR immer auf
+  `Exception|Error:|Could not` prüfen. (Im Runner umgesetzt.)
+- **Tags:** #headless #cli #exitcode #stderr
+
+### 2026-06-16 — `.filter(fn)`-Callback muss Boolean liefern (GraalJS ClassCastException)
+- **Engine:** GraalJS
+- **jArchi:** 1.11.0
+- **Kontext:** Headless
+- **Fehlermeldung:**
+  ```
+  javax.script.ScriptException: java.lang.ClassCastException:
+  Cannot convert '...'(... ArchimateElementProxy) to Java type 'boolean':
+  Invalid or lossy primitive coercion.
+  ```
+- **Auslösender Code:**
+  ```js
+  coll.filter(function(c){ return c.concept; });   // gibt ein OBJEKT zurück -> Crash
+  ```
+- **Ursache:** jArchis `.filter(fn)` reicht den Rückgabewert an Java weiter und erzwingt
+  `boolean`. In JS ist ein Objekt „truthy", GraalJS kann es aber nicht zu `boolean` casten.
+  (Nashorn wäre hier toleranter — klassischer Engine-Unterschied.)
+- **Lösung / Regel:** Im `.filter`-Callback IMMER einen echten Boolean zurückgeben:
+  `return !!c.concept;` bzw. `return c.concept != null;`. Gilt analog für `.some/.every`-artige
+  jArchi-Prädikate.
+- **Verlinkt nach:** engines ✔
+- **Tags:** #engine #graaljs #filter #collections #typecast
+
+### 2026-06-16 — `StackOverflowError` wird headless STILL verschluckt (Exit 0, leere stderr)
+- **Engine:** GraalJS
+- **Kontext:** Headless (rekursives Skript über Composition-Beziehungen)
+- **Symptom:** Skript bricht mitten im Lauf ab (~102 Rekursionsebenen), gibt aber **Exit-Code 0**
+  und **nichts in stderr** zurück → sieht nach Erfolg aus, ist aber ein abgestürzter Lauf.
+- **Ursache:** Eine geworfene `StackOverflowError` (Java-`Error`, keine `Exception`) wird von
+  jArchis Script-Runner nicht an die CLI-stderr durchgereicht.
+- **Lösung / Regel:** Erfolg eines Headless-Laufs **nicht** am Exit-Code allein festmachen.
+  Skripte mit klarer **Abschluss-Marke** loggen lassen (`console.log("Fertig…")`) und im Test
+  prüfen, ob diese Marke erscheint. Tiefe/rekursive Logik = Verdacht auf Endlos-Rekursion.
+- **Verlinkt nach:** headless-cli ✔, patterns ✔
+- **Tags:** #headless #recursion #stackoverflow #false-success
+
+### 2026-06-16 — Endlos-Rekursion durch Composition-Self-Loop
+- **Kontext:** Rekursives Skript, das entlang `composition-relationship` eine Hierarchie durchläuft
+- **Symptom:** Eine Capability hat eine **Composition-Beziehung auf sich selbst**; die Rekursion
+  ohne Visited-Schutz besucht dasselbe Element endlos (Level 1,2,3,… ~102), dann Absturz. Nur ein
+  Teil der Wurzeln wird verarbeitet, keine Abschluss-Marke.
+- **Ursache:** Das Skript hat keinen Zyklus-Schutz. Self-Loops und Zyklen über Composition sind
+  in ArchiMate **valide** und kommen in realen Modellen auch bewusst vor (z. B. Meta-Elemente,
+  die sich selbst bzw. andere Elemente desselben Typs referenzieren) — man darf sie nicht als
+  „Datenfehler" wegdefinieren.
+- **Lösung / Regel:** Rekursion über Modell-Beziehungen IMMER mit Visited-Set absichern
+  (siehe patterns „Rekursion mit Visited-Schutz"). Testfixture: `tests/build-broken-model.ajs`
+  erzeugt Self-Loop + 2er-Zyklus.
+- **Verlinkt nach:** patterns ✔
+- **Tags:** #recursion #cycle #composition #model-data #robustness
+
+### 2026-06-16 — Proxy-API kann KEINE ungültigen Relationen erzeugen (Validierung erzwungen)
+- **Engine:** beide
+- **jArchi:** 1.11.0
+- **Kontext:** Bau des Fehler-Testmodells (`tests/build-broken-model.ajs`)
+- **Fehlermeldungen:**
+  ```
+  com.archimatetool.script.ArchiScriptException: Invalid relationship of type triggering-relationship
+  com.archimatetool.script.ArchiScriptException: Cannot set type to <typ> because it will result in invalid relations
+  TypeError: ... ArchimateElementProxy ... Unknown identifier: getEObject
+  ```
+- **Erkenntnis:** Die jArchi-Proxy-API erzwingt ArchiMate-Validität an MEHREREN Stellen:
+  `model.createRelationship(...)` **und** der `rel.type`-Setter lehnen ungültige Kombinationen ab.
+  `proxy.getEObject()` ist **nicht** exponiert → kein direkter Zugriff auf die rohe EMF-Ebene.
+- **Folge / Regel:** Ungültige Relationen entstehen real **nur per CSV-/XML-Import** (deshalb gibt
+  es `$.model.isAllowedRelationship(...)`). Für Testfixtures eine valide Datei mit
+  `model.save(path)` schreiben und ungültige Relationen **per XML-Postprocessing** injizieren
+  (`<element xsi:type="archimate:TriggeringRelationship" source=".." target=".."/>`).
+  Self-Loops/Zyklen mit Composition sind dagegen über die normale API erzeugbar (sind ja valide).
+  Wer Relationstypen aus Konfiguration/Daten anlegt, prüft vorher
+  `$.model.isAllowedRelationship(type, srcType, tgtType)` — sonst bricht die erste
+  Fehlkonfiguration mit `ArchiScriptException` den **ganzen** Lauf ab (kein Teil-Erfolg).
+- **Verlinkt nach:** api-cheatsheet ✔
+- **Tags:** #relationships #validation #api-limit #emf #model-creation #import #isAllowedRelationship
+
+### 2026-06-16 — Modellgenerierung: Specialization erst anlegen; Nesting via `parentDO.add`
+- **Engine:** beide
+- **jArchi:** 1.11.0
+- **Kontext:** Generator-Spike `tests/build-from-spec.ajs` (JSON → Modell + View)
+- **Fehlermeldungen:**
+  ```
+  ArchiScriptException: The specialization 'My-Application' doesn't exist for concept type
+    'ApplicationComponent'. Create it first.
+  TypeError: invokeMember (children) on DiagramModelObjectProxy: Unknown identifier: children
+  ```
+- **Erkenntnisse (verifiziert, übersteht Save/Reload):**
+  1. **Specialization zuweisen geht NUR nach Anlegen:** `m.createSpecialization(name, type)`
+     (type kebab, z. B. `"application-component"`), DANN `e.specialization = name`.
+  2. **Visuelles Nesting:** `parentDO.add(childEl, x, y, w, h)` (Koords relativ). `parentDO.children()`
+     existiert NICHT → das verbreitete Muster `.children().add(...)` ist FALSCH und schlägt fehl.
+  3. `$(m).find("element")` zählt bei vorhandener View auch die Diagramm-Objekte mit (Doppelzählung).
+- **Lösung / Regel:** Generierung = `createSpecialization` → `createElement`+`specialization` →
+  `createRelationship` (nur valide!) → View: `view.add`/`parentDO.add` → `m.save`.
+- **Verlinkt nach:** api-cheatsheet ✔, patterns ✔
+- **Tags:** #model-creation #specialization #view #nesting #generation
+
+### 2026-06-16 — `fontColor` nur via `objectRefs()` setzbar, nicht via `find("element")`
+- **Engine:** GraalJS (vermutlich beide)
+- **jArchi:** 1.11.0
+- **Kontext:** GUI
+- **Symptom:** `fillColor` lässt sich auf Diagramm-Objekten aus `$(view).find("element")` setzen,
+  `fontColor` wird aber stumm ignoriert — kein Fehler, kein Effekt.
+  Auf Objekten aus `$(selection)` funktioniert `fontColor` korrekt.
+- **Auslösender Code:**
+  ```js
+  $(view).find("element").each(function(dObj) {
+      dObj.fillColor = "#aabbcc";   // funktioniert
+      dObj.fontColor = "#112233";   // stilles No-Op!
+  });
+  ```
+- **Ursache:** `$(view).find("element")` liefert einen anderen internen Proxy-Typ als
+  `$(selection)` oder `$(concept).objectRefs()`. Auf diesem Proxy ist der `fontColor`-Setter
+  nicht wirksam (Property wird nicht an das zugrundeliegende Java-Objekt weitergereicht).
+- **Lösung / Regel:** Für `fontColor` (und zur Sicherheit auch für andere Style-Properties
+  außer `fillColor`) immer `$(concept).objectRefs()` verwenden und per ID des Diagramm-Objekts
+  auf die gewünschte View filtern:
+  ```js
+  // IDs der Diagramm-Objekte in der Ziel-View vorher sammeln:
+  var viewIds = {};
+  $(view).find("element").each(function(dObj) { viewIds[dObj.id] = true; });
+
+  // Dann via objectRefs() setzen:
+  $(concept).objectRefs().each(function(ref) {
+      if (!viewIds[ref.id]) return;   // nur Ziel-View
+      ref.fillColor = newColor;
+      ref.fontColor = textColor;      // funktioniert hier!
+  });
+  ```
+- **Diagnose-Trick:** `ref.fontColor` nach dem Setzen zurücklesen — ABER Achtung: Read-Back im
+  selben Prozess kann falsch-positiv sein (Proxy hält Wert im JS-Schatten, ohne ins Modell zu
+  schreiben). Belastbar ist nur der Save→Reload-Roundtrip (siehe Eintrag 2026-06-19).
+- **Verlinkt nach:** api-cheatsheet ✔, patterns ✔
+- **Tags:** #view #fontColor #proxy-type #objectRefs #styling
+
+### 2026-06-19 — `lineColor` unsichtbar trotz korrektem Setzen: `deriveElementLineColor` (Default true)
+- **Engine:** beide | **jArchi:** 1.11.0 | **Archi:** 5.9 | **Kontext:** GUI
+- **Symptom:** `lineColor` wird gesetzt UND persistiert (XML enthält `lineColor="#ff0000"`), erscheint
+  aber in der GUI nicht — Füllung/Schrift/`lineWidth` greifen sichtbar. Signatur: „Stärke ja, Farbe nein".
+- **Ursache:** Archi-Diagrammobjekte haben das Feature **`deriveElementLineColor` mit Default `true`**
+  (Quelle: `IDiagramModelObject.FEATURE_DERIVE_ELEMENT_LINE_COLOR_DEFAULT = true`). Solange true,
+  wird die Randfarbe beim Zeichnen aus der Füllfarbe abgeleitet und die explizite `lineColor` ignoriert.
+  In Archi 5.x gibt es dafür **keine globale Preference mehr** — es ist eine **Eigenschaft pro Figur**
+  (Properties → Appearance-Tab, Dropdown ▼ neben „Line Colour").
+- **jArchi-Befund (alle 1.11.0 getestet, alle erfolglos):** kein Weg, das Feature zu schalten —
+  `ref.deriveElementLineColor = false` = stiller No-Op (XML zeigt: Feature NICHT geschrieben);
+  `model.getArchiRepository()` existiert nicht; `ref.getEObject()`/`ref.getModelObject()` nicht exponiert.
+  Es gibt also keine Proxy- oder EMF-Brücke zum Setter `setDeriveElementLineColor(false)`.
+- **Lösungen:**
+  1. **GUI:** im View alle Elemente selektieren (Strg+A) → Appearance-Tab → bei „Line Colour" das
+     **Dropdown ▼ → „Derive line colour from fill colour" abwählen** (bzw. explizite Linienfarbe
+     wählen). Multi-Select gilt für die ganze Auswahl auf einmal.
+  2. **Headless-Pipeline (vollautomatisch):** nach `model.save()` das `.archimate`-XML nachbearbeiten
+     und jedem `DiagramObject` mit `lineColor="…"` ein `<feature name="deriveElementLineColor" value="false"/>`
+     hinzufügen (XML-Format verifiziert). Nicht im GUI-Workflow nutzbar.
+- **Verlinkt nach:** api-cheatsheet (Low-Level-Korrektur), patterns
+- **Tags:** #lineColor #deriveElementLineColor #feature #gui #archi-5 #no-proxy-bridge #xml-postprocessing
+
+### 2026-06-19 — `__DIR__` in der GUI undefiniert (ungespeichertes Skript) → ReferenceError beim Laden
+- **Engine:** beide | **jArchi:** 1.11.0 | **Kontext:** GUI
+- **Symptom:** Skript „funktioniert nicht" — bricht in der GUI sofort ab, oft noch bevor irgendetwas
+  geloggt wird. Headless lief dasselbe Skript fehlerfrei.
+- **Ursache:** `__DIR__`/`__FILE__` werden nur gesetzt, wenn das Skript als **gespeicherte Datei**
+  läuft (headless via `--script.runScript` immer; GUI nur bei aus Datei ausgeführten Skripten).
+  In einem ungespeicherten Editor-Puffer ist `__DIR__` **nicht definiert** → der bloße Zugriff
+  `__DIR__ + "..."` wirft `ReferenceError: __DIR__ is not defined` → ganzes Skript stoppt.
+- **Auslösender Code:** `configFile: __DIR__ + "style-config.json"` in einem CONFIG-Literal.
+- **Lösung / Regel:** `__DIR__` nie ungeschützt referenzieren:
+  ```js
+  var SCRIPT_DIR = (typeof __DIR__ !== "undefined" && __DIR__) ? String(__DIR__) : "";
+  // ... SCRIPT_DIR + "datei.json"  (leer -> relativer Pfad bzw. absoluten Pfad eintragen)
+  ```
+  `typeof x` wirft bei undeklarierten Variablen NICHT (liefert "undefined") — daher das saubere Gate.
+- **Verlinkt nach:** patterns (Datei-IO), api-cheatsheet
+- **Tags:** #__DIR__ #gui #referenceerror #headless-vs-gui #file-io
+
+### 2026-06-19 — Alle Appearance-Properties persistieren (via `objectRefs()`) — Read-Back-Falle
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Headless
+- **Symptom:** Nutzer berichtete „nur `fillColor` lässt sich setzen". Erster Probe-Test (Set +
+  Read-Back im selben Prozess) zeigte dagegen für ALLE 14 Felder „OK" — Widerspruch.
+- **Ursache (zwei getrennte Punkte):**
+  1. **Read-Back ist kein Beweis.** Set + sofortiges Lesen kann den vom Proxy zwischengespeicherten
+     Wert zurückgeben, ohne dass er ins EMF-Modell/auf Platte geschrieben wurde.
+  2. Der Nutzer-Effekt lag an den **Styling-Regeln des Skripts**, nicht an der API: die meisten
+     Typ-Regeln setzten nur `fillColor`; die übrigen Felder steckten in Specialization-Regeln, die
+     ohne passende Specialization nicht griffen.
+- **Beweis-Methode (Standard für „greift ein Setter wirklich?"):** Save→Reload-Roundtrip —
+  Werte setzen, `model.save()`, in **frischem Prozess** neu laden, Property per ID des Objekts lesen
+  (Probe: `tests/probe-style-properties.ajs`).
+- **Ergebnis:** Über `$(concept).objectRefs()` persistieren ALLE folgenden Felder dauerhaft:
+  `fillColor, opacity, lineColor, lineWidth, outlineOpacity, lineStyle, iconColor, textAlignment,
+  textPosition, fontName, fontSize, fontStyle, fontColor, gradient` (+ `figureType`). Voller
+  Appearance-Tab also frei pro Typ/Specialization scriptbar.
+- **GUI-Stolperstein:** Bleibt `lineColor` in der Archi-GUI optisch wirkungslos, OBWOHL
+  `lineWidth` sichtbar greift → siehe Eintrag „deriveElementLineColor".
+- **Verlinkt nach:** api-cheatsheet ✔ (Style-Block), patterns ✔ (Regelbasiertes Styling)
+- **Tags:** #styling #objectRefs #persistence #roundtrip #read-back-falle #appearance #preferences
+
+### 2026-08-31 — GUI: `model` WIRFT beim Zugriff, wenn im Model-Tree nichts ausgewählt ist
+- **Engine:** beide | **jArchi:** 1.11.0 | **Kontext:** GUI
+- **Symptom:** Skript bricht sofort mit einer Exception ab (nicht mit sauberer Fehlermeldung),
+  wenn beim Start **kein Modell im Model-Tree markiert** ist. `if (!model) {...}` fängt das
+  NICHT ab, weil schon der Ausdruck `model` die Exception auslöst (nicht `null` liefert).
+- **Lösung / Regel:** Modell-Zugriff kapseln:
+  ```js
+  var hasModel = false;
+  try { hasModel = !!model; } catch (e) { hasModel = false; }
+  if (!hasModel) { console.error("Kein Modell ausgewählt / --loadModel fehlt."); exit(); }
+  ```
+- **Verlinkt nach:** jarchi-vs-javascript (Globals: `model`), headless-cli (Skelett)
+- **Tags:** #gui #model #guard #exception #headless-vs-gui
+
+### 2026-08-31 — Konnektor-`lineStyle` ist stiller No-Op (nur Farbe/Stärke setzbar)
+- **Engine:** GraalJS (vmtl. beide) | **jArchi:** 1.11.0 | **Kontext:** GUI & Headless
+- **Symptom:** Auf Diagramm-**Verbindungen** (Beziehungen) lässt sich `lineColor` und
+  `lineWidth` setzen und persistiert (Save→Reload verifiziert). `lineStyle` dagegen liest
+  **immer `undefined`** und der Setter tut nichts — kein Fehler, kein Effekt, kein XML-Eintrag.
+  Getestet über `$(rel).objectRefs()` **und** `$(view).find("relationship")` — beide No-Op.
+  Auf **Elementen** funktioniert `ref.lineStyle` (0/1/2) dagegen normal.
+- **Auslösender Code:**
+  ```js
+  $(rel).objectRefs().each(function(c){ c.lineColor = "#5a5a58"; c.lineWidth = 1; // ok
+                                        c.lineStyle = 1; });                       // ignoriert
+  ```
+- **Ursache:** Der Connection-Proxy exponiert den `lineStyle`-Setter/Getter nicht (analog
+  zum `fontColor`-No-Op auf `find("element")`, Eintrag 2026-06-16).
+- **Lösung / Regel:** Strichart der Konnektoren nach `model.save()` **direkt im .archimate-XML**
+  als `<feature name="lineStyle" value="0|1|2"/>` in den passenden `<sourceConnection>` schreiben.
+  Zuordnung `<sourceConnection … archimateRelationship="ID" …>` → Beziehungstyp über das Modell.
+  Self-closing `…/>` zu `…><feature…/></sourceConnection>` umbauen; bei Kindern (Bendpoints) das
+  Feature direkt hinter den Öffnungs-Tag setzen. **Archi übernimmt das Feature und behält es beim
+  Re-Save** (Round-Trip verifiziert: 74 Konnektoren gepatcht, nach Archi-`model.save()` alle 74 da).
+- **Nebenbefund:** `model.getPath()` **und** `model.path` liefern headless den `--loadModel`-Pfad
+  → damit ist XML-Postprocessing aus dem laufenden Skript möglich (kein separates Python nötig).
+  Dieselbe Funktion kann auch `deriveElementLineColor=false` je Diagramm-Objekt mit `lineColor`
+  nachtragen (Archi dedupt mehrfach vorhandene Features beim Speichern).
+- **Verlinkt nach:** api-cheatsheet ✔, patterns ✔
+- **Tags:** #styling #connections #lineStyle #objectRefs #no-op #xml-postprocessing #getPath #deriveElementLineColor
+
+### 2026-08-31 — Sync-Konflikt: Helper definiert, aber nie aufgerufen
+- **Kontext:** Arbeitsordner auf einem Cloud-Sync-Laufwerk; ein Sync-Konflikt legte
+  `skript (# Name clash … #).ajs` neben das Original.
+- **Symptom:** Die committete Version definierte die Config-Helper bereits vollständig — rief sie
+  aber **nirgends auf** (toter Code). Die Config griff dadurch nie, obwohl ein
+  `CONFIG.useConfig = true` das Gegenteil suggerierte.
+- **Ursache:** Konkurrierende Bearbeitung auf zwei Sync-Endpunkten; die Version mit der
+  fertigen Verdrahtung wurde nicht als Hauptdatei gespeichert.
+- **Lösung / Regel:** Bei einer Sync-Konfliktdatei NICHT blind eine Seite bevorzugen — diffen
+  und prüfen, ob eine Seite Funktionen definiert, die die andere nie aufruft (starkes Zeichen für
+  unvollendete Verdrahtung). Danach gezielt mergen und headless verifizieren (Log-Zeile, die den
+  neuen Codepfad belegt).
+- **Tags:** #sync-conflict #dead-code #merge #verification
+
+### 2026-09-01 — `model.createRelationship` mit 3 Args (name vergessen) → Lauf bricht ab
+- **Engine:** beide | **jArchi:** 1.11.0 | **Kontext:** GUI (Import-Skript)
+- **Symptom:** „Beziehungen werden nicht importiert und das Skript bricht ab." Popup mit
+  Fehlermeldung, einfache Felder teils schon geschrieben (Teilimport).
+- **Auslösender Code:**
+  ```js
+  var rel = model.createRelationship("association-relationship", el, targetEl);   // 3 Args!
+  ```
+- **Ursache:** Signatur ist `createRelationship(type, name, source, target)` — **4 Args**. Mit 3
+  landet ein Element-Objekt im `name`-Slot, `target` wird `undefined` → `ArchiScriptException`,
+  in der Action per `try/catch` zu einem Popup verarbeitet (sieht aus wie „sauberer" Abbruch).
+- **Lösung / Regel:** Immer 4 Argumente. `createRelationship("assoc…", relName, src, tgt)`.
+  Gilt analog: `createElement(type, name)` = 2 Args. Bei „Skript bricht ohne echten Stacktrace ab"
+  → zuerst die API-Aritäten der Modell-Mutatoren prüfen.
+- **Weitere Fallen aus derselben Analyse (alle allgemeingültig):**
+  - **Beziehungs-Richtung:** Ist das Element das *Ziel* der Beziehung, für Dedup/Diff/Export
+    `$(el).inRels()` + `r.source` verwenden, sonst `$(el).outRels()` + `r.target`. Liest eine
+    Seite (z. B. ein Export) immer nur `outRels()`, bleiben alle eingehenden Beziehungen leer —
+    und ein Reimport, der leere Werte als „löschen" interpretiert, zerstört dann echte Relationen.
+    Import- und Exportseite müssen die Richtung **pro Feld identisch** auflösen.
+  - **Selektor-/Typ-Strings:** `"business-capability"` ist kein ArchiMate-Typ → `$("business-capability")`
+    ist IMMER leer, kein Fehler. Korrekt ist `"capability"` („Business Capability" ist höchstens eine
+    Specialization). Ebenso gibt es keinen `"parent-child-relationship"`; gültig sind u. a.
+    `composition-`, `aggregation-`, `assignment-`, `realization-`, `serving-`, `access-`,
+    `influence-`, `triggering-`, `flow-`, `specialization-`, `association-relationship`.
+    Solche Werte werden gern per Copy-Paste in neue Konfigurationen weitergetragen → bei jeder
+    Konfig mit Typ-Strings `$(typ).size()` gegen ein Testmodell prüfen.
+- **Verlinkt nach:** api-cheatsheet ✔ (Signatur steht dort korrekt)
+- **Tags:** #relationships #api-arity #createRelationship #inRels #outRels #direction #selector
+  #import #abort #try-catch #copy-paste-regression
+
+### 2026-09-04 — Roundtrip-Stabilität: Schreib- und Leseseite müssen denselben Identifier/dieselbe Quelle nutzen
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Headless (Import↔Export-Suite über
+  eine Datei; Service-Layer direkt aufgerufen, Modell nicht gespeichert)
+- **Symptom:** Reimport einer **unveränderten** Exportdatei löscht still Relationen (oder legt
+  Duplikate an) bzw. eine im Import geänderte Specialization „springt" beim nächsten Export auf den
+  alten Wert zurück. Kein Fehler, kein Stacktrace.
+- **Ursachen (mehrere Fundstellen, gleiches Muster):**
+  1. **Identifier-Fallback-Kette unterschiedlich:** Der Export schrieb ein Token wie
+     `"Name <id>"` mit Priorität A→B→interne Archi-ID, der Import suchte mit Priorität B→A (bzw.
+     kannte die interne ID gar nicht). Der Vergleich „ist dieses Ziel noch in der Zelle?" lief
+     gegen **einen** bevorzugten Identifier statt gegen **alle** Identifier des Elements → falsches
+     „nicht mehr vorhanden" → REMOVE.
+  2. **Native Specialization vs. Property-Spiegel:** Der Export las `el.specialization` (nativ), der
+     Import schrieb nur eine Custom-Property gleicher Bedeutung → Änderung verschwindet.
+  3. **Relationsname als Matching-Key:** Name, unter dem eine Relation angelegt wird, und Name, unter
+     dem sie wiedergefunden wird, kamen aus unterschiedlich priorisierten Quellen → REMOVE+ADD-Loop.
+- **Lösung / Regel:**
+  - Eine Funktion erzeugt das Format, eine Funktion liefert **alle** Identifier eines Elements
+    (z. B. Custom-ID-Property, Mail, interne `id`); beide Seiten rufen dieselben Funktionen auf.
+    „Meint dieser Token dieses Element?" = Schnittmenge, nicht Gleichheit.
+  - Specialization nativ lesen **und** schreiben (vorher `createSpecialization` in `try/catch`,
+    leeren mit `null`); eine Spiegel-Property nur synchron mitführen.
+  - **Test-Fixture-Regel:** Bei Feldern mit Fallback-Kette muss das Fixture den Fall „alle Quellen
+    gleichzeitig gesetzt" abdecken — sonst testet man die Prioritätsreihenfolge gar nicht (ein
+    Fixture mit nur Quelle B war grün, das echte Modell mit A+B nicht).
+  - **Verifikation:** voller Rundlauf (Import → Export → Reimport derselben Datei), danach
+    Relations-IDs vorher/nachher vergleichen (No-Op-Test) und Elemente je Name zählen (Duplikate).
+    Reine Wertprüfung der Exportzelle findet „Relation verschwindet still" nicht.
+- **Verlinkt nach:** patterns ✔ (Roundtrip-Identifier, Specialization nativ vs. Property)
+- **Tags:** #roundtrip #identifier #inRels #specialization #native-vs-property #data-loss
+  #duplicate-elements #test-fixture-gap #no-op-verification
+
+### 2026-09-04 — Relationship-Specialization: NUR `.specialization` (amerikanisch) funktioniert
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Headless (Save→Reload in frischem Prozess)
+- **Befund:** jArchi unterstützt `.specialization` auf Relationship-Objekten genauso wie auf
+  Elementen — ABER nur die amerikanische Schreibweise. `.specialisation` (britisch) liefert auf
+  Relationships `undefined`, obwohl auf Elementen beide Schreibweisen funktionieren.
+  ```
+  Vor Save:            rel.specialization='Owner', rel.name='Owner (Person)'
+  Nach Reload (frisch): rel.name='Owner (Person)', rel.specialization='Owner', rel.type='serving-relationship'
+  ```
+- **Lösung / Regel:** Überall `.specialization` verwenden. Für Relationen gilt dasselbe
+  Anlegen-vor-Zuweisen: `model.createSpecialization("Owner", "serving-relationship")` (try/catch),
+  dann `rel.specialization = "Owner"`. Eine feste Relationship-Specialization ist ein stabilerer
+  Identifikations-Anker als `rel.name` (siehe patterns).
+- **Verlinkt nach:** api-cheatsheet ✔
+- **Tags:** #relationships #specialization #spelling #save-reload
+
+### 2026-09-04 — `model.createSpecialization` ist NICHT idempotent
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Headless (Probe, Save→Reload)
+- **Fehlermeldung:**
+  ```
+  ArchiScriptException: The specialization '…' already exists for concept type '…'
+  ```
+- **Auslösender Code:** Element wird neu angelegt, Specialization soll zugewiesen werden — dabei
+  wurde ursprünglich nur eine gleichnamige Custom-Property gesetzt, nie die native Specialization.
+  Beim Nachrüsten wirft `createSpecialization` bei jedem zweiten Aufruf.
+- **Ursache:** Ein zweiter Aufruf mit demselben (Name, Typ)-Paar wirft. Über die Proxy-API gibt es
+  keinen Existenz-Check (kein `model.getSpecializations()` o. ä.).
+- **Lösung / Regel:**
+  ```js
+  try { model.createSpecialization(name, typeKebab); } catch (e) { /* existiert schon */ }
+  try { el.specialization = name; } catch (e2) { console.log("WARN: " + e2); }
+  ```
+  Bestandsdaten, die vorher nur die Property bekommen haben, werden dadurch nicht automatisch
+  migriert — dafür ein eigenes einmaliges Skript.
+- **Verlinkt nach:** api-cheatsheet ✔
+- **Tags:** #specialization #createSpecialization #not-idempotent #try-catch
+
+### 2026-09-04 — Latenter `ReferenceError`, der nur durch Kurzschluss nie feuert
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Code-Review
+- **Auslösender Code:**
+  ```js
+  if (!cfg.updateOnlyNonEmptyFields || tokens.length > 0 || rawVal === "") { … }
+  // rawVal existiert in diesem Scope nicht (Parameter einer anderen Funktion)
+  ```
+- **Ursache:** Der Ausdruck wird nur ausgewertet, wenn die vorderen Operanden `false` sind — mit
+  der aktuellen Config nie. Sobald sich die Config ändert (oder unter `"use strict"`), bricht der
+  ganze Lauf mit `ReferenceError` ab.
+- **Lösung / Regel:** Bei Reviews undeklarierte Bezeichner auch in nie erreichten Zweigen suchen;
+  im Test die Config-Varianten durchspielen, die den Kurzschluss aufheben. Verwandt: ein
+  `load(__DIR__ + "…")` mit falschem Relativpfad bleibt unbemerkt, solange ein anderes Skript das
+  Modul vorher schon geladen hat (Guard greift).
+- **Tags:** #reference-error #strict-mode #dead-code #code-review #load
+
+### 2026-09-07 — `Display.getCurrent()` ist headless NICHT null → SWT-Dialog blockiert trotz „Guard"
+- **Engine:** GraalJS
+- **jArchi:** 1.11.0
+- **Kontext:** Headless (`com.archimatetool.commandline.app`)
+- **Fehlermeldung:** keine. Genau das ist das Problem — der Lauf hängt bzw. verzögert sich
+  wortlos, bis der Runner-Timeout greift.
+- **Auslösender Code:**
+  ```js
+  var display = Display.getCurrent();
+  if (!display) return defaults;    // gedacht als Headless-Erkennung -> greift NIE
+  var shell = new Shell(display, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+  shell.open();
+  while (!shell.isDisposed()) { if (!display.readAndDispatch()) display.sleep(); }
+  ```
+- **Ursache:** Die Archi-CLI-App initialisiert sehr wohl ein SWT-`Display`.
+  `Display.getCurrent()` liefert headless `org.eclipse.swt.widgets.Display@…`, nicht `null`
+  (gemessen). Der verbreitete Guard „kein Display = headless" ist damit **wirkungslos**; ein
+  Dialog wird tatsächlich geöffnet. Im Messlauf kehrte ein Formular-Dialog erst nach **18,5 s** zurück.
+- **Verlässliche Detektoren (alle headless gemessen, 2026-09-07):**
+  | Ausdruck | headless | GUI |
+  |---|---|---|
+  | `PlatformUI.isWorkbenchRunning()` | `false` | `true` |
+  | `System.getProperty("eclipse.application")` | `"com.archimatetool.commandline.app"` | Produkt-ID |
+  | `typeof shell` (jArchi-Global) | `"undefined"` | vorhanden |
+  | `Display.getCurrent()` | **Objekt** (nicht null!) | Objekt |
+  | `Display.getCurrent().getActiveShell()` | `null` | Shell |
+- **Lösung / Regel:** Headless nie über das Display erkennen, sondern über die Workbench:
+  ```js
+  function hasGui() {
+      try { return !!Java.type("org.eclipse.ui.PlatformUI").isWorkbenchRunning(); } catch (e) {}
+      try {
+          var app = java.lang.System.getProperty("eclipse.application");
+          if (app && String(app).indexOf("commandline") >= 0) return false;
+      } catch (e2) {}
+      return (typeof shell !== "undefined");
+  }
+  ```
+  Jeder Dialog (`window.alert/confirm/prompt`, eigene SWT-Formulare) wird hinter `hasGui()`
+  gegatet. Ein explizites `CONFIG.skipDialog` bleibt trotzdem sinnvoll (Dialog auch in der GUI
+  überspringen).
+- **Verlinkt nach:** patterns ✔ (Muster „Mehrfeld-Eingabedialog" korrigiert),
+  headless-cli ✔ (Quirk 2 präzisiert)
+- **Tags:** #headless #swt #dialog #guard #false-negative #cli
+
+### 2026-09-07 — „Nested View" war nicht genestet: `view.add()` mit absoluten statt `parentDO.add()` mit relativen Koordinaten
+- **Engine:** GraalJS
+- **jArchi:** 1.11.0
+- **Kontext:** GUI & Headless
+- **Fehlermeldung:** keine. Die View *sieht* verschachtelt aus, ist es aber nicht — der Fehler
+  fällt erst auf, wenn man ein Element verschiebt (Kinder bleiben liegen) oder ein Folge-Skript
+  über `$(viewObj).children()` **0 Treffer** bekommt.
+- **Auslösender Code:**
+  ```js
+  // FALSCH: auf JEDER Tiefe die View adressiert, Koordinaten absolut
+  var viewObj = newView.add(elem, x + PADDING, y + PADDING + 35, w, h);
+  ```
+- **Ursache:** Nur `parentDO.add(...)` erzeugt eine echte Eltern-Kind-Beziehung im Diagramm.
+  `view.add(...)` legt immer ein Objekt auf oberster Ebene an; Verschachtelung entsteht dann
+  rein optisch durch Überlappung und Z-Reihenfolge.
+- **Folgefehler:** Ein Schwester-Skript, das seine Arbeit über `$(viewObj).children()` sammelt,
+  fand auf solchen Views **nichts**. Die beiden Skripte lasen sich als Paar, griffen aber nicht
+  ineinander.
+- **Lösung / Regel:** Genau EINE Platzierungsfunktion benutzen, die den Unterschied kapselt:
+  ```js
+  var rootDO  = view.add(el, absX, absY, w, h);        // Ebene 1: absolut
+  var childDO = rootDO.add(childEl, relX, relY, w, h); // ab Ebene 2: RELATIV zum Parent
+  // NIEMALS parentDO.children().add(...) — existiert nicht (siehe Eintrag 2026-06-16)
+  ```
+- **Nachweis (nicht verhandelbar):** Read-Back im selben Prozess beweist nichts. Belegt wird es
+  per Speichern → Neuladen in **frischem** Prozess (Kind-Objekte je Ebene zählen):
+  ```
+  Diagramm-Objekte gesamt: 56 | Ebene 1: 2 | Ebene 2: 13 | Ebene 3: 41
+  [OK] Echtes Nesting nachgewiesen: 54 von 56 Objekten sind Kind-Objekte
+  Kind-bounds x=40 y=75 w=260 h=495  (relativ zum Parent)
+  ```
+- **Zweitursache — organisatorisch:** Ein Fork-Ordner mit Kopien derselben Skripte hat bereits
+  gefixte Fassungen wieder in Umlauf gebracht, inklusive zweier weiterer bereits gefixter Defekte
+  (fehlendes Visited-Set, `throw` statt `exit()`). **Regel:** kein zweiter Ordner mit Kopien
+  derselben Skripte — eine Quelle der Wahrheit, Gemeinsames in eine per `load()` eingebundene
+  Bibliothek.
+- **Verlinkt nach:** patterns ✔ (Nesting-Muster + Bibliothek), api-cheatsheet ✔
+  (verschachtelte `bounds` sind parent-relativ)
+- **Tags:** #view #nesting #bounds #layout #koordinaten #regression #duplikate
+
+### 2026-09-08 — Aus der Zahl 400 wurde beim Import ein Datum (Excel-Seriennummer, Jahr hartcodiert)
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Headless (Excel-Import via PowerShell/COM)
+- **Symptom:** Ein Zahlenfeld (`type: "number"`) mit Wert 400 landete als `1901-02-03` im Modell.
+- **Ursachenkette:**
+  1. Der PowerShell-Parser behandelte eine Zelle als Datum, wenn ihr `NumberFormat` zur Heuristik
+     `'yyyy|mm|dd|jjjj|tt|[\/\.-]'` passte, und wandelte per
+     `[DateTime]::FromOADate($val).ToString("yyyy-MM-dd")` um. Aus 400 wird `1901-02-03`.
+  2. Die JS-Rückrechnung für Zahlenfelder nutzte die RegEx `^1900-(\d{2})-(\d{2})` mit
+     **hartcodiertem Jahr 1900** — deckt nur Seriennummern **1..366** ab. Ab 367 griff der Zweig
+     nicht, `Number("1901-02-03")` ergab `NaN`, und der **Datumstext** wurde geschrieben.
+- **Warum lange unentdeckt:** Werte unter 367 wurden still korrekt zurückgerechnet.
+- **Lösung / Regel:** RegEx `^(\d{4})-(\d{2})-(\d{2})`, Jahr aus dem Match; Epoche
+  `Date.UTC(1899, 11, 30)` — damit exakt invers zu `FromOADate`:
+  ```js
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000);
+  ```
+  Grenzfälle testen: 1, 59, 61, 366, **367**, 400, 45000.
+- **Offen, latent:** Die Heuristik `[\/\.-]` matcht **jedes** Format mit Punkt — auch `#,##0.00`.
+  Dann wird eine Dezimalzahl zum Datum und der Nachkommateil geht verloren. Besser ein
+  Jahres-Token (`y`/`j`) verlangen statt beliebiger Satzzeichen.
+- **Verlinkt nach:** jarchi-vs-javascript (Excel-Seriennummern/OADate-Konvertierung)
+- **Tags:** #number-vs-date #excel-serial #oadate #regex-hardcoded-year #parser-heuristic #boundary-366-367
+
+---
+
+## `var`-Hoisting: die Deklaration wird gehoben, die Zuweisung nicht (2026-09-14)
+
+- **Kontext:** Eine Rekursion `setChildElements()` sollte nachträglich einen Zyklenschutz bekommen
+  (goldene Regel: Visited-Set). Der Schutz wurde als `var critPath = {};` direkt **über die
+  Funktionsdefinition** gesetzt — optisch die naheliegende Stelle.
+- **Symptom (headless, GraalJS):**
+  ```
+  org.graalvm.polyglot.PolyglotException: TypeError: Cannot read property "id-123" from undefined
+      at <js>.setChildElements(my-script.ajs:115)
+      at <js>.:anonymous(my-script.ajs:103)
+  ```
+- **Ursache:** In der Datei steht der **Aufruf** oberhalb der Funktionsdefinition:
+  `elements.forEach(function (e) { setChildElements(e)});` (Zeile 103). Das funktioniert, weil
+  **Funktionsdeklarationen** vollständig gehoistet werden. `var critPath = {}` wird aber nur als
+  *Deklaration* gehoistet — die **Zuweisung** bleibt an ihrer Zeile stehen. Beim Aufruf in Zeile 103
+  ist `critPath` daher `undefined`, und `undefined[e.id]` wirft.
+- **Regel:** Wird eine Funktion **oberhalb** ihrer Definition aufgerufen (im jArchi-Umfeld üblich,
+  weil viele Skripte erst den Ablauf und darunter die Helfer schreiben), müssen alle von ihr
+  benutzten `var`-Zustandsvariablen **oberhalb der Aufrufstelle zugewiesen** werden — nicht neben
+  der Funktion. Gilt für jeden nachgerüsteten Visited-Set-/Zähler-/Cache-Zustand.
+- **Fix:** `var critPath = {};` unmittelbar vor die `forEach`-Aufrufstelle, mit Kommentar warum.
+- **Nachweis:** A/B-Lauf alte vs. neue Fassung headless gegen dasselbe Modell (nicht gespeichert)
+  → byte-identische Sachausgabe. Damit gleichzeitig belegt, dass der Umbau von
+  `$('element').inRels()` (modellweiter Neu-Scan pro Rekursionsschritt) auf `$(e).inRels()`
+  verhaltensneutral ist.
+- **Zweiter Befund — Visited-Set ist nicht immer global:** Ein Algorithmus, der den *stärksten*
+  Wert rückwärts propagiert, darf einen Knoten über einen anderen Pfad erneut besuchen, sobald ein
+  stärkerer Wert ankommt. Nur der Wiedereintritt in einen Knoten, der **gerade auf dem Stack liegt**,
+  ist ein Zyklus. Der Schutz gehört dann auf den aktuellen Rekursions**pfad**
+  (`critPath[e.id] = true` beim Betreten, `delete critPath[e.id]` beim Verlassen). Die Regel
+  verlangt einen Schutz — welcher Art, hängt davon ab, ob Mehrfachbesuche fachlich Sinn ergeben.
+- **Verlinkt nach:** jarchi-vs-javascript (Hoisting), patterns.md (Rekursion mit Visited-Schutz)
+- **Tags:** #hoisting #var #visited-set #pfad-vs-global #graaljs #headless
+
+### 2026-09-15 — Massen-Refactoring: Heredoc frisst `\n`, Umlaut-Strip zerstört deutsche Wörter
+- **Engine:** — | **jArchi:** — | **Kontext:** Werkzeugkette beim Massen-Umstellen vieler `.ajs`-Skripte
+- **Symptom 1:** Nach einem Python-Ersetzungslauf, der per Bash-Heredoc übergeben wurde, stand in
+  einem Skript statt `"...selected.\nPlease select..."` ein **echter Zeilenumbruch** mitten im
+  String-Literal → unterminated string, das Skript wäre beim Start sofort gestorben. Die Ersetzung
+  selbst meldete Erfolg.
+- **Ursache:** Der Backslash der Sequenz `\n` überlebt den Weg durch den Heredoc nicht
+  zuverlässig; im Python-Quelltext kam bereits ein echtes Newline an. Betrifft **jeden**
+  Backslash-Escape, der so in eine Datei geschrieben wird (`\n`, `\t`, `\u00e4`, `\`).
+- **Lösung / Regel:** Backslashes beim Schreiben von Code nie durch einen Heredoc schicken.
+  Entweder `BS = chr(92)` im Python-Skript verwenden und den Escape zusammensetzen
+  (`NL = BS + "n"`), oder die Zeile mit dem Edit-Werkzeug setzen.
+- **Symptom 2:** Ein Hilfsskript, das dekorative Symbole (✓, ⚠, →) aus Log-Strings entfernte,
+  hat aus `für` ein `fr` und aus `ausgewählt` ein `ausgewhlt` gemacht — es strippte **alle**
+  Zeichen > U+007F, also auch Umlaute in deutschen Wörtern.
+- **Lösung / Regel:** Ein Non-ASCII-Strip darf nur auf eine **Positivliste** von Symbolen
+  losgelassen werden, nie auf „alles über 127". Deutsche Wörter zuerst übersetzen, dann
+  Symbole entfernen — nicht umgekehrt.
+- **Absicherung, die beides gefunden hat:** `node --check` über eine `.js`-Kopie jeder `.ajs`
+  (Node lehnt die Endung `.ajs` ab, daher kopieren) findet kaputte String-Literale sofort und
+  ohne Archi. Für GUI-Skripte, die headless nicht laufen können, ist das der einzige
+  automatische Korrektheitsnachweis.
+- **Verlinkt nach:** ../tools/lint-std-conformance.ps1
+- **Tags:** #refactoring #heredoc #escape #non-ascii #node-check #tooling
+
+### 2026-09-16 — Escapes ueberleben weder Heredoc noch die JSON-Ebene der Editier-Werkzeuge
+- **Engine:** — | **jArchi:** — | **Kontext:** Skript-Umbau mit Umlauten in Enum-Labels, Quelldatei soll ASCII bleiben
+- **Symptom 1 (Wiederholungstaeter):** Ein per Bash-Heredoc uebergebenes Python-Skript sollte
+  `console.log("\n=== TEST 2 ===")` schreiben. In der Datei stand danach `console.log("` plus
+  echtem Zeilenumbruch — unterminiertes String-Literal. Gleicher Lauf, zweiter Schaden: die
+  Ersetzung `\u00e4` -> `\u00e4` war eine **No-Op**, weil beide Seiten der Abbildung beim gleichen
+  Zeichen ankamen. Das Skript meldete trotzdem „5 ersetzt".
+- **Symptom 2 (neu):** Derselbe Text ueber das Write-/Edit-Werkzeug geschrieben wurde ebenfalls
+  umgewandelt: aus `\u00e4` im Parameter wurde ein **echtes** `ä` in der Datei. Der Lint schlug
+  daraufhin bei `non-ascii` an, obwohl der Quelltext bewusst ASCII bleiben sollte.
+- **Ursache:** Zwei getrennte Ebenen entschaerfen denselben Backslash. Der Heredoc verliert ihn
+  auf dem Weg in den Python-Quelltext; die Werkzeug-Parameter sind **JSON**, und JSON loest
+  `\u00e4` selbst zum Zeichen auf, bevor irgendetwas geschrieben wird.
+- **Loesung / Regel:**
+  - Bash-Heredoc: Backslashes nie durchreichen, sondern mit `BS = chr(92)` zusammenbauen
+    (`NL = BS + "n"`, `UML = BS + "u00e4"`).
+  - Write/Edit: den Backslash **verdoppeln** — `\\u00e4` im Parameter ergibt `\u00e4` in der Datei,
+    `\\n` ergibt `\n`.
+  - Danach immer gegenpruefen, der Fehler ist lautlos: `grep -n -P '[^\x00-\x7F]' <datei>`
+    zeigt echte Sonderzeichen, `node --check` ueber eine `.js`-Kopie zerbrochene Literale.
+- **Verlinkt nach:** error-log.md 2026-09-15 (gleicher Heredoc-Fehler, erste Haelfte)
+- **Tags:** #heredoc #escape #non-ascii #tooling #json #lint
+
+### 2026-09-16 — Review: PowerShell-5.1-Parsefehler und flacher Config-Merge
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Review einer jArchi-Suite mit PowerShell-Excel-Brücke
+- **Symptom 1:** Der komplette Excel-Export läuft nicht. `powershell.exe` bricht schon beim
+  Parsen ab, 11 Syntaxfehler, bevor eine einzige Zeile ausgeführt wird.
+- **Ursache 1:** `$matrix1Based.SetValue($matrix[$r, $c], $r + 1, $c + 1)`. Windows PowerShell 5.1
+  liest das Komma in `$matrix[$r, $c]` als Argumenttrenner der Methodenliste — der Indexausdruck
+  wird mitten im Komma zerrissen. Ein mehrdimensionaler Index darf dort **nicht inline** stehen;
+  vorher einer Variablen zuweisen.
+- **Regel 1:** `.ps1` genauso mechanisch prüfen wie `.ajs`. Ohne Ausführung geht das mit
+  `[System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)` —
+  findet solche Fehler in Sekunden und ohne Excel.
+- **Symptom 2:** Relationen entstanden mit falschem Typ, falscher Richtung und ohne
+  Specialization, obwohl die Config all das sauber deklariert.
+- **Ursache 2:** Felder erben über eine Referenz, aufgelöst mit
+  `Object.assign({}, item.fieldReference, item)` — einem **flachen** Merge. Sobald ein Feld ein
+  verschachteltes Objekt (z. B. `relationshipConfig`) überschreibt, ersetzt das Override das
+  Basisobjekt **vollständig**: aus `{relationshipType, specialization, isIncoming}` plus
+  `{targetType}` wird nur noch `{targetType}`.
+- **Regel 2:** Ein Merge, der Konfiguration erbt, muss verschachtelte Objekte tief zusammenführen
+  — oder die Basis darf keine verschachtelten Objekte enthalten. Flaches `Object.assign` ist bei
+  Config-Vererbung eine stille Falle: nichts wirft, die Werte fehlen einfach.
+- **Tags:** #powershell #parser #config-merge #object-assign #relations #review
+
+### 2026-09-17 — ID-Vergabe: eine Registry, die nur die Nebendatei kennt
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Test eines ID-Vergabe-Dienstes (Custom-ID-Property + Mapping-Datei)
+- **Symptom:** Drei unabhängig wirkende Fehlverhalten, alle mit derselben Wurzel.
+  1. „IDs nicht wiederverwenden" hält nicht: wird das Element mit der höchsten Nummer gelöscht,
+     räumt die Verwaisten-Pflege den Mapping-Eintrag weg — und das nächste neue Element bekommt
+     genau diese Nummer wieder.
+  2. „Eindeutigkeit nicht erzwingen" schaltet nichts ab; das Duplikat wird trotzdem umnummeriert,
+     nur ohne Warnung.
+  3. Eine händisch vergebene, gültige ID wird gestohlen, wenn ein Element ohne ID im Modell
+     vorher drankommt.
+- **Ursache:** Die Registry wird ausschliesslich aus der Mapping-Datei befüllt und während des Laufs
+  in Dokumentreihenfolge fortgeschrieben. IDs, die im Modell stehen, aber noch nicht in der Datei,
+  sind bis zu ihrer Adoption unsichtbar. Die nächste Nummer kommt aus `maxNum + 1` über genau diese
+  lückenhafte Registry.
+- **Regel:** Wer Nummern vergibt, muss den Vorrat aus **allen** Quellen aufbauen, bevor die erste
+  Nummer fällt — Nebendatei *und* aktueller Modellstand, in einem eigenen ersten Durchgang.
+  Eine Vergabe, die nicht wiederverwenden soll, braucht einen Hochzähler, der das Maximum
+  überdauert (`lastIssued` mitschreiben); aus dem Bestand abgeleitet fällt er zurück, sobald
+  aufgeräumt wird. Bestehende Präfix-Varianten (z. B. `ABC_` neben `ABC-`) als gültig anerkennen,
+  sonst überschreibt der erste Lauf alle Alt-IDs.
+- **Nachweis:** Der Dienst nimmt Config und Mapping-Datei als Parameter und öffnet keine
+  Dialoge — dadurch vollständig headless prüfbar.
+- **Tags:** #id #ssot #registry #reihenfolge #legacy-prefix #review
+
+### 2026-09-17 — objectRefs() je Element ist der teuerste Aufruf, den jArchi kennt
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Laufzeitbeschwerde zu mehreren View-Färbe-/Kopier-Skripten
+- **Symptom:** Skripte, die in kleinen Modellen sofort fertig sind, brauchen an einem großen Modell
+  (~25.000 Konzepte, **~1.250 Views**, ~29.000 Diagrammobjekte) zwanzig Sekunden und mehr.
+- **Ursache:** `$(concept).objectRefs()` durchsucht bei **jedem** Aufruf das ganze Modell.
+  Gemessen: **21 ms pro Aufruf**. In einer Schleife über ~1.000 Elemente ist das die komplette
+  Laufzeit — alles andere zusammen kostet ein Prozent. Der Aufwand wächst mit
+  *Elementen × Views*, also mit genau den zwei Zahlen, die ein Modell gross machen.
+- **Regel:** `objectRefs()` nie in einer Schleife. Stattdessen **einmal** einen Index bauen und
+  danach nur noch nachschlagen:
+      var index = {};
+      $("archimate-diagram-model").each(function (view) {
+          $(view).find("element").each(function (o) {
+              if (!o.concept) return;
+              (index[o.concept.id] = index[o.concept.id] || []).push(o);
+          });
+      });
+  Ein Durchgang über alle ~1.250 Views kostet unter 200 ms. Geht es nur um EINE View, reicht
+  `$(view).find("element")` — dann aber daran denken, dass ein Objekt, das erst danach angelegt
+  wird (z. B. die frisch platzierte Kopie), im Index fehlt und nachgetragen werden muss.
+- **Messwerte:**
+      Konzept mit Relationen kopieren, eine View   8.682 ms -> 341 ms
+      Färben nach Status-Property                 19.978 ms -> 825 ms
+      Färben nach Kategorie (1018 Elemente)       20.962 ms -> 468 ms
+- **Nebenbefund:** ein Index, der bedingungslos gebaut wird, macht den Leerfall langsamer
+  (250 -> 473 ms, wenn nichts zu färben ist). Faul bauen, beim ersten echten Zugriff.
+- **Tags:** #performance #objectRefs #index #views
+
+### 2026-09-17 — Property-Präfix mit zwei Bedeutungen; `String.replace` mit `$&`
+- **Engine:** GraalJS | **jArchi:** 1.11.0 | **Kontext:** Test eines Audit-/Changelog-Skripts, das nummerierte Properties schreibt
+- **Symptom:** Nach dem ersten Audit-Eintrag sind drei feste Felder (`Audit.LastModified`,
+  `.Source`, `.Description`) **weg**. Ihre Werte stehen stattdessen als nummerierte
+  Changelog-Zeilen `Audit.001` bis `.003` da.
+- **Ursache:** Der Präfix der Nummernserie ist `"Audit"`, eingesammelt wird mit
+  `key.indexOf(prefix) === 0`. Das trifft `Audit.LastModified` genauso wie `Audit.001`.
+  Nicht-numerische Suffixe wandern in die Eintragsliste, und der Neuschreib-Schritt löscht erst
+  **alle** gefundenen Schlüssel.
+- **Regel:** Ein Präfix, der eine Nummernserie einleitet, darf kein Präfix anderer Schlüssel im
+  selben Namensraum sein. Entweder eigener Zweig (`AuditTrail.001`) oder — besser — beim
+  Einsammeln auf die **Form** prüfen, nicht auf den Anfang: `/^Audit\.\d+$/.test(key)`.
+- **Zwei weitere Funde im selben Lauf:**
+  1. Werte per `String.replace(needle, value)` eingesetzt: Enthält der Freitext `$&`, `` $` ``
+     oder `$1`, expandiert JS das als Ersetzungsmuster. Werte als Funktion einsetzen:
+     `replace(needle, function () { return value; })`.
+  2. Fehlt ein Schlüssel in den Daten, bleibt sein Platzhalter wörtlich stehen
+     (`... | [changeDescription]`). Über die Vorlage laufen, nicht über die Daten.
+- **Tags:** #properties #praefix #string-replace #review
+
+### 2026-10-13 — createRelationship lehnt Node → ApplicationComponent (composition) ab
+- **Engine:** GraalJS | **jArchi:** 1.12.0 | **Kontext:** Headless (`tests/build-fixture-basic.ajs`)
+- **Fehlermeldung:**
+  ```
+  com.archimatetool.script.ArchiScriptException: Invalid relationship of type composition-relationship
+  ```
+- **Ursache:** Composition über Ebenen hinweg (Technology-Node → Application-Component) ist in
+  ArchiMate nicht erlaubt; jArchi prüft gegen `relationships.xml` (siehe
+  `archi-internals/relationship-rules.md`). Der Runner meldete trotzdem **exit code 0**.
+- **Lösung / Regel:** Fixture-Relationen nur innerhalb erlaubter Paare bauen (hier Node → SystemSoftware).
+  Visuelles Nesting braucht keine Relation. Bei Builder-Skripten stderr prüfen, nicht nur den Exit-Code.
+- **Tags:** #relationships #validation #fixture #headless
+
+### 2026-10-13 — Archi schreibt CRLF; XML-Parser müssen Zeilenenden normalisieren
+- **Kontext:** Rust-Core (`archimate-core`), Round-Trip gegen `tests/fixtures/basic.archimate`
+- **Symptom:** `documentation`/Note-`content` kamen als `"Line one\r\nLine two"` statt `"\n"` an.
+- **Ursache:** Archi (Java, Windows) schreibt mehrzeiligen Text mit CRLF. XML 1.0 §2.11 verlangt
+  Normalisierung auf LF beim Parsen; quick-xml macht das nicht von selbst.
+- **Lösung / Regel:** Rohtext **vor** dem Unescapen normalisieren (`\r\n`/`\r` → `\n`), damit ein
+  escaptes `&#xD;` erhalten bleibt (`crates/archimate-core/src/xml.rs`). Fixtures per
+  `.gitattributes` (`-text`) byte-genau halten.
+- **Tags:** #file-format #xml #crlf #rust #fixture
+
+### 2026-10-13 — Toolchain: Smart App Control blockt rustc; GNU-Toolchain ohne dlltool
+- **Kontext:** Windows 11, Einrichtung Rust/WASM
+- **Fehlermeldung:**
+  ```
+  'rustc': Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert. (os error 4551)
+  error: error calling dlltool 'dlltool.exe': program not found   (cargo install wasm-pack)
+  ```
+- **Ursache:** (1) Smart App Control (Enforce) blockt unsignierte Binaries ohne Reputation, auch
+  `rustc.exe` der GNU-Toolchain und lokal gebaute Build-Skripte. (2) `windows-sys` ≥0.59 nutzt
+  `raw-dylib`, was unter `x86_64-pc-windows-gnu` `dlltool` braucht.
+- **Lösung / Regel:** Smart App Control auf der Entwicklungsmaschine ausschalten (Nutzerentscheidung,
+  2026-10-13). wasm-pack nicht per `cargo install`, sondern als npm-devDependency (`web/package.json`,
+  vorgebautes Binary). Die eigenen Crates brauchen kein `windows-sys`.
+- **Tags:** #toolchain #windows #smart-app-control #rust #wasm-pack

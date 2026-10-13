@@ -1,0 +1,54 @@
+/*
+ * Headless diagnostic: detect cycles in the capability composition graph.
+ * Read-only. Confirms whether an unguarded recursive composition traversal can run away.
+ * Run: tools/run-jarchi.ps1 -Script tests/probe-composition-cycles.ajs -Model <model>
+ */
+console.clear();
+if (!model) { console.error("Kein Modell geladen. Abbruch."); exit(); }
+console.log("=== composition cycle check (capabilities) ===");
+
+var GREY = 1, BLACK = 2;
+var color = {};
+var path = [];          // ids on current DFS path
+var cycles = 0;
+var MAX_REPORT = 15;
+
+function childCaps(cap) {
+  var out = [];
+  $(cap).outRels("composition-relationship").each(function(rel) {
+    var t = rel.target;
+    if (t && t.type === "capability") out.push(t);   // boolean-safe via push, not filter
+  });
+  return out;
+}
+
+function dfs(cap) {
+  color[cap.id] = GREY;
+  path.push(cap.id);
+  var kids = childCaps(cap);
+  for (var i = 0; i < kids.length; i++) {
+    var c = kids[i];
+    if (color[c.id] === GREY) {                      // back-edge -> cycle
+      cycles++;
+      if (cycles <= MAX_REPORT) {
+        var idx = path.indexOf(c.id);
+        var loop = path.slice(idx);
+        loop.push(c.id);
+        var selfNote = (loop.length === 2 && loop[0] === loop[1]) ? "  [SELF-LOOP]" : "";
+        console.log("ZYKLUS (" + (loop.length - 1) + " Kanten): " + loop.join(" -> ") + selfNote);
+      }
+    } else if (color[c.id] !== BLACK) {
+      dfs(c);
+    }
+  }
+  path.pop();
+  color[cap.id] = BLACK;
+}
+
+$("capability").each(function(cap) {
+  if (color[cap.id] !== BLACK && color[cap.id] !== GREY) dfs(cap);
+});
+
+console.log("\nCapabilities gesamt        : " + $("capability").size());
+console.log("Gefundene Composition-Zyklen: " + cycles + (cycles > MAX_REPORT ? " (nur erste " + MAX_REPORT + " gezeigt)" : ""));
+console.log("=== done ===");

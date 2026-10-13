@@ -1,0 +1,24 @@
+{
+  "model": "SAMPLE-FROM-SPEC",
+  "elements": [
+    { "key": "dom",   "type": "capability",            "name": "Customer Management", "spec": "Domain" },
+    { "key": "cap1",  "type": "capability",            "name": "Order Handling" },
+    { "key": "cap2",  "type": "capability",            "name": "Billing" },
+    { "key": "actor", "type": "business-actor",        "name": "Customer" },
+    { "key": "proc",  "type": "business-process",      "name": "Place Order" },
+    { "key": "app",   "type": "application-component", "name": "Shop App", "spec": "My-Application" },
+    { "key": "svc",   "type": "application-service",   "name": "Order Service" },
+    { "key": "data",  "type": "data-object",           "name": "Order" },
+    { "key": "node",  "type": "node",                  "name": "App Server" }
+  ],
+  "relationships": [
+    { "source": "dom",   "target": "cap1", "type": "composition-relationship" },
+    { "source": "dom",   "target": "cap2", "type": "composition-relationship" },
+    { "source": "actor", "target": "proc", "type": "assignment-relationship" },
+    { "source": "proc",  "target": "cap1", "type": "realization-relationship" },
+    { "source": "app",   "target": "svc",  "type": "realization-relationship" },
+    { "source": "svc",   "target": "proc", "type": "serving-relationship", "name": "supports" },
+    { "source": "app",   "target": "data", "type": "access-relationship" },
+    { "source": "node",  "target": "app",  "type": "serving-relationship" }
+  ]
+}

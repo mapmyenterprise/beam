@@ -1,0 +1,56 @@
+# ── Grosse / abgeleitete Artefakte ───────────────────────────────────────────
+# Portable Archi (large binaries, optional)
+tools/archi/
+
+# Sandbox test models (large, derived copies of real models).
+# Rebuild with tests/build-*.ajs; mapping in tests/MODELS.md.
+# Match .archimate AND backups/variants like .archimate.bak
+tests/models/*.archimate*
+
+# Reference sources (Archi, jArchi, coArchi): shallow clones for reading only.
+# Re-clone with tools/clone-sources.ps1; findings live in knowledge/archi-internals/.
+sources/
+
+# Rust / WASM build output
+target/
+web/src/pkg/
+
+# Node / Vite
+node_modules/
+web/dist/
+
+# Spreadsheet exports (+ Office lock files)
+*.xlsx
+*.xlsm
+~$*
+
+# ── Lokale Werkzeug- und Agenten-Konfiguration ───────────────────────────────
+# Local Claude settings overrides
+.claude/settings.local.json
+# Local agent memory lives in ~/.claude/projects/, not in the repo
+memory/
+
+# ── Editor / IDE ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+*~
+
+# ── OS-Rauschen ──────────────────────────────────────────────────────────────
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# ── Sync-Konflikte (Proton Drive / OneDrive / Dropbox) ───────────────────────
+*conflicted copy*
+*sync-conflict*
+*.orig
+*.rej
+
+# ── Temporaer / Logs / Backups ───────────────────────────────────────────────
+*.tmp
+*.log
+*.bak

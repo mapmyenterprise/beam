@@ -1,0 +1,307 @@
+//! Read/write Archi's native `.archimate` XML (EMF XMI, namespace `http://www.archimatetool.com/archimate`).
+//!
+//! Child order on write follows the EMF feature order in `archimate.ecore`
+//! (features, documentation, properties for concepts).
+
+use crate::model::*;
+use crate::xml::{self, Node};
+use crate::Error;
+
+const NS_ARCHIMATE: &str = "http://www.archimatetool.com/archimate";
+const NS_XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
+
+// ───────────────────────────── reading ─────────────────────────────
+
+fn parse_i32(v: Option<&str>, default: i32) -> i32 {
+    v.and_then(|s| s.parse().ok()).unwrap_or(default)
+}
+
+/// `archimate:BusinessActor` → `BusinessActor`
+fn local_type(node: &Node) -> String {
+    let t = node.attr("xsi:type").unwrap_or("");
+    t.rsplit(':').next().unwrap_or(t).to_string()
+}
+
+/// Read the shared fields; `known_attrs` / `known_children` are handled by the caller.
+fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Common {
+    let mut c = Common {
+        id: node.attr("id").unwrap_or_default().to_string(),
+        name: node.attr("name").map(str::to_string),
+        ..Default::default()
+    };
+    for (k, v) in &node.attrs {
+        if !matches!(k.as_str(), "id" | "name" | "xsi:type") && !known_attrs.contains(&k.as_str()) {
+            c.extra_attrs.push((k.clone(), v.clone()));
+        }
+    }
+    for child in &node.children {
+        match child.name.as_str() {
+            "documentation" => c.documentation = Some(child.text.clone()),
+            "property" => c.properties.push(Property {
+                key: child.attr("key").map(str::to_string),
+                value: child.attr("value").map(str::to_string),
+            }),
+            n if known_children.contains(&n) => {}
+            _ => c.extra_children.push(child.clone()),
+        }
+    }
+    c
+}
+
+fn read_folder(node: &Node) -> Folder {
+    let mut folder = Folder {
+        common: read_common(node, &["type"], &["folder", "element"]),
+        kind: node.attr("type").map(str::to_string),
+        ..Default::default()
+    };
+    for child in &node.children {
+        match child.name.as_str() {
+            "folder" => folder.folders.push(read_folder(child)),
+            "element" => folder.items.push(read_item(child)),
+            _ => {}
+        }
+    }
+    folder
+}
+
+fn read_item(node: &Node) -> Item {
+    let xsi = node.attr("xsi:type").unwrap_or("");
+    let kind = local_type(node);
+    if !xsi.starts_with("archimate:") {
+        return Item::Other(node.clone());
+    }
+    if kind == "ArchimateDiagramModel" {
+        let mut d = Diagram {
+            common: read_common(node, &["viewpoint"], &["child"]),
+            viewpoint: node.attr("viewpoint").map(str::to_string),
+            ..Default::default()
+        };
+        d.children = node.children.iter().filter(|c| c.name == "child").map(read_object).collect();
+        Item::Diagram(d)
+    } else if kind == "SketchModel" {
+        Item::Other(node.clone())
+    } else if kind.ends_with("Relationship") {
+        Item::Relationship(Relationship {
+            common: read_common(node, &["source", "target"], &[]),
+            source: node.attr("source").unwrap_or_default().to_string(),
+            target: node.attr("target").unwrap_or_default().to_string(),
+            kind,
+        })
+    } else {
+        Item::Element(Element { common: read_common(node, &[], &[]), kind })
+    }
+}
+
+fn read_object(node: &Node) -> DiagramObject {
+    let mut o = DiagramObject {
+        common: read_common(node, &["archimateElement"], &["bounds", "child", "sourceConnection"]),
+        kind: local_type(node),
+        archimate_element: node.attr("archimateElement").map(str::to_string),
+        ..Default::default()
+    };
+    for child in &node.children {
+        match child.name.as_str() {
+            "bounds" => {
+                o.bounds = Some(Bounds {
+                    x: parse_i32(child.attr("x"), 0),
+                    y: parse_i32(child.attr("y"), 0),
+                    width: parse_i32(child.attr("width"), -1),
+                    height: parse_i32(child.attr("height"), -1),
+                })
+            }
+            "child" => o.children.push(read_object(child)),
+            "sourceConnection" => o.source_connections.push(read_connection(child)),
+            _ => {}
+        }
+    }
+    o
+}
+
+fn read_connection(node: &Node) -> Connection {
+    Connection {
+        common: read_common(node, &["source", "target", "archimateRelationship"], &["bendpoint"]),
+        kind: local_type(node),
+        source: node.attr("source").unwrap_or_default().to_string(),
+        target: node.attr("target").unwrap_or_default().to_string(),
+        archimate_relationship: node.attr("archimateRelationship").map(str::to_string),
+        bendpoints: node
+            .children
+            .iter()
+            .filter(|c| c.name == "bendpoint")
+            .map(|b| Bendpoint {
+                start_x: parse_i32(b.attr("startX"), 0),
+                start_y: parse_i32(b.attr("startY"), 0),
+                end_x: parse_i32(b.attr("endX"), 0),
+                end_y: parse_i32(b.attr("endY"), 0),
+            })
+            .collect(),
+    }
+}
+
+/// Parse an uncompressed `.archimate` document.
+///
+/// Archive-format files (a zip with `model.xml` + images) must be unzipped by the caller.
+pub fn from_archimate_xml(input: &str) -> Result<Model, Error> {
+    let root = xml::parse(input)?;
+    if root.name != "archimate:model" && root.name != "model" {
+        return Err(Error::Format(format!("unexpected root element <{}>", root.name)));
+    }
+    let mut model = Model {
+        common: read_common(&root, &["version", "xmlns:xsi", "xmlns:archimate"], &["folder", "purpose"]),
+        version: root.attr("version").map(str::to_string),
+        ..Default::default()
+    };
+    for child in &root.children {
+        match child.name.as_str() {
+            "folder" => model.folders.push(read_folder(child)),
+            "purpose" => model.purpose = Some(child.text.clone()),
+            _ => {}
+        }
+    }
+    Ok(model)
+}
+
+// ───────────────────────────── writing ─────────────────────────────
+
+fn typed(name: &str, xsi_type: &str) -> Node {
+    Node::new(name).with_attr("xsi:type", Some(&format!("archimate:{xsi_type}")))
+}
+
+/// Append name/id, then the caller's specific attrs, then extras; and the shared children.
+fn write_common_attrs(node: &mut Node, c: &Common) {
+    if let Some(n) = &c.name {
+        node.set_attr("name", n.clone());
+    }
+    node.set_attr("id", c.id.clone());
+}
+
+fn write_common_children(node: &mut Node, c: &Common) {
+    node.attrs.extend(c.extra_attrs.iter().cloned());
+    // EMF order: features (kept in extra_children) before documentation and properties.
+    let (features, rest): (Vec<_>, Vec<_>) = c.extra_children.iter().partition(|n| n.name == "feature");
+    node.children.extend(features.into_iter().cloned());
+    if let Some(doc) = &c.documentation {
+        let mut d = Node::new("documentation");
+        d.text = doc.clone();
+        node.children.push(d);
+    }
+    for p in &c.properties {
+        node.children.push(
+            Node::new("property").with_attr("key", p.key.as_deref()).with_attr("value", p.value.as_deref()),
+        );
+    }
+    node.children.extend(rest.into_iter().cloned());
+}
+
+fn write_folder(f: &Folder) -> Node {
+    let mut n = Node::new("folder");
+    write_common_attrs(&mut n, &f.common);
+    if let Some(k) = &f.kind {
+        n.set_attr("type", k.clone());
+    }
+    write_common_children(&mut n, &f.common);
+    n.children.extend(f.folders.iter().map(write_folder));
+    n.children.extend(f.items.iter().map(write_item));
+    n
+}
+
+fn write_item(item: &Item) -> Node {
+    match item {
+        Item::Element(e) => {
+            let mut n = typed("element", &e.kind);
+            write_common_attrs(&mut n, &e.common);
+            write_common_children(&mut n, &e.common);
+            n
+        }
+        Item::Relationship(r) => {
+            let mut n = typed("element", &r.kind);
+            write_common_attrs(&mut n, &r.common);
+            n.set_attr("source", r.source.clone());
+            n.set_attr("target", r.target.clone());
+            write_common_children(&mut n, &r.common);
+            n
+        }
+        Item::Diagram(d) => {
+            let mut n = typed("element", "ArchimateDiagramModel");
+            write_common_attrs(&mut n, &d.common);
+            if let Some(vp) = &d.viewpoint {
+                n.set_attr("viewpoint", vp.clone());
+            }
+            write_common_children(&mut n, &d.common);
+            n.children.extend(d.children.iter().map(write_object));
+            n
+        }
+        Item::Other(node) => node.clone(),
+    }
+}
+
+fn write_object(o: &DiagramObject) -> Node {
+    let mut n = typed("child", &o.kind);
+    write_common_attrs(&mut n, &o.common);
+    if let Some(el) = &o.archimate_element {
+        n.set_attr("archimateElement", el.clone());
+    }
+    if let Some(b) = &o.bounds {
+        let mut bn = Node::new("bounds");
+        bn.set_attr("x", b.x.to_string());
+        bn.set_attr("y", b.y.to_string());
+        if b.width != -1 {
+            bn.set_attr("width", b.width.to_string());
+        }
+        if b.height != -1 {
+            bn.set_attr("height", b.height.to_string());
+        }
+        n.children.push(bn);
+    }
+    // Archi writes bounds first, then connections, then content/docs/properties, then children.
+    let (features, rest): (Vec<_>, Vec<_>) = o.common.extra_children.iter().partition(|c| c.name == "feature");
+    n.children.extend(features.into_iter().cloned());
+    n.children.extend(o.source_connections.iter().map(write_connection));
+    let mut tail = Node::new("");
+    write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
+    n.attrs.extend(tail.attrs);
+    n.children.extend(tail.children);
+    n.children.extend(o.children.iter().map(write_object));
+    n
+}
+
+fn write_connection(c: &Connection) -> Node {
+    let mut n = typed("sourceConnection", &c.kind);
+    write_common_attrs(&mut n, &c.common);
+    n.set_attr("source", c.source.clone());
+    n.set_attr("target", c.target.clone());
+    if let Some(r) = &c.archimate_relationship {
+        n.set_attr("archimateRelationship", r.clone());
+    }
+    write_common_children(&mut n, &c.common);
+    for b in &c.bendpoints {
+        let mut bn = Node::new("bendpoint");
+        for (k, v) in [("startX", b.start_x), ("startY", b.start_y), ("endX", b.end_x), ("endY", b.end_y)] {
+            if v != 0 {
+                bn.set_attr(k, v.to_string());
+            }
+        }
+        n.children.push(bn);
+    }
+    n
+}
+
+pub fn to_archimate_xml(model: &Model) -> String {
+    let mut root = Node::new("archimate:model");
+    root.set_attr("xmlns:xsi", NS_XSI);
+    root.set_attr("xmlns:archimate", NS_ARCHIMATE);
+    write_common_attrs(&mut root, &model.common);
+    if let Some(v) = &model.version {
+        root.set_attr("version", v.clone());
+    }
+    root.children.extend(model.folders.iter().map(write_folder));
+    // EMF order: properties (ArchimateModelObject) before purpose.
+    write_common_children(&mut root, &model.common);
+    if let Some(p) = &model.purpose {
+        let mut pn = Node::new("purpose");
+        pn.text = p.clone();
+        let at = root.children.iter().position(|c| c.name != "folder" && c.name != "feature" && c.name != "property").unwrap_or(root.children.len());
+        root.children.insert(at, pn);
+    }
+    xml::write(&root)
+}

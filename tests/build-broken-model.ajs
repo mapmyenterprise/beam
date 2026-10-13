@@ -1,0 +1,89 @@
+/*
+ * Builds a deliberately BROKEN ArchiMate model for testing error paths.
+ * Run WITHOUT --loadModel (it creates its own model):
+ *   tools/run-jarchi.ps1 -Script tests/build-broken-model.ajs
+ *
+ * Injected defects:
+ *  - composition self-loop (valid ArchiMate, e.g. meta-elements) + 2-node composition cycle
+ *  - invalid relationships (isAllowedRelationship == false)
+ *  - elements with MISSING / WRONG / CORRECT "Custom-ID" property (ID-property error paths)
+ *
+ * Output: tests/models/broken-test.archimate
+ */
+console.clear();
+console.log("=== build-broken-model ===");
+
+var m = $.model.create("BROKEN-TEST");
+
+function el(type, name, spec) {
+  var e = m.createElement(type, name);
+  if (spec) { try { e.specialization = spec; } catch (ex) { /* spec evtl. nicht definiert */ } }
+  return e;
+}
+function rel(type, name, s, t) {
+  try { return m.createRelationship(type, name, s, t); }
+  catch (ex) { console.error("  createRelationship abgelehnt: " + type + " " + s.type + "->" + t.type + " : " + ex); return null; }
+}
+
+// --- 1) Composition self-loop (valide, z. B. Meta-Element-Muster) ---
+var selfCap = el("capability", "SELF-LOOP Capability");
+rel("composition-relationship", "self", selfCap, selfCap);
+
+// --- 2) 2-Knoten-Composition-Zyklus (A -> B -> A) ---
+var ca = el("capability", "Cycle A");
+var cb = el("capability", "Cycle B");
+rel("composition-relationship", "", ca, cb);
+rel("composition-relationship", "", cb, ca);
+
+// --- 3) Ungültige Beziehung über die rohe EMF-Ebene injizieren ---
+// WICHTIG: jArchis Proxy-API erzwingt die ArchiMate-Validierung – sowohl
+// createRelationship() als auch der type-Setter lehnen Ungültiges ab. Ungültige
+// Relationen entstehen real nur per CSV/XML-Import. Fürs Fehler-Testmodell umgehen
+// wir die Validierung über die EMF-Factory (kein Proxy = keine Prüfung).
+var bo = el("business-object", "Obj X");
+var ba = el("business-actor", "Actor Y");
+
+// Die eigentliche ungültige Relation wird NACH dem Speichern ins XML injiziert
+// (Proxy-API verweigert sie, getEObject ist nicht exponiert).
+
+// --- 4) Custom-ID-Property-Defekte (Fehlerpfade für ID-Skripte: NEW / UPDATE / SKIP) ---
+var appMissing = el("application-component", "App ohne Custom-ID");      // KEINE Custom-ID -> NEW
+var appWrong   = el("application-component", "App falsche Custom-ID");
+appWrong.prop("Custom-ID", "FALSCH_00001");                              // falsch -> UPDATE+Backup
+var appCorrect = el("application-component", "App korrekte Custom-ID");
+appCorrect.prop("Custom-ID", appCorrect.id);                            // korrekt -> SKIP
+
+// --- Bilanz (API-erzeugt) ---
+console.log("--- Bilanz (vor XML-Injektion) ---");
+console.log("Elemente   : " + $(m).find("element").size());
+console.log("Relationen : " + $(m).find("relationship").size());
+
+// --- Speichern nach tests/models/ ---
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var outPath = dir + "/models/broken-test.archimate";
+m.save(outPath);
+console.log("Gespeichert: " + outPath);
+
+// --- 3b) Ungültige Relation per XML-Postprocessing injizieren ---
+// Einzig zuverlässiger Weg, da die Proxy-API ArchiMate-Validität erzwingt.
+console.log("--- ungültige Relation per XML injizieren ---");
+try {
+  var Files = Java.type("java.nio.file.Files");
+  var Paths = Java.type("java.nio.file.Paths");
+  var SC    = Java.type("java.nio.charset.StandardCharsets");
+  var p   = Paths.get(outPath);
+  var xml = String(new java.lang.String(Files.readAllBytes(p), SC.UTF_8));
+  var inj = '  <element xsi:type="archimate:TriggeringRelationship" name="INVALID forged (XML)" id="rel-invalid-xml-1" source="' + bo.id + '" target="' + ba.id + '"/>';
+  var marker = xml.match(/<element xsi:type="archimate:[A-Za-z]+Relationship"[^>]*\/>/);
+  if (marker) {
+    xml = xml.replace(marker[0], marker[0] + "\n" + inj);
+    $.fs.writeFile(outPath, xml);
+    console.log("  eingefügt: triggering " + bo.id + " -> " + ba.id + " (ungültig)");
+  } else {
+    console.error("  kein Relationship-Element im XML gefunden – Injektion übersprungen.");
+  }
+} catch (ex) {
+  console.error("  XML-Injektion fehlgeschlagen: " + ex);
+}
+
+console.log("=== done ===");

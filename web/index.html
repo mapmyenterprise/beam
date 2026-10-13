@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Beam</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Beam</strong>
+      <label class="button">Open .archimate<input id="file" type="file" accept=".archimate,.xml" hidden /></label>
+      <button id="sample">Load sample</button>
+      <button id="save" disabled>Save .archimate</button>
+      <span id="status"></span>
+    </header>
+    <main>
+      <aside id="tree"></aside>
+      <section id="canvas"><p class="hint">Open an Archi model to start.</p></section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

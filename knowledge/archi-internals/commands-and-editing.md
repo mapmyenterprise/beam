@@ -1,0 +1,240 @@
+# Archi internals: commands, editing, undo/redo
+
+How Archi 5.10 (`sources/archi`, tag `release_5.10.0`) mutates a model. All paths are relative
+to `sources/`. Abbreviations: `ED` = `archi/com.archimatetool.editor/src/com/archimatetool/editor`,
+`MD` = `archi/com.archimatetool.model/src/com/archimatetool/model`.
+
+Related: [metamodel.md](metamodel.md), [diagram-model.md](diagram-model.md),
+[relationship-rules.md](relationship-rules.md), [jarchi-bridge.md](jarchi-bridge.md).
+
+## 1. Big picture
+
+| Layer | Mechanism | Where |
+|---|---|---|
+| Undo unit | GEF `org.eclipse.gef.commands.Command` (`execute/undo/redo/canExecute/dispose`) | all `*Command.java` |
+| History | One GEF `CommandStack` **per model**, stored as an adapter on the `IArchimateModel` | `ED/model/impl/EditorModelManager.java` |
+| Grouping | GEF `CompoundCommand`, plus Archi's `NonNotifyingCompoundCommand`, `EObjectNonNotifyingCompoundCommand`, `AlwaysExecutingCompoundCommand` | `ED/model/commands/` |
+| Change propagation | EMF `Notification`s via `eAdapters()`; editparts/property sections listen with `LightweightEContentAdapter`; model manager re-broadcasts as `PropertyChangeEvent` | `ED/model/impl/EditorModelManager.java`, `ED/diagram/editparts/*` |
+| Integrity | **Not** enforced by the model; each delete/create *command builder* gathers the dependent objects | `ED/views/tree/commands/DeleteCommandHandler.java`, `ED/diagram/commands/DiagramCommandFactory.java` |
+
+Commands mutate the EMF objects directly (`eSet`, `getElements().add/remove`, `connect/disconnect`).
+There is no transaction layer (no EMF Transaction / `ChangeRecorder`): undo correctness depends
+entirely on each command remembering its old state (old value, list index, old source/target).
+
+## 2. CommandStack attachment (adapter pattern)
+
+`IAdapter` (`MD/IAdapter.java`) is Archi's key/value side-store on model objects:
+`getAdapter(key)` walks **up the `eContainer()` chain** until a value is found
+(`MD/impl/ArchimateModel.java#getAdapter` → `AdapterHelper.getValue`). So any element, view or
+diagram object can find "its" stack via `obj.getAdapter(CommandStack.class)`.
+
+| Who creates the stack | Code |
+|---|---|
+| GUI new/open model | `EditorModelManager.registerModel()` / `openModel(IArchimateModel)` → private `createNewCommandStack(model)` → `model.setAdapter(CommandStack.class, cmdStack)`; if workbench runs, adds a listener that fires `COMMAND_STACK_CHANGED` on post-change events and registers animation (`AnimationUtil.registerCommandStack`) |
+| Plain load (also used headless) | `EditorModelManager.load(File)` sets `new CommandStack()` and an `IArchiveManager` adapter |
+| CLI | `CommandLineState.setModel()` (`archi/com.archimatetool.commandline/.../CommandLineState.java`) adds a stack if missing; `CreateEmptyModelProvider` adds one too |
+| Diagram editor | `ED/diagram/AbstractDiagramEditor.java` (~l.253) overrides the edit domain's `getCommandStack()` to return `fDiagramModel.getAdapter(CommandStack.class)` — i.e. **tree and all open diagrams of one model share one undo history** |
+
+Dirty state = `CommandStack.isDirty()`; `EditorModelManager.saveModel()` calls
+`stack.markSaveLocation()` after `IArchiveManager.saveModel()`. Closing a model disposes the
+stack *last* (`closeModel`, comment "GEF Editor(s) will still reference it").
+
+## 3. Change propagation (EMF notifications)
+
+- Every `eSet`/list mutation on an EMF object emits a `Notification` to its `eAdapters()`.
+- `ArchimateModel.addModelContentListener()` installs a content adapter on the model root and
+  forwards to `IModelContentListener`s (`MD/impl/ArchimateModel.java` ~l.265).
+- `EditorModelManager.registerModel()` registers `fEContentListener = this::notifyChanged`,
+  which re-fires every notification as `PROPERTY_ECORE_EVENT` (`IEditorModelManager.java` l.36).
+  The model tree (`ED/views/tree/TreeModelView.java`) and `AbstractModelView` consume these.
+- Diagram editparts attach `LightweightEContentAdapter`s to their own model object and to the
+  referenced concept (`AbstractArchimateElementEditPart` l.44–73, `DiagramConnectionEditPart`)
+  and refresh figures on change. Property sections do the same (`AbstractECorePropertySection`).
+- **Batching:** `NonNotifyingCompoundCommand` fires `PROPERTY_ECORE_EVENTS_START` / `_END`
+  around `execute/undo/redo`; listeners (TreeModelView l.836–843, AbstractModelView l.254–267)
+  suspend refresh in between. `EObjectNonNotifyingCompoundCommand` does the same by sending
+  synthetic `Notification`s with event type `START=999`/`END=1000` to one `EObject`.
+- Note `DiagramModelConnection.connect()` assigns `source/target` fields directly (comment
+  "TODO: Why isn't this setSource()…") — UI learns about it via the `sourceConnections`/
+  `targetConnections` list notifications, not a SET on `source`.
+
+## 4. Command catalogue
+
+### 4.1 Generic
+
+| Command | Behaviour | File |
+|---|---|---|
+| `EObjectFeatureCommand(label, eObject, feature, newValue)` | captures `eGet(feature)` at **construction**; `execute`=`eSet(new)`, `undo`=`eSet(old)`; `canExecute` false if equal | `ED/model/commands/EObjectFeatureCommand.java` |
+| `FeatureCommand` | same for Archi "features" (key/value string bag `IFeatures`) with default-value semantics | `ED/model/commands/FeatureCommand.java` |
+| `AddListMemberCommand` / `RemoveListMemberCommand` | generic EList add/remove | `ED/model/commands/` |
+| `LockObjectCommand` | `EObjectFeatureCommand` on `LOCKABLE__LOCKED` | `ED/diagram/commands/LockObjectCommand.java` |
+| `SetProfileCommand` | set specialization | `ED/model/commands/SetProfileCommand.java` |
+| User properties | private `NewPropertyCommand`, `RemovePropertyCommand`, `MovePropertyCommand`, `SortPropertiesCommand` | `ED/propertysections/UserPropertiesSection.java` l.1201+ |
+
+### 4.2 Create
+
+| Action | Command(s) | Notes |
+|---|---|---|
+| New element in tree | `NewElementCommand(folder, element)` | `ED/views/tree/commands/NewElementCommand.java`; `redo` = `folder.getElements().add`, plus UI requests (select / in-place rename) |
+| New view in tree | `NewDiagramCommand` | `ED/views/tree/commands/` |
+| New element from palette | `CreateDiagramArchimateObjectCommand` (extends `CreateDiagramObjectCommand`) | `addChild()` sets bounds from request (Junction gets provider default size), `redo()` = `parent.getChildren().add(child)` **then** `dmo.addArchimateConceptToModel(null)` (concept goes into default folder). `undo` reverses incl. `removeArchimateConceptFromModel()` |
+| Nested-element ARM on create | inside `CreateDiagramArchimateObjectCommand.execute()` if `ConnectionPreferences.createRelationWhenAddingNewElement()` and parent is an ArchiMate object → `CreateNestedArchimateConnectionsWithDialogCommand` | see 4.5 |
+| Note/group/etc. | `CreateDiagramObjectCommand` | |
+| New connection | `CreateDiagramArchimateConnectionWithDialogCommand` (ArchiMate) / `CreateDiagramConnectionCommand` (plain) | chosen in `ED/diagram/policies/ArchimateDiagramConnectionPolicy.getConnectionCreateCommand` |
+
+`CreateDiagramArchimateConnectionWithDialogCommand.execute()`:
+1. `checkToReuseExistingRelationship()` — if a relationship of the same EClass already links the
+   two concepts, a `ChooseRelationDialog` offers to reuse it (sets `fUseExistingRelation`).
+2. `super.execute()` → `fConnection.connect(source, target)`; self-loop gets 3 bendpoints
+   (`createBendPointsForCircularConnectionCommand`).
+3. if not reused → `IDiagramModelArchimateConnection.addArchimateConceptToModel(null)`: adds the
+   relationship to its default folder and `relationship.reconnect()`
+   (`MD/impl/DiagramModelArchimateConnection.java` l.161).
+
+Validity is checked **before** the command exists, in the edit policy:
+`isValidConnectionSource` → `ArchimateModelUtils.isValidRelationshipStart`;
+`isValidConnection` → `ArchimateModelUtils.isValidRelationship(srcConcept, tgtConcept, relType)`
+(`ArchimateDiagramConnectionPolicy` l.298–363). See [relationship-rules.md](relationship-rules.md).
+
+### 4.3 Move / resize / reconnect
+
+| Command | Behaviour |
+|---|---|
+| `SetConstraintObjectCommand` (`ED/diagram/commands/`) | a `CompoundCommand`; `execute` = `setBounds(new)` + optional child commands; `undo` restores `fOldPos` (the **`IBounds` object** captured at construction). `canExecute` forbids negative x/y inside a non-diagram container. When resizing a container from N/W and pref `DIAGRAM_OBJECT_RESIZE_BEHAVIOUR == 0`, children are shifted by nested `SetConstraintObjectCommand`s so they stay put on screen |
+| `ReconnectDiagramConnectionCommand` | `connect(newSrc, oldTgt)` or `connect(oldSrc, newTgt)`; stores old indexes in source/target connection lists and restores them with `EList.move` on undo; may add circular bendpoints |
+| ArchiMate reconnect | `ArchimateDiagramConnectionPolicy.createArchimateReconnectCommand` builds a lazy `CompoundCommand` over **all** diagram instances of the relationship: same view → reconnect; other views → reconnect to first instance of the new concept, or **delete** that connection if absent; optional warning dialog with async undo |
+| Model side effect | `DiagramModelArchimateConnection.reconnect()` sets `relationship.setSource/Target` from the diagram ends — i.e. reconnecting on a diagram **rewrites the model relationship** |
+| Reparent (drag into container) | `ArchimateContainerLayoutPolicy.getAddCommand` → add commands + optional `CreateNestedArchimateConnectionsWithDialogCommand` when `createRelationWhenMovingElement()` |
+
+### 4.4 Delete (referential cleanup)
+
+Model objects hold back-references that must stay consistent:
+`concept.getSourceRelationships()/getTargetRelationships()` (maintained by
+`ArchimateRelationship.setSource/connect/reconnect/disconnect`, `MD/impl/ArchimateRelationship.java`
+l.99–184) and a transient `ArchimateElement.diagramObjects` list maintained in
+`DiagramModelArchimateObject.eInverseAdd/eInverseRemove` (l.303–318).
+`getReferencingDiagramObjects()` filters out dmos whose ancestor chain no longer reaches a model
+(`MD/impl/ArchimateElement.java` l.55–77) because removing an *ancestor* does not fire
+`eInverseRemove` on descendants.
+
+**Model tree delete — `DeleteCommandHandler.delete()`** (`ED/views/tree/commands/DeleteCommandHandler.java`):
+
+1. `getObjectsToDelete()`: for each selected deletable (`IArchimateConcept`, `IDiagramModel`,
+   USER `IFolder`): add it, all folder descendants (`addFolderChildElements`), and **all
+   relationships of each concept, recursively** — relationships on relationships
+   (`addElementRelationships` → `ArchimateModelUtils.getAllRelationshipsForConcept`).
+2. Second pass: for each concept add `concept.getReferencingDiagramComponents()` (diagram
+   objects + diagram connections in every view); for each diagram add all
+   `IDiagramModelReference`s pointing to it (`getDiagramModelReferencesToDelete`, cached scan of
+   the Views folder).
+3. `createCommands()`: `DeleteDiagramModelCommand`s first (closes editors), then
+   `DeleteFolderCommand`, `DeleteArchimateElementCommand`, `DeleteArchimateRelationshipCommand`,
+   and `DiagramCommandFactory.createDelete*` for diagram components.
+4. One `DeleteElementsCompoundCommand` **per CommandStack** (multi-model selection), executed on
+   each stack.
+
+**Diagram delete (Delete key)** — `PartComponentEditPolicy.createDeleteCommand` →
+`DiagramCommandFactory.createDeleteDiagramObjectCommand(dmo)` (returns `null` if `ILockable.isLocked()`):
+removes the dmo, all its source/target connections (recursively: connections attached to
+connections), and all children. **The concept stays in the model.**
+`DeleteContainerAction` uses `deleteChildren=false` (children reparented).
+
+**Diagram "Delete from Model"** — `ED/diagram/actions/DeleteFromModelAction.run()`: concept +
+recursive relationships, then every referencing diagram component in every view; confirmation
+dialog if a concept appears >1 time; one `NonNotifyingCompoundCommand`.
+
+Low-level delete commands:
+
+| Command | execute | undo |
+|---|---|---|
+| `DeleteArchimateElementCommand` | store `indexOf` **at execute time** (indices shift inside compounds), `folder.getElements().remove` | `add(index, el)` |
+| `DeleteArchimateRelationshipCommand` | remove from folder + `relationship.disconnect()` (removes from source/target back-lists, keeps its own `source/target` fields) | re-add + `reconnect()` |
+| `DeleteDiagramObjectCommand` | `parent.getChildren().remove` at stored index | re-add at index |
+| `DeleteDiagramConnectionCommand` | store list positions, `connection.disconnect()` (connection is *contained* in `source.sourceConnections`, `archimate.ecore` l.303, so disconnect = removal) | `reconnect()` + `EList.move` to old positions |
+
+All are idempotent-ish ("might be already deleted from Command in CompoundCommand" → `index == -1` guard).
+
+### 4.5 Nested-element ARM ("automatic relationship management")
+
+`ED/diagram/commands/CreateNestedArchimateConnectionsWithDialogCommand.java` — a `CompoundCommand`
+whose children are created lazily in `execute()`:
+
+- `createConnectionDialogCommands()`: for children (not Junctions) where
+  `canAddNewRelationship()` (no existing relationship of a preferred type
+  `ConnectionPreferences.getRelationsClassesForNewRelations()` / `…ReverseRelations()`, and at
+  least one is valid via `ArchimateModelUtils.isValidRelationship`) → `NewNestedRelationDialog`
+  (one child) or `NewNestedRelationsDialog` (many). Selected entries become
+  `CreateRelationshipAndDiagramArchimateConnectionCommand` = `AddRelationshipCommand` +
+  `CreateDiagramArchimateConnectionCommand`.
+- `createNewConnectionCommands()`: for **existing** relationships between parent and child whose
+  type `DiagramModelUtils.isNestedConnectionTypeRelationship()` and that have no diagram
+  connection yet, add `CreateDiagramArchimateConnectionCommand` (also for relationship-to-
+  relationship cases via `findConnection`).
+- Whether those nested connections are *drawn* is decided by `NestedConnectionEditPartFilter`
+  (rendering concern, see [rendering.md](rendering.md)).
+
+It is GUI-only: both triggers (palette create, drag/reparent) live in GEF edit policies; dialogs block.
+
+## 5. Undo/redo semantics worth copying (and not)
+
+- `CommandStack.execute(cmd)` only runs if `canExecute()`; it then pushes and clears redo.
+- GEF `CompoundCommand.execute()` calls children's `execute()`, **`redo()` calls children's
+  `redo()`** — which is why many commands implement `redo` separately (e.g.
+  `CreateDiagramObjectCommand.addChild()` calls `redo()`), and `NonNotifyingCompoundCommand`
+  overrides `redo` explicitly ("redo() … is *not* the same as execute()").
+- `CompoundCommand.unwrap()` returns the single child if only one (used by `DiagramCommandFactory`).
+- `AlwaysExecutingCompoundCommand.canExecute()` is always `true` (children decided lazily).
+- `SetConstraintObjectCommand.redo()` deliberately does not call `execute()` "as the user might
+  have changed preference in between".
+- Weakness: old values captured at construction (`EObjectFeatureCommand`) vs at execute
+  (`Delete*Command` indexes) is inconsistent and a source of subtle bugs in compounds.
+
+## 6. Locking
+
+`ILockable` (`MD/ILockable.java`, attribute `locked`) is a **UI guard only**: checked in
+`PartComponentEditPolicy`, `DiagramLayoutPolicy.isChildEditPartLocked`, `AbstractBaseEditPart`,
+and many actions (`FillColorAction`, `FontAction`, …). Model code and jArchi ignore it.
+
+---
+
+## 7. Recommended equivalent design for Rust (beam)
+
+**Recommendation: command pattern over a small set of primitive, invertible ops, recorded into
+transactions; delete-cleanup computed inside the command; one batched change event per
+transaction to the TS UI.**
+
+| Option | Verdict |
+|---|---|
+| GEF-style object commands (each with hand-written undo) | Faithful but error-prone (see §5 weakness). Keep only as *high-level intent* layer |
+| **Inverse-op undo log** (primitive ops: `Insert{parent, list, index, obj}`, `Remove{…}`, `SetField{id, field, old, new}`, `Connect/Disconnect`) | **Use.** Every high-level command compiles to primitives; the store applies each primitive and *returns its inverse*; undo = apply inverses in reverse. Indices captured at apply time automatically fixes the `indexOf`-at-execute issue |
+| Snapshot (clone whole model / persistent data structure like `im`) | Good fallback for bulk ops (import, merge, script runs); memory-heavy for every keystroke. Consider persistent maps so a snapshot is O(1) and use it for "script transaction" undo |
+
+Design points:
+
+1. **Store:** arena/`HashMap<Id, Node>` keyed by Archi string IDs; back-reference indexes
+   (`source_rels`, `target_rels`, `diagram_refs_by_concept`, `view_refs_by_view`) maintained
+   **only** by the primitive ops — never by callers. Archi needs `getReferencingDiagramObjects`
+   filtering because its back-list leaks; an index updated on every subtree insert/remove avoids that.
+2. **Transactions = compound commands:** `model.transact(label, |tx| { … })` collects primitives;
+   on `Err` roll back applied primitives (Archi has no rollback — a failing command mid-compound
+   leaves partial state). One undo-stack entry per transaction; `canExecute` = validation before
+   first primitive.
+3. **Delete as a closure computation:** `delete(ids)` = compute closure exactly like
+   `DeleteCommandHandler.getObjectsToDelete()` (folder descendants → recursive relationships incl.
+   rel-on-rel → all referencing diagram objects/connections → connections attached to those,
+   recursively → children of deleted diagram objects → `DiagramModelReference`s to deleted views),
+   then emit removals in a deterministic order (connections before nodes, children before parents
+   is not required but keeps inverse simple). Provide two entry points mirroring Archi:
+   `delete_from_model` and `delete_from_view` (only diagram components + attached connections + children).
+4. **Connection creation** = one command: validate with the relationship matrix
+   ([relationship-rules.md](relationship-rules.md)), insert relationship into default folder (or reuse
+   existing one — UI choice, not core), insert diagram connection. **Reconnect** must update the
+   model relationship and propagate to other views (reconnect or delete), as Archi does.
+5. **ARM** (nested relationships) belongs in the core as a *query* ("suggest relationships for
+   parent/child") + a normal create-connection transaction; the dialog is UI.
+6. **Change events:** after commit, emit one `ChangeSet { label, ops: [Inserted/Removed/Updated{id, fields}], undo_depth, dirty }`
+   over the WASM boundary (serde → JS object). The TS UI updates its SVG incrementally from the
+   ops list (equivalent to `EVENTS_START/END` batching — never per-primitive callbacks across WASM).
+7. **Dirty tracking:** store `save_point = undo_stack.len()` like `markSaveLocation()`.
+8. **Locks:** keep `locked` as data; enforce in the UI/interaction layer, not in core commands
+   (matches Archi and keeps jArchi-oracle parity, since jArchi ignores locks).

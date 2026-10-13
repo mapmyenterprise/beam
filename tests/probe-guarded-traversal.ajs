@@ -1,0 +1,41 @@
+/*
+ * Verifies that a visited-guarded composition traversal terminates even when
+ * starting exactly at a capability that is composed into itself (self-loop).
+ * The start element is found dynamically (first capability with a composition
+ * self-loop), so it works on any model that has one — e.g. tests/models/broken-test.archimate.
+ * Read-only.
+ * Run: tools/run-jarchi.ps1 -Script tests/probe-guarded-traversal.ajs -Model tests/models/broken-test.archimate
+ */
+console.clear();
+if (!model) { console.error("Kein Modell geladen. Abbruch."); exit(); }
+
+var start = null;
+$("capability").each(function(cap) {
+  if (start) return;
+  $(cap).outRels("composition-relationship").each(function(r) {
+    if (!start && r.target && r.target.id === cap.id) start = cap;
+  });
+});
+if (!start) { console.error("Keine Capability mit Composition-Self-Loop im Modell gefunden. Abbruch."); exit(); }
+console.log("Start: " + start.id + " '" + start.name + "' (type=" + start.type + ", self-loop)");
+
+var visited = {};
+var visitedCount = 0, maxDepth = 0;
+
+function walk(el, depth) {
+  if (visited[el.id]) return;          // Zyklus-/Mehrfachpfad-Schutz
+  visited[el.id] = true;
+  visitedCount++;
+  if (depth > maxDepth) maxDepth = depth;
+  $(el).outRels("composition-relationship").each(function(r) {
+    var c = r.target;
+    if (c && c.type === "capability") walk(c, depth + 1);
+  });
+}
+
+walk(start, 0);
+
+console.log("Besuchte Capabilities ab Start : " + visitedCount);
+console.log("Maximale Tiefe                 : " + maxDepth);
+console.log("=> Geschützte Rekursion TERMINIERT sauber (ohne Schutz: Endlos-Runaway).");
+console.log("=== done ===");

@@ -1,0 +1,72 @@
+/*
+ * Headless model probe — read-only inspection of a loaded model.
+ * Run via: tools/run-jarchi.ps1 -Script tests/probe-model-info.ajs -Model <model>
+ * Headless-safe: no selection, no dialogs. Used to build the tests/MODELS.md matrix.
+ */
+console.clear();
+console.log("=== probe-model-info ===");
+
+if (!model) {
+  console.error("Kein Modell geladen (--loadModel fehlt). Abbruch.");
+  exit();
+}
+
+function tally(coll, keyFn) {
+  var t = {};
+  coll.each(function(o) { var k = keyFn(o); t[k] = (t[k] || 0) + 1; });
+  return t;
+}
+function dump(title, t) {
+  console.log("\n--- " + title + " ---");
+  var keys = Object.keys(t).sort();
+  if (keys.length === 0) { console.log("  (keine)"); return; }
+  keys.forEach(function(k) { console.log("  " + k + ": " + t[k]); });
+}
+
+console.log("Modellname : " + model.name);
+console.log("Elemente   : " + $("element").size());
+console.log("Relationen : " + $("relationship").size());
+console.log("Views      : " + $("view").size());
+
+dump("Elemente nach Typ", tally($("element"), function(e){ return e.type; }));
+dump("Relationen nach Typ", tally($("relationship"), function(r){ return r.type; }));
+dump("Specializations", tally($("element"), function(e){ return e.specialization || "(keine)"; }));
+dump("ID-Präfixe (PREFIX_)", tally($("element").filter(function(e){ return /^[A-Z]+_/.test(e.id||""); }),
+                                  function(e){ return (e.id.match(/^([A-Z]+_)/)||["",""])[1]; }));
+
+// Property-Keys (über alle Elemente)
+var propKeys = {};
+$("element").each(function(e) {
+  (e.prop() || []).forEach(function(k){ k = String(k); propKeys[k] = (propKeys[k] || 0) + 1; });
+});
+dump("Property-Keys (Elemente)", propKeys);
+
+// Capability-Hierarchie: Composition-Self-Loops (valide, Traversierung braucht Visited-Set)
+var selfLoops = 0;
+$("relationship").each(function(r) {
+  if (r.type === "composition-relationship" && r.source && r.target && r.source.id === r.target.id) selfLoops++;
+});
+console.log("\n--- Composition ---");
+console.log("  Composition-Self-Loops: " + selfLoops);
+
+// View-Nesting (Diagramm-Objekte mit verschachtelten Kindern)
+var nestedViews = 0;
+$("view").each(function(v) {
+  var nested = false;
+  $(v).children().each(function(o) {
+    if (o.concept && $(o).children().filter(function(c){ return !!c.concept; }).size() > 0) nested = true;
+  });
+  if (nested) nestedViews++;
+});
+console.log("\n--- Views ---");
+console.log("  Views mit visuellem Nesting: " + nestedViews + " / " + $("view").size());
+
+// Modell-Integrität: ungültige Relationen
+var invalid = 0;
+$("relationship").each(function(r) {
+  if (r.source && r.target && !$.model.isAllowedRelationship(r.type, r.source.type, r.target.type)) invalid++;
+});
+console.log("\n--- Integrität ---");
+console.log("  ungültige Relationen (isAllowedRelationship == false): " + invalid);
+
+console.log("\n=== probe done ===");

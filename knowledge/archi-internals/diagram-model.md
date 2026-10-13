@@ -1,0 +1,258 @@
+# Archi diagram model (views, objects, connections, bendpoints)
+
+Reference: Archi `release_5.10.0`. All paths are relative to `sources/`.
+Abbreviations: `MODEL = archi/com.archimatetool.model/src/com/archimatetool/model`,
+`ED = archi/com.archimatetool.editor/src/com/archimatetool/editor`.
+Related files: [metamodel.md](metamodel.md), [file-format.md](file-format.md),
+[relationship-rules.md](relationship-rules.md), [commands-and-editing.md](commands-and-editing.md),
+[rendering.md](rendering.md), [jarchi-bridge.md](jarchi-bridge.md).
+
+## 1. Class hierarchy (EMF, `archi/com.archimatetool.model/model/archimate.ecore`)
+
+| Class (XML `xsi:type`) | Supertypes / mixins | Own attributes |
+|---|---|---|
+| `DiagramModel` (abstract) | ArchimateModelObject, **DiagramModelContainer**, Documentable, Properties | `connectionRouterType:int` |
+| `ArchimateDiagramModel` | DiagramModel | `viewpoint:String` (default `""`) |
+| `SketchModel` | DiagramModel | `background:int` (default 1) |
+| `DiagramModelObject` (abstract) | **Connectable**, FontAttribute, LineObject, TextAlignment | `bounds:Bounds` (containment), `fillColor:String`, `alpha:int` (default 255) |
+| `DiagramModelArchimateObject` (`DiagramObject`) | DiagramModelObject, DiagramModelContainer, DiagramModelArchimateComponent, TextPosition, Iconic | `archimateElement` (ref), `type:int` (default 0 = figure type) |
+| `DiagramModelGroup` (`Group`) | DiagramModelObject, DiagramModelContainer, Documentable, Properties, TextPosition, BorderType, Iconic | – |
+| `DiagramModelNote` (`Note`) | DiagramModelObject, TextContent, TextPosition, Properties, BorderType, Iconic | – (legend is a feature) |
+| `DiagramModelReference` | DiagramModelObject, TextPosition, Iconic | `referencedModel` → DiagramModel (XML attr `model`) |
+| `DiagramModelImage` | DiagramModelObject, BorderObject, DiagramModelImageProvider, Properties, Documentable | (`borderColor`, `imagePath`) |
+| `SketchModelSticky` / `SketchModelActor` | DiagramModelObject (+Container for Sticky) | – |
+| `DiagramModelConnection` | **Connectable**, FontAttribute, Properties, Documentable, LineObject, TextAlignment | `textPosition`, `source`, `target`, `bendpoints` (containment), `type:int` |
+| `DiagramModelArchimateConnection` (`Connection`) | DiagramModelConnection, DiagramModelArchimateComponent | `archimateRelationship` (ref) |
+| `DiagramModelBendpoint` | Cloneable | `startX, startY, endX, endY : int` |
+| `Bounds` | – | `x, y` (default 0), `width, height` (default **-1**) |
+
+Mixin attributes: `LineObject{lineWidth=1, lineColor}`, `FontAttribute{font, fontColor}`,
+`TextAlignment{textAlignment=2}`, `TextPosition{textPosition}`, `BorderType{borderType}`,
+`Iconic{imagePosition=2 (TOP_RIGHT)}`, `DiagramModelImageProvider{imagePath}`.
+Java interfaces: `MODEL/IDiagramModel*.java`, `IBounds.java`, `IConnectable.java`, `IIconic.java`.
+
+Containment (archimate.ecore): `DiagramModelContainer.children` (XML element `child`) and
+`Connectable.sourceConnections` (XML element `sourceConnection`) are **containment**;
+`Connectable.targetConnections` is a non-containment back-reference. So a connection is stored
+under its *source* object, never under the diagram. See [file-format.md](file-format.md).
+
+Gotcha — impl default differs from ecore: `MODEL/impl/DiagramModelConnection.java` declares
+`TEXT_POSITION_EDEFAULT = CONNECTION_TEXT_POSITION_MIDDLE` (1), while
+`MODEL/impl/DiagramModelArchimateObject.java` has `TEXT_POSITION_EDEFAULT = 0` (TOP). EMF does
+not serialise defaults, so a missing `textPosition` on a connection means **middle**.
+
+## 2. Constants
+
+| Interface | Constant = value |
+|---|---|
+| `IDiagramModel` | `CONNECTION_ROUTER_BENDPOINT = 0`, `CONNECTION_ROUTER_MANHATTAN = 2` (1 = shortest path, commented out: "doesn't work with connections to connections") |
+| `ITextPosition` | `TOP = 0`, `CENTRE = 1`, `BOTTOM = 2` |
+| `ITextAlignment` | `LEFT = 1`, `CENTER = 2`, `RIGHT = 4` (bit values matching Draw2d `PositionConstants`) |
+| `IDiagramModelConnection` text pos | `SOURCE = 0`, `MIDDLE = 1`, `TARGET = 2`; feature `textRelativePosition` (5.10) uses `CENTER=2, NORTH=1, SOUTH=4, WEST=8, EAST=16` and combinations |
+| `IDiagramModelConnection.type` (plain connections only) | bit flags: `ARROW_FILL_TARGET=1, LINE_DASHED=2, LINE_DOTTED=4, ARROW_FILL_SOURCE=8, ARROW_HOLLOW_TARGET=16, ARROW_HOLLOW_SOURCE=32, ARROW_LINE_TARGET=64, ARROW_LINE_SOURCE=128` |
+| `IDiagramModelObject` features | `lineAlpha` (255), `gradient` (`GRADIENT_NONE=-1`, 0..3 = TOP/LEFT/RIGHT/BOTTOM), `iconVisible` (0 if-no-image, 1 always, 2 never), `iconColor` (""), `deriveElementLineColor` (true), `lineStyle` (-1 default, 0 solid, 1 dashed, 2 dotted, 3 none) |
+| `IDiagramModelArchimateObject` features | `hideJunctionArrows` (false), `imageSource` (0 profile, 1 custom) |
+| `IDiagramModelGroup` | `BORDER_TABBED = 0` (default), `BORDER_RECTANGLE = 1` |
+| `IDiagramModelNote` | `BORDER_DOGEAR = 0`, `BORDER_RECTANGLE = 1`, `BORDER_NONE = 2`; legend = feature `legend` |
+| `IIconic` | `imagePosition` 0..8 = TOP_LEFT … BOTTOM_RIGHT (row-major 3x3), `9 = FILL` |
+
+"Features" are stored as generic name/value pairs (`getFeatures().getBoolean(...)`, see
+`MODEL/impl/DiagramModelObject.java#getDeriveElementLineColor`), not as EMF attributes.
+
+## 3. Nesting and bounds semantics
+
+- **Nesting = containment.** `IDiagramModel`, `IDiagramModelArchimateObject`, `IDiagramModelGroup`
+  and `SketchModelSticky` implement `IDiagramModelContainer.getChildren()`. Notes, references,
+  images and junction figures don't have children.
+- **Coordinates are relative to the parent's top-left.** Every container figure has a
+  `FreeformLayer` with an `XYLayout` as content pane, sized to the whole figure
+  (`ED/diagram/figures/AbstractContainerFigure.java#getMainFigure`,
+  `AbstractTextControlContainerFigure#setUI` mainLocator). There's no inset or title offset.
+  `ED/model/DiagramModelUtils.java#getAbsoluteBounds(IDiagramModelObject)` simply adds the
+  `x/y` of every ancestor `IDiagramModelObject`. `getRelativeBounds` reverses that.
+- **Bounds → figure:** `ED/diagram/editparts/AbstractBaseEditPart.java#refreshBounds` passes
+  `Rectangle(x, y, width, height)` unchanged as the XYLayout constraint. Draw2d's `XYLayout` replaces
+  a `-1` width/height with the child's `getPreferredSize()` (Draw2d behaviour; the library isn't in
+  `sources/`). The child's preferred size is
+  `AbstractDiagramModelObjectFigure#getPreferredSize → getDefaultSize()`:
+  1. if `IIconic` with `imagePosition == FILL`, it has an image and (if it's a container) no
+     children → the image's pixel size;
+  2. else `uiProvider.getDefaultSize()` (fallback `IGraphicalObjectUIProvider.defaultSize()` = 120×55).
+  3. Containers (`AbstractContainerFigure#getDefaultSize`): if there are children →
+     `max(child.x+child.w+10, child.y+child.h+10)` unioned with (2).
+- New objects normally get explicit sizes: `ED/diagram/ArchimateDiagramModelFactory.java#createDiagramModelArchimateObject`
+  calls `dmo.setBounds(0, 0, size.width, size.height)` with `provider.getDefaultSize()`. Files from
+  older versions or scripts may still contain `-1`.
+- **Pitfall:** `DiagramModelUtils.getAbsoluteBounds` / `getAbsoluteBendpointPositions` use the raw
+  `-1` values. A Rust core must resolve the default size *first*.
+
+Default sizes (`ED/ui/factory/**/…UIProvider#getDefaultSize`):
+
+| Object | Size | Source |
+|---|---|---|
+| ArchiMate element (default) | pref `DEFAULT_ARCHIMATE_FIGURE_WIDTH/HEIGHT` = **120 × 55** | `ED/preferences/PreferenceInitializer.java`, `elements/AbstractArchimateElementUIProvider#getDefaultUserPreferenceSize` |
+| Function, Principle — figure type 1 | square `min(w,h)` → 55 × 55 | `AbstractFunctionUIProvider`, `PrincipleUIProvider#getDefaultSizeForFigureType` |
+| Junction | 15 × 15 | `elements/JunctionUIProvider` |
+| Grouping (element) / Group | 400 × 140 | `elements/GroupingUIProvider`, `diagram/GroupUIProvider` |
+| Note / Legend note | 185 × 80 / 210 × 320 | `diagram/NoteUIProvider` |
+| Diagram reference | 120 × 55 | `diagram/DiagramModelReferenceUIProvider` |
+| Image | 200 × 150 | `diagram/DiagramImageUIProvider` |
+| Sketch actor / sticky | 75 × 100 / 135 × 70 | `sketch/SketchActorUIProvider`, `SketchStickyUIProvider` |
+
+## 4. Diagram object kinds
+
+- **`IDiagramModelArchimateObject`** references one `IArchimateElement`. `type` selects the
+  alternate figure (0 / 1, see [rendering.md](rendering.md)). The initial value comes from the
+  preference `"defaultFigure" + eClass.getName()` (`ArchimateDiagramModelFactory`, key
+  `IPreferenceConstants.DEFAULT_FIGURE_PREFIX`). There's no `setDefault`, so it's 0 unless the user changed it.
+  The factory also sets `textPosition`/`textAlignment` from the provider, default colours
+  (`ColorFactory.setDefaultColors`) and `gradient` from the preferences.
+- **`IDiagramModelGroup`**: a visual container with no model concept. It can contain any objects.
+  Text is aligned LEFT by default (`GroupUIProvider#getDefaultTextAlignment`).
+- **`IDiagramModelNote`**: free text in `content` (`ITextContent`). It can be a *legend*
+  (`isLegend()`, `LEGEND_MODEL_NAME = "DiagramModelLegend"`) and is aligned LEFT by default.
+- **`IDiagramModelReference`**: points to another `IDiagramModel` (`referencedModel`). It's drawn
+  as a rectangle plus a diagram icon (`ED/diagram/figures/diagram/DiagramModelReferenceFigure.java`).
+- **`IDiagramModelImage`**: an image from the archive (`imagePath`) plus `borderColor`.
+- Both Note and Group connect to anything, including through plain `IDiagramModelConnection`s.
+
+## 5. Connections
+
+| | `IDiagramModelConnection` | `IDiagramModelArchimateConnection` |
+|---|---|---|
+| Meaning | Plain visual line (notes, groups, sketch) | Visual of an `IArchimateRelationship` |
+| Style | `type` bit flags (arrows / dash) → `LineConnectionFigure` | Fixed by relationship class (see rendering.md) |
+| Ends | any `IConnectable` | must mirror the relationship's source/target concepts |
+
+- **Connection-to-connection:** `IDiagramModelConnection extends IConnectable`, so a connection can
+  be the source or target of another connection (e.g. association to a relationship).
+  `ED/diagram/editparts/ArchimateRelationshipEditPart.java` returns a `LineConnectionAnchor` for
+  both ends. `LineConnectionAnchor#getLocation` = `getOwner().getPoints().getMidpoint()`, i.e. the
+  midpoint *of the point list*. Draw2d `PointList.getMidpoint`: middle point if the count is odd,
+  else the average of the two middle points. Its **reference point** is the inherited Draw2d
+  `AbstractConnectionAnchor#getReferencePoint` = centre of the connection figure's bounds.
+  Which relationships may attach to a relationship is covered in [relationship-rules.md](relationship-rules.md).
+- **Anchors on objects** (`ED/diagram/editparts/AbstractConnectedEditPart.java#getSourceConnectionAnchor`):
+  if pref `USE_ORTHOGONAL_ANCHOR` (default **true**) → `OrthogonalAnchor` (extends `ChopboxAnchor`;
+  it tries to produce horizontal/vertical end segments). Otherwise the figure's
+  `getDefaultConnectionAnchor()`: `ChopboxAnchor` (default), `EllipseAnchor` (Junction),
+  `RoundedRectangleAnchor` (Service, Process type 0). The reference point is the Chopbox centre
+  `x + w/2, y + h/2` (int division) in absolute coordinates. `OrthogonalAnchor` doesn't override it.
+- **Routers** (`ED/diagram/editparts/AbstractDiagramPart.java#setConnectionRouter`):
+  `MANHATTAN (2)` → Draw2d `ManhattanConnectionRouter` (bendpoints are ignored and can't be edited:
+  `DiagramConnectionEditPart#refreshBendpoints` returns early, `refreshBendpointEditPolicy`
+  removes the policy). Otherwise `FanRouter` → `BendpointConnectionRouter`. `FanRouter` (Draw2d)
+  spreads out overlapping connections that share the same end points.
+- **Self-connections** get 3 bendpoints automatically:
+  `ED/diagram/commands/CreateDiagramConnectionCommand.java#createBendPointsForCircularConnectionCommand`.
+  It uses `w = max(100, 0.6·width)`, `h = max(60, 0.6·height)` and relative dims
+  `(w,0)`, `(w,h)`, `(0,h)`, each identical for start and end.
+
+## 6. Bendpoint representation and math
+
+`IDiagramModelBendpoint` stores two offsets: `(startX,startY)` relative to the **source anchor
+reference point** and `(endX,endY)` relative to the **target anchor reference point**.
+
+Creation / move (`ED/diagram/policies/ManualBendpointEditPolicy.java#getCreateBendpointCommand`,
+`#getMoveBendpointCommand`):
+```java
+Point ref1 = getConnection().getSourceAnchor().getReferencePoint();
+Point ref2 = getConnection().getTargetAnchor().getReferencePoint();
+command.setRelativeDimensions(p.getDifference(ref1), p.getDifference(ref2)); // p - ref
+```
+`CreateBendpointCommand#execute` copies `dim1 → startX/startY` and `dim2 → endX/endY` and inserts the
+bendpoint at `index`.
+
+Rendering (`ED/diagram/editparts/DiagramConnectionEditPart.java#refreshBendpoints`):
+```java
+RelativeBendpoint rbp = new RelativeBendpoint(getConnectionFigure());
+rbp.setRelativeDimensions(new Dimension(bp.getStartX(), bp.getStartY()),
+                          new Dimension(bp.getEndX(),   bp.getEndY()));
+rbp.setWeight((i + 1) / ((float)bendpoints.size() + 1));
+```
+Draw2d `RelativeBendpoint#getLocation` (and Archi's own headless copy
+`ED/model/DiagramModelUtils.java#getAbsoluteBendpointPositions`) computes, for the i-th of n bendpoints (0-based):
+
+```
+w   = (i + 1) / (n + 1)
+a1  = source reference point  (centre of source abs. bounds, int division)
+a2  = target reference point
+P.x = (a1.x + startX) * (1 - w) + (a2.x + endX) * w
+P.y = (a1.y + startY) * (1 - w) + (a2.y + endY) * w        // DiagramModelUtils truncates with (int)
+```
+Consequences:
+- If neither end has moved since creation, both terms equal P, so the weight has no effect.
+- If the source moves by Δ, bendpoint i moves by `Δ·(1-w)`. Bendpoints near the source follow it more
+  ("rubber-banding").
+- The inverse (`DiagramModelUtils#createBendPointFromAbsolutePosition`) is `start = P - a1`, `end = P - a2`.
+- `DiagramModelUtils` only supports object-to-object (it says "TODO: connections not yet supported").
+  For connection ends, use the `LineConnectionAnchor` reference point (bounds centre of the other
+  connection's polyline). Archi's figure bounds include line width (and +10 on each side when line
+  jumps are on, `RoundedPolylineConnection#getBounds`), which leaves the centre unchanged. This is
+  my reading; I couldn't verify it against Draw2d source.
+- Final polyline = `[sourceAnchor.getLocation(firstBendpoint or targetRef), bendpoints…, targetAnchor.getLocation(lastBendpoint or sourceRef)]`
+  (Draw2d `BendpointConnectionRouter`).
+- When a connection is inverted, start and end are swapped and the list is reversed
+  (`ED/diagram/commands/InvertConnectionCommand.java`).
+
+## 7. Z-order
+
+- The order of a container's `children` list is the paint order: later children paint on top. The
+  edit part children follow model order. `ED/diagram/actions/ObjectPositionAction.java` (bring to front / forward / backward / send to back) reorders `children` with `EList.move`
+  (see [commands-and-editing.md](commands-and-editing.md)).
+- A child is always painted above its parent (it's inside the parent figure's content pane).
+- Connections live on GEF's `CONNECTION_LAYER` (`AbstractDiagramPart#setConnectionRouter` uses
+  `getLayer(LayerConstants.CONNECTION_LAYER)`), which sits above the primary layer. **All
+  connections paint above all elements**, whatever their nesting.
+
+## 8. Nested elements and ARM ("automatic relationship management")
+
+Preferences (`ED/preferences/PreferenceInitializer.java`, `ConnectionPreferences.java`,
+`ConnectionsARMPreferencePage.java`):
+
+| Pref | Default | Meaning |
+|---|---|---|
+| `USE_NESTED_CONNECTIONS` | true | master switch |
+| `HIDDEN_RELATIONS_TYPES` | bits 0..10 = all 11 types | relation types whose connection is hidden when nested |
+| `NEW_RELATIONS_TYPES` | `1<<9 \| 1<<8 \| 1<<7 \| 1<<6 \| 1<<5 \| 1<<1` | types offered when nesting creates a new relation |
+| `NEW_REVERSE_RELATIONS_TYPES` | 0 | reverse-direction new relations |
+| `CREATE_RELATION_WHEN_ADDING_NEW_ELEMENT_TO_CONTAINER` / `…MODEL_TREE_ELEMENT…` / `…MOVING_ELEMENT…` | true | when to prompt |
+
+Bit map (`ConnectionPreferences.RELATION_KEYMAP`): composition `1<<9`, aggregation `1<<8`,
+assignment `1<<7`, specialization `1<<6`, realization `1<<5`, triggering `1<<4`, flow `1<<3`,
+serving `1<<2`, access `1<<1`, association `1<<0`, influence `1<<10`. So new relations by default
+are composition, aggregation, assignment, specialization, realization and access.
+
+Hiding rule (`DiagramModelUtils#shouldBeHiddenConnection`, applied through
+`ED/diagram/editparts/NestedConnectionEditPartFilter.java`):
+- An ArchiMate connection is hidden if its source is the **direct** parent of its target (or the
+  other way round, `source == target.eContainer()`) and the relation type is in the hidden set.
+- A plain connection between a direct parent and child is always hidden.
+- A connection attached to a hidden connection is also hidden (recursive).
+- Hidden connections stay in the model and are only filtered from the view. Grandparent nesting
+  is **not** covered.
+
+Creating relations on nesting: `ED/diagram/commands/CreateNestedArchimateConnectionsWithDialogCommand.java`
+(a dialog asks the user to pick a valid type; details in [commands-and-editing.md](commands-and-editing.md)).
+
+## 9. Viewpoints
+
+- `IArchimateDiagramModel.viewpoint` is a string id from `archi/com.archimatetool.model/model/viewpoints.xml`
+  (`""` = none). Example ids: `organization`, `application_cooperation`, `technology`, `layered`,
+  `motivation`, `strategy`, `capability`, `value_stream`, `implementation_migration`, …
+- `MODEL/viewpoints/ViewpointManager.java#isAllowedDiagramModelComponent`: a concept is allowed if
+  the viewpoint allows its eClass. A connection is allowed only if its own type and both ends are allowed.
+- Disallowed items are **ghosted**, not removed, when pref `VIEWPOINTS_GHOST_DIAGRAM_ELEMENTS`
+  (default true) is on. The figure is set to disabled (`AbstractArchimateConnectionFigure#refreshVisuals`).
+  For objects, `AbstractDiagramModelObjectFigure#getAlpha` returns `min(100, alpha)` and line alpha
+  becomes 100 (see rendering.md).
+- `SketchModel.background` (int, default 1) selects the sketch background
+  (pref `SKETCH_DEFAULT_BACKGROUND = 1`). I didn't check what the values look like.
+
+## 10. Implementation checklist for the Rust core
+
+1. Keep coordinates relative. Compute absolute positions by summing ancestors, after resolving `-1` sizes.
+2. Store bendpoints as-is (4 ints) and compute positions with the weighted formula above. Never store absolute positions.
+3. A connection's XML home is under its source object, and the source can be a connection.
+4. Paint order: children in list order, depth first, then all connections on top.
+5. Apply ARM hiding (direct parent/child only) at render time and leave the model unchanged.

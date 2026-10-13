@@ -1,0 +1,42 @@
+:root {
+  --bg: #ffffff;
+  --panel: #f4f5f7;
+  --border: #d0d4da;
+  --text: #1c1f24;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  font-family: system-ui, "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+
+header {
+  display: flex; gap: 8px; align-items: center;
+  padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel);
+}
+header strong { margin-right: 12px; }
+button, .button {
+  font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--bg); cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+#status { color: var(--muted); margin-left: auto; }
+
+main { flex: 1; display: flex; min-height: 0; }
+aside { width: 280px; overflow: auto; border-right: 1px solid var(--border); padding: 8px; background: var(--panel); }
+#canvas { flex: 1; overflow: auto; }
+.hint { color: var(--muted); padding: 24px; }
+
+aside details { margin-left: 8px; }
+aside summary { cursor: pointer; white-space: nowrap; }
+aside .item { margin-left: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+aside .item.view { color: var(--accent); cursor: pointer; }
+aside .item.view.active { font-weight: 600; }
+
+svg text { font-family: "Segoe UI", sans-serif; font-size: 12px; pointer-events: none; }
+svg .node rect { stroke: #5c5c5c; stroke-width: 1; }
+svg .node:hover rect { stroke: var(--accent); stroke-width: 2; }
+svg .conn { fill: none; stroke: #000; stroke-width: 1; }

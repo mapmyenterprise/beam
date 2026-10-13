@@ -1,0 +1,78 @@
+/*
+ * Headless probe — which Appearance/Style properties does jArchi 1.11.0 actually
+ * support on a diagram object? Sets each property and reads it back to classify:
+ *   OK     = set + read-back matches  (property works)
+ *   NOOP   = no throw, but value unchanged (silently ignored)
+ *   THROW  = setter raised (unknown/invalid property)
+ * Read-only on disk: never calls model.save().
+ *
+ * Run: tools/run-jarchi.ps1 -Script tests/probe-style-properties.ajs -Model tests/fixtures/basic.archimate
+ */
+console.clear();
+console.log("=== probe-style-properties (jArchi style API) ===");
+
+if (!model) { console.error("Kein Modell geladen (--loadModel fehlt)."); exit(); }
+
+// Reliable proxy: take the first element that has a visual occurrence (objectRefs()).
+var ref = null, host = null;
+$("element").each(function(e) {
+  if (ref) return;
+  var refs = $(e).objectRefs();
+  if (refs && refs.size() > 0) { ref = refs.first(); host = e; }
+});
+if (!ref) { console.error("Keine Diagramm-Objekte im Modell gefunden."); exit(); }
+console.log("Testobjekt: '" + host.name + "' (" + host.type + "), Diagramm-Obj-ID " + ref.id + "\n");
+
+function norm(v) {
+  if (v === null || v === undefined) return String(v);
+  return String(v).toLowerCase();
+}
+
+// label = UI field, prop = candidate jArchi property name, val = distinctive test value
+function probe(label, prop, val) {
+  var before, after, status, note = "";
+  try { before = ref[prop]; }
+  catch (e) { console.log(pad(label) + " | read-THROW   | " + prop + " -> " + e); return; }
+
+  try { ref[prop] = val; }
+  catch (e) {
+    console.log(pad(label) + " | set-THROW    | " + prop + " = " + JSON.stringify(val) + " -> " + e);
+    return;
+  }
+
+  try { after = ref[prop]; } catch (e) { after = "<read-threw>"; }
+
+  var want = norm(val), got = norm(after);
+  if (got === want || got.indexOf(want) === 0 || want.indexOf(got) === 0) status = "OK         ";
+  else if (norm(before) === got) { status = "NOOP       "; note = "(unverändert: " + before + ")"; }
+  else status = "CHANGED?   ";
+  console.log(pad(label) + " | " + status + " | " + prop + ": vorher=" + before + " gesetzt=" + JSON.stringify(val) + " nachher=" + after + " " + note);
+}
+function pad(s) { while (s.length < 20) s += " "; return s; }
+
+console.log("Feld (Appearance-Tab) | Status     | Property: vorher/gesetzt/nachher\n" + Array(80).join("-"));
+
+// --- Appearance-Tab laut Screenshot ---
+probe("Fill Colour",     "fillColor",      "#123456");
+probe("Fill Opacity",    "opacity",        128);
+probe("Line Colour",     "lineColor",      "#654321");
+probe("Line Width",      "lineWidth",      3);
+probe("Line Opacity",    "outlineOpacity", 64);
+probe("Line Style",      "lineStyle",      1);          // candidate name – verify
+probe("Icon Colour",     "iconColor",      "#abcdef");
+probe("Text Alignment",  "textAlignment",  4);          // 1=left 2=center 4=right
+probe("Text Position",   "textPosition",   2);          // 0=top 1=middle 2=bottom
+probe("Font (size)",     "fontSize",       17);
+probe("Font (name)",     "fontName",       "Arial");
+probe("Font (style)",    "fontStyle",      "bold");
+probe("Font Colour",     "fontColor",      "#0f0f0f");
+probe("Gradient",        "gradient",       1);           // -1=none 0..3 directions
+
+// --- benachbarte Tabs (Design-relevant) ---
+console.log("\n--- weitere Tabs ---");
+probe("Figure (type)",   "figureType",     1);           // 0/1 alternate notation
+probe("Label expr.",     "labelExpression","${name}");
+probe("Image source",    "imageSource",    null);        // nur lesen, was kommt zurück
+probe("Image position",  "imagePosition",  0);
+
+console.log("\n=== probe done (Modell NICHT gespeichert) ===");

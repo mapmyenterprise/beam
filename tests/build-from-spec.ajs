@@ -1,0 +1,113 @@
+/*
+ * SPIKE: generate an ArchiMate model from a structured JSON spec, incl. a nested,
+ * colored view. Proves Stufe 2 (data -> model) + Stufe 3 (laid-out view) and tests
+ * empirically whether specializations can be set via the API.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-from-spec.ajs
+ * Output: tests/models/generated.archimate
+ */
+console.clear();
+console.log("=== build-from-spec ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+
+// --- 1) Spec laden (JSON via Java Files) ---
+var Files = Java.type("java.nio.file.Files");
+var Paths = Java.type("java.nio.file.Paths");
+var SC    = Java.type("java.nio.charset.StandardCharsets");
+var specTxt = String(new java.lang.String(Files.readAllBytes(Paths.get(dir + "/spec/sample.json")), SC.UTF_8));
+var spec = JSON.parse(specTxt);
+console.log("Spec geladen: " + spec.elements.length + " Elemente, " + spec.relationships.length + " Relationen");
+
+// --- 2) Modell + Elemente (Stufe 2) ---
+var m = $.model.create(spec.model || "GENERATED");
+
+// 2a) Specializations VORAB anlegen (API erzwingt: erst definieren, dann zuweisen)
+var madeSpecs = {};
+spec.elements.forEach(function(s) {
+  if (!s.spec) return;
+  var key = s.type + "|" + s.spec;
+  if (madeSpecs[key]) return;
+  madeSpecs[key] = true;
+  try { m.createSpecialization(s.spec, s.type); console.log("  Specialization angelegt: '" + s.spec + "' (" + s.type + ")"); }
+  catch (ex) { console.error("  createSpecialization fehlgeschlagen: " + s.spec + "/" + s.type + " : " + ex); }
+});
+
+var byKey = {};
+var specOK = 0, specFail = 0;
+spec.elements.forEach(function(s) {
+  var e = m.createElement(s.type, s.name);
+  if (s.spec) {
+    try {
+      e.specialization = s.spec;
+      if (e.specialization === s.spec) specOK++; else specFail++;
+    } catch (ex) { specFail++; console.error("  spec '" + s.spec + "' abgelehnt: " + ex); }
+  }
+  e.prop("Custom-ID", e.id);   // stabile eigene ID-Property (überlebt Typkonvertierung)
+  byKey[s.key] = e;
+});
+console.log("Specialization zugewiesen: OK=" + specOK + " fail=" + specFail);
+
+// --- 3) Relationen ---
+var relByPair = {};
+spec.relationships.forEach(function(r) {
+  var s = byKey[r.source], t = byKey[r.target];
+  if (!s || !t) { console.error("  Relation: Quelle/Ziel fehlt (" + r.source + "->" + r.target + ")"); return; }
+  try {
+    var rel = m.createRelationship(r.type, r.name || "", s, t);
+    relByPair[r.source + ">" + r.target] = rel;
+  } catch (ex) { console.error("  Relation abgelehnt: " + r.type + " " + s.type + "->" + t.type + " : " + ex); }
+});
+
+// --- 4) View mit Layout/Nesting/Farben (Stufe 3) ---
+var view = m.createArchimateView("Generierte Übersicht");
+var doByKey = {};
+var COLORS = ["#bbdefb", "#c8e6c9", "#fff9c4"]; // Ebene 0,1,2
+function colorFor(d) { return COLORS[Math.min(d, COLORS.length - 1)]; }
+
+// 4a) Domain als genesteter Block: Kinder über Composition hinein (zyklensicher)
+function placeNested(elemKey, x, y, depth, parentDO) {
+  if (doByKey[elemKey]) return doByKey[elemKey];   // Visited-Schutz (Composition-Zyklen/Self-Loops)
+  var e = byKey[elemKey];
+  var w = 200, h = 90;
+  var dobj = parentDO ? parentDO.add(e, x, y, w, h) : view.add(e, x, y, w, h);
+  dobj.fillColor = colorFor(depth);
+  doByKey[elemKey] = dobj;
+
+  // Composition-Kinder finden (aus der Spec), nebeneinander einnesten
+  var childX = 20, childY = 40;
+  spec.relationships.forEach(function(r) {
+    if (r.type === "composition-relationship" && r.source === elemKey) {
+      placeNested(r.target, childX, childY, depth + 1, dobj);
+      childX += 220;
+    }
+  });
+  return dobj;
+}
+placeNested("dom", 30, 30, 0, null);
+
+// 4b) Übrige (nicht genestete) Elemente in einer Reihe darunter
+var rowX = 30, rowY = 220;
+spec.elements.forEach(function(s) {
+  if (doByKey[s.key]) return; // schon platziert (genestet)
+  var dobj = view.add(byKey[s.key], rowX, rowY, 180, 70);
+  doByKey[s.key] = dobj;
+  rowX += 210;
+});
+
+// 4c) Verbindungen zeichnen, wo beide Enden ein Diagramm-Objekt haben
+var conn = 0;
+spec.relationships.forEach(function(r) {
+  if (r.type === "composition-relationship") return; // Nesting zeigt das schon
+  var sd = doByKey[r.source], td = doByKey[r.target];
+  var rel = relByPair[r.source + ">" + r.target];
+  if (sd && td && rel) { view.add(rel, sd, td); conn++; }
+});
+console.log("View: " + Object.keys(doByKey).length + " Objekte, " + conn + " Verbindungen");
+
+// --- 5) Speichern ---
+var outPath = dir + "/models/generated.archimate";
+m.save(outPath);
+console.log("Gespeichert: " + outPath);
+console.log("Elemente: " + $(m).find("element").size() + ", Relationen: " + $(m).find("relationship").size() + ", Views: " + $(m).find("view").size());
+console.log("=== done ===");

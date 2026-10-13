@@ -1,0 +1,20 @@
+//! ArchiMate model core: typed model plus lossless read/write of Archi's native `.archimate` format.
+//!
+//! Reference implementation is Archi (`sources/archi`, see `knowledge/archi-internals/`).
+
+pub mod model;
+pub mod view;
+pub mod xml;
+
+mod io;
+
+pub use io::{from_archimate_xml, to_archimate_xml};
+pub use model::*;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("XML error: {0}")]
+    Xml(String),
+    #[error("not an Archi model: {0}")]
+    Format(String),
+}

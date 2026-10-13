@@ -1,0 +1,56 @@
+# Testmodelle – Übersicht & Skript-Abdeckung
+
+Welche Modelle es gibt, wie sie entstehen und welche Test-/Probe-Skripte gegen welches Modell
+laufen. Real-Archi dient hier als **Test-Orakel**: es erzeugt und verifiziert Referenz-`.archimate`-
+Dateien für den Rust/WASM-Modeller.
+
+Alle Modelle in `tests/models/` sind per `.gitignore` ausgenommen und **reproduzierbar** über die
+`tests/build-*.ajs`-Skripte. Nur dorthin wird geschrieben (Sandbox).
+
+## Inventar
+
+| Modell | Name | Elem. | Rel. | Views | Entsteht durch | Besonderheit |
+|---|---|---:|---:|---:|---|---|
+| `tests/models/broken-test.archimate` | BROKEN-TEST | 8 | 4 | 0 | `tests/build-broken-model.ajs` | **Absichtlich defektes Mini-Modell** für Fehlerpfade (s. u.). |
+| `tests/models/convert-probe.archimate` | BROKEN-TEST | 8 | 4 | 0 | Kopie von `broken-test.archimate` | Wegwerf-Kopie für schreibende Probes (z. B. Typkonvertierung `concept.type = …`). Bei Bedarf neu kopieren. |
+| `tests/models/generated.archimate` | SAMPLE-FROM-SPEC | 9 | 8 | 1 | `tests/build-from-spec.ajs` + `tests/spec/sample.json` | Aus JSON-Spec generiert: Elemente über mehrere Schichten, 2 Specializations, genestete View mit Verbindungen. |
+
+Committete Referenz-Fixtures (nicht gitignored) liegen in `tests/fixtures/` (z. B. `basic.archimate`,
+erzeugt von `tests/build-fixture-basic.ajs`) — die enthalten Views und taugen als read-only Ziel für
+Style-/View-Probes.
+
+### Defekte in `broken-test.archimate` (gezielt eingebaut)
+| Defekt | Details | Testet |
+|---|---|---|
+| Composition-**Self-Loop** | 1 Capability auf sich selbst (ArchiMate-valide) | Zyklenrobustheit jeder Composition-Traversierung (`probe-composition-cycles`, `probe-guarded-traversal`) |
+| Composition-**2-Knoten-Zyklus** | Cycle A ↔ Cycle B | dito |
+| **Ungültige Relation** | `triggering-relationship` business-object → business-actor (per XML injiziert, `id=rel-invalid-xml-1`) | Validierung/Import-Robustheit (`isAllowedRelationship`, Parser des Modellers) |
+| **Custom-ID fehlt** | „App ohne Custom-ID" | ID-Property-Fehlerpfad NEW |
+| **Custom-ID falsch** | „App falsche Custom-ID" = `FALSCH_00001` | ID-Property-Fehlerpfad UPDATE |
+| **Custom-ID korrekt** | „App korrekte Custom-ID" = eigene Archi-ID | ID-Property-Fehlerpfad SKIP |
+
+Neu bauen: `tools/run-jarchi.ps1 -Script tests/build-broken-model.ajs` (ohne `-Model`).
+
+## Build-Skripte (ohne `-Model` starten)
+| Skript | Output | Zweck |
+|---|---|---|
+| `tests/build-broken-model.ajs` | `tests/models/broken-test.archimate` | Fehlerpfade: Self-Loop, Zyklus, ungültige Relation (XML-Postprocessing), ID-Property-Varianten |
+| `tests/build-from-spec.ajs` | `tests/models/generated.archimate` | JSON → Modell + genestete, eingefärbte View; belegt *Specialization erst anlegen, dann zuweisen* und echtes Nesting via `parentDO.add` |
+
+## Probe-Skripte (read-only, mit `-Model`)
+| Probe | Modell | Prüft |
+|---|---|---|
+| `tests/probe-model-info.ajs` | beliebig | Kennzahlen: Elemente/Relationen/Views nach Typ, Specializations, ID-Präfixe, Property-Keys, Composition-Self-Loops, Views mit Nesting, ungültige Relationen. Grundlage dieser Tabelle. |
+| `tests/probe-composition-cycles.ajs` | **broken-test** | findet alle Composition-Zyklen zwischen Capabilities (erwartet: 1 Self-Loop + 1 2er-Zyklus) |
+| `tests/probe-guarded-traversal.ajs` | **broken-test** | sucht dynamisch eine Capability mit Self-Loop und beweist, dass die Traversierung mit Visited-Set terminiert |
+| `tests/probe-style-properties.ajs` | `tests/fixtures/basic.archimate` (braucht Diagramm-Objekte) | welche Appearance-Properties auf Diagramm-Objekten setzbar sind (OK/NOOP/THROW). Read-Back im selben Prozess — für Persistenz zusätzlich Save→Reload prüfen (knowledge/error-log 2026-06-19). Speichert nicht. |
+
+> ⚠️ **Single-Instance-Lock:** Wenn die Archi-**GUI mit demselben Workspace geöffnet** ist, kann
+> der Headless-Lauf am Workspace-Lock scheitern. Vor Headless-Tests die Archi-GUI schließen
+> (oder eine separate `-data`-Location verwenden, siehe knowledge/headless-cli.md).
+
+## Aktualisieren
+```powershell
+powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
+  -Script "tests\probe-model-info.ajs" -Model "tests\models\<modell>.archimate" -TimeoutSec 120
+```

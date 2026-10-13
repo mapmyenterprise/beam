@@ -1,0 +1,175 @@
+//! Flatten a diagram into absolute geometry the frontend can draw directly.
+//!
+//! Bendpoint maths follows GEF's `RelativeBendpoint` as used by Archi: each bendpoint is the
+//! weighted mix of (source centre + start offset) and (target centre + end offset), weight
+//! `(i + 1) / (n + 1)`. Endpoints are clipped to the figure rectangle like GEF's `ChopboxAnchor`.
+//! Verify details against `knowledge/archi-internals/diagram-model.md`.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+
+use crate::model::*;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RenderNode {
+    pub id: String,
+    /// Diagram object EClass (`DiagramObject`, `Group`, `Note`, …).
+    pub kind: String,
+    /// ArchiMate element type for `DiagramObject`, else `None`.
+    pub element_kind: Option<String>,
+    pub element_id: Option<String>,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// Nesting depth; draw in ascending order so parents sit behind children.
+    pub depth: u32,
+    pub fill_color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RenderConnection {
+    pub id: String,
+    pub kind: String,
+    pub relationship_kind: Option<String>,
+    pub relationship_id: Option<String>,
+    pub name: String,
+    pub points: Vec<(f64, f64)>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RenderView {
+    pub id: String,
+    pub name: String,
+    pub nodes: Vec<RenderNode>,
+    pub connections: Vec<RenderConnection>,
+}
+
+#[derive(Clone, Copy)]
+struct Rect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+impl Rect {
+    fn center(&self) -> (f64, f64) {
+        (self.x + self.w / 2.0, self.y + self.h / 2.0)
+    }
+
+    /// Point where the line from the centre towards `toward` leaves the rectangle.
+    fn chop(&self, toward: (f64, f64)) -> (f64, f64) {
+        let (cx, cy) = self.center();
+        let (dx, dy) = (toward.0 - cx, toward.1 - cy);
+        if dx == 0.0 && dy == 0.0 {
+            return (cx, cy);
+        }
+        let sx = if dx != 0.0 { (self.w / 2.0) / dx.abs() } else { f64::INFINITY };
+        let sy = if dy != 0.0 { (self.h / 2.0) / dy.abs() } else { f64::INFINITY };
+        let s = sx.min(sy).min(1.0);
+        (cx + dx * s, cy + dy * s)
+    }
+}
+
+pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
+    let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
+    let rel_kinds: HashMap<&str, &Relationship> =
+        model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
+
+    let mut nodes = Vec::new();
+    let mut rects: HashMap<String, Rect> = HashMap::new();
+    let mut pending: Vec<&Connection> = Vec::new();
+
+    fn walk<'a>(
+        objs: &'a [DiagramObject],
+        origin: (f64, f64),
+        depth: u32,
+        elements: &HashMap<&str, &Element>,
+        nodes: &mut Vec<RenderNode>,
+        rects: &mut HashMap<String, Rect>,
+        pending: &mut Vec<&'a Connection>,
+    ) {
+        for o in objs {
+            let b = o.bounds.unwrap_or_default();
+            let (dw, dh) = DEFAULT_FIGURE_SIZE;
+            let rect = Rect {
+                x: origin.0 + b.x as f64,
+                y: origin.1 + b.y as f64,
+                w: if b.width < 0 { dw } else { b.width } as f64,
+                h: if b.height < 0 { dh } else { b.height } as f64,
+            };
+            let element = o.archimate_element.as_deref().and_then(|id| elements.get(id));
+            let name = o
+                .common
+                .name
+                .clone()
+                .or_else(|| element.and_then(|e| e.common.name.clone()))
+                // Notes keep their text in a <content> child.
+                .or_else(|| o.common.extra_children.iter().find(|c| c.name == "content").map(|c| c.text.clone()))
+                .unwrap_or_default();
+            nodes.push(RenderNode {
+                id: o.common.id.clone(),
+                kind: o.kind.clone(),
+                element_kind: element.map(|e| e.kind.clone()),
+                element_id: o.archimate_element.clone(),
+                name,
+                x: rect.x,
+                y: rect.y,
+                width: rect.w,
+                height: rect.h,
+                depth,
+                fill_color: o.common.extra_attrs.iter().find(|(k, _)| k == "fillColor").map(|(_, v)| v.clone()),
+            });
+            rects.insert(o.common.id.clone(), rect);
+            pending.extend(o.source_connections.iter());
+            walk(&o.children, (rect.x, rect.y), depth + 1, elements, nodes, rects, pending);
+        }
+    }
+    walk(&diagram.children, (0.0, 0.0), 0, &element_kinds, &mut nodes, &mut rects, &mut pending);
+
+    let connections = pending
+        .into_iter()
+        .filter_map(|c| {
+            // Connections can also end on other connections; not supported yet.
+            let s = *rects.get(&c.source)?;
+            let t = *rects.get(&c.target)?;
+            let (sc, tc) = (s.center(), t.center());
+            let n = c.bendpoints.len() as f64;
+            let mids: Vec<(f64, f64)> = c
+                .bendpoints
+                .iter()
+                .enumerate()
+                .map(|(i, bp)| {
+                    let w = (i as f64 + 1.0) / (n + 1.0);
+                    let a = (sc.0 + bp.start_x as f64, sc.1 + bp.start_y as f64);
+                    let b = (tc.0 + bp.end_x as f64, tc.1 + bp.end_y as f64);
+                    ((1.0 - w) * a.0 + w * b.0, (1.0 - w) * a.1 + w * b.1)
+                })
+                .collect();
+            let first = s.chop(*mids.first().unwrap_or(&tc));
+            let last = t.chop(*mids.last().unwrap_or(&sc));
+            let mut points = vec![first];
+            points.extend(mids);
+            points.push(last);
+            let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
+            Some(RenderConnection {
+                id: c.common.id.clone(),
+                kind: c.kind.clone(),
+                relationship_kind: rel.map(|r| r.kind.clone()),
+                relationship_id: c.archimate_relationship.clone(),
+                name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),
+                points,
+            })
+        })
+        .collect();
+
+    RenderView {
+        id: diagram.common.id.clone(),
+        name: diagram.common.name.clone().unwrap_or_default(),
+        nodes,
+        connections,
+    }
+}
