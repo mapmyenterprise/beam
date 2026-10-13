@@ -54,3 +54,7 @@ $RECYCLE.BIN/
 *.tmp
 *.log
 *.bak
+
+# Playwright
+web/test-results/
+web/playwright-report/

@@ -59,5 +59,7 @@ fn renders_nested_and_bendpoints() {
     // Realization Shop App → Order Service has two bendpoints → 4 points.
     let real = r.connections.iter().find(|c| c.relationship_kind.as_deref() == Some("RealizationRelationship")).unwrap();
     assert_eq!(real.points.len(), 4);
-    assert_eq!(r.connections.len(), 7);
+    // 7 connections, but Composition App Server -> Runtime is hidden (Runtime is nested in App Server).
+    assert_eq!(r.connections.len(), 6);
+    assert!(r.connections.iter().all(|c| c.relationship_kind.as_deref() != Some("CompositionRelationship")));
 }

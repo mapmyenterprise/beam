@@ -33,7 +33,16 @@ jArchi is the **test oracle**.
 cargo test
 cd web && npm run dev        # wasm-pack (dev) + vite
 cd web && npm run build      # wasm-pack (release) + tsc + vite build
+cd web && npm run test:e2e   # release build + Playwright UI tests (Chromium, headless)
 ```
+
+## UI tests (Playwright)
+- `web/e2e/*.spec.ts` drive the real UI in headless Chromium against the production build
+  (`vite preview`, port 4173). Key screens are saved to `web/test-results/screens/`. **Look at them**
+  after UI changes; that is how rendering mistakes get caught.
+- Assert geometry from the figure's own attributes (`geom()` helper), not `boundingBox()`, which
+  includes the hover outline.
+- The model logic is oracle-tested in Rust; UI tests check that the canvas drives it correctly.
 
 ## Oracle workflow (jArchi, headless)
 ```powershell

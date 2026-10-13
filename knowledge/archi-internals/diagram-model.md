@@ -256,3 +256,7 @@ Creating relations on nesting: `ED/diagram/commands/CreateNestedArchimateConnect
 3. A connection's XML home is under its source object, and the source can be a connection.
 4. Paint order: children in list order, depth first, then all connections on top.
 5. Apply ARM hiding (direct parent/child only) at render time and leave the model unchanged.
+
+> **Beam (2026-10-13):** the hiding rule is implemented in `crates/archimate-core/src/view.rs`
+> (direct parent/child, all 11 types, recursive for attached connections). It was found by looking
+> at a Playwright screenshot: the nested Composition App Server → Runtime was drawn as a stray line.

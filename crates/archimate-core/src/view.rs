@@ -134,8 +134,28 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
     }
     walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &mut nodes, &mut rects, &mut pending);
 
+    // Archi hides connections between an object and its direct parent (nesting already shows the
+    // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
+    // and connections attached to hidden ones. They stay in the model.
+    let parent_of: HashMap<&str, &str> =
+        nodes.iter().filter_map(|n| Some((n.id.as_str(), n.parent_id.as_deref()?))).collect();
+    let nested = |a: &str, b: &str| parent_of.get(a) == Some(&b) || parent_of.get(b) == Some(&a);
+    let mut hidden: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    loop {
+        let before = hidden.len();
+        for c in &pending {
+            if nested(&c.source, &c.target) || hidden.contains(c.source.as_str()) || hidden.contains(c.target.as_str()) {
+                hidden.insert(&c.common.id);
+            }
+        }
+        if hidden.len() == before {
+            break;
+        }
+    }
+
     let connections = pending
         .into_iter()
+        .filter(|c| !hidden.contains(c.common.id.as_str()))
         .filter_map(|c| {
             // Connections can also end on other connections; not supported yet.
             let s = *rects.get(&c.source)?;

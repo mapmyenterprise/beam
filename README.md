@@ -38,6 +38,7 @@ cargo test                      # core tests, incl. round trip against Archi-wri
 cd web && npm install
 npm run dev                     # builds the WASM package (dev) and starts Vite
 npm run build                   # release build into web/dist
+npm run test:e2e                # release build + Playwright UI tests (headless Chromium)
 ```
 
 ## Archi as test oracle

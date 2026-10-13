@@ -315,6 +315,10 @@ function topSelected(): string[] {
   });
 }
 
+// Double clicks are detected by hand: selecting on the first click redraws the SVG, so the second
+// click hits a new DOM node and the browser never fires `dblclick`.
+let lastClick = { id: "", time: 0 };
+
 let menu: HTMLElement | null = null;
 
 function closeMenu() {
@@ -396,6 +400,13 @@ canvas.addEventListener("pointerdown", (ev) => {
   if (handle) {
     drag = { type: "resize", id: handle, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (nodeId) {
+    const now = performance.now();
+    if (!ev.shiftKey && lastClick.id === nodeId && now - lastClick.time < 400) {
+      lastClick = { id: "", time: 0 };
+      rename(nodeId);
+      return;
+    }
+    lastClick = { id: nodeId, time: now };
     if (ev.shiftKey) {
       if (selection.has(nodeId)) selection.delete(nodeId);
       else selection.add(nodeId);
@@ -459,14 +470,12 @@ canvas.addEventListener("pointerup", () => {
   }
 });
 
-canvas.addEventListener("dblclick", (ev) => {
-  if (tool.mode !== "select") return;
-  const nodeId = (ev.target as Element).closest("g.node")?.getAttribute("data-id");
-  const n = nodeById(nodeId ?? null);
+function rename(nodeId: string) {
+  const n = nodeById(nodeId);
   if (!n || n.kind === "Note") return;
   const name = prompt(`Rename ${label(n.element_kind ?? n.kind)}`, n.name);
   if (name !== null && name !== n.name) edit((m) => m.rename(n.element_id ?? n.id, name));
-});
+}
 
 // Drag an element from the model tree onto the view.
 canvas.addEventListener("dragover", (ev) => {

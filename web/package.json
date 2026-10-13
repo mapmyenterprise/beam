@@ -8,11 +8,17 @@
     "dev": "npm run wasm -- --dev && vite",
     "build": "npm run wasm && tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "typescript": "5.6.3",
-    "wasm-pack": "0.13.1",
-    "vite": "5.4.11"
+    "vite": "5.4.11",
+    "wasm-pack": "0.13.1"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true,
+    "wasm-pack@0.13.1": true
   }
 }
