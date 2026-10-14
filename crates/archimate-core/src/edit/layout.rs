@@ -4,8 +4,8 @@
 //! distribute with equal gaps (as drawing tools like draw.io do).
 //!
 //! `ids` are diagram object ids in **selection order**: the last one is GEF's primary selection,
-//! the reference for align and match. Locked objects (`locked="true"`) are left alone, as Archi's
-//! layout policy returns no command for them.
+//! the reference for align and match. (Archi skips locked objects in these commands, but only
+//! Canvas-plugin objects are lockable; ArchiMate figures never are, so there is no lock here.)
 
 use std::collections::HashMap;
 
@@ -53,7 +53,6 @@ struct Placed {
     kind: String,
     element_kind: Option<String>,
     figure_type: u8,
-    locked: bool,
 }
 
 fn attr<'a>(c: &'a Common, key: &str) -> Option<&'a str> {
@@ -77,7 +76,6 @@ fn placed(model: &Model, id: &str) -> Option<Placed> {
                     kind: o.kind.clone(),
                     element_kind: o.archimate_element.as_deref().and_then(|e| model.element(e)).map(|e| e.kind.clone()),
                     figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
-                    locked: attr(&o.common, "locked") == Some("true"),
                 });
             }
             if let Some(p) = find(model, &o.children, &o.common.id, id) {
@@ -151,7 +149,6 @@ impl Editor {
         let (rx, ry, rw, rh) = (r.x as f64, r.y as f64, r.width as f64, r.height as f64);
         let changes: Vec<(String, Bounds)> = parts
             .iter()
-            .filter(|p| !p.locked)
             .filter_map(|p| {
                 let s = p.shown;
                 let (w, h) = (s.width as f64, s.height as f64);
@@ -186,7 +183,7 @@ impl Editor {
         let r = parts.last().unwrap().shown;
         let changes: Vec<(String, Bounds)> = parts
             .iter()
-            .filter(|p| &p.id != primary && !p.locked)
+            .filter(|p| &p.id != primary)
             .filter_map(|p| {
                 let mut b = p.shown;
                 if what != Match::Height {
@@ -226,7 +223,7 @@ impl Editor {
         for (i, p) in parts.iter().enumerate() {
             let (cur, len) = pos(&p.shown);
             let target = if i == parts.len() - 1 { last_at } else { at.round() as i32 };
-            if target != cur && !p.locked {
+            if target != cur {
                 let mut b = p.bounds;
                 if horizontal {
                     b.x = target;
@@ -246,7 +243,6 @@ impl Editor {
         let parts = self.placed_all(ids)?;
         let changes: Vec<(String, Bounds)> = parts
             .iter()
-            .filter(|p| !p.locked)
             .filter_map(|p| {
                 let (w, h) = default_figure_size(&p.kind, p.element_kind.as_deref(), p.figure_type);
                 (p.bounds.width != w || p.bounds.height != h).then(|| (p.id.clone(), Bounds { width: w, height: h, ..p.bounds }))
@@ -262,7 +258,6 @@ impl Editor {
         let parts = self.placed_all(ids)?;
         let movable: Vec<&Placed> = parts
             .iter()
-            .filter(|p| !p.locked)
             .filter(|p| match order {
                 Order::BringToFront | Order::BringForward => p.index + 1 < p.siblings,
                 Order::SendToBack | Order::SendBackward => p.index > 0,

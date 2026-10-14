@@ -41,10 +41,11 @@ Log of what was done in this run (newest last):
    like Archi**; Alt drags freely. Tests that check exact drag positions switch it off in
    `beforeEach` (see `editing.spec.ts`).
 3. **Layout tools (17)** done: `edit/layout.rs` (align and match to the primary selection, distribute,
-   default size per figure type, z-order, all from the GEF/Archi source; locked figures skipped),
+   default size per figure type, z-order, all from the GEF/Archi source),
    `Arrange ▾` menu + canvas context menu + draw.io shortcuts, GEF click-selection rules (Shift =
    append/primary, Ctrl = toggle, a press on a selected figure decides on release), marquee
-   selection, eight resize handles, arrow-key nudging. New backlog: 39 (lock guard), 40 (equal-spacing
+   selection, eight resize handles, arrow-key nudging. New backlog: 39 (Archi Canvas views: the only
+   lockable objects; ArchiMate figures have no lock), 40 (equal-spacing
    hints, distance labels).
 
 ## Agreed order

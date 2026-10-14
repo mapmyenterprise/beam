@@ -120,8 +120,11 @@ with black/white 3 px dashes (`MarqueeSelectionFigure`).
 | Default Size | `ED/diagram/actions/DefaultEditPartSizeAction` | explicit default size per figure type (`IGraphicalObjectUIProvider.getDefaultSize`): elements 120×55 (preferences), **Functions and Principle 55×55 as ArchiMate shape (type 1)**, Junction 15×15, Grouping and Group 400×140, Note 185×80 (legend 210×320), image 200×150; figures already that size are skipped |
 | Bring To Front / Forward, Send Backward / To Back | `ED/diagram/actions/ObjectPositionAction` | one `PositionCommand` per selected figure **in selection order**; `canExecute` checked on the positions before the command (front/forward: not last; back/backward: not first), each move uses the list as the earlier moves left it (`children.move`) |
 
-**Locked figures** (`ILockable.locked`): `DiagramLayoutPolicy.createChangeConstraintCommand` returns no command, so
-align/match leave them in place; Default Size and ObjectPosition skip them explicitly.
+**Locks do not apply to ArchiMate views.** `DiagramLayoutPolicy`, `DefaultEditPartSizeAction`, `ObjectPositionAction`,
+the appearance actions, copy and delete all skip `ILockable.isLocked()` objects, but in Archi 5.10 only the **Canvas
+plugin's** classes implement `ILockable` (`ICanvasModelBlock`, `ICanvasModelSticky`, `ICanvasModelImage`,
+`ICanvasModelConnection`); no `IDiagramModel*` interface of the ArchiMate model does. The ecore `Lockable` class has
+the `locked` attribute, but an ArchiMate figure never carries it.
 
 No default key bindings in Archi for these (`plugin.xml` defines the commands only).
 

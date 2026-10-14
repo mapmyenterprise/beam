@@ -78,17 +78,6 @@ fn align_needs_two_figures_with_one_parent() {
 }
 
 #[test]
-fn locked_figures_stay() {
-    let mut ed = editor();
-    let buyer = id(ed.model(), "Buyer");
-    ed.set_attribute(&buyer, "locked", Some("true")).unwrap();
-    let sel = ids(ed.model(), &["Buyer", "Order", "Customer"]);
-    ed.align(&sel, Align::Left).unwrap();
-    assert_eq!(at(ed.model(), "Buyer").0, 240.0);
-    assert_eq!(at(ed.model(), "Order").0, 40.0);
-}
-
-#[test]
 fn match_size_takes_the_primarys_size() {
     let mut ed = editor();
     ed.match_size(&ids(ed.model(), &["Customer", "Shop App", "Place Order"]), Match::Width).unwrap();

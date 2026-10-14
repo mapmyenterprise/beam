@@ -1159,3 +1159,17 @@
   Also fixed in the app: a drag now resets the double-click detection.
 - **Linked to:** archi-internals/canvas.md ✔, tools/clone-sources.ps1 ✔
 - **Tags:** #sources #gef #windows #playwright #snapping
+
+### 2026-10-14 — Assumed ArchiMate figures can be locked; only Canvas objects can
+- **Context:** Item 17 (layout commands). Archi's layout policy and actions check `ILockable.isLocked()`, so the
+  first version of `edit/layout.rs` skipped figures with `locked="true"`, with a test that set the attribute on an
+  ArchiMate figure.
+- **Finding:** `grep "extends[^{]*ILockable"` over `sources/archi` hits only `com.archimatetool.canvas`
+  (`ICanvasModelBlock`, `ICanvasModelSticky`, `ICanvasModelImage`, `ICanvasModelConnection`). The ecore class
+  `Lockable` exists, but no `IDiagramModel*` interface of the ArchiMate model extends it.
+- **Cause:** read the checks (`instanceof ILockable && isLocked()`) without checking which classes implement the
+  interface.
+- **Fix / rule:** removed the lock logic and its test; backlog 39 is now "Canvas views". Before porting a guard
+  that tests an interface, grep for the classes that implement it.
+- **Linked to:** archi-internals/canvas.md §6 ✔, archi-internals/commands-and-editing.md §6 ✔
+- **Tags:** #archi-model #lock #canvas #assumption
