@@ -850,3 +850,29 @@
   `$.model.load(src)` aufrufen und mit `m.save(andererPfad)` speichern; kein Schließen nötig.
   Im GUI würde dasselbe Skript das bereits geänderte Modell zurückbekommen.
 - **Tags:** #headless #model-load #api #fixture
+
+### 2026-10-14 — `targetConnections` ist eine Liste in Connect-Reihenfolge, nicht in Dokument-Reihenfolge
+- **Kontext:** Rust-Core (`archimate-core`), Nesting-Orakel `tests/build-fixture-nesting.ajs`
+- **Symptom:** Nach dem Verschachteln mit ARM schrieb Archi `targetConnections="df6b… 7a26… bc8a…"`
+  (neue Verbindung hinten), Beam hätte `bc8a… df6b… 7a26…` geschrieben: die neue Verbindung hängt am
+  Parent, der nach dem Reparent im Dokument *vor* den anderen Quellen steht.
+- **Ursache:** Beam hat `targetConnections` beim Schreiben aus der Dokument-Reihenfolge abgeleitet.
+  In Archi ist es eine EList, an die `connect()` hinten anhängt. Solange nichts verschoben wurde,
+  stimmen beide zufällig überein; die bisherigen Round-Trip- und Delete-Tests haben es deshalb nicht gezeigt.
+- **Lösung / Regel:** Die Liste beim Lesen speichern (`DiagramObject/Connection.target_connections`)
+  und von den Connection-Ops pflegen (anhängen; beim Entfernen Index merken, Undo stellt ihn wieder her).
+  Der Writer nimmt die gespeicherte Reihenfolge und hängt nur fehlende Einträge in Dokument-Reihenfolge an.
+  Allgemein: **abgeleitete Back-References nie aus der Dokument-Reihenfolge rekonstruieren, wenn
+  Archi sie als Liste speichert.** Test: `nest_oracle.rs#target_connection_order_is_preserved`.
+- **Tags:** #file-format #connections #ordering #rust #oracle
+
+### 2026-10-14 — Playwright: Klick auf Figur trifft Verbindung; `geom()` über erstes `rect` bricht bei Goal
+- **Kontext:** `web/e2e/nesting.spec.ts`
+- **Symptom:** (1) Ziehen von „Runtime" verschob nichts: die Realization Shop App → Order Service
+  läuft mitten durch Runtime, ihre 9 px breite Trefferlinie (`.conn-hit`) liegt über den Figuren und
+  bekam den Klick (Verbindungen liegen wie in Archi über allen Elementen). (2) `geom()` hing 30 s:
+  die Goal-Figur hat kein `rect`, nur Pfade/Ellipsen.
+- **Lösung / Regel:** Ziehen an einem Punkt abseits von Verbindungen (`dragTo(..., grab)`).
+  Geometrie aus `data-bounds` am `g.node` lesen (exakte Modellwerte; Figuren sind um 0,5 px versetzt
+  gezeichnet), nicht aus der ersten Figurform.
+- **Tags:** #playwright #ui-test #hit-testing

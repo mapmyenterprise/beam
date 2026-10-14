@@ -72,7 +72,9 @@ All paths below are relative to `sources/`.
   explicit sizes (`FixDefaultSizesHandler` only patches files `< 3.0.0`), but `-1` stays legal and
   round-trips unchanged (verified).
 - A connection is stored **inside its source object** as `<sourceConnection source=".." target="..">`.
-  The target object lists it in `targetConnections`. Connections can attach to connections: a
+  The target object lists it in `targetConnections`: an EList in **connect order** (`connect()`
+  appends), which after edits is not document order (e.g. ARM after a reparent; see
+  error-log 2026-10-14). Store it, don't derive it. Connections can attach to connections: a
   `sourceConnection` can sit inside another `sourceConnection`, and a connection can carry
   `targetConnections`.
 - `<bendpoint startX startY endX endY/>`: offsets relative to the source and target anchors. Zero

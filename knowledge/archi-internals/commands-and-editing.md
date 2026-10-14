@@ -106,6 +106,19 @@ Validity is checked **before** the command exists, in the edit policy:
 | Model side effect | `DiagramModelArchimateConnection.reconnect()` sets `relationship.setSource/Target` from the diagram ends — i.e. reconnecting on a diagram **rewrites the model relationship** |
 | Reparent (drag into container) | `ArchimateContainerLayoutPolicy.getAddCommand` → add commands + optional `CreateNestedArchimateConnectionsWithDialogCommand` when `createRelationWhenMovingElement()` |
 
+Reparent details (`DiagramLayoutPolicy.createAddCommand` / `AddObjectCommand`, remove side
+`BasicContainerEditPolicy.RemoveObjectCommand`, GEF runs orphan then add):
+- The object is **appended** to the new parent's `children` and gets the dropped rectangle
+  (same width/height); its subtree and its `sourceConnections` travel with it, nothing else changes.
+- Inside a non-diagram container, negative x/y are clamped to 0 (fix of 2019-06-11); on the
+  diagram they stay negative.
+- The drop target is the container under the **mouse pointer**; a part never targets itself or
+  its descendants. Containers with a layout policy: the diagram, Groups, ArchiMate element figures
+  (not Junctions). Notes, references and junctions take no children.
+- ARM runs only when the new parent is an ArchiMate element figure (not for the diagram or a Group).
+- jArchi's `container.add(diagramObject, x, y)` (`ModelFactory.moveDiagramModelObject`) does the
+  same move headless, so it serves as the oracle; it rejects "already a child", "self", other views.
+
 ### 4.4 Delete (referential cleanup)
 
 Model objects hold back-references that must stay consistent:
@@ -173,7 +186,27 @@ whose children are created lazily in `execute()`:
 - Whether those nested connections are *drawn* is decided by `NestedConnectionEditPartFilter`
   (rendering concern, see [rendering.md](rendering.md)).
 
-It is GUI-only: both triggers (palette create, drag/reparent) live in GEF edit policies; dialogs block.
+It is GUI-only: the three triggers (palette create `CreateDiagramArchimateObjectCommand`, drag/reparent
+`ArchimateContainerLayoutPolicy`, drop from the model tree `ArchimateDNDEditPolicy`) live in GEF edit
+policies; dialogs block, so headless it can only be replayed (create relationship + `view.add(rel, src, tgt)`).
+
+Details that matter when porting:
+- Everything is computed in `execute()` **before** any sub-command runs, so connections for
+  relationships just picked in the dialog are not added twice, and children nested in the same
+  drag don't see each other's new connections. Order: dialog picks first, then existing ones.
+- Dialog list: `NEW_RELATIONS_TYPES` in `RELATION_KEYMAP` order (composition, aggregation, access,
+  assignment, realization, specialization), each kept if `isValidRelationship(parent, child, type)`;
+  reverse types come after, flagged "(reverse)" (none by default). Single child: list, first entry
+  selected, Cancel button reads "None". Several: one combo per child, `(none)` + types, preselected index 1.
+- The viewpoint filter (`isAllowedRelationInViewpoint`) never removes a relationship type:
+  `viewpoints.xml` lists no relationships, and an empty list allows all (`Viewpoint.isAllowedConcept`).
+- "Missing connection" check is per child and direction: if *no* nested-type relationship
+  parent→child already has a connection parent→child, a connection is added for *every* such
+  relationship. Junction children get these too (only the dialog skips Junctions).
+- Relationship-on-relationship part: for relationships from the parent to a relationship drawn by a
+  connection of one of the parent's children (`findConnection`), a connection parent→that connection
+  is added. The mirrored case (relationship *from* a relationship *to* the parent) is also connected
+  parent→connection, i.e. against the relationship's direction: an Archi bug. Beam leaves it out.
 
 ## 5. Undo/redo semantics worth copying (and not)
 
@@ -253,5 +286,20 @@ Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
 - **Oracle:** `tests/build-fixture-deletes.ajs` lets real Archi (jArchi `delete()`) delete an element, a
   relationship and a nested diagram object from `basic.archimate`; `tests/edit_oracle.rs` checks Beam
   produces the identical XML tree, that undo restores the original exactly and redo reapplies.
-- Not yet: reconnect (and its propagation to other views), reparenting on drag, bendpoint editing,
-  views/folders/notes/groups creation, properties, ARM.
+- `targetConnections` lists are stored and maintained by the connection ops (connect order, see
+  file-format.md); `InsertConnection` carries the target index so undo restores it.
+
+## 9. Nesting and ARM in Beam (2026-10-14)
+- `Op::MoveObject` (reparent, inverse = move back to old parent/index); `Editor::nest(parent, moves,
+  relations)` = reparent + ARM in one undo step ("Move"); `create_element`/`add_to_view` take the
+  dialog's pick for nesting into an element. ARM logic in `crates/archimate-core/src/arm.rs`
+  (`offered_kinds`, `missing_connections`), staged in the same transaction (`commit_staged`: second
+  stage computed on the model after the move, like Archi's lazy compound).
+- **Oracle:** `tests/build-fixture-nesting.ajs`: into a Group, into an element with a new
+  relationship, into an element with an existing unconnected relationship, out onto the view; plus
+  the dialog's type list for 9 pairs (`expected/nest-arm-choices.txt`). `tests/nest_oracle.rs`
+  compares XML trees (Beam's new ids mapped onto Archi's). A Beam-written nested model loads in Archi
+  (`tests/probe-nesting.ajs`).
+- Archi preferences are fixed at their defaults (no reverse types, all 11 types nested).
+- Not yet: reconnect (and its propagation to other views), bendpoint editing,
+  views/folders/notes/groups creation, properties.

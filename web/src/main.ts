@@ -38,8 +38,14 @@ interface Created {
 
 type Tool = { mode: "select" } | { mode: "create"; kind: string } | { mode: "connect"; source: string | null };
 
+interface NestOption {
+  element: string;
+  kinds: string[];
+}
+
 type Drag =
-  | { type: "move"; ids: string[]; x0: number; y0: number; dx: number; dy: number }
+  /** `moving`: the dragged objects and everything nested in them (never a drop target). */
+  | { type: "move"; ids: string[]; moving: Set<string>; x0: number; y0: number; dx: number; dy: number }
   | { type: "resize"; id: string; x0: number; y0: number; dx: number; dy: number };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -275,11 +281,100 @@ function svgPoint(ev: MouseEvent): { x: number; y: number } {
   return { x: ev.clientX - r.left, y: ev.clientY - r.top };
 }
 
-/** Deepest diagram object under a point (where a new object would be nested). */
-function containerAt(p: { x: number; y: number }): RenderNode | undefined {
+/** What Archi lets you drop into: a Group or an ArchiMate element figure other than a Junction. */
+const isContainer = (n: RenderNode) => n.kind === "Group" || (n.kind === "DiagramObject" && n.element_kind !== "Junction");
+
+/** Deepest container under a point (where an object would be nested); `undefined` = the view. */
+function containerAt(p: { x: number; y: number }, exclude?: Set<string>): RenderNode | undefined {
   return [...(view?.nodes ?? [])]
-    .filter((n) => n.element_kind !== "Junction" && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height)
+    .filter((n) => isContainer(n) && !exclude?.has(n.id) && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height)
     .sort((a, b) => b.depth - a.depth)[0];
+}
+
+const displayName = (n: RenderNode) => n.name || label(n.element_kind ?? n.kind);
+
+/**
+ * Archi's "Nested Elements Relationship" dialog (NewNestedRelation(s)Dialog): per nested element a
+ * relationship type from the parent, the first one preselected. Resolves to the picks; [] for
+ * "None" or Esc (the elements are nested either way).
+ */
+function askNestedRelations(parentName: string, rows: { child: string; name: string; kinds: string[] }[]): Promise<{ child: string; kind: string }[]> {
+  if (rows.length === 0) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "nest-dialog";
+    const title = document.createElement("h3");
+    title.textContent = "Nested Elements Relationship";
+    const msg = document.createElement("p");
+    msg.textContent =
+      rows.length === 1
+        ? `Select a relationship type if you wish to create a new relationship between '${parentName}' and '${rows[0].name}'.`
+        : `Select a relationship type if you wish to create new relationships between '${parentName}' and the following elements.`;
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const selects: HTMLSelectElement[] = [];
+    for (const r of rows) {
+      const row = document.createElement("label");
+      row.className = "row";
+      const name = document.createElement("span");
+      name.textContent = r.name;
+      const sel = document.createElement("select");
+      sel.dataset.child = r.child;
+      sel.add(new Option("(none)", ""));
+      for (const k of r.kinds) sel.add(new Option(label(k), k));
+      sel.selectedIndex = 1;
+      selects.push(sel);
+      row.append(name, sel);
+      form.appendChild(row);
+    }
+    const buttons = document.createElement("div");
+    buttons.className = "buttons";
+    const ok = document.createElement("button");
+    ok.value = "ok";
+    ok.textContent = "OK";
+    ok.className = "primary";
+    const none = document.createElement("button");
+    none.value = "none";
+    none.textContent = "None";
+    buttons.append(none, ok);
+    form.appendChild(buttons);
+    dlg.append(title, msg, form);
+    dlg.addEventListener("close", () => {
+      const picks = dlg.returnValue === "ok" ? selects.filter((s) => s.value).map((s) => ({ child: s.dataset.child!, kind: s.value })) : [];
+      dlg.remove();
+      resolve(picks);
+    });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    ok.focus();
+  });
+}
+
+/** Drop dragged objects into `target` (`undefined` = the view): reparent, with the ARM dialog when nesting into an element. */
+async function nestInto(target: RenderNode | undefined, ids: string[], dx: number, dy: number) {
+  const moves = ids.map((id) => {
+    const n = nodeById(id)!;
+    return { id, ...relative({ x: n.x + dx, y: n.y + dy }, target) };
+  });
+  let relations: { child: string; kind: string }[] = [];
+  if (target?.element_id && model) {
+    const nested = ids.map((id) => nodeById(id)!).filter((n) => n.parent_id !== target.id && n.element_id);
+    const options = model.nestingOptions(target.id, nested.map((n) => n.element_id!)) as NestOption[];
+    const rows = nested.flatMap((n) => {
+      const o = options.find((o) => o.element === n.element_id);
+      return o ? [{ child: n.id, name: displayName(n), kinds: o.kinds }] : [];
+    });
+    relations = await askNestedRelations(displayName(target), rows);
+  }
+  edit((m) => m.nest(target?.id ?? viewId!, moves, relations));
+}
+
+/** ARM choice for one element placed into `parent` (palette create or drop from the tree). */
+async function askForNewChild(parent: RenderNode | undefined, name: string, kinds: () => string[]): Promise<string | null> {
+  if (!parent?.element_id) return null;
+  const options = kinds();
+  const picks = await askNestedRelations(displayName(parent), options.length ? [{ child: "new", name, kinds: options }] : []);
+  return picks[0]?.kind ?? null;
 }
 
 /** Position relative to a parent object (or the view). */
@@ -380,9 +475,15 @@ canvas.addEventListener("pointerdown", (ev) => {
     const parent = containerAt(p);
     const at = relative(p, parent);
     const kind = tool.kind;
-    const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, kind === "Junction" ? "" : label(kind), at.x, at.y) as Created);
-    if (created) selection = new Set([created.diagram]);
+    const name = kind === "Junction" ? "" : label(kind);
     setTool({ mode: "select" });
+    void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
+      const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, name, at.x, at.y, relation) as Created);
+      if (created) {
+        selection = new Set([created.diagram]);
+        draw();
+      }
+    });
     return;
   }
 
@@ -414,7 +515,8 @@ canvas.addEventListener("pointerdown", (ev) => {
       selection = new Set([nodeId]);
     }
     draw();
-    drag = { type: "move", ids: topSelected(), x0: p.x, y0: p.y, dx: 0, dy: 0 };
+    const ids = topSelected();
+    drag = { type: "move", ids, moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (connId) {
     if (ev.shiftKey) selection.add(connId);
     else selection = new Set([connId]);
@@ -434,11 +536,12 @@ canvas.addEventListener("pointermove", (ev) => {
   const svg = canvas.querySelector("svg")!;
   if (drag.type === "move") {
     // Live preview: shift the moved objects, their children and outlines; connections follow on drop.
-    for (const id of descendantsOf(new Set(drag.ids))) {
+    for (const id of drag.moving) {
       svg.querySelectorAll(`g.node[data-id="${id}"], .selection[data-id="${id}"], [data-handle="${id}"]`).forEach((e) =>
         e.setAttribute("transform", `translate(${drag!.dx},${drag!.dy})`),
       );
     }
+    showNestTarget(svg, nestTarget(drag, p));
   } else {
     const n = nodeById(drag.id)!;
     const outline = svg.querySelector(`.selection[data-id="${drag.id}"]`);
@@ -448,7 +551,32 @@ canvas.addEventListener("pointermove", (ev) => {
   }
 });
 
-canvas.addEventListener("pointerup", () => {
+/**
+ * Container a move would drop into, or `null` if every dragged object stays in its parent (a plain
+ * move). Like GEF, the pointer position decides; `{ target: undefined }` = onto the view.
+ */
+function nestTarget(d: Extract<Drag, { type: "move" }>, p: { x: number; y: number }): { target: RenderNode | undefined } | null {
+  const target = containerAt(p, d.moving);
+  const stays = d.ids.every((id) => (nodeById(id)?.parent_id ?? undefined) === target?.id);
+  return stays ? null : { target };
+}
+
+function showNestTarget(svg: SVGSVGElement, t: { target: RenderNode | undefined } | null) {
+  svg.querySelector(".nest-target")?.remove();
+  if (!t) return;
+  const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  r.setAttribute("class", "nest-target");
+  const n = t.target;
+  // Onto the view: outline the visible canvas area.
+  const box = n ? { x: n.x, y: n.y, w: n.width, h: n.height } : { x: canvas.scrollLeft + 3, y: canvas.scrollTop + 3, w: canvas.clientWidth - 6, h: canvas.clientHeight - 6 };
+  r.setAttribute("x", String(box.x - 3));
+  r.setAttribute("y", String(box.y - 3));
+  r.setAttribute("width", String(box.w + 6));
+  r.setAttribute("height", String(box.h + 6));
+  svg.appendChild(r);
+}
+
+canvas.addEventListener("pointerup", (ev) => {
   const d = drag;
   drag = null;
   if (!d || (Math.abs(d.dx) < 3 && Math.abs(d.dy) < 3)) {
@@ -456,6 +584,11 @@ canvas.addEventListener("pointerup", () => {
     return;
   }
   if (d.type === "move") {
+    const nest = nestTarget(d, svgPoint(ev));
+    if (nest) {
+      void nestInto(nest.target, d.ids, d.dx, d.dy);
+      return;
+    }
     const changes = d.ids.map((id) => {
       const n = nodeById(id)!;
       const parent = nodeById(n.parent_id);
@@ -493,15 +626,19 @@ canvas.addEventListener("drop", (ev) => {
   const p = svgPoint(ev);
   const parent = containerAt(p);
   const at = relative(p, parent);
-  const created = edit((m) => m.addToView(parent?.id ?? viewId!, elementId, at.x, at.y) as Created);
-  if (created) {
-    selection = new Set([created.diagram]);
-    draw();
-  }
+  const name = treeEl.querySelector<HTMLElement>(`.item[data-id="${elementId}"]`)?.textContent ?? "";
+  const options = () => (model!.nestingOptions(parent!.id, [elementId]) as NestOption[])[0]?.kinds ?? [];
+  void askForNewChild(parent, name, options).then((relation) => {
+    const created = edit((m) => m.addToView(parent?.id ?? viewId!, elementId, at.x, at.y, relation) as Created);
+    if (created) {
+      selection = new Set([created.diagram]);
+      draw();
+    }
+  });
 });
 
 document.addEventListener("keydown", (ev) => {
-  if (!model || (ev.target as Element).closest("input, select, textarea")) return;
+  if (!model || (ev.target as Element).closest("input, select, textarea, dialog")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
     ev.preventDefault();

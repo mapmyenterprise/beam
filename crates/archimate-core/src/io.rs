@@ -96,10 +96,10 @@ fn read_item(node: &Node) -> Item {
 
 fn read_object(node: &Node) -> DiagramObject {
     let mut o = DiagramObject {
-        // `targetConnections` is a derived back-reference: dropped here, recomputed on write.
         common: read_common(node, &["archimateElement", "targetConnections"], &["bounds", "child", "sourceConnection"]),
         kind: local_type(node),
         archimate_element: node.attr("archimateElement").map(str::to_string),
+        target_connections: id_list(node.attr("targetConnections")),
         ..Default::default()
     };
     for child in &node.children {
@@ -120,10 +120,16 @@ fn read_object(node: &Node) -> DiagramObject {
     o
 }
 
+/// Space-separated id list (EMF multi-valued reference).
+fn id_list(value: Option<&str>) -> Vec<String> {
+    value.map(|v| v.split_whitespace().map(str::to_string).collect()).unwrap_or_default()
+}
+
 fn read_connection(node: &Node) -> Connection {
     Connection {
-        common: read_common(node, &["source", "target", "archimateRelationship"], &["bendpoint"]),
+        common: read_common(node, &["source", "target", "archimateRelationship", "targetConnections"], &["bendpoint"]),
         kind: local_type(node),
+        target_connections: id_list(node.attr("targetConnections")),
         source: node.attr("source").unwrap_or_default().to_string(),
         target: node.attr("target").unwrap_or_default().to_string(),
         archimate_relationship: node.attr("archimateRelationship").map(str::to_string),
@@ -239,7 +245,7 @@ fn write_item(item: &Item) -> Node {
     }
 }
 
-/// Target object id -> ids of connections ending there, in document order (Archi's `targetConnections`).
+/// Target id -> ids of connections ending there, in document order.
 fn target_connections(objects: &[DiagramObject]) -> HashMap<String, Vec<String>> {
     fn walk(objects: &[DiagramObject], out: &mut HashMap<String, Vec<String>>) {
         for o in objects {
@@ -254,11 +260,24 @@ fn target_connections(objects: &[DiagramObject]) -> HashMap<String, Vec<String>>
     out
 }
 
+/// `targetConnections` value: the stored list order (Archi's EList order), restricted to
+/// connections that really end at `id`; any others follow in document order.
+fn target_list(id: &str, stored: &[String], targets: &HashMap<String, Vec<String>>) -> Option<String> {
+    let actual = targets.get(id)?;
+    let mut ids: Vec<&str> = stored.iter().map(String::as_str).filter(|s| actual.iter().any(|a| a == s)).collect();
+    for a in actual {
+        if !ids.contains(&a.as_str()) {
+            ids.push(a);
+        }
+    }
+    Some(ids.join(" "))
+}
+
 fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> Node {
     let mut n = typed("child", &o.kind);
     write_common_attrs(&mut n, &o.common);
-    if let Some(ids) = targets.get(&o.common.id) {
-        n.set_attr("targetConnections", ids.join(" "));
+    if let Some(ids) = target_list(&o.common.id, &o.target_connections, targets) {
+        n.set_attr("targetConnections", ids);
     }
     if let Some(el) = &o.archimate_element {
         n.set_attr("archimateElement", el.clone());
@@ -278,7 +297,7 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     // Archi writes bounds first, then connections, then content/docs/properties, then children.
     let (features, rest): (Vec<_>, Vec<_>) = o.common.extra_children.iter().partition(|c| c.name == "feature");
     n.children.extend(features.into_iter().cloned());
-    n.children.extend(o.source_connections.iter().map(write_connection));
+    n.children.extend(o.source_connections.iter().map(|c| write_connection(c, targets)));
     let mut tail = Node::new("");
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
@@ -287,9 +306,12 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     n
 }
 
-fn write_connection(c: &Connection) -> Node {
+fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> Node {
     let mut n = typed("sourceConnection", &c.kind);
     write_common_attrs(&mut n, &c.common);
+    if let Some(ids) = target_list(&c.common.id, &c.target_connections, targets) {
+        n.set_attr("targetConnections", ids);
+    }
     n.set_attr("source", c.source.clone());
     n.set_attr("target", c.target.clone());
     if let Some(r) = &c.archimate_relationship {

@@ -1,0 +1,9 @@
+Customer|Place Order|assignment
+Sales|Grow Revenue|realization
+App Server|Shop App|realization
+App Server|Runtime|composition,aggregation,assignment,realization
+Place Order|Order|access
+Shop App|Order Record|access
+Shop App|Order Service|assignment,realization
+Customer|Buyer|assignment
+Place Order|Customer|

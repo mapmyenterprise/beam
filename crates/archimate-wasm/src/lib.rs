@@ -73,6 +73,25 @@ struct BoundsChange {
     height: i32,
 }
 
+#[derive(Deserialize)]
+struct NestMove {
+    id: String,
+    x: i32,
+    y: i32,
+}
+
+#[derive(Deserialize)]
+struct NestRelation {
+    child: String,
+    kind: String,
+}
+
+#[derive(Serialize)]
+struct NestOption {
+    element: String,
+    kinds: Vec<&'static str>,
+}
+
 #[wasm_bindgen]
 pub struct ArchiModel {
     editor: Editor,
@@ -170,17 +189,63 @@ impl ArchiModel {
     }
 
     /// New element on a view; `parent` is the view id or a diagram object to nest into.
+    /// `relation`: relationship type picked in the nesting dialog (parent -> new element), or null.
     /// Returns `{ concept, diagram }` ids.
     #[wasm_bindgen(js_name = createElement)]
-    pub fn create_element(&mut self, parent: &str, kind: &str, name: &str, x: i32, y: i32) -> Result<JsValue, JsError> {
-        let created = self.editor.create_element(parent, kind, name, x, y, None).map_err(edit_err)?;
+    pub fn create_element(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        name: &str,
+        x: i32,
+        y: i32,
+        relation: Option<String>,
+    ) -> Result<JsValue, JsError> {
+        let created = self.editor.create_element(parent, kind, name, x, y, None, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
     }
 
     #[wasm_bindgen(js_name = addToView)]
-    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32) -> Result<JsValue, JsError> {
-        let created = self.editor.add_to_view(parent, element_id, x, y).map_err(edit_err)?;
+    pub fn add_to_view(
+        &mut self,
+        parent: &str,
+        element_id: &str,
+        x: i32,
+        y: i32,
+        relation: Option<String>,
+    ) -> Result<JsValue, JsError> {
+        let created = self.editor.add_to_view(parent, element_id, x, y, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
+    }
+
+    /// Drag objects into another container or onto the view (`parent`), with ARM.
+    /// `moves`: `[{ id, x, y }]` relative to `parent`; `relations`: `[{ child, kind }]` picked in the
+    /// nesting dialog. One undo step. Returns the created relationships `[{ concept, diagram }]`.
+    pub fn nest(&mut self, parent: &str, moves: JsValue, relations: JsValue) -> Result<JsValue, JsError> {
+        let moves: Vec<NestMove> = serde_wasm_bindgen::from_value(moves)?;
+        let relations: Vec<NestRelation> = serde_wasm_bindgen::from_value(relations)?;
+        let moves: Vec<(String, i32, i32)> = moves.into_iter().map(|m| (m.id, m.x, m.y)).collect();
+        let relations: Vec<(String, String)> = relations.into_iter().map(|r| (r.child, r.kind)).collect();
+        to_js(&self.editor.nest(parent, &moves, &relations).map_err(edit_err)?)
+    }
+
+    /// For the nesting dialog: `[{ element, kinds }]`, the relationship types (parent -> child) Archi
+    /// offers when nesting these elements (ids) into diagram object `parent`. Elements without options are left out.
+    #[wasm_bindgen(js_name = nestingOptions)]
+    pub fn nesting_options(&self, parent: &str, child_elements: Vec<String>) -> Result<JsValue, JsError> {
+        let options: Vec<NestOption> = self
+            .editor
+            .nesting_options(parent, &child_elements)
+            .into_iter()
+            .map(|(element, kinds)| NestOption { element, kinds })
+            .collect();
+        to_js(&options)
+    }
+
+    /// As `nestingOptions` for a new element of type `kind` (palette create).
+    #[wasm_bindgen(js_name = nestingOptionsForNew)]
+    pub fn nesting_options_for_new(&self, parent: &str, kind: &str) -> Result<JsValue, JsError> {
+        to_js(&self.editor.nesting_options_for_new(parent, kind))
     }
 
     /// New relationship + connection between two diagram objects, checked with Archi's rules.

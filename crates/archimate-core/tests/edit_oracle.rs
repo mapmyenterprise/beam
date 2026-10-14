@@ -97,7 +97,7 @@ fn create_element_and_connection_with_undo() {
     let view = view_id(ed.model(), "Main View");
     let before = to_archimate_xml(ed.model());
 
-    let svc = ed.create_element(&view, "BusinessService", "Ordering", 800, 40, None).unwrap();
+    let svc = ed.create_element(&view, "BusinessService", "Ordering", 800, 40, None, None).unwrap();
     let process = object_id(ed.model(), &view, "Place Order");
     let conn = ed.create_connection(&view, &process, &svc.diagram, "RealizationRelationship").unwrap();
     assert_eq!(ed.history().undo.as_deref(), Some("New Realization"));
@@ -135,10 +135,17 @@ fn invalid_connection_is_rejected_and_changes_nothing() {
 #[test]
 fn failed_transaction_rolls_back() {
     let mut ed = editor();
-    // Folder exists, parent does not: the element insert must be rolled back.
-    let err = ed.create_element("no-such-view", "BusinessActor", "Ghost", 0, 0, None).unwrap_err();
-    assert_eq!(err, EditError::NotFound { id: "no-such-view".into() });
+    let err = ed.create_element("no-such-view", "BusinessActor", "Ghost", 0, 0, None, None).unwrap_err();
+    assert_eq!(err, EditError::InvalidParent { id: "no-such-view".into() });
+
+    // The element and its figure go in, then the ARM stage fails (Customer -> Goal: no nesting
+    // relationship offered): everything must be rolled back.
+    let view = view_id(ed.model(), "Main View");
+    let customer = object_id(ed.model(), &view, "Customer");
+    let err = ed.create_element(&customer, "Goal", "Ghost", 0, 0, None, Some("AssignmentRelationship")).unwrap_err();
+    assert_eq!(err, EditError::NotOffered { kind: "AssignmentRelationship".into() });
     assert!(ed.model().elements().all(|e| e.common.name.as_deref() != Some("Ghost")));
+    assert!(ed.history().undo.is_none());
     assert_same_xml(&to_archimate_xml(ed.model()), BASIC);
 }
 
@@ -170,7 +177,7 @@ fn move_resize_and_rename_undo_in_order() {
 fn ids_look_like_archi_ids() {
     let mut ed = editor();
     let view = view_id(ed.model(), "Main View");
-    let c = ed.create_element(&view, "Goal", "G", 0, 0, None).unwrap();
+    let c = ed.create_element(&view, "Goal", "G", 0, 0, None, None).unwrap();
     for id in [c.concept.unwrap(), c.diagram] {
         assert!(id.starts_with("id-") && id.len() == 35 && id[3..].chars().all(|ch| ch.is_ascii_hexdigit()), "{id}");
     }

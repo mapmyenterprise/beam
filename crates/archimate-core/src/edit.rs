@@ -17,6 +17,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use crate::arm;
 use crate::catalog::{self, FOLDER_RELATIONS};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
@@ -34,6 +35,12 @@ pub enum EditError {
     NotAllowed { violation: Violation },
     #[error("nothing to do")]
     Empty,
+    /// Not a view, Group or ArchiMate element figure; or would put an object inside itself or on another view.
+    #[error("cannot nest into {id}")]
+    InvalidParent { id: String },
+    /// Nesting does not offer this relationship type here (see [`crate::arm::offered_kinds`]).
+    #[error("nesting does not offer {kind}")]
+    NotOffered { kind: String },
 }
 
 /// Primitive, invertible model change.
@@ -45,8 +52,11 @@ pub enum Op {
     /// Insert into a diagram or into a diagram object (nesting).
     InsertObject { parent: String, index: Option<usize>, object: DiagramObject },
     RemoveObject { id: String },
-    /// Insert into the `sourceConnections` of a diagram object.
-    InsertConnection { owner: String, index: Option<usize>, connection: Connection },
+    /// Move a diagram object (with its subtree and connections) into another parent (reparent).
+    MoveObject { id: String, parent: String, index: Option<usize> },
+    /// Insert into the `sourceConnections` of a diagram object; the id also goes into the
+    /// target's `targetConnections` (`target_index: None` = append, like Archi's `connect`).
+    InsertConnection { owner: String, index: Option<usize>, target_index: Option<usize>, connection: Connection },
     RemoveConnection { id: String },
     SetBounds { id: String, bounds: Option<Bounds> },
     SetName { id: String, name: Option<String> },
@@ -137,6 +147,65 @@ fn object_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut DiagramObjec
     in_folders(&mut model.folders, id)
 }
 
+/// `targetConnections` list of a diagram object or connection.
+fn target_list_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut Vec<String>> {
+    fn in_objects<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut Vec<String>> {
+        for o in list.iter_mut() {
+            if o.common.id == id {
+                return Some(&mut o.target_connections);
+            }
+            if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
+                return Some(&mut c.target_connections);
+            }
+            if let Some(found) = in_objects(&mut o.children, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut Vec<String>> {
+        for f in folders.iter_mut() {
+            for item in f.items.iter_mut() {
+                if let Item::Diagram(d) = item {
+                    if let Some(found) = in_objects(&mut d.children, id) {
+                        return Some(found);
+                    }
+                }
+            }
+            if let Some(found) = in_folders(&mut f.folders, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    in_folders(&mut model.folders, id)
+}
+
+fn take_object(model: &mut Model, id: &str) -> Option<(String, usize, DiagramObject)> {
+    let mut taken = None;
+    all_child_lists_mut(model, &mut |pid, list| match list.iter().position(|o| o.common.id == id) {
+        Some(at) => {
+            taken = Some((pid.to_string(), at, list.remove(at)));
+            true
+        }
+        None => false,
+    });
+    taken
+}
+
+fn put_object(model: &mut Model, parent: &str, index: Option<usize>, object: DiagramObject) -> Result<(), DiagramObject> {
+    let mut slot = Some(object);
+    all_child_lists_mut(model, &mut |pid, list| {
+        if pid != parent {
+            return false;
+        }
+        let at = index.unwrap_or(list.len()).min(list.len());
+        list.insert(at, slot.take().unwrap());
+        true
+    });
+    slot.map_or(Ok(()), Err)
+}
+
 fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
     match op {
         Op::InsertItem { folder, index, item } => {
@@ -166,49 +235,53 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
         }
         Op::InsertObject { parent, index, object } => {
             let id = object.common.id.clone();
-            let mut slot = Some(object);
-            let ok = all_child_lists_mut(model, &mut |pid, list| {
-                if pid != parent {
-                    return false;
-                }
-                let at = index.unwrap_or(list.len()).min(list.len());
-                list.insert(at, slot.take().unwrap());
-                true
-            });
-            ok.then_some(Op::RemoveObject { id }).ok_or(EditError::NotFound { id: parent })
+            put_object(model, &parent, index, object).map_err(|_| EditError::NotFound { id: parent })?;
+            Ok(Op::RemoveObject { id })
         }
         Op::RemoveObject { id } => {
-            let mut inverse = None;
-            all_child_lists_mut(model, &mut |pid, list| match list.iter().position(|o| o.common.id == id) {
-                Some(at) => {
-                    let object = list.remove(at);
-                    inverse = Some(Op::InsertObject { parent: pid.to_string(), index: Some(at), object });
-                    true
-                }
-                None => false,
-            });
-            inverse.ok_or(EditError::NotFound { id })
+            let (parent, at, object) = take_object(model, &id).ok_or(EditError::NotFound { id })?;
+            Ok(Op::InsertObject { parent, index: Some(at), object })
         }
-        Op::InsertConnection { owner, index, connection } => {
-            let id = connection.common.id.clone();
+        Op::MoveObject { id, parent, index } => {
+            let (old_parent, old_index, object) = take_object(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            // Fails if `parent` is gone or inside the moved subtree; then put the object back.
+            if let Err(object) = put_object(model, &parent, index, object) {
+                put_object(model, &old_parent, Some(old_index), object).expect("old parent still exists");
+                return Err(EditError::NotFound { id: parent });
+            }
+            Ok(Op::MoveObject { id, parent: old_parent, index: Some(old_index) })
+        }
+        Op::InsertConnection { owner, index, target_index, connection } => {
+            let (id, target) = (connection.common.id.clone(), connection.target.clone());
             let o = object_mut(model, &owner).ok_or(EditError::NotFound { id: owner })?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
             o.source_connections.insert(at, connection);
+            // A dangling target has no list; the writer only lists connections that exist anyway.
+            if let Some(list) = target_list_mut(model, &target) {
+                if !list.contains(&id) {
+                    list.insert(target_index.unwrap_or(list.len()).min(list.len()), id.clone());
+                }
+            }
             Ok(Op::RemoveConnection { id })
         }
         Op::RemoveConnection { id } => {
-            let mut inverse = None;
+            let mut removed = None;
             all_child_lists_mut(model, &mut |_, list| {
                 for o in list.iter_mut() {
                     if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
-                        let connection = o.source_connections.remove(at);
-                        inverse = Some(Op::InsertConnection { owner: o.common.id.clone(), index: Some(at), connection });
+                        removed = Some((o.common.id.clone(), at, o.source_connections.remove(at)));
                         return true;
                     }
                 }
                 false
             });
-            inverse.ok_or(EditError::NotFound { id })
+            let (owner, index, connection) = removed.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let target_index = target_list_mut(model, &connection.target).and_then(|list| {
+                let at = list.iter().position(|c| *c == id)?;
+                list.remove(at);
+                Some(at)
+            });
+            Ok(Op::InsertConnection { owner, index: Some(index), target_index, connection })
         }
         Op::SetBounds { id, bounds } => {
             let o = object_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
@@ -341,10 +414,30 @@ impl Editor {
     }
 
     fn commit(&mut self, label: &str, ops: Vec<Op>) -> Result<(), EditError> {
-        if ops.is_empty() {
+        self.commit_staged(label, ops, |_, _| Ok(Vec::new()))
+    }
+
+    /// One transaction in two stages: `then` sees the model with `first` applied (like Archi's
+    /// lazily built compound commands, e.g. ARM after the move). Either stage failing rolls back both.
+    fn commit_staged(
+        &mut self,
+        label: &str,
+        first: Vec<Op>,
+        then: impl FnOnce(&Model, &mut IdGen) -> Result<Vec<Op>, EditError>,
+    ) -> Result<(), EditError> {
+        if first.is_empty() {
             return Err(EditError::Empty);
         }
-        let inverses = run(&mut self.model, ops)?;
+        let mut inverses = run(&mut self.model, first)?;
+        match then(&self.model, &mut self.ids).and_then(|ops| run(&mut self.model, ops)) {
+            Ok(more) => inverses.extend(more),
+            Err(e) => {
+                for inv in inverses.into_iter().rev() {
+                    apply(&mut self.model, inv).expect("rollback of a just-applied op cannot fail");
+                }
+                return Err(e);
+            }
+        }
         self.undo.push(Transaction { label: label.to_string(), ops: inverses });
         // A save point in the discarded redo branch can never be reached again.
         if self.save_point.is_some_and(|p| p >= self.undo.len()) {
@@ -369,12 +462,23 @@ impl Editor {
     }
 
     fn top_folder(&self, kind: &str) -> Result<String, EditError> {
-        self.model
-            .folders
-            .iter()
-            .find(|f| f.kind.as_deref() == Some(kind))
-            .map(|f| f.common.id.clone())
-            .ok_or_else(|| EditError::MissingFolder { folder: kind.to_string() })
+        top_folder(&self.model, kind)
+    }
+
+    /// Diagram id of a container (view or diagram object) that Archi lets you drop into: the view,
+    /// a Group, or an ArchiMate element figure other than a Junction.
+    fn container_view(&self, parent: &str) -> Result<String, EditError> {
+        if self.model.diagrams().any(|d| d.common.id == parent) {
+            return Ok(parent.to_string());
+        }
+        let invalid = || EditError::InvalidParent { id: parent.to_string() };
+        let (d, o) = arm::find_object(&self.model, parent).ok_or_else(invalid)?;
+        let ok = match o.kind.as_str() {
+            "Group" => true,
+            "DiagramObject" => o.archimate_element.as_deref().and_then(|e| self.model.element(e)).is_some_and(|e| e.kind != "Junction"),
+            _ => false,
+        };
+        if ok { Ok(d.common.id.clone()) } else { Err(invalid()) }
     }
 
     fn diagram(&self, id: &str) -> Result<&Diagram, EditError> {
@@ -393,7 +497,9 @@ impl Editor {
     }
 
     /// New element in its default folder, placed on a view (`parent` = view id or a diagram object
-    /// to nest into; coordinates are relative to it). Like Archi's palette create.
+    /// to nest into; coordinates are relative to it). Like Archi's palette create, including ARM:
+    /// `relation` is the type picked in the nesting dialog (parent -> new element), if any.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_element(
         &mut self,
         parent: &str,
@@ -402,9 +508,11 @@ impl Editor {
         x: i32,
         y: i32,
         size: Option<(i32, i32)>,
+        relation: Option<&str>,
     ) -> Result<Created, EditError> {
         let t = catalog::element_type(kind).ok_or_else(|| EditError::UnknownType { kind: kind.to_string() })?;
         let folder = self.top_folder(t.folder)?;
+        self.container_view(parent)?;
         let element = Element {
             common: Common {
                 id: self.ids.next_id(),
@@ -416,27 +524,103 @@ impl Editor {
         let element_id = element.common.id.clone();
         let object = self.new_object(&element_id, kind, x, y, size);
         let created = Created { concept: Some(element_id), diagram: object.common.id.clone() };
-        self.commit(
+        let child = vec![created.diagram.clone()];
+        let chosen: Vec<(String, String)> = relation.map(|k| (created.diagram.clone(), k.to_string())).into_iter().collect();
+        self.commit_staged(
             &format!("New {}", spaced(kind)),
             vec![
                 Op::InsertItem { folder, index: None, item: Item::Element(element) },
                 Op::InsertObject { parent: parent.to_string(), index: None, object },
             ],
+            |model, ids| arm_ops(model, ids, parent, &child, &chosen, &mut Vec::new()),
         )?;
         Ok(created)
     }
 
-    /// Put an existing element on a view (drag from the model tree).
-    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32) -> Result<Created, EditError> {
+    /// Put an existing element on a view (drag from the model tree). Nested into an element, ARM
+    /// applies as in [`Editor::create_element`].
+    pub fn add_to_view(
+        &mut self,
+        parent: &str,
+        element_id: &str,
+        x: i32,
+        y: i32,
+        relation: Option<&str>,
+    ) -> Result<Created, EditError> {
         let kind = self
             .model
             .element(element_id)
             .map(|e| e.kind.clone())
             .ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
+        self.container_view(parent)?;
         let object = self.new_object(element_id, &kind, x, y, None);
         let created = Created { concept: None, diagram: object.common.id.clone() };
-        self.commit("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        let child = vec![created.diagram.clone()];
+        let chosen: Vec<(String, String)> = relation.map(|k| (created.diagram.clone(), k.to_string())).into_iter().collect();
+        self.commit_staged(
+            "Add to View",
+            vec![Op::InsertObject { parent: parent.to_string(), index: None, object }],
+            |model, ids| arm_ops(model, ids, parent, &child, &chosen, &mut Vec::new()),
+        )?;
         Ok(created)
+    }
+
+    /// Drag diagram objects into another container or out onto the view (Archi's reparent,
+    /// `AddObjectCommand`): each goes to the end of `parent`'s children at `(x, y)` relative to it,
+    /// keeping its size, connections and nested objects. Inside a container, negative coordinates
+    /// become 0. Objects already in `parent` are just moved.
+    ///
+    /// If `parent` is an ArchiMate element, ARM follows in the same undo step: `relations` are the
+    /// types picked in the nesting dialog as `(child object, relationship type)` (see
+    /// [`Editor::nesting_options`]); connections for existing relationships are added as Archi does.
+    /// Returns the relationships created.
+    pub fn nest(
+        &mut self,
+        parent: &str,
+        moves: &[(String, i32, i32)],
+        relations: &[(String, String)],
+    ) -> Result<Vec<Created>, EditError> {
+        let view = self.container_view(parent)?;
+        let into_object = view != parent;
+        let mut first = Vec::new();
+        let mut reparented = Vec::new();
+        for (id, x, y) in moves {
+            let (d, o) = arm::find_object(&self.model, id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            if d.common.id != view || id == parent || subtree_contains(o, parent) {
+                return Err(EditError::InvalidParent { id: parent.to_string() });
+            }
+            let b = o.bounds.unwrap_or_default();
+            let (x, y) = if into_object { ((*x).max(0), (*y).max(0)) } else { (*x, *y) };
+            if parent_of(d, id).as_deref() != Some(parent) {
+                first.push(Op::MoveObject { id: id.clone(), parent: parent.to_string(), index: None });
+                reparented.push(id.clone());
+            }
+            first.push(Op::SetBounds { id: id.clone(), bounds: Some(Bounds { x, y, ..b }) });
+        }
+        let mut created = Vec::new();
+        self.commit_staged("Move", first, |model, ids| arm_ops(model, ids, parent, &reparented, relations, &mut created))?;
+        Ok(created)
+    }
+
+    /// For the nesting dialog: per element to be nested into `parent` (a diagram object), the
+    /// relationship types ARM offers, parent -> child, in Archi's order. Pairs with nothing to offer are left out.
+    pub fn nesting_options(&self, parent: &str, child_elements: &[String]) -> Vec<(String, Vec<&'static str>)> {
+        let Some(pe) = arm::find_object(&self.model, parent).and_then(|(_, o)| o.archimate_element.clone()) else {
+            return Vec::new();
+        };
+        child_elements
+            .iter()
+            .map(|ce| (ce.clone(), arm::offered_kinds(&self.model, &pe, ce)))
+            .filter(|(_, kinds)| !kinds.is_empty())
+            .collect()
+    }
+
+    /// As [`Editor::nesting_options`] for a new element of type `kind` (palette create).
+    pub fn nesting_options_for_new(&self, parent: &str, kind: &str) -> Vec<&'static str> {
+        match arm::find_object(&self.model, parent).and_then(|(_, o)| o.archimate_element.clone()) {
+            Some(pe) => arm::offered_kinds_for_new(&self.model, &pe, kind),
+            None => Vec::new(),
+        }
     }
 
     /// New relationship + connection between two diagram objects of `view`, validated with Archi's
@@ -468,20 +652,13 @@ impl Editor {
             source,
             target,
         };
-        let connection = Connection {
-            common: Common { id: self.ids.next_id(), ..Default::default() },
-            kind: "Connection".into(),
-            source: source_object.to_string(),
-            target: target_object.to_string(),
-            archimate_relationship: Some(relationship.common.id.clone()),
-            bendpoints: Vec::new(),
-        };
+        let connection = arm::new_connection(&mut self.ids, source_object, target_object, &relationship.common.id);
         let created = Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() };
         self.commit(
             &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
             vec![
                 Op::InsertItem { folder, index: None, item: Item::Relationship(relationship) },
-                Op::InsertConnection { owner: source_object.to_string(), index: None, connection },
+                Op::InsertConnection { owner: source_object.to_string(), index: None, target_index: None, connection },
             ],
         )?;
         Ok(created)
@@ -563,6 +740,71 @@ impl Editor {
         }
         self.commit("Delete", ops)
     }
+}
+
+fn top_folder(model: &Model, kind: &str) -> Result<String, EditError> {
+    model
+        .folders
+        .iter()
+        .find(|f| f.kind.as_deref() == Some(kind))
+        .map(|f| f.common.id.clone())
+        .ok_or_else(|| EditError::MissingFolder { folder: kind.to_string() })
+}
+
+fn subtree_contains(o: &DiagramObject, id: &str) -> bool {
+    o.children.iter().any(|c| c.common.id == id || subtree_contains(c, id))
+}
+
+/// Id of the diagram object (or the diagram) that directly contains `id`.
+fn parent_of(d: &Diagram, id: &str) -> Option<String> {
+    fn find(parent: &str, list: &[DiagramObject], id: &str) -> Option<String> {
+        list.iter().find_map(|o| if o.common.id == id { Some(parent.to_string()) } else { find(&o.common.id, &o.children, id) })
+    }
+    find(&d.common.id, &d.children, id)
+}
+
+/// ARM for `children` (diagram objects, already in `parent`), in Archi's order: the relationships
+/// picked in the dialog (`chosen` = (child, type), each with its connection), then connections for
+/// existing relationships. Nothing happens unless `parent` shows an ArchiMate element.
+fn arm_ops(
+    model: &Model,
+    ids: &mut IdGen,
+    parent: &str,
+    children: &[String],
+    chosen: &[(String, String)],
+    created: &mut Vec<Created>,
+) -> Result<Vec<Op>, EditError> {
+    let element_of = |id: &str| arm::find_object(model, id).and_then(|(_, o)| o.archimate_element.clone());
+    let Some(pe) = element_of(parent) else {
+        return match chosen.first() {
+            Some((_, kind)) => Err(EditError::NotOffered { kind: kind.clone() }),
+            None => Ok(Vec::new()),
+        };
+    };
+    let mut ops = Vec::new();
+    for child in children {
+        for (_, kind) in chosen.iter().filter(|(c, _)| c == child) {
+            let ce = element_of(child).ok_or_else(|| EditError::NotFound { id: child.clone() })?;
+            if !arm::offered_kinds(model, &pe, &ce).contains(&kind.as_str()) {
+                return Err(EditError::NotOffered { kind: kind.clone() });
+            }
+            let relationship = Relationship {
+                common: Common { id: ids.next_id(), ..Default::default() },
+                kind: kind.clone(),
+                source: pe.clone(),
+                target: ce,
+            };
+            let connection = arm::new_connection(ids, parent, child, &relationship.common.id);
+            created.push(Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() });
+            ops.push(Op::InsertItem { folder: top_folder(model, FOLDER_RELATIONS)?, index: None, item: Item::Relationship(relationship) });
+            ops.push(Op::InsertConnection { owner: parent.to_string(), index: None, target_index: None, connection });
+        }
+    }
+    if let Some((child, _)) = chosen.iter().find(|(c, _)| !children.contains(c)) {
+        return Err(EditError::NotFound { id: child.clone() });
+    }
+    ops.extend(arm::missing_connections(model, parent, children, ids));
+    Ok(ops)
 }
 
 /// `BusinessActor` -> `Business Actor` for undo labels.

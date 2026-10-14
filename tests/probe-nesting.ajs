@@ -1,0 +1,35 @@
+/*
+ * Probe: does Archi read a model Beam nested elements in, as intended?
+ * Prints each view as a tree (nesting) with every connection and its relationship.
+ * Run: tools/run-jarchi.ps1 -Script tests/probe-nesting.ajs -Model tests/models/beam-nested.archimate
+ * (that file is written by web/e2e/nesting.spec.ts: Place Order nested into Customer, with ARM's Assignment)
+ */
+console.log("=== probe-nesting ===");
+
+if (!model) {
+  console.error("No model loaded (--loadModel missing).");
+  exit();
+}
+
+function label(o) {
+  return (o.name || "(" + o.type + ")");
+}
+
+function dump(container, indent) {
+  $(container).children().each(function (o) {
+    if (o.type.indexOf("relationship") >= 0 || o.type === "diagram-model-connection") return;
+    var b = o.bounds;
+    console.log(indent + label(o) + " [" + o.type + "] at " + b.x + "," + b.y);
+    $(o).outRels().each(function (c) {
+      console.log(indent + "  -> " + label(c.target) + " via " + c.type + (c.concept ? " (" + c.concept.id + ")" : ""));
+    });
+    dump(o, indent + "    ");
+  });
+}
+
+console.log("Model: " + model.name + ", relationships: " + $("relationship").size());
+$("view").each(function (v) {
+  console.log("\nView: " + v.name);
+  dump(v, "  ");
+});
+console.log("=== done ===");

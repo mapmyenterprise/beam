@@ -154,7 +154,8 @@ function noteFigure(n: RenderNode, c: Colors): string {
 }
 
 function drawNode(n: RenderNode, hasChildren: boolean): SVGGElement {
-  const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name });
+  // data-bounds: absolute model geometry "x y width height", for tests.
+  const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
   const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: "#000000" };
   const fontColor = n.font_color ?? "#000000";

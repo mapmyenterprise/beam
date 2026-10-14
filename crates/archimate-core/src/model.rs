@@ -102,6 +102,9 @@ pub struct DiagramObject {
     pub bounds: Option<Bounds>,
     pub children: Vec<DiagramObject>,
     pub source_connections: Vec<Connection>,
+    /// Ids of connections ending here, in Archi's list order (`targetConnections`). Archi appends
+    /// on connect, so after edits this is not document order; the connection ops maintain it.
+    pub target_connections: Vec<String>,
 }
 
 /// Bendpoint stored as offsets from the connection's source and target anchors.
@@ -123,6 +126,8 @@ pub struct Connection {
     pub target: String,
     pub archimate_relationship: Option<String>,
     pub bendpoints: Vec<Bendpoint>,
+    /// Connections attached to this connection (`targetConnections`), in Archi's list order.
+    pub target_connections: Vec<String>,
 }
 
 /// Default figure size Archi uses when width/height are `-1`.

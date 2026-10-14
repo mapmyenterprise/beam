@@ -82,6 +82,8 @@ test("nest a new element by clicking inside a container", async ({ page }) => {
   const server = await box(page, "App Server");
   await page.selectOption("#palette", "Device");
   await page.mouse.click(server.x + 30, server.y + server.height - 50);
+  // Nesting into an element asks for a relationship (ARM); decline it here, see nesting.spec.ts.
+  await page.locator("dialog.nest-dialog").getByRole("button", { name: "None" }).click();
   const device = await geom(page, "Device");
   const serverGeom = await geom(page, "App Server");
   expect(device.x).toBeGreaterThan(serverGeom.x);

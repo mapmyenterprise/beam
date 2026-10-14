@@ -1,0 +1,118 @@
+/*
+ * Oracle for archimate-core's nesting (reparent) and ARM: real Archi moves diagram objects
+ * between containers in tests/fixtures/basic.archimate and saves each result.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-nesting.ajs
+ *
+ * jArchi's container.add(object, x, y) is Archi's reparent (MoveDiagramObjectCommand + bounds).
+ * The ARM dialog (CreateNestedArchimateConnectionsWithDialogCommand) is GUI-only, so its outcome
+ * is replayed: a new relationship parent -> child plus its connection
+ * (CreateRelationshipAndDiagramArchimateConnectionCommand), or a connection for an existing
+ * relationship that has none on the view (createNewConnectionCommands).
+ *
+ * Scenarios (each starts from a fresh load of basic.archimate):
+ *  nest-into-group   : "Customer" into the Group "Strategy" at (20, 30); no ARM (not an ArchiMate parent)
+ *  nest-arm-new      : "Place Order" into "Customer" at (10, 20) + new Assignment Customer -> Place Order
+ *                      (the first entry the dialog offers, preselected)
+ *  nest-arm-existing : Second View: "Grow Revenue" into "Sales" at (10, 30); the Influence
+ *                      Sales -> Grow Revenue exists without a connection, so one is added
+ *  unnest-runtime    : "Runtime" out of "App Server" onto the view at (480, 560)
+ *
+ * Also writes nest-arm-choices.txt: for some parent/child pairs, the relationship types the ARM
+ * dialog offers (NEW_RELATIONS_TYPES in RELATION_KEYMAP order, kept if Archi accepts them).
+ *
+ * Output: tests/fixtures/expected/<scenario>.archimate, tests/fixtures/expected/nest-arm-choices.txt
+ */
+console.log("=== build-fixture-nesting ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+var out = dir + "/fixtures/expected/";
+
+function named(coll, name) {
+  return coll.filter(function (o) { return !!(o.name === name); }).first();
+}
+
+function viewOf(m, name) {
+  return named($(m).find("view"), name);
+}
+
+function objectIn(view, name) {
+  return named($(view).find("element"), name);
+}
+
+function scenario(name, action) {
+  var m = $.model.load(source);
+  action(m);
+  m.save(out + name + ".archimate");
+  console.log(name + ": relationships=" + $(m).find("relationship").size());
+}
+
+scenario("nest-into-group", function (m) {
+  var view = viewOf(m, "Main View");
+  var group = $(view).find("diagram-model-group").first();
+  group.add(objectIn(view, "Customer"), 20, 30);
+});
+
+scenario("nest-arm-new", function (m) {
+  var view = viewOf(m, "Main View");
+  var parent = objectIn(view, "Customer");
+  var child = objectIn(view, "Place Order");
+  parent.add(child, 10, 20);
+  var rel = m.createRelationship("assignment-relationship", "", parent.concept, child.concept);
+  view.add(rel, parent, child);
+});
+
+scenario("nest-arm-existing", function (m) {
+  var view = viewOf(m, "Second View");
+  var parent = objectIn(view, "Sales");
+  var child = objectIn(view, "Grow Revenue");
+  parent.add(child, 10, 30);
+  var rel = $(m).find("influence-relationship").first();
+  view.add(rel, parent, child);
+});
+
+scenario("unnest-runtime", function (m) {
+  var view = viewOf(m, "Main View");
+  view.add(objectIn(view, "Runtime"), 480, 560);
+});
+
+// ARM dialog entries: NEW_RELATIONS_TYPES default bits in RELATION_KEYMAP order.
+var ARM_ORDER = ["composition", "aggregation", "access", "assignment", "realization", "specialization"];
+var PAIRS = [
+  ["Customer", "Place Order"],
+  ["Sales", "Grow Revenue"],
+  ["App Server", "Shop App"],
+  ["App Server", "Runtime"],
+  ["Place Order", "Order"],
+  ["Shop App", "Order Record"],
+  ["Shop App", "Order Service"],
+  ["Customer", "Buyer"],
+  ["Place Order", "Customer"]
+];
+
+var m = $.model.load(source);
+var lines = [];
+PAIRS.forEach(function (pair) {
+  var p = named($(m).find("element"), pair[0]);
+  var c = named($(m).find("element"), pair[1]);
+  var ok = [];
+  ARM_ORDER.forEach(function (t) {
+    try {
+      var r = m.createRelationship(t + "-relationship", "", p, c);
+      r.delete();
+      ok.push(t);
+    } catch (e) {
+      // Archi refuses invalid relationships
+    }
+  });
+  lines.push(pair[0] + "|" + pair[1] + "|" + ok.join(","));
+});
+var text = lines.join("\n") + "\n";
+console.log(text);
+var Files = Java.type("java.nio.file.Files");
+var Paths = Java.type("java.nio.file.Paths");
+var JString = Java.type("java.lang.String");
+Files.write(Paths.get(out + "nest-arm-choices.txt"), new JString(text).getBytes("UTF-8"));
+
+console.log("=== done ===");
