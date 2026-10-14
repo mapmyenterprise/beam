@@ -1035,3 +1035,35 @@
   [archi-internals/diagram-model.md §11](archi-internals/diagram-model.md).
 - **Verlinkt nach:** archi-internals/diagram-model.md §11 ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #defaults #order #note #group #connection #file-format
+
+### 2026-10-14 — Reconnect-Orakel: `connect()` sortiert auch das unveränderte Ende um; „erste Instanz“ ist HashSet-Reihenfolge
+- **Engine:** GraalJS | **jArchi:** 1.12.0 | **Kontext:** Headless (`tests/build-fixture-reconnect.ajs`)
+- **Befund (kein Skriptfehler, Format-Überraschung):**
+  ```
+  A: performs.source = Customer  -> Place Order targetConnections [df6b 7a26] -> [7a26 df6b]
+  B: assignment.target = Place Order -> Customer sourceConnections [0c68 df6b] -> [df6b 0c68]
+  ```
+- **Ursache:** `rel.source/target = x` ruft je View `DiagramModelConnection.connect(src, tgt)`; das ist
+  `disconnect()` + `reconnect()`, entfernt die Verbindung also an **beiden** Enden und hängt sie an beiden
+  hinten an, auch am Ende, das gleich bleibt. Das ändert die XML-Reihenfolge der `<sourceConnection>`-Kinder
+  und die `targetConnections`-Liste. Außerdem: `DiagramModelUtils.findDiagramModel*ByIterator` sammelt in ein
+  `HashSet`; „erstes Diagramm-Objekt des neuen Endes“ ist bei mehreren Instanzen nicht deterministisch.
+- **Lösung / Regel:** Beam-Reconnect = an beiden Enden entfernen und an beiden anhängen (gleiches gilt für den
+  GUI-Reconnect, `ReconnectDiagramConnectionCommand`). Orakel-Szenarien so bauen, dass jedes Konzept und jede
+  Relation höchstens einmal pro View vorkommt. Gelöschte Verbindungen in anderen Views nehmen angehängte
+  Verbindungen mit (Modell-Relationen bleiben).
+- **Verlinkt nach:** archi-internals/commands-and-editing.md §4.3 ✔, archi-internals/jarchi-bridge.md ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #reconnect #connections #ordering #file-format
+
+### 2026-10-14 — Git Bash: `python` ist nur der Microsoft-Store-Alias; `;` nach dem Fehlschlag lief trotzdem weiter
+- **Kontext:** Agent-Werkzeug (Bash), Skript-Edit per `python - <<EOF` vor einem jArchi-Lauf
+- **Fehlermeldung:**
+  ```
+  Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut ...
+  ```
+- **Ursache:** Auf diesem Rechner ist kein Python installiert (`python`/`python3` = WindowsApps-Alias). Weil die
+  Kette `python ... ; grep ...; cd .. && powershell ...` mit `;` getrennt war, lief Archi mit dem
+  **unveränderten** Skript und überschrieb die Fixtures (harmlos, aber Zeitverlust).
+- **Lösung / Regel:** Skripte mit dem Edit-Werkzeug ändern (oder `node`, das installiert ist). Schritte, die
+  voneinander abhängen, mit `&&` verketten, nie mit `;`.
+- **Tags:** #tooling #windows #bash #python

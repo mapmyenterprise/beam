@@ -119,6 +119,52 @@ Reparent details (`DiagramLayoutPolicy.createAddCommand` / `AddObjectCommand`, r
 - jArchi's `container.add(diagramObject, x, y)` (`ModelFactory.moveDiagramModelObject`) does the
   same move headless, so it serves as the oracle; it rejects "already a child", "self", other views.
 
+#### Reconnecting a relationship end: oracle (2026-10-14)
+`tests/build-fixture-reconnect.ajs` → `tests/fixtures/expected/reconnect-before.archimate` (start
+state) and `reconnect.archimate` (after scenarios A–D). jArchi `rel.source = x` / `rel.target = x`
+(`jarchi .../dom/model/ArchimateRelationshipProxy.java` l.64–194):
+1. `ArchimateModelUtils.isValidRelationship(newSrc, oldTgt, eClass)` (resp. `oldSrc, newTgt`); invalid →
+   `ArchiScriptException`, nothing changed. Message (`messages.properties` `ArchimateRelationshipProxy_0/1`,
+   `{1}`/`{2}` are proxies, printed as `type: name`), verbatim:
+   `Attempt to set target of CompositionRelationship to business-actor: Customer will create invalid relationship between node: App Server and business-actor: Customer`
+   `Attempt to set source of CompositionRelationship to goal: Grow Revenue will create invalid relationship between goal: Grow Revenue and system-software: Runtime`
+2. `relationship.setSource/Target(new)`. The relationship keeps its place in its folder.
+3. For every view (model order), for every connection of the relationship in it: first diagram
+   object of the new end in that view (`DiagramModelUtils.findDiagramModelComponentsForArchimateConcept`,
+   HashSet order, see below) → `connection.connect(...)`; none → the connection is deleted
+   (`DiagramModelConnectionProxy.delete()`: first connections attached *to* the connection, then the
+   connection). The other end's object is not checked again.
+
+What the files show:
+- **`connect()` re-appends at BOTH ends**, also the end that did not change: `DiagramModelConnection.connect`
+  = `disconnect()` (remove from source's `sourceConnections` and target's `targetConnections`) +
+  `reconnect()` (append to both). Scenario A (source Buyer→Customer of `df6b…`): Place Order's
+  `targetConnections` went from `[df6b 7a26]` to `[7a26 df6b]` although the target stayed. Scenario B
+  (target of `0c68…` Buyer→Place Order): Customer's `sourceConnections` `[0c68 df6b]` → `[df6b 0c68]`, i.e.
+  the XML `<sourceConnection>` children of the unchanged source object are reordered too. The GUI's
+  `ReconnectDiagramConnectionCommand` uses the same `connect()`, so the same holds there (its undo
+  restores the old indexes with `EList.move`).
+- A moved connection keeps its id, bendpoints and `archimateRelationship`; it becomes a child of the new
+  source object's `sourceConnections` (nested sources included).
+- Deleting in another view removes the connection, any connection that ends on it (B: the
+  association connection Sales → assignment connection), and the ids in the `targetConnections` lists;
+  an emptied list drops the attribute. The **model** relationships stay: the association
+  Sales → assignment-relationship is still in the model after B, still targeting the (still valid)
+  assignment. Diagram objects stay.
+- C (new target on no view): connections deleted on both views, model relationship changed; nothing else.
+
+jArchi vs GUI: the GUI (`ArchimateDiagramConnectionPolicy.createArchimateReconnectCommand`, l.142–222)
+reconnects, in the edited view, every instance of the connection to the **dropped** object (if the concept
+changed; else only the dragged one); in other views it does what jArchi does (first instance or delete,
+`createDeleteDiagramConnectionCommand` cascades to attached connections the same way), and skips
+reconnects whose `canExecute()` fails. The model change comes from `DiagramModelArchimateConnection.reconnect()`.
+"First instance" is **not** deterministic: `findDiagramModelObjectsForElementByIterator` /
+`...ConnectionsForRelationByIterator` (`ED/model/DiagramModelUtils.java` l.128–160) walk `eAllContents()` but
+collect into a `HashSet` and return `new ArrayList<>(set)`, so both the chosen object and the order in which
+several connections of one view are processed (and thus appended) follow identity hash codes. The fixture
+keeps each concept at most once per view and each relationship at most once per view. Beam may pick
+document order; there is no Archi order to match.
+
 ### 4.4 Delete (referential cleanup)
 
 Model objects hold back-references that must stay consistent:
@@ -302,6 +348,8 @@ Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
   (`tests/probe-nesting.ajs`).
 - Archi preferences are fixed at their defaults (no reverse types, all 11 types nested).
 - Not yet: reconnect (and its propagation to other views), views/folders/notes/groups creation.
+  Reconnect oracle exists: `tests/fixtures/expected/reconnect-before.archimate` → `reconnect.archimate`
+  (§4.3 "Reconnecting a relationship end").
 
 ### Properties, documentation, purpose, bendpoints, appearance in Beam (`crates/archimate-core/src/edit.rs`)
 - Ops `SetDocumentation`, `SetProperties` (whole list; Archi's New/Remove/Move/Set Property

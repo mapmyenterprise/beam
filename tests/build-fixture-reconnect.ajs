@@ -1,0 +1,192 @@
+/*
+ * Oracle for reconnecting relationship ends (model + propagation to all views).
+ *
+ * jArchi's `rel.source = x` / `rel.target = x` (ArchimateRelationshipProxy.setSource/setTarget,
+ * sources/jarchi .../dom/model/ArchimateRelationshipProxy.java) checks validity, sets the model
+ * end, then in every view reconnects each connection of the relationship to the FIRST diagram
+ * object of the new end in that view, or deletes the connection (with the connections attached to
+ * it) if the view has none. That is the propagation Archi's GUI reconnect does for other views
+ * (knowledge/archi-internals/commands-and-editing.md §4.3).
+ *
+ * Every element involved appears at most once per view, so "first instance" is unambiguous.
+ *
+ * Setup (from basic.archimate; Second View already holds Sales and Grow Revenue):
+ *   S1 Second View: add Customer, Buyer and the Customer->Buyer assignment connection.
+ *   S2 Model: association Sales -> (Customer->Buyer assignment); Second View: its connection from
+ *      the Sales object to the assignment connection (connection-on-connection).
+ *   S3 Second View: add Shop App, Order Service and the Shop App->Order Service realization connection.
+ *   S4 Model: new application-service "Payment Service" (on no view).
+ * -> saved as tests/fixtures/expected/reconnect-before.archimate
+ * Scenarios:
+ *   A  "performs" assignment Buyer->Place Order (Main View only): source = Customer -> moved.
+ *   B  assignment Customer->Buyer (Main + Second View): target = Place Order (Main View only)
+ *      -> moved on Main View, deleted on Second View together with the association connection.
+ *   C  realization Shop App->Order Service (Main + Second View): target = Payment Service (no view)
+ *      -> deleted on both views, model relationship changed.
+ *   D  composition App Server->Runtime: target = Customer, source = Grow Revenue -> both rejected.
+ * -> saved as tests/fixtures/expected/reconnect.archimate
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-reconnect.ajs
+ * Input:  tests/fixtures/basic.archimate (read-only)
+ * Output: tests/fixtures/expected/reconnect-before.archimate, reconnect.archimate
+ *         (committed; IDs of setup objects change on every run)
+ */
+console.log("=== build-fixture-reconnect ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var m = $.model.load(dir + "/fixtures/basic.archimate");
+
+function element(type, name) {
+  // m.find(type) returns concepts only (no diagram objects; error-log 2026-10-14).
+  return m.find(type).filter(function (e) { return e.name === name; }).first();
+}
+function view(name) {
+  return m.find("view").filter(function (v) { return v.name === name; }).first();
+}
+function relById(id) {
+  return m.find("#" + id).first();
+}
+function dmoOf(v, concept) {
+  // first diagram object of `concept` in view `v` (each concept appears at most once here)
+  return $(v).find("element").filter(function (d) { return d.concept.id === concept.id; }).first();
+}
+function nm(c) {
+  return c.name ? c.name : c.type;
+}
+
+var views = [];
+m.find("view").each(function (v) { views.push(v); });
+
+function report(label, rel) {
+  var counts = [];
+  for (var i = 0; i < views.length; i++) {
+    var n = $(rel).objectRefs().filter(function (c) { return c.view.id === views[i].id; }).size();
+    counts.push(views[i].name + "=" + n);
+  }
+  console.log("OUT|" + label + "|rel=" + rel.id + " " + rel.type + " source=" + nm(rel.source) +
+    " target=" + nm(rel.target) + " | objectRefs " + counts.join(", "));
+  $(rel).objectRefs().each(function (c) {
+    console.log("OUT|" + label + "|  conn=" + c.id + " view=" + c.view.name +
+      " source=" + c.source.id + " (" + nm(c.source) + ")" +
+      " target=" + c.target.id + " (" + nm(c.target) + ")");
+  });
+}
+
+function ids(col) {
+  var a = [];
+  col.each(function (c) { a.push(c.id); });
+  return "[" + a.join(" ") + "]";
+}
+function lists(label, v, concept) {
+  // sourceConnections / targetConnections of the concept's object in view v, in EList order
+  var d = dmoOf(v, concept);
+  if (!d) { console.log("OUT|" + label + "|  " + v.name + "/" + concept.name + ": no object"); return; }
+  console.log("OUT|" + label + "|  " + v.name + "/" + concept.name + " obj=" + d.id +
+    " sourceConnections=" + ids($(d).outRels()) + " targetConnections=" + ids($(d).inRels()));
+}
+
+var main = view("Main View");
+var second = view("Second View");
+
+var customer = element("business-actor", "Customer");
+var buyer = element("business-role", "Buyer");
+var placeOrder = element("business-process", "Place Order");
+var sales = element("capability", "Sales");
+var growRevenue = element("goal", "Grow Revenue");
+var shopApp = element("application-component", "Shop App");
+var orderService = element("application-service", "Order Service");
+
+var performs = relById("id-04b1dceb7af14068bddea011f4604017");    // Buyer -> Place Order, "performs"
+var assignment = relById("id-63bc0e8a70bd4c7289099687ab248585");  // Customer -> Buyer
+var realization = relById("id-2b49316f65534662ab69737469860841"); // Shop App -> Order Service
+var composition = relById("id-5ec73869afbc4366b301ac55842abaed"); // App Server -> Runtime
+
+// ---- Setup ----
+var s1Customer = second.add(customer, 20, 140, 120, 55);
+var s1Buyer = second.add(buyer, 220, 140, 120, 55);
+var s1Conn = second.add(assignment, s1Customer, s1Buyer);
+console.log("OUT|S1|Second View: Customer obj=" + s1Customer.id + " Buyer obj=" + s1Buyer.id +
+  " assignment conn=" + s1Conn.id);
+
+var association = m.createRelationship("association-relationship", "", sales, assignment);
+var s2Conn = second.add(association, dmoOf(second, sales), s1Conn);
+console.log("OUT|S2|association rel=" + association.id + " Sales -> " + assignment.id +
+  "; Second View conn=" + s2Conn.id + " source=" + s2Conn.source.id + " target=" + s2Conn.target.id);
+
+var s3ShopApp = second.add(shopApp, 20, 260, 120, 55);
+var s3OrderService = second.add(orderService, 220, 260, 120, 55);
+var s3Conn = second.add(realization, s3ShopApp, s3OrderService);
+console.log("OUT|S3|Second View: Shop App obj=" + s3ShopApp.id + " Order Service obj=" + s3OrderService.id +
+  " realization conn=" + s3Conn.id);
+
+var payment = m.createElement("application-service", "Payment Service");
+console.log("OUT|S4|Payment Service=" + payment.id + " objectRefs=" + $(payment).objectRefs().size());
+
+report("before", performs);
+report("before", assignment);
+report("before", association);
+report("before", realization);
+report("before", composition);
+lists("before", main, customer);
+lists("before", main, buyer);
+lists("before", main, placeOrder);
+
+m.save(dir + "/fixtures/expected/reconnect-before.archimate");
+
+// ---- A: relationship on one view, new source on that view -> connection moves ----
+console.log("OUT|A|performs.source = Customer (" + customer.id + "); Customer obj on Main View=" + dmoOf(main, customer).id);
+performs.source = customer;
+report("A", performs);
+lists("A", main, customer);
+lists("A", main, buyer);
+lists("A", main, placeOrder);
+
+// ---- B: relationship on two views, new target only on Main View ----
+console.log("OUT|B|assignment.target = Place Order (" + placeOrder.id + "); Place Order obj on Main View=" +
+  dmoOf(main, placeOrder).id + ", on Second View=" + (dmoOf(second, placeOrder) ? "yes" : "none"));
+assignment.target = placeOrder;
+report("B", assignment);
+report("B", association);
+lists("B", main, customer);
+lists("B", main, buyer);
+lists("B", main, placeOrder);
+lists("B", second, sales);
+lists("B", second, customer);
+lists("B", second, buyer);
+console.log("OUT|B|Second View conn " + s2Conn.id + " still in view: " +
+  ($(second).find("#" + s2Conn.id).size()) + "; association rel in model: " + m.find("#" + association.id).size() +
+  " target=" + association.target.id);
+
+// ---- C: new target on no view -> connection deleted everywhere ----
+console.log("OUT|C|realization.target = Payment Service (" + payment.id + ")");
+realization.target = payment;
+report("C", realization);
+lists("C", main, shopApp);
+lists("C", main, orderService);
+lists("C", second, shopApp);
+lists("C", second, orderService);
+
+// ---- D: invalid changes -> exception, model unchanged ----
+try {
+  composition.target = customer;
+  console.log("OUT|D|setTarget accepted (unexpected)");
+} catch (e) {
+  console.log("OUT|D|setTarget error: " + e);
+  console.log("OUT|D|setTarget error.message: " + e.message);
+}
+try {
+  composition.source = growRevenue;
+  console.log("OUT|D|setSource accepted (unexpected)");
+} catch (e) {
+  console.log("OUT|D|setSource error: " + e);
+  console.log("OUT|D|setSource error.message: " + e.message);
+}
+report("D", composition);
+
+console.log("OUT|final|relationships=" + m.find("relationship").size() + " Second View children=" +
+  $(second).children().size() + " connections(Main)=" + $(main).find("relationship").size() +
+  " connections(Second)=" + $(second).find("relationship").size());
+
+m.save(dir + "/fixtures/expected/reconnect.archimate");
+console.log("=== done ===");

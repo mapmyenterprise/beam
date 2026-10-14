@@ -22,6 +22,9 @@ use crate::catalog::{self, FOLDER_RELATIONS};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
 
+mod clipboard;
+mod reconnect;
+pub use clipboard::Clip;
 mod structure;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
@@ -83,6 +86,14 @@ pub enum Op {
     ReplaceModel { model: Box<Model> },
     /// Insert a sub-folder into a folder (`index: None` = append).
     InsertFolder { parent: String, index: Option<usize>, folder: Folder },
+    /// Add a profile (specialization) to the model's list (`index: None` = after the last one).
+    InsertProfile { index: Option<usize>, profile: crate::xml::Node },
+    RemoveProfile { id: String },
+    /// Change a relationship's source and target concepts.
+    SetEnds { id: String, source: String, target: String },
+    /// Move one end of a connection to another diagram object (`index`: position in the new
+    /// object's source/target list, `None` = append, as Archi's `connect`).
+    MoveConnectionEnd { id: String, source_end: bool, object: String, index: Option<usize> },
     RemoveFolder { id: String },
 }
 
@@ -425,6 +436,91 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             });
             let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
             Ok(Op::SetBendpoints { id, bendpoints: old })
+        }
+        Op::InsertProfile { index, profile } => {
+            let id = profile.attr("id").unwrap_or("").to_string();
+            let children = &mut model.common.extra_children;
+            let after_last = children.iter().rposition(|n| n.name == "profile").map_or(children.len(), |i| i + 1);
+            children.insert(index.unwrap_or(after_last).min(children.len()), profile);
+            Ok(Op::RemoveProfile { id })
+        }
+        Op::RemoveProfile { id } => {
+            let children = &mut model.common.extra_children;
+            let at = children.iter().position(|n| n.name == "profile" && n.attr("id") == Some(id.as_str())).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let profile = children.remove(at);
+            Ok(Op::InsertProfile { index: Some(at), profile })
+        }
+        Op::SetEnds { id, source, target } => {
+            let mut old = None;
+            folders_mut(&mut model.folders, &mut |f| {
+                for item in f.items.iter_mut() {
+                    if let Item::Relationship(r) = item {
+                        if r.common.id == id {
+                            old = Some((std::mem::replace(&mut r.source, source.clone()), std::mem::replace(&mut r.target, target.clone())));
+                            return true;
+                        }
+                    }
+                }
+                false
+            });
+            let (source, target) = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            Ok(Op::SetEnds { id, source, target })
+        }
+        Op::MoveConnectionEnd { id, source_end, object, index } => {
+            if source_end {
+                // Take the connection out of its owner's sourceConnections, put it into the new owner's.
+                let mut taken = None;
+                all_child_lists_mut(model, &mut |_, list| {
+                    for o in list.iter_mut() {
+                        if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
+                            taken = Some((o.common.id.clone(), at, o.source_connections.remove(at)));
+                            return true;
+                        }
+                    }
+                    false
+                });
+                let (old_owner, old_at, mut c) = taken.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+                c.source = object.clone();
+                let mut slot = Some(c);
+                let placed = all_child_lists_mut(model, &mut |_, list| {
+                    for o in list.iter_mut() {
+                        if o.common.id == object {
+                            let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
+                            o.source_connections.insert(at, slot.take().unwrap());
+                            return true;
+                        }
+                    }
+                    false
+                });
+                if !placed {
+                    let mut c = slot.take().unwrap();
+                    c.source = old_owner.clone();
+                    object_mut(model, &old_owner).expect("old owner exists").source_connections.insert(old_at, c);
+                    return Err(EditError::NotFound { id: object });
+                }
+                Ok(Op::MoveConnectionEnd { id, source_end, object: old_owner, index: Some(old_at) })
+            } else {
+                let mut old = None;
+                all_child_lists_mut(model, &mut |_, list| {
+                    for o in list.iter_mut() {
+                        if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
+                            old = Some(std::mem::replace(&mut c.target, object.clone()));
+                            return true;
+                        }
+                    }
+                    false
+                });
+                let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+                let old_at = target_list_mut(model, &old).and_then(|l| {
+                    let at = l.iter().position(|t| *t == id)?;
+                    l.remove(at);
+                    Some(at)
+                });
+                let list = target_list_mut(model, &object).ok_or_else(|| EditError::NotFound { id: object.clone() })?;
+                let at = index.unwrap_or(list.len()).min(list.len());
+                list.insert(at, id.clone());
+                Ok(Op::MoveConnectionEnd { id, source_end, object: old, index: old_at })
+            }
         }
         Op::InsertFolder { parent, index, folder } => {
             let id = folder.common.id.clone();

@@ -87,6 +87,8 @@ type Drag =
   /** `moving`: the dragged objects and everything nested in them (never a drop target). */
   | { type: "move"; ids: string[]; moving: Set<string>; x0: number; y0: number; dx: number; dy: number }
   | { type: "resize"; id: string; x0: number; y0: number; dx: number; dy: number }
+  /** One end of `conn` dragged to another object (reconnect). */
+  | { type: "end"; conn: string; source: boolean; x0: number; y0: number; dx: number; dy: number }
   /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
   | { type: "bend"; conn: string; index: number; insert: boolean; x0: number; y0: number; dx: number; dy: number };
 
@@ -497,6 +499,7 @@ function describeError(e: unknown): string {
     if (err.error === "missing-folder") return `The model has no "${err.folder}" folder`;
     if (err.error === "empty") return "";
     if (err.error === "not-renamable") return "Top-level folders keep their names";
+    if (err.error === "invalid-parent") return "That object cannot be connected here";
     return err.error;
   } catch {
     return msg;
@@ -557,6 +560,53 @@ function deleteFromModel(concepts = selectedConcepts()) {
       "Their relationships and every appearance in all views are deleted too. You can undo this.",
   );
   if (ok) edit((m) => m.deleteFromModel(concepts));
+}
+
+// ───────────────────────── clipboard ─────────────────────────
+
+/** Archi's CopySnapshot, as plain data from the core (survives cut, deletion and other models). */
+interface Clip {
+  objects: { bounds: { x: number; y: number } | null }[];
+}
+let clip: Clip | null = null;
+/** Pastes without a mouse position move another 10/10 each time (Archi). */
+let pasteCount = 0;
+
+function copySelection(): boolean {
+  if (!model || !view) return false;
+  const objects = [...selection].filter((id) => view!.nodes.some((n) => n.id === id));
+  if (!objects.length) return false;
+  try {
+    clip = model.copy(objects) as Clip;
+    pasteCount = 0;
+    hint.textContent = `Copied ${objects.length} object${objects.length === 1 ? "" : "s"}`;
+    return true;
+  } catch (e) {
+    hint.textContent = describeError(e);
+    return false;
+  }
+}
+
+function cutSelection() {
+  if (copySelection()) deleteFromView();
+}
+
+/** Paste the clip on the open view: at `at` (view coordinates, top-left of the copied objects) or 10/10 further each time. */
+function pasteClip(at?: { x: number; y: number }) {
+  if (!clip || !viewId) return;
+  let dx: number;
+  let dy: number;
+  if (at) {
+    const xs = clip.objects.map((o) => o.bounds?.x ?? 0);
+    const ys = clip.objects.map((o) => o.bounds?.y ?? 0);
+    dx = Math.round(at.x - Math.min(...xs));
+    dy = Math.round(at.y - Math.min(...ys));
+  } else {
+    pasteCount++;
+    dx = dy = 10 * pasteCount;
+  }
+  const ids = edit((m) => m.paste(viewId!, clip, dx, dy) as string[]);
+  if (ids) select(ids);
 }
 
 // ───────────────────────── canvas interaction ─────────────────────────
@@ -819,9 +869,11 @@ canvas.addEventListener("contextmenu", (ev) => {
     return;
   }
 
+  const p = svgPoint(ev);
   if (!hitId) {
     select([]);
     showMenu(ev.clientX, ev.clientY, null, [
+      { label: "Paste Here", action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
       { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
       "-",
@@ -845,6 +897,10 @@ canvas.addEventListener("contextmenu", (ev) => {
       disabled: many || !n?.element_id,
     },
     ...(conn ? [{ label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
+    "-",
+    { label: "Copy", action: copySelection, disabled: !selection.size || !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+C" },
+    { label: "Cut", action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
+    { label: "Paste", action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
     "-",
     { label: "Delete from View", action: deleteFromView, hint: "Del" },
     { label: "Delete from Model", action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
@@ -946,8 +1002,11 @@ canvas.addEventListener("pointerdown", (ev) => {
     return;
   }
 
+  const endHandle = target.closest<SVGElement>("[data-end]");
   const bend = target.closest<SVGElement>("[data-bend], [data-bend-new]");
-  if (bend) {
+  if (endHandle) {
+    drag = { type: "end", conn: endHandle.getAttribute("data-conn")!, source: endHandle.getAttribute("data-end") === "source", x0: p.x, y0: p.y, dx: 0, dy: 0 };
+  } else if (bend) {
     const insert = bend.hasAttribute("data-bend-new");
     const conn = bend.getAttribute(insert ? "data-bend-new" : "data-bend")!;
     drag = { type: "bend", conn, index: Number(bend.getAttribute("data-index")), insert, x0: p.x, y0: p.y, dx: 0, dy: 0 };
@@ -990,6 +1049,24 @@ function drawPreview(p: { x: number; y: number }) {
   previewFrame = 0;
   const d = drag;
   if (!d || !model || !viewId || !view) return;
+  if (d.type === "end") {
+    // The other end stays; a dashed line follows the pointer, the object under it is outlined.
+    const c = view.connections.find((c) => c.id === d.conn);
+    const svg = svgFor(view);
+    canvas.replaceChildren(svg);
+    if (!c) return;
+    const fixed = d.source ? c.points[c.points.length - 1] : c.points[0];
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("class", "reconnect-preview");
+    line.setAttribute("x1", String(fixed[0]));
+    line.setAttribute("y1", String(fixed[1]));
+    line.setAttribute("x2", String(d.x0 + d.dx));
+    line.setAttribute("y2", String(d.y0 + d.dy));
+    svg.appendChild(line);
+    const over = nodeAt({ x: d.x0 + d.dx, y: d.y0 + d.dy });
+    if (over) showNestTarget(svg, { target: over });
+    return;
+  }
   if (d.type === "bend") {
     const pts = bendPoints(d);
     const shown: RenderView = { ...view, connections: view.connections.map((c) => (c.id === d.conn && pts ? { ...c, points: pts } : c)) };
@@ -1014,6 +1091,13 @@ canvas.addEventListener("pointermove", (ev) => {
   drag.dy = Math.round(p.y - drag.y0);
   if (!previewFrame) previewFrame = requestAnimationFrame(() => drawPreview(p));
 });
+
+/** Deepest object (any kind) under a point. */
+function nodeAt(p: { x: number; y: number }): RenderNode | undefined {
+  return [...(view?.nodes ?? [])]
+    .filter((n) => p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height)
+    .sort((a, b) => b.depth - a.depth)[0];
+}
 
 /** GEF ChopboxAnchor: where the line from the figure's centre towards `p` leaves its bounds. */
 function chop(n: RenderNode, p: [number, number]): [number, number] {
@@ -1083,7 +1167,11 @@ canvas.addEventListener("pointerup", (ev) => {
     if (d) draw();
     return;
   }
-  if (d.type === "bend") {
+  if (d.type === "end") {
+    const over = nodeAt(svgPoint(ev));
+    if (over) edit((m) => m.reconnect(d.conn, over.id, d.source));
+    else draw();
+  } else if (d.type === "bend") {
     const t = bendTarget(d);
     if (t) edit((m) => (d.insert ? m.createBendpoint(d.conn, d.index, t.x, t.y) : m.moveBendpoint(d.conn, d.index, t.x, t.y)));
   } else if (d.type === "move") {
@@ -1175,6 +1263,15 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && ev.key.toLowerCase() === "a" && view) {
     ev.preventDefault();
     select(view.nodes.map((n) => n.id));
+  } else if (mod && ev.key.toLowerCase() === "c") {
+    ev.preventDefault();
+    copySelection();
+  } else if (mod && ev.key.toLowerCase() === "x") {
+    ev.preventDefault();
+    cutSelection();
+  } else if (mod && ev.key.toLowerCase() === "v") {
+    ev.preventDefault();
+    pasteClip();
   } else if (mod && ev.key.toLowerCase() === "s") {
     ev.preventDefault();
     save();

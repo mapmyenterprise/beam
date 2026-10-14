@@ -362,6 +362,10 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     for (let i = 1; i < pts.length - 1; i++) {
       svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5), y: fmt(pts[i][1] - 3.5), width: 7, height: 7, "data-bend": c.id, "data-index": i - 1 }));
     }
+    // End handles: drag onto another object to reconnect.
+    for (const [end, p] of [["source", pts[0]], ["target", pts[pts.length - 1]]] as const) {
+      svg.appendChild(el("circle", { class: "conn-end", cx: fmt(p[0]), cy: fmt(p[1]), r: 5, "data-end": end, "data-conn": c.id }));
+    }
   }
   return svg;
 }

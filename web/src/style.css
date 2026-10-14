@@ -197,3 +197,6 @@ button.ref:hover { text-decoration: underline; }
 .script-body pre { flex: 1; margin: 0; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #1e1e1e; color: #d4d4d4; border-radius: 4px; padding: 6px; }
 .script-body pre .line.error { color: #f48771; }
 .script-body pre .line.info { color: #9cdcfe; }
+
+svg .conn-end { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: crosshair; }
+svg .reconnect-preview { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }

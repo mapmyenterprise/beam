@@ -190,6 +190,32 @@ impl ArchiModel {
         self.editor.create_plain_connection(source, target).map_err(edit_err)
     }
 
+    /// Set a relationship's source or target concept (jArchi `rel.source = x`), updating views.
+    #[wasm_bindgen(js_name = setRelationshipEnd)]
+    pub fn set_relationship_end(&mut self, relationship: &str, concept: &str, source_end: bool) -> Result<(), JsError> {
+        match self.editor.set_relationship_end(relationship, concept, source_end) {
+            Err(archimate_core::edit::EditError::Empty) => Ok(()),
+            r => r.map_err(edit_err),
+        }
+    }
+
+    /// Copy diagram objects (Archi's CopySnapshot): a plain-data clip the UI keeps.
+    pub fn copy(&self, ids: Vec<String>) -> Result<JsValue, JsError> {
+        to_js(&self.editor.copy(&ids).map_err(edit_err)?)
+    }
+
+    /// Paste a clip onto a view, moved by (dx, dy); one undo step. Returns the new top-level ids.
+    pub fn paste(&mut self, view: &str, clip: JsValue, dx: i32, dy: i32) -> Result<Vec<String>, JsError> {
+        let clip: archimate_core::edit::Clip = serde_wasm_bindgen::from_value(clip)?;
+        self.editor.paste(view, &clip, dx, dy).map_err(edit_err)
+    }
+
+    /// Move the source (`source_end`) or target end of a connection to another diagram object.
+    /// ArchiMate connections change the relationship and every view showing it (as Archi).
+    pub fn reconnect(&mut self, connection: &str, object: &str, source_end: bool) -> Result<(), JsError> {
+        self.editor.reconnect(connection, object, source_end).map_err(edit_err)
+    }
+
     #[wasm_bindgen(js_name = createFolder)]
     pub fn create_folder(&mut self, parent: &str, name: &str) -> Result<String, JsError> {
         self.editor.create_folder(parent, name).map_err(edit_err)

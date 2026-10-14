@@ -24,8 +24,8 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | # | Feature | Notes |
 |---|---|---|
 | 11 | Create views, folders, notes, groups; delete views; move items between folders | Archi commands in `knowledge/archi-internals/commands-and-editing.md` | [x] `structure_oracle.rs` (same model as real Archi), `structure.spec.ts` |
-| 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` |
-| 13 | Copy / paste (within and between views) | Archi `CopySnapshot` |
+| 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` | [x] `reconnect_oracle.rs` (same file as real Archi, list order included), `reconnect.spec.ts`; jArchi `rel.source/target = x` |
+| 13 | Copy / paste (within and between views) | Archi `CopySnapshot` | [x] `clipboard.rs`, `clipboard.spec.ts` (rules from Archi's source; no headless oracle for pasting) |
 | 14 | Specializations (profiles) and images | file-format.md |
 | 15 | Viewpoints (restrict palette and ghost elements) | |
 | 16 | Zoom, pan, fit; grid and snap | |
@@ -35,6 +35,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 20 | Model validation (Archi's Validator: unused elements, empty views, …) | `com.archimatetool.hammer` |
 | 21 | Reports (HTML report like Archi) | |
 | 22 | coArchi bridge | collaboration concept, later phase |
+| 23 | Graph queries with an established query language (openCypher / ISO GQL pattern syntax) over the model: query panel, results as table, select/highlight on views, use in scripts | proposal in the conversation of 2026-10-14; needs a decision on the language |
 
 ## Done
 

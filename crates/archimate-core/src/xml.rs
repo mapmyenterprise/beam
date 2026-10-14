@@ -8,7 +8,7 @@ use quick_xml::Reader;
 
 use crate::Error;
 
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Node {
     /// Qualified name as written, e.g. `archimate:model`, `element`.
     pub name: String,

@@ -42,6 +42,7 @@ export interface ScriptModel {
   rename(id: string, name: string): void;
   setDocumentation(id: string, text: string): void;
   setPurpose(text: string): void;
+  setRelationshipEnd(relationship: string, concept: string, sourceEnd: boolean): void;
   setBounds(changes: { id: string; x: number; y: number; width: number; height: number }[]): void;
   toXml(): string;
 }
@@ -407,8 +408,25 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
     get source(): ObjectProxy | null {
       return proxy(this.obj.source);
     }
+    set source(v: ObjectProxy | null) {
+      this.setEnd(v, true);
+    }
     get target(): ObjectProxy | null {
       return proxy(this.obj.target);
+    }
+    set target(v: ObjectProxy | null) {
+      this.setEnd(v, false);
+    }
+    /** `ArchimateRelationshipProxy.setSource/setTarget`: model change, views follow (core). */
+    private setEnd(v: ObjectProxy | null, source: boolean) {
+      const o = this.obj;
+      if (!isRelationshipClass(o.class) || !v?.concept) return;
+      const end = v.concept;
+      const other = proxy(source ? o.target : o.source);
+      const pair = source ? `${end} and ${other}` : `${other} and ${end}`;
+      write(() => m.setRelationshipEnd(o.id, end.id, source), {
+        "not-allowed": `Attempt to set ${source ? "source" : "target"} of ${o.class} to ${end} will create invalid relationship between ${pair}`,
+      });
     }
     toString() {
       return `${this.type}: ${this.name}`;

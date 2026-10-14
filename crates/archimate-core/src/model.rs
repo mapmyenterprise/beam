@@ -3,18 +3,18 @@
 //! Every type carries `extra_attrs` / `extra_children` for parts of the file format the typed
 //! model does not cover yet, so loading and saving an Archi file never drops data.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::xml::Node;
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Property {
     pub key: Option<String>,
     pub value: Option<String>,
 }
 
 /// Fields shared by every model object (EMF: Nameable, Identifier, Documentable, Properties).
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Common {
     pub id: String,
     pub name: Option<String>,
@@ -26,7 +26,7 @@ pub struct Common {
     pub extra_children: Vec<Node>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Model {
     pub common: Common,
     pub version: Option<String>,
@@ -34,7 +34,7 @@ pub struct Model {
     pub folders: Vec<Folder>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Folder {
     pub common: Common,
     /// Archi `FolderType` literal for top-level folders (`business`, `relations`, `diagrams`, …);
@@ -44,7 +44,7 @@ pub struct Folder {
     pub items: Vec<Item>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Item {
     Element(Element),
     Relationship(Relationship),
@@ -53,14 +53,14 @@ pub enum Item {
     Other(Node),
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Element {
     pub common: Common,
     /// EClass name without namespace prefix, e.g. `BusinessActor`, `Junction`.
     pub kind: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Relationship {
     pub common: Common,
     /// EClass name, e.g. `CompositionRelationship`.
@@ -69,7 +69,7 @@ pub struct Relationship {
     pub target: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Diagram {
     pub common: Common,
     pub viewpoint: Option<String>,
@@ -77,7 +77,7 @@ pub struct Diagram {
 }
 
 /// Archi stores `-1` for width/height meaning "use the figure's default size".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -91,7 +91,7 @@ impl Default for Bounds {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct DiagramObject {
     pub common: Common,
     /// EClass name, e.g. `DiagramObject`, `Group`, `Note`, `DiagramModelReference` (xsi:type names).
@@ -108,7 +108,7 @@ pub struct DiagramObject {
 }
 
 /// Bendpoint stored as offsets from the connection's source and target anchors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Bendpoint {
     pub start_x: i32,
     pub start_y: i32,
@@ -116,7 +116,7 @@ pub struct Bendpoint {
     pub end_y: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Connection {
     pub common: Common,
     /// EClass name: `Connection` (ArchiMate relationship) or `DiagramModelConnection` (plain line).
