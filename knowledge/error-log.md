@@ -1096,3 +1096,9 @@
 - **Verlinkt nach:** archi-internals/file-format.md §4.1–4.2 ✔, archi-internals/diagram-model.md §12 ✔, api-cheatsheet.md ✔,
   patterns.md ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #images #zip #render #dpi #reflection #java-interop #nondeterminism
+
+## 2026-10-14: Playwright "invalid relationships … drawn red" failed once in a full run
+- **Symptom:** one failure in a 60-test run; the test alone and three full runs afterwards passed (60/60).
+- **Cause:** not found; likely timing (the status line is asserted right after `setInputFiles`).
+- **Action:** watch it; if it repeats, wait for the model to be loaded (status text) before the next assertion.
+- **Tags:** #playwright #flaky
