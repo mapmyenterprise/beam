@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repository.
+Guidance for Claude Code in this repository. **Start of a session: read `docs/HANDOFF.md`** (current state and next steps).
 
 ## What this is
 **Beam**: a web ArchiMate modeller. Rust core (`crates/archimate-core`) compiled to WASM

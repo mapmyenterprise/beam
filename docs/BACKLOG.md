@@ -27,7 +27,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` | [x] `reconnect_oracle.rs` (same file as real Archi, list order included), `reconnect.spec.ts`; jArchi `rel.source/target = x` |
 | 13 | Copy / paste (within and between views) | Archi `CopySnapshot` | [x] `clipboard.rs`, `clipboard.spec.ts` (rules from Archi's source; no headless oracle for pasting) |
 | 14 | Specializations (profiles) and images | file-format.md |
-| 15 | Viewpoints (restrict palette and ghost elements) | |
+| 15 | Viewpoints (restrict palette and ghost elements) | | [~] core + oracle done (`viewpoints_oracle.rs`), UI open — see `docs/HANDOFF.md` |
 | 16 | Zoom, pan, fit; grid and snap | |
 | 17 | Align / match size / arrange | |
 | 18 | Export view as PNG / JPEG / SVG / PDF | [x] `export.spec.ts`: same size as Archi's export (whole view + 10 px margin, scale 25–400 %), images embedded, vector SVG and PDF |

@@ -1,0 +1,91 @@
+# Handoff: where Beam stands and how to continue
+
+Last updated 2026-10-14, end of a long session. Start a new session by reading this file, then
+`CLAUDE.md`, `docs/BACKLOG.md` and `docs/DECISIONS.md`.
+
+## State of the repository
+
+- Work is on branch **`workbench-inspector-palette-search`**, ~20 commits ahead of `main`, **not
+  merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
+  going public is the user's call).
+- All tests green at `3a3ca03`: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
+  (61 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+
+## What Beam can do now (all checked against real Archi where Archi has the feature)
+
+Backlog items 1–14, 18, 26 are done, 15 is half done. In short:
+
+- **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
+  (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
+- **Editing**: create/move/resize/nest (ARM), connect, reconnect ends (propagates to other views
+  like Archi), bendpoints, copy/cut/paste (Archi's CopySnapshot rules), notes, groups, plain
+  connections, folders and views from the tree ("New ▸"), drag to move in the tree, delete
+  view/folder, properties, documentation, appearance, specialization images, undo/redo.
+- **Files**: `.archimate` plain XML and Archi's ZIP archive with images; CSV export/import
+  (byte-identical), Open Exchange export/import (byte-identical), model merge (Archi's Model
+  Importer), view export PNG/JPEG/SVG/PDF.
+- **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
+  the oracle scripts in `tests/jarchi-oracle/`.
+
+## In progress: viewpoints (backlog 15)
+
+Done in the core (`crates/archimate-core/src/viewpoints.rs`, `view.rs` `ghost` flags,
+`Editor::set_viewpoint`), oracle test `viewpoints_oracle.rs` passes (all 1872 cells of Archi's
+matrix). **Still to do:**
+
+1. WASM (`crates/archimate-wasm/src/lib.rs`): `viewpoints()` (list), `isAllowedInViewpoint(vp,
+   kind)`, `setViewpoint(view, id)`; add the view's viewpoint to `query::inspect` for views.
+2. Inspector: a "Viewpoint" select for views (Archi's ViewpointSection).
+3. Palette: hide types the open view's viewpoint does not allow (Archi does this).
+4. Renderer: draw `ghost` figures/connections faded. Archi: object alpha `min(100, alpha)` and
+   line alpha 100 (of 255), see `knowledge/archi-internals/rendering.md`; compare with
+   `tests/fixtures/expected/viewpoint-main-view.png` (Main View with "application_cooperation").
+5. Playwright test; mark backlog 15 done.
+
+## Agreed order after that
+
+1. **16** Zoom, pan, grid/snap. 2. **27 + 23 + 28** as one "Analysis" area (navigator by
+depth N1/N2/N3 with filters that generate a graph query; graph query language; SQL over a shared
+relational view of the model). 3. **14b Property Workbench** once the user has reviewed the
+prototype. 4. Collaboration **P0** (commands as data), then history (24). Other items: 17, 19–33.
+
+## Waiting for the user
+
+- Feedback on the clickable **Property Workbench prototype**:
+  https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ (property matrix with column statistics and
+  transformations, specializations with property schemas, insights; every change previewed).
+- Merge the branch into `main` and push? Make the repo public?
+
+## Working agreements (also in CLAUDE.md)
+
+- **English** for UI, code, docs, commits, decisions (`docs/DECISIONS.md`). Older German parts in
+  `knowledge/` are to be translated (backlog 30).
+- **Oracle first**: for every feature Archi has, a `jarchi-specialist` agent builds a fixture with
+  real Archi (`tests/build-fixture-*.ajs`, CLI providers in `tests/fixtures/exchange/README.md`),
+  then a Rust test compares Beam's result. Only one Archi process at a time.
+- After each step: tests green, look at the Playwright screenshots, update the backlog, commit.
+- Every surprise goes into `knowledge/error-log.md` and the matching knowledge file.
+
+## Tooling lessons from this session
+
+- No Python on this machine; use Node for scripts.
+- Editing files with `node -e` / heredoc template strings mangles `\x..`, `\\` and `` $` ``
+  (JS replace patterns). For code with escapes or backticks, use the Edit tool.
+- Files are checked out with CRLF; Archi fixtures must stay byte-identical, so fixture folders
+  are `-text`/`binary` in `.gitattributes`. "LF will be replaced by CRLF" warnings are harmless.
+- Playwright needs `npm run build` first (it serves `web/dist`); the test window is 1400×1100.
+- Archi quirks that look like bugs but are Archi's own nondeterminism (compare as sets): merge
+  connection order, ZIP image order, "first instance" of a concept in a view.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Backlog with status and proof per item | `docs/BACKLOG.md` |
+| Decisions | `docs/DECISIONS.md` |
+| Collaboration concept (decided parameters §8, history §9) | `docs/collaboration-concept.md` |
+| How Archi works (formats, rules, rendering, importer, CSV, OEF, viewpoints) | `knowledge/archi-internals/` |
+| jArchi API and how Beam implements it | `knowledge/jarchi-in-beam.md`, `knowledge/api-cheatsheet.md` |
+| Oracle fixtures | `tests/fixtures/` (`exchange/`, `expected/`, `jarchi/`), list in `tests/MODELS.md` |
+| Core | `crates/archimate-core/src` (`edit.rs` + `edit/*`, `io.rs`, `archive.rs`, `csv*.rs`, `oef.rs`, `importer.rs`, `view.rs`, `viewpoints.rs`, `query.rs`, `script.rs`) |
+| UI | `web/src` (`main.ts`, `inspector.ts`, `palette.ts`, `menu.ts`, `exchange.ts`, `export-image.ts`, `jarchi/`, `hints/`) |
