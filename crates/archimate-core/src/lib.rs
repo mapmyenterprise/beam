@@ -19,6 +19,7 @@ pub mod script;
 pub mod snap;
 pub mod template;
 pub mod view;
+pub mod validator;
 pub mod viewpoints;
 pub mod xml;
 

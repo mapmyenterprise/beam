@@ -269,3 +269,21 @@ header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-
 .app-dialog.template .tpl-thumb { display: block; max-width: 360px; max-height: 260px; margin: 8px 0; }
 .app-dialog.template label.field { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; color: var(--muted); }
 .app-dialog.template input:not([type]), .app-dialog.template textarea { font: inherit; padding: 4px 6px; min-width: 360px; }
+
+/* Validator tab: Archi's Validator view. */
+#validator { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 6px 12px; }
+#validator[hidden] { display: none; }
+.val-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.val-body { display: flex; gap: 16px; align-items: flex-start; }
+.val-list { flex: 2; min-width: 0; }
+.val-explain { flex: 1; font-size: 13px; }
+.val-explain p { margin: 4px 0; }
+.val-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.val-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); padding: 2px 6px; }
+.val-table td { padding: 2px 6px; vertical-align: top; }
+.val-category td { font-weight: 600; padding-top: 6px; }
+.val-category.error td { color: #b91c1c; }
+.val-category.warning td { color: #b45309; }
+.val-category.advice td { color: #1d4ed8; }
+.val-issue { cursor: pointer; }
+.val-issue:hover, .val-issue.chosen { background: var(--accent-soft); }

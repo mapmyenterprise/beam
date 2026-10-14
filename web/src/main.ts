@@ -2,6 +2,7 @@ import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderAnalysis } from "./analysis";
+import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, registerExchange, type FileCommand } from "./exchange";
@@ -423,6 +424,7 @@ function showTab(tab: string) {
     $(b.dataset.tab!).hidden = !on;
   }
   if (tab === "analysis") showAnalysis();
+  if (tab === "validator") showValidator();
 }
 
 /** The concept the Analysis tab shows; clicks inside the tab inspect without re-rooting it. */
@@ -448,6 +450,46 @@ function showAnalysis() {
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
   });
+}
+
+function showValidator() {
+  const host = $("validator");
+  if (host.hidden) return;
+  renderValidator(host, {
+    validate: () => (model ? (model.validator() as ValidationIssue[]) : null),
+    reveal: revealObject,
+  });
+}
+
+/** Archi's "Reveal Object": a figure on its view (opened), a view, or a concept in the tree. */
+function revealObject(id: string) {
+  if (!model) return;
+  const views = (model.tree() as TreeNode[]).flatMap(function walk(n: TreeNode): string[] {
+    return n.kind === "view" ? [n.id] : n.children.flatMap(walk);
+  });
+  if (views.includes(id)) {
+    openView(id);
+    revealInTree(id);
+    return;
+  }
+  for (const v of views) {
+    const shown = model.renderView(v) as RenderView;
+    const n = shown.nodes.find((n) => n.id === id);
+    if (n) {
+      openView(v);
+      select([id]);
+      if (n.element_id) inspect(n.element_id);
+      return;
+    }
+  }
+  revealInTree(id);
+  selectOnView(id);
+}
+
+/** Context menu "Validate Model": the Validator tab with a fresh result. */
+function validateModel() {
+  showTab("validator");
+  $("validator").querySelector<HTMLButtonElement>('[data-action="validate"]')?.click();
 }
 /** The type whose hint fits the inspected object (concept type, figure kind, view, folder, model). */
 function hintKind(info: Inspection | null): string | null {
@@ -1171,6 +1213,7 @@ function commonEntries(): MenuEntry[] {
     { label: h?.redo ? `Redo ${h.redo}` : "Redo", action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
     "-",
     { label: "Find…", action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
+    { label: "Validate Model", action: validateModel, disabled: !model },
     { label: "New Model", action: newModel },
     { label: "New Model from Template…", action: () => void newFromTemplate() },
     { label: "Open…", action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
@@ -2102,6 +2145,7 @@ function newModel() {
 /** Make `next` the open model. */
 function openModel(next: ArchiModel, name: string) {
   model?.free();
+  resetValidator();
   model = next;
   loadImages();
   fileName = name;
@@ -2115,6 +2159,7 @@ function openModel(next: ArchiModel, name: string) {
   setTool({ mode: "select" });
   refresh();
   saveBtn.disabled = false;
+  showValidator();
 }
 
 async function main() {

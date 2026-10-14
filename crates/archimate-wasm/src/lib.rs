@@ -495,6 +495,12 @@ impl ArchiModel {
         archimate_core::viewpoints::is_allowed(viewpoint, kind)
     }
 
+    /// Archi's model Validator: `[{severity, name, description, explanation, object, object_label}]`,
+    /// errors, then warnings, then advice.
+    pub fn validator(&self) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::validator::validate(self.editor.model()))
+    }
+
     /// Archi's Navigator: the root node for a concept, `null` if it is not one.
     #[wasm_bindgen(js_name = navigatorRoot)]
     pub fn navigator_root(&self, id: &str, down: bool) -> Result<JsValue, JsError> {

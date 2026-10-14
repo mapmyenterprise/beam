@@ -74,6 +74,9 @@ Log of what was done in this run (newest last):
     jarchi-specialist): Beam matches Archi's points in all 92 after adding Draw2d's FanRouter
     (several straight connections between the same two figures get an offset middle point that is
     not stored in the file; the UI only offers "new bendpoint" there).
+11. **Validator (20)**: Archi's eight checkers ported (`validator.rs`; explanations HTML-escape model
+    text), Validator tab and "Validate Model". An oracle run of Archi's own Validator (reflection on
+    the hammer plugin) was started with the jarchi-specialist: compare `tests/fixtures/expected/validator-*.txt`.
 
 ## Agreed order
 
