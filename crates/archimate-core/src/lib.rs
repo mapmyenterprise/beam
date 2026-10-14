@@ -16,6 +16,7 @@ pub mod query;
 pub mod rules;
 pub mod script;
 pub mod snap;
+pub mod template;
 pub mod view;
 pub mod viewpoints;
 pub mod xml;

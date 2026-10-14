@@ -13,3 +13,5 @@ tests/fixtures/expected/viewpoint-matrix.csv -text
 # Test images and Archi view renders.
 tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary
+# Archi model templates (ZIP): byte-identical.
+tests/fixtures/templates/** binary

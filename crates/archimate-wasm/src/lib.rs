@@ -360,6 +360,34 @@ impl ArchiModel {
     }
 
     /// The file to save: a ZIP archive if the model has images (as Archi), else plain XML.
+    /// Archi's "New Model from Template": the `.architemplate`'s model, named "(new) …", new ids.
+    #[wasm_bindgen(js_name = fromTemplate)]
+    pub fn from_template(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::template::new_model(bytes, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) })
+    }
+
+    /// `{name, description, key_thumbnail, thumbnails}` of an `.architemplate`.
+    #[wasm_bindgen(js_name = templateInfo)]
+    pub fn template_info(bytes: &[u8]) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::template::read(bytes).map_err(|e| JsError::new(&e.to_string()))?.info)
+    }
+
+    /// One file of an `.architemplate` (e.g. its key thumbnail).
+    #[wasm_bindgen(js_name = templateFile)]
+    pub fn template_file(bytes: &[u8], path: &str) -> Option<Vec<u8>> {
+        archimate_core::template::read(bytes).ok()?.files.remove(path)
+    }
+
+    /// Archi's "Save As Template": `thumbnails` = PNG byte arrays, the first is the key thumbnail.
+    #[wasm_bindgen(js_name = saveAsTemplate)]
+    pub fn save_as_template(&self, name: &str, description: &str, thumbnails: JsValue, timestamp_ms: f64, seed: u64) -> Result<Vec<u8>, JsError> {
+        let thumbs: Vec<Vec<u8>> = from_js(thumbnails)?;
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        Ok(archimate_core::template::write(self.editor.model(), name, description, &thumbs, timestamp_ms as u64, &mut ids))
+    }
+
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Vec<u8> {
         archimate_core::archive::save(self.editor.model())

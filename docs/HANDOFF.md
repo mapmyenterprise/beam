@@ -61,6 +61,9 @@ Log of what was done in this run (newest last):
 7. **Analysis tab (27, first part)**: Archi's Navigator + depth analysis (`analysis.rs`,
    `web/src/analysis.ts`, knowledge `archi-internals/analysis.md`). The generated/editable query
    waits for the language choice (23, **user decision**).
+8. **Templates (35, Archi part)**: `.architemplate` read/write, New Model from Template, Save As
+   Template with Archi-style thumbnails (`template.rs`, knowledge `templates.md`). The CI/colour-scheme
+   part needs a design decision with the user (how the scheme is stored and applied).
 
 ## Agreed order
 

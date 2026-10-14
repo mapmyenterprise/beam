@@ -19,6 +19,8 @@ starts with one or two sentences saying what it is about.
   same results as real Archi.
 - Analysis tab: Archi's Navigator (Down/Up, pin) and a depth analysis (neighbours N1–N5 by direction, relationship
   and element types), with "Select on View" and "Analyse Relations" in the context menus.
+- Model templates as in Archi: "New Model from Template…" (`.architemplate`, also Archi's own) and "Save As Template…"
+  with view thumbnails; new ids like Archi.
 
 ## [0.1.0] - 2026-10-14
 

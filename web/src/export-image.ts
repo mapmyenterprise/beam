@@ -57,9 +57,9 @@ export function exportSvg(view: RenderView, imageData: (path: string) => string 
 const serialize = (svg: SVGSVGElement) => `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(svg)}`;
 
 /** Render to PNG or JPEG at `scale` (0.25–4): 10 px margin in the output, white background. */
-async function raster(view: RenderView, imageData: (path: string) => string | undefined, scale: number, type: "image/png" | "image/jpeg"): Promise<Blob> {
-  const s = Math.min(Math.max(scale, 0.25), 4);
-  const { svg, width, height } = exportSvg(view, imageData, MARGIN / s);
+async function raster(view: RenderView, imageData: (path: string) => string | undefined, scale: number, type: "image/png" | "image/jpeg", margin = MARGIN, border?: string): Promise<Blob> {
+  const s = border ? scale : Math.min(Math.max(scale, 0.25), 4);
+  const { svg, width, height } = exportSvg(view, imageData, margin / s);
   const w = Math.round(width * s);
   const h = Math.round(height * s);
   svg.setAttribute("width", String(w));
@@ -76,6 +76,11 @@ async function raster(view: RenderView, imageData: (path: string) => string | un
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
+    if (border) {
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+    }
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode the image"))), type, 0.92));
   } finally {
     URL.revokeObjectURL(url);
@@ -111,4 +116,15 @@ export async function exportView(view: RenderView, format: ImageFormat, scale: n
     default:
       return raster(view, imageData, scale, "image/png");
   }
+}
+
+/**
+ * Archi's template thumbnail (`TemplateUtils.createThumbnailImage`): the view at most 512 x 512
+ * (never enlarged; the size check counts 10 px padding on each side), 5 px margin, a 1 px border in
+ * RGB 64,64,64.
+ */
+export async function thumbnailPng(view: RenderView, imageData: (path: string) => string | undefined): Promise<Blob> {
+  const b = contentBounds(view) ?? { x: 0, y: 0, width: 100, height: 100 };
+  const ratio = Math.min(1, 512 / (b.width + 20), 512 / (b.height + 20));
+  return raster(view, imageData, ratio, "image/png", 5, "rgb(64,64,64)");
 }

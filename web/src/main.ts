@@ -5,7 +5,7 @@ import { renderAnalysis } from "./analysis";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, registerExchange, type FileCommand } from "./exchange";
-import { exportView, type ImageFormat } from "./export-image";
+import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
@@ -1172,8 +1172,10 @@ function commonEntries(): MenuEntry[] {
     "-",
     { label: "Find…", action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
     { label: "New Model", action: newModel },
+    { label: "New Model from Template…", action: () => void newFromTemplate() },
     { label: "Open…", action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
     { label: "Save", action: save, disabled: !model, hint: "Ctrl+S" },
+    { label: "Save As Template…", action: () => void saveAsTemplate(), disabled: !model },
     { label: "Import", submenu: fileEntries(importCommands) },
     { label: "Export", submenu: fileEntries(exportCommands) },
     "-",
@@ -2026,6 +2028,88 @@ function load(content: string | Uint8Array, name: string) {
   openModel(next, name);
 }
 
+
+// ───────────────────────── templates (Archi .architemplate) ─────────────────────────
+
+/** Ask for one local file. */
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement("input"), { type: "file", accept });
+    input.addEventListener("change", () => resolve(input.files?.[0] ?? null));
+    input.addEventListener("cancel", () => resolve(null));
+    input.click();
+  });
+}
+
+/** Archi's "New Model From Template…": pick an .architemplate, see its name, description and key thumbnail. */
+async function newFromTemplate() {
+  if (!mayReplace()) return;
+  const file = await pickFile(".architemplate");
+  if (!file) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let info: { name: string; description: string; key_thumbnail: string | null };
+  try {
+    info = ArchiModel.templateInfo(bytes) as typeof info;
+  } catch (e) {
+    hint.textContent = describeError(e);
+    return;
+  }
+  const body: (HTMLElement | string)[] = [Object.assign(document.createElement("p"), { className: "tpl-name", textContent: info.name || file.name })];
+  if (info.description) body.push(Object.assign(document.createElement("p"), { className: "tpl-description", textContent: info.description }));
+  const thumb = info.key_thumbnail ? ArchiModel.templateFile(bytes, info.key_thumbnail) : undefined;
+  let url: string | null = null;
+  if (thumb) {
+    url = URL.createObjectURL(new Blob([thumb], { type: "image/png" }));
+    body.push(Object.assign(document.createElement("img"), { className: "tpl-thumb", src: url, alt: "Template preview" }));
+  }
+  const answer = await dialog("New Model from Template", body, [{ label: "Cancel", value: "cancel" }, { label: "Create", value: "create", primary: true }], "template");
+  if (url) URL.revokeObjectURL(url);
+  if (answer !== "create") return;
+  try {
+    const m = ArchiModel.fromTemplate(bytes, randomSeed());
+    openModel(m, "new model.archimate");
+  } catch (e) {
+    hint.textContent = describeError(e);
+  }
+}
+
+/**
+ * Archi's "Save As Template…": name, description, thumbnails (the open view first as the key
+ * thumbnail, then up to 49 more views; `ITemplate.MAX_THUMBNAILS` = 50). Downloads an .architemplate.
+ */
+async function saveAsTemplate() {
+  if (!model) return;
+  const s = model.summary() as Summary;
+  const name = Object.assign(document.createElement("input"), { value: s.name, required: true });
+  name.dataset.field = "tpl-name";
+  const description = document.createElement("textarea");
+  description.dataset.field = "tpl-description";
+  description.rows = 4;
+  const thumbs = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+  const row = (text: string, el: HTMLElement) => {
+    const l = document.createElement("label");
+    l.className = "field";
+    l.append(text, el);
+    return l;
+  };
+  const check = document.createElement("label");
+  check.append(thumbs, " Include thumbnails of the views");
+  const answer = await dialog("Save As Template", [row("Name", name), row("Description", description), check], [{ label: "Cancel", value: "cancel" }, { label: "Save", value: "save", primary: true }], "template");
+  if (answer !== "save") return;
+  const pngs: number[][] = [];
+  if (thumbs.checked) {
+    const views = (model.tree() as TreeNode[]).flatMap(function walk(n: TreeNode): string[] {
+      return n.kind === "view" ? [n.id] : n.children.flatMap(walk);
+    });
+    const order = viewId ? [viewId, ...views.filter((v) => v !== viewId)] : views;
+    for (const id of order.slice(0, 50)) {
+      const blob = await thumbnailPng(model.renderView(id) as RenderView, imageDataUrl);
+      pngs.push(Array.from(new Uint8Array(await blob.arrayBuffer())));
+    }
+  }
+  const bytes = model.saveAsTemplate(name.value.trim() || s.name, description.value, pngs, Date.now(), randomSeed());
+  download(`${(name.value.trim() || s.name || "template").replace(/[\/:*?"<>|]/g, "_")}.architemplate`, bytes, "application/zip");
+}
 function newModel() {
   if (!mayReplace()) return;
   const m = ArchiModel.newModel("(new model)", randomSeed());

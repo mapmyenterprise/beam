@@ -264,3 +264,8 @@ header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-
 .an-filter[open] > label { display: block; background: var(--bg); padding: 0 6px; }
 .an-filter[open] { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
 .an-level-head { font-size: 12px; font-weight: 600; margin-top: 6px; color: var(--muted); }
+.app-dialog.template .tpl-name { font-weight: 600; margin: 4px 0; }
+.app-dialog.template .tpl-description { white-space: pre-wrap; color: var(--muted); max-width: 60ch; }
+.app-dialog.template .tpl-thumb { display: block; max-width: 360px; max-height: 260px; margin: 8px 0; }
+.app-dialog.template label.field { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; color: var(--muted); }
+.app-dialog.template input:not([type]), .app-dialog.template textarea { font: inherit; padding: 4px 6px; min-width: 360px; }
