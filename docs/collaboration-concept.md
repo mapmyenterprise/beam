@@ -257,15 +257,15 @@ Each phase is small and has its own tests.
 P0 and P1 are pure `archimate-core` work, testable with `cargo test`, and useful even without a
 server: P0 also gives us scripted edits and macro recording for free.
 
-## 8. Open questions
+## 8. Decisions (2026-10-14)
 
-1. **Hosting:** self-hosted (Docker image on your own server) or a hosted service? This decides how
-   much auth and ops work P2/P7 need.
-2. **Users:** how many people edit one model at the same time: 2–5 (fine with one actor per model)
-   or dozens?
-3. **Archi users in the loop:** does the team keep using Archi desktop in parallel? If yes, the
-   coArchi bridge moves up in priority, and we need to know if their repos are on GitHub, GitLab or
-   elsewhere.
-4. **Identity:** which login (GitHub, Google, Microsoft/Entra, company SSO)?
-5. **Comments:** needed in the first release, or later?
-6. **Offline:** is "short reconnect only" acceptable for v1?
+The open questions were answered by the product owner:
+
+| # | Question | Decision | Consequence |
+|---|---|---|---|
+| 1 | Hosting | **Self-hosted, Docker image** on the team's own server | Ship one container (server + built web app + SQLite volume); no multi-tenancy, no billing |
+| 2 | Concurrent editors per model | **2–5** | One actor (task) per model on one server process is enough; no sharding |
+| 3 | Archi desktop in parallel | **No, everyone moves to Beam** | coArchi bridge stays a late, optional phase; interop via `.archimate` import/export/merge (already in Beam) |
+| 4 | Login | **Username + password for the test phases; OIDC/SAML later** | P2 = local accounts (argon2 password hashes, session cookie, admin creates users); keep auth behind one interface so OIDC/SAML can be added without touching the sync code |
+| 5 | Comments | **Later** | Not in v1; own phase after presence |
+| 6 | Offline | **Short reconnect only** | Client queues unacknowledged transactions and resends after reconnect (rebased on the server's newer version); no long-running offline mode |
