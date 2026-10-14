@@ -544,3 +544,37 @@ m.save(target);
   Gültigkeit von Relationen). Nur für Fixtures/Orakel verwenden, nicht in Nutzer-Skripten.
 - Zurück zum Proxy: `$(eObject)` braucht ein *current model*; in selbst ladenden Skripten das Modell
   neu laden (`$.model.load(target)`) und über `m.find(...)`/`$(view).find()` suchen.
+
+## Archi's computed geometry from an off-screen viewer (polylines, anchors, figure bounds)
+**Purpose:** read what Archi actually draws (connection point lists, anchor reference points, figure bounds incl.
+decorations and labels) instead of re-deriving it, and create bendpoints exactly as the GUI would
+(`ManualBendpointEditPolicy`: offset = point - anchor reference point).
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0, draw2d 3.23.100), headless, Windows at 150 %.
+**Status:** 2026-10-14 (`tests/build-fixture-conn-to-conn.ajs`)
+
+```js
+// FIRST statement of the script: otherwise draw2d scales everything by the display zoom (error-log 2026-10-14).
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var shell = new Shell();                                  // fine headless (renderViewToFile does the same)
+try {
+  var viewer = DiagramUtils.createViewer(getEO(view), shell);   // getEO: "EMF-Objekt hinter einem Proxy"
+  var root = viewer.getRootEditPart().getFigure();
+  if (String(root.getClass().getSimpleName()) !== "FreeformViewport") { console.error("autoscale on"); exit(); }
+  root.validate();                                        // routes the connections
+  var fig = viewer.getEditPartRegistry().get(getEO(connProxy)).getFigure();
+  var pts = fig.getPoints();                              // PointList: pts.size(), pts.getPoint(i), pts.getMidpoint()
+  var ref = fig.getSourceAnchor().getReferencePoint().getCopy();
+  fig.translateToRelative(ref);                           // model coordinates
+  fig.getBounds();                                        // includes decorations, label, +10 for line jumps
+} finally {
+  shell.dispose();
+}
+```
+**Notes:**
+- `viewer.getControl()` is a plain `Canvas` (no `getLightweightSystem()`); `validate()` on the root figure is enough.
+- The viewer is live: model changes made through jArchi afterwards update its figures. Open a fresh viewer after
+  reloading a saved model to report what the file renders as.
+- Read-only use of Archi internals; nothing here goes through the command stack.

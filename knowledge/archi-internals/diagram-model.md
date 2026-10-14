@@ -148,6 +148,55 @@ Default sizes (`ED/ui/factory/**/…UIProvider#getDefaultSize`):
   It uses `w = max(100, 0.6·width)`, `h = max(60, 0.6·height)` and relative dims
   `(w,0)`, `(w,h)`, `(0,h)`, each identical for start and end.
 
+### 5.1 Connection-to-connection, oracle-verified (Archi 5.10.0, jArchi 1.12.0)
+
+Fixture `tests/fixtures/conn-to-conn.archimate` + render `tests/fixtures/expected/conn-to-conn-main-view.png`, built by
+`tests/build-fixture-conn-to-conn.ajs`. Geometry read from Archi's own figures in an off-screen viewer with draw2d
+autoscale off, i.e. Archi at 100 % (model coordinates). All figures 120×55, line jumps and curves on (defaults).
+
+**File format.** The connection that something attaches to carries `targetConnections="<id of the attached
+connection>"` on its own `<sourceConnection>` element, between `id` and `source` (EMF feature order, same as on a
+`DiagramObject`). The attached connection lives under its source figure as usual, with `target="<connection id>"`.
+The model relationship is a normal `<element xsi:type="archimate:AssociationRelationship" … target="<relationship id>">`.
+jArchi: `view.add(rel, sourceDO, targetConnectionProxy)` accepts a connection proxy as an end.
+
+**Measured (model coordinates):**
+
+| Case | Connection | Points (Archi) | Figure bounds | Ref (bounds centre) |
+|---|---|---|---|---|
+| A | Assignment Actor→Role, straight | (160,67) (400,67) | (150,53 262×29) | (281,67) |
+| A | Association App→assignment | (260,220) **(280,67)** | (250,57 41×174) | |
+| B | Access Process→Object, 1 bendpoint `-180,-87 / 180,-87` | (403,403) (280,340) (160,400) | (149,330 265×84) | (281,372) |
+| B | Association Server→access | (600,305) **(280,340)** | (270,295 341×56) | |
+| C | Triggering Event→Step "on time", straight | (160,627) (400,627) | (150,609 262×37), label (259,619 42×17) | (281,627) |
+| C | Association Rule→triggering, 1 bendpoint `80,-87 / 79,73` | (340,760) (360,700) **(280,627)** | (270,617 101×154) | |
+
+Rules this confirms:
+1. **The end on a connection is `PointList.getMidpoint()`** of the other connection's points, whatever the
+   reference: (280,67) and (280,627) for 2 points (integer average of the two middle points), the bendpoint itself
+   (280,340) for 3 points. It is not the bounds centre (281,…), so the line does not end where the anchor's
+   reference point is.
+2. **The reference point is the bounds centre** `x + w/2, y + h/2` (int division) of the other connection's figure.
+   The bounds are the union of the point-list bounds (inclusive, so max+1), the visible decorations
+   (`BallEndpoint`, `PolygonDecoration`, `PolylineDecoration`) and the label `FlowPage` if it has text (an empty label is
+   a 0-width box and does not count), expanded by 10 on each side when line jumps are on. The label moves the
+   reference only if it sticks out asymmetrically (here it doesn't: "on time" is centred on the midpoint).
+   Rule's bendpoint was created GUI-style against ref (281,627): `endX = 360 - 281 = 79`, not 80.
+3. **Source end on the figure (`OrthogonalAnchor`)**, reference = the other end's reference point or the first
+   bendpoint. If the reference lies in the central 5×5 of the *remote figure's* bounds (always true for a straight
+   connection, because the reference *is* that centre), the reference is replaced by the middle of the overlap
+   `((max(l1,l2) + min(r1,r2)) / 2, (max(t1,t2) + min(b1,b2)) / 2)`; for a connection end the remote figure is the
+   other **connection figure**, with its +10 expanded bounds. App: x = (max(150,200) + min(412,320)) / 2 = 260, so
+   the line leaves App's top at (260,220), not at x 281. Then the reference is classified LEFT/LEFT_CORNER/MIDDLE/
+   RIGHT_CORNER/RIGHT × TOP/…/BOTTOM against the box (corner zones = arc size, 0 for rectangles): MIDDLE|TOP gives
+   `(ref.x, top)`, a pure LEFT|BOTTOM etc. gives the box corner (Server (600,305); Rule (340,760) towards the bendpoint),
+   rounded figures use the arc formulas (Process start (403,403), consistent with a 20 px arc: 400 + 10 - (int)(cos45°·10)).
+4. Painting: the attached line is drawn over the other connection's label (Rule's line ends in the "i" of "on time");
+   later connections paint over earlier ones, labels included. Bendpoints are drawn with line curves (radius ≤ 14).
+5. HiDPI trap: with draw2d autoscale on (default on Windows), Archi computes anchors in display-zoom space and rounds
+   them back, e.g. (280,66) instead of (280,67) at 150 %. Beam must match the 100 % numbers above
+   (error-log 2026-10-14 "Connection-to-connection oracle").
+
 ## 6. Bendpoint representation and math
 
 `IDiagramModelBendpoint` stores two offsets: `(startX,startY)` relative to the **source anchor
@@ -186,10 +235,9 @@ Consequences:
   ("rubber-banding").
 - The inverse (`DiagramModelUtils#createBendPointFromAbsolutePosition`) is `start = P - a1`, `end = P - a2`.
 - `DiagramModelUtils` only supports object-to-object (it says "TODO: connections not yet supported").
-  For connection ends, use the `LineConnectionAnchor` reference point (bounds centre of the other
-  connection's polyline). Archi's figure bounds include line width (and +10 on each side when line
-  jumps are on, `RoundedPolylineConnection#getBounds`), which leaves the centre unchanged. This is
-  my reading; I couldn't verify it against Draw2d source.
+  For connection ends, use the `LineConnectionAnchor` reference point: the centre of the other
+  connection's **figure** bounds (point list + visible decorations + non-empty label, then +10 on each
+  side when line jumps are on, which leaves the centre unchanged). Oracle-verified, see §5.1.
 - Final polyline = `[sourceAnchor.getLocation(firstBendpoint or targetRef), bendpoints…, targetAnchor.getLocation(lastBendpoint or sourceRef)]`
   (Draw2d `BendpointConnectionRouter`).
 - When a connection is inverted, start and end are swapped and the list is reversed

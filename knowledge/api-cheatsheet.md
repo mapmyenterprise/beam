@@ -147,6 +147,8 @@ $(".Main View").attr("viewpoint", "technology")  // attr-Form auf Collection; .a
 v.isAllowedConceptForViewpoint("location")   // bool; unbekannter Typname -> false (tests/jarchi-oracle/viewpoint.ajs)
 connection.concept                           // View-Connection -> Modell-Relation
 connection.source.concept / connection.target.concept
+v.add(rel, srcDO, otherConnection)           // end on a connection (association to a relationship): the
+                                             // connection proxy is a valid end, bendpoints via addRelativeBendpoint
 $(view).find("relationship")                 // visuelle Verbindungen in Views
 ```
 
@@ -237,6 +239,9 @@ $.model.renderViewToFile(view, "x.png", "PNG", {scale: 1, margin: 10});
 - **`renderViewToFile` skaliert zusätzlich mit dem Display-Zoom** (Pref `scaleImageExport`, Default an
   auf Windows/Mac): bei 150 % Windows-Skalierung liefert `scale: 1` 1,5-fache Pixel. Für echte 100 %
   die Pref nur für den Render ausschalten und danach zurücksetzen (error-log 2026-10-14).
+- Even with `scaleImageExport` off, draw2d lays the figures out in display-zoom-scaled space, so anchors are
+  rounded at HiDPI (1 px). For pixel-exact renders/geometry set the system property `draw2d.enableAutoscale=false`
+  as the script's first statement (patterns.md "Archi's computed geometry", error-log 2026-10-14 "Connection-to-connection").
 
 ### Konnektoren (Diagramm-Verbindungen) stylen — Teilmenge!
 ```js

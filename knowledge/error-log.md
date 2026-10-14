@@ -1173,3 +1173,40 @@
   that tests an interface, grep for the classes that implement it.
 - **Linked to:** archi-internals/canvas.md §6 ✔, archi-internals/commands-and-editing.md §6 ✔
 - **Tags:** #archi-model #lock #canvas #assumption
+
+### 2026-10-14 — Connection-to-connection oracle: draw2d autoscale scales anchor reference points by the display zoom
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 (draw2d 3.23.100) | **Context:** Headless
+  (`tests/build-fixture-conn-to-conn.ajs`, Windows display at 150 %)
+- **Error messages / findings (verbatim):**
+  ```
+  bendpoint for access-relationship at (280,340): srcRef=(690,640) tgtRef=(150,640)     <- Process centre is (460,427)
+  OUT|geom|...association...|points=(260,220) (280,66)      <- midpoint of (160,67)-(400,67) is (280,67)
+  ENABLED|DISABLED|DISABLED_INHERITED: lws root=org.eclipse.draw2d.AutoscaleFreeformViewport (same numbers in all three)
+  TypeError: invokeMember (getLightweightSystem) on org.eclipse.swt.widgets.Canvas failed due to: Unknown identifier: getLightweightSystem
+  TypeError: Access to host class com.archimatetool.editor.diagram.ArchimateDiagramEditPartFactory is not allowed or does not exist.
+  ```
+- **Triggering code:**
+  ```js
+  var viewer = DiagramUtils.createViewer(getEO(view), new Shell());   // same viewer renderViewToFile uses
+  var r1 = fig.getSourceAnchor().getReferencePoint();                  // absolute = x display zoom
+  conn.addRelativeBendpoint({ startX: x - r1.x, ... }, 0);              // offsets 1.5x too large
+  ```
+- **Causes:**
+  1. draw2d 3.23 on win32 puts every viewer under an `AutoscaleFreeformViewport` that scales by the monitor zoom.
+     `getReferencePoint()`/`getLocation()` are in absolute (scaled) coordinates, so they come back x1.5, and every
+     anchor computed in absolute space is rounded through it (a connection end at (280,67) lands on (280,66)). SWT's
+     `Control.setAutoscalingMode` does not change this. The switch is the system property `draw2d.enableAutoscale`,
+     read once in `org.eclipse.draw2d.internal.InternalDraw2dUtils`' static initializer.
+  2. `GraphicalViewerImpl.getControl()` is a plain SWT `Canvas`, not a `FigureCanvas`.
+  3. Wrong package: the factory is `com.archimatetool.editor.diagram.editparts.ArchimateDiagramEditPartFactory`.
+- **Fix / rule:**
+  1. Scripts that read Archi's geometry or render PNGs meant as pixel truth call
+     `Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false")` as their FIRST statement (before
+     any viewer/render), then check that the viewer root is `FreeformViewport`. Convert anchor points with
+     `fig.translateToRelative(p.getCopy())` as Archi's `ManualBendpointEditPolicy` does. Without the property, PNGs
+     from this machine carry 1 px HiDPI rounding at anchors (e.g. `viewpoint-main-view.png`).
+  2. Validate figures with `viewer.getRootEditPart().getFigure().validate()`; no update manager needed.
+  3. Before `Java.type`, grep the class in `sources/archi` for its package.
+- **Linked to:** patterns.md "Archi's computed geometry from an off-screen viewer" ✔, api-cheatsheet.md (renderViewToFile) ✔,
+  archi-internals/diagram-model.md §5.1 ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #rendering #hidpi #draw2d #java-interop #connections #bendpoints
