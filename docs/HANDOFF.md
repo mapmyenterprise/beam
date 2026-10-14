@@ -76,7 +76,8 @@ Log of what was done in this run (newest last):
     not stored in the file; the UI only offers "new bendpoint" there).
 11. **Validator (20)**: Archi's eight checkers ported (`validator.rs`; explanations HTML-escape model
     text), Validator tab and "Validate Model". An oracle run of Archi's own Validator (reflection on
-    the hammer plugin) was started with the jarchi-specialist: compare `tests/fixtures/expected/validator-*.txt`.
+    the hammer plugin) by the jarchi-specialist: Beam's output is identical for both fixtures
+    (`tests/validator.rs` `matches_archis_validator`).
 
 ## Agreed order
 

@@ -99,3 +99,37 @@ fn explanations_escape_model_text() {
     assert!(i.explanation.contains("&lt;img src=x onerror=alert(1)&gt;"), "{}", i.explanation);
     assert!(i.description.contains("<img"), "plain-text description keeps the name as is");
 }
+
+/// Archi's own Validator run headless (tests/probe-validator.ajs) on basic.archimate and on
+/// tests/fixtures/validator.archimate (built by tests/build-fixture-validator.ajs).
+fn archi_lines(expected: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut lines = expected.lines().filter(|l| l.starts_with("OUT|"));
+    while let Some(issue) = lines.next() {
+        let f: Vec<&str> = issue.split('|').collect();
+        let explain = lines.next().unwrap_or("").trim_start_matches("OUT|explain|");
+        let severity = match f[1] {
+            "Errors" => "Error",
+            "Warnings" => "Warning",
+            _ => "Advice",
+        };
+        out.push(format!("{severity}|{}|{}|{}|{explain}", f[3], f[4], f[5]));
+    }
+    out
+}
+
+fn beam_lines(xml: &str) -> Vec<String> {
+    let m = from_archimate_xml(&xml.replace("\r\n", "\n")).unwrap();
+    validate(&m).into_iter().map(|i| format!("{:?}|{}|{}|{}|{}", i.severity, i.name, i.description, i.object, i.explanation)).collect()
+}
+
+#[test]
+fn matches_archis_validator() {
+    let pairs = [
+        (BASIC, include_str!("../../../tests/fixtures/expected/validator-basic.txt")),
+        (include_str!("../../../tests/fixtures/validator.archimate"), include_str!("../../../tests/fixtures/expected/validator-fixture.txt")),
+    ];
+    for (model, expected) in pairs {
+        assert_eq!(beam_lines(model), archi_lines(expected));
+    }
+}

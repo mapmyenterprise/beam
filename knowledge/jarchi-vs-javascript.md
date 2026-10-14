@@ -39,6 +39,10 @@ var List   = Java.type("java.util.ArrayList");
 ```
 - JS-Array ↔ Java-Array/Collection: ggf. `Java.to(arr, "java.lang.String[]")` / `Java.from(javaList)`.
 - **Engine-Unterschiede bei Java-Interop und ES-Version sind real** → [engines-nashorn-vs-graal.md](engines-nashorn-vs-graal.md).
+- `Java.type` only sees the JDK and the bundles jArchi imports (Archi editor/model, SWT, draw2d/GEF). Classes of other
+  Archi plugins (e.g. `com.archimatetool.hammer`, the Validator) fail with "Access to host class … is not allowed or
+  does not exist." → load them through OSGi: `Platform.getBundle(id).loadClass(name)` + reflection
+  ([patterns.md](patterns.md) "Class from another Archi bundle", error-log 2026-10-14 "Validator oracle").
 
 ## 5. Selektor-/Collection-Modell (jArchi-spezifisch)
 - `$(...)` liefert nie `null`, sondern eine (evtl. leere) Collection. Größe: `.size()`.

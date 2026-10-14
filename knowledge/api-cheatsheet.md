@@ -456,6 +456,15 @@ ArchiScriptException: Cannot set type to business-object because it will result 
 ```
 Die Skript-Variante ist also strenger. Vorher mit `isAllowedRelationship(...)` prüfen (s. u.).
 
+**Next to a Junction the class check is not enough, and a failure leaves an orphan** (verified 2026-10-14, jArchi
+1.12.0, error-log "Validator oracle"). The pre-check (`isAllowedSetType`) compares classes only, but the conversion
+then moves every relationship end with `setSource/setTarget`, which apply the full junction rules:
+```
+ArchiScriptException: Attempt to set source of AssignmentRelationship to business-role: Conv will create invalid relationship between business-role: Conv and junction: J
+```
+At that point the new element already exists: the model keeps the old element with its relationships **and** a new
+element of the target type with the same name and no relationships. Catch the exception and delete that orphan.
+
 ## `$.model.isAllowedRelationship(relType, srcType, tgtType)` — nimmt Typ-**Strings**
 Prüft eine Relation, **ohne** sie anzulegen — ideal für Vorabprüfungen vor einer Konvertierung:
 ```js

@@ -1,0 +1,218 @@
+/*
+ * Oracle input for Archi's model Validator (com.archimatetool.hammer, knowledge/archi-internals/validator.md).
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-validator.ajs -TimeoutSec 180
+ * Then run tests/probe-validator.ajs on the output (tests/MODELS.md).
+ *
+ * Builds a NEW model "Fixture Validator" with one case per checker rule; names say what each case is.
+ *   Unused Element      "Unused Actor" (on no view); a second unnamed Business Object (label "Business Object").
+ *   Unused Relation     "Unused Triggering" (both ends on "Relations View", the relationship is not drawn).
+ *   Empty View          "Empty View".
+ *   Viewpoint           "Viewpoint View" (application_cooperation): "VP Allowed App" (allowed), "VP Forbidden Actor"
+ *                       (forbidden), "VP Forbidden Process" (forbidden, inside group "VP Group").
+ *   Visual nesting      "Nesting View", one parent box per case, child inside ("Nest <case> Parent/Child"):
+ *                       NoRel (no relationship), Assoc (association drawn), Comp (composition drawn, OK),
+ *                       CompElsewhere (composition drawn only on "Relations View", OK), Reversed (composition
+ *                       child->parent drawn), ReversedElsewhere (child->parent drawn only elsewhere, OK: direction is
+ *                       only checked for drawn connections), SpecWrong (specialization parent->child drawn),
+ *                       SpecRight (specialization child->parent drawn, OK), Mixed (association drawn + composition
+ *                       drawn elsewhere), Junction (two unnamed junctions nested, ignored), group "Nest Group" with
+ *                       "Nest In Group Child" (groups are not checked).
+ *   Duplicates          "Dup Same Type" x2 (Business Actor); "Dup Different Type" as Business Actor and Business
+ *                       Role; two unnamed Business Objects; two unnamed Junctions (ignored).
+ *   Junctions           "Junction Mixed": "JM Site" (Location) -composition-> J, "JM Event" -triggering-> J
+ *                       -triggering-> "JM Process". Archi creates all three (Location/Grouping structural
+ *                       relationships bypass the junction rules), the JunctionsChecker still reports it.
+ *   Invalid relations   "Junction Invalid": J -realization "JI out"-> "JI Object" (Business Object) is created
+ *                       first, then "JI Site" (Location) -composition "JI site"-> J. The Location composition skips
+ *                       the junction rules, but the Validator re-checks "JI out" against every source behind the
+ *                       junction: Location -> Business Object realization is not allowed, so "JI out" is illegal
+ *                       (and the junction has mixed types). Archi created both relationships without complaint.
+ *                       (Converting an element's type next to a junction does NOT work: jArchi's setType re-sets
+ *                       the relationship ends through setSource/setTarget, which apply the full junction rules.)
+ *                       "Invalid Triggering" Business Object -> Business Actor and "Self Ref Association"
+ *                       "Self Ref Actor" -> its own "Self Ref Assignment" (hasDirectRelationship) are refused by
+ *                       jArchi and created on the EMF objects directly (reflection, patterns.md).
+ * Everything except the two unused objects and the unused relationship is on a view.
+ *
+ * Output: tests/fixtures/validator.archimate (Archi XML, CRLF). Committed fixture; IDs change on every run,
+ * so only regenerate deliberately (and then rerun the probe for tests/fixtures/expected/validator-fixture.txt).
+ */
+console.log("=== build-fixture-validator ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var target = dir + "/fixtures/validator.archimate";
+
+// The EMF object behind a jArchi proxy (EObjectProxy.getEObject() is protected; patterns.md).
+var getEObjectMethod = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+getEObjectMethod.setAccessible(true);
+function getEO(proxy) { return getEObjectMethod.invoke(proxy); }
+var Factory = Java.type("com.archimatetool.model.IArchimateFactory").eINSTANCE;
+
+var m = $.model.create("Fixture Validator");
+var modelEO = getEO(m);
+
+function el(type, name) { return m.createElement(type, name); }
+function rel(type, name, s, t) { return m.createRelationship(type, name, s, t); }
+function byId(id) { return m.find("#" + id).first(); }
+
+// A relationship Archi's rules refuse: try jArchi first (log its refusal), then add it on the EMF side.
+function forceRel(eFactoryName, jType, name, s, t) {
+  try {
+    var r = rel(jType, name, s, t);
+    console.log("UNEXPECTED: jArchi created " + name);
+    return r;
+  } catch (e) {
+    console.log("jArchi refuses " + name + ": " + e);
+  }
+  var eo = Factory[eFactoryName]();
+  eo.setName(name);
+  eo.connect(getEO(s), getEO(t));
+  modelEO.getDefaultFolderForObject(eo).getElements().add(eo);
+  return byId(eo.getId());
+}
+
+// ---------------------------------------------------------------- views (folder order = issue order)
+var emptyView = m.createArchimateView("Empty View");
+var vpView = m.createArchimateView("Viewpoint View");
+var nestView = m.createArchimateView("Nesting View");
+var relView = m.createArchimateView("Relations View");
+
+vpView.viewpoint = "application_cooperation";
+if (String(vpView.viewpoint.id) !== "application_cooperation") { console.error("viewpoint not set"); exit(); }
+
+// ---------------------------------------------------------------- viewpoint
+vpView.add(el("application-component", "VP Allowed App"), 20, 20, 120, 55);
+vpView.add(el("business-actor", "VP Forbidden Actor"), 180, 20, 120, 55);
+var vpGroup = vpView.createObject("diagram-model-group", 20, 120, 300, 140);
+vpGroup.name = "VP Group";
+vpGroup.add(el("business-process", "VP Forbidden Process"), 20, 40, 120, 55);
+
+// ---------------------------------------------------------------- nesting
+// relKind: null | {type, dir: "pc" (parent->child) | "cp", drawn: "here" | "elsewhere"}
+var nestCases = [
+  { key: "NoRel", rels: [] },
+  { key: "Assoc", rels: [{ type: "association-relationship", dir: "pc", drawn: "here" }] },
+  { key: "Comp", rels: [{ type: "composition-relationship", dir: "pc", drawn: "here" }] },
+  { key: "CompElsewhere", rels: [{ type: "composition-relationship", dir: "pc", drawn: "elsewhere" }] },
+  { key: "Reversed", rels: [{ type: "composition-relationship", dir: "cp", drawn: "here" }] },
+  { key: "ReversedElsewhere", rels: [{ type: "composition-relationship", dir: "cp", drawn: "elsewhere" }] },
+  { key: "SpecWrong", rels: [{ type: "specialization-relationship", dir: "pc", drawn: "here" }] },
+  { key: "SpecRight", rels: [{ type: "specialization-relationship", dir: "cp", drawn: "here" }] },
+  { key: "Mixed", rels: [{ type: "association-relationship", dir: "pc", drawn: "here" },
+                         { type: "composition-relationship", dir: "pc", drawn: "elsewhere" }] }
+];
+var elsewhereY = 20;
+nestCases.forEach(function (c, i) {
+  var x = 20 + (i % 3) * 320, y = 20 + Math.floor(i / 3) * 190;
+  var parent = el("application-component", "Nest " + c.key + " Parent");
+  var child = el("application-component", "Nest " + c.key + " Child");
+  var dParent = nestView.add(parent, x, y, 280, 150);
+  var dChild = dParent.add(child, 20, 60, 120, 55);
+  var eParent = null, eChild = null;
+  c.rels.forEach(function (r) {
+    var s = r.dir === "pc" ? parent : child, t = r.dir === "pc" ? child : parent;
+    var name = c.key + " " + r.type.replace("-relationship", "");
+    var rr = rel(r.type, name, s, t);
+    if (r.drawn === "here") {
+      nestView.add(rr, r.dir === "pc" ? dParent : dChild, r.dir === "pc" ? dChild : dParent);
+    } else {
+      if (!eParent) {
+        eParent = relView.add(parent, 700, elsewhereY, 160, 55);
+        eChild = relView.add(child, 940, elsewhereY, 160, 55);
+        elsewhereY += 90;
+      }
+      relView.add(rr, r.dir === "pc" ? eParent : eChild, r.dir === "pc" ? eChild : eParent);
+    }
+  });
+});
+var dJParent = nestView.add(el("application-component", "Nest Junction Parent"), 20, 590, 280, 150);
+dJParent.add(el("junction", ""), 30, 70, 15, 15);
+dJParent.add(el("junction", ""), 80, 70, 15, 15);
+var nestGroup = nestView.createObject("diagram-model-group", 340, 590, 280, 150);
+nestGroup.name = "Nest Group";
+nestGroup.add(el("application-component", "Nest In Group Child"), 20, 60, 120, 55);
+
+// ---------------------------------------------------------------- unused
+el("business-actor", "Unused Actor");
+var uSrc = el("business-event", "Unused Rel Source");
+var uTgt = el("business-process", "Unused Rel Target");
+rel("triggering-relationship", "Unused Triggering", uSrc, uTgt);
+relView.add(uSrc, 20, 20, 120, 55);
+relView.add(uTgt, 200, 20, 120, 55);
+
+// ---------------------------------------------------------------- duplicates
+relView.add(el("business-actor", "Dup Same Type"), 20, 110, 120, 55);
+relView.add(el("business-actor", "Dup Same Type"), 200, 110, 120, 55);
+relView.add(el("business-actor", "Dup Different Type"), 20, 200, 120, 55);
+relView.add(el("business-role", "Dup Different Type"), 200, 200, 120, 55);
+relView.add(el("business-object", ""), 380, 200, 120, 55);
+el("business-object", "");                       // second unnamed one: duplicate AND unused
+
+// ---------------------------------------------------------------- junction with mixed types (Archi accepts it)
+var jmSite = el("location", "JM Site");
+var jmEvent = el("business-event", "JM Event");
+var jm = el("junction", "Junction Mixed");
+var jmProcess = el("business-process", "JM Process");
+var rJm1 = rel("triggering-relationship", "JM in", jmEvent, jm);
+var rJm2 = rel("triggering-relationship", "JM out", jm, jmProcess);
+var rJm3 = rel("composition-relationship", "JM site", jmSite, jm);   // structural bypass of the junction rules
+try {
+  rel("flow-relationship", "JM flow", jm, jmProcess);
+  console.log("UNEXPECTED: jArchi created JM flow");
+} catch (e) {
+  console.log("jArchi refuses JM flow (junction already has triggering): " + e);
+}
+var dJmSite = relView.add(jmSite, 20, 300, 120, 55);
+var dJmEvent = relView.add(jmEvent, 20, 400, 120, 55);
+var dJm = relView.add(jm, 220, 420, 15, 15);
+var dJmProcess = relView.add(jmProcess, 380, 400, 120, 55);
+relView.add(rJm1, dJmEvent, dJm);
+relView.add(rJm2, dJm, dJmProcess);
+relView.add(rJm3, dJmSite, dJm);
+
+// ---------------------------------------------------------------- invalid through a junction (creation order)
+var jiSite = el("location", "JI Site");
+var ji = el("junction", "Junction Invalid");
+var jiObject = el("business-object", "JI Object");
+var rJiOut = rel("realization-relationship", "JI out", ji, jiObject);   // valid: junction has no other relationship
+var rJiSite = rel("composition-relationship", "JI site", jiSite, ji);   // valid: Location structural bypass
+try {
+  rel("realization-relationship", "JI direct", jiSite, jiObject);
+  console.log("UNEXPECTED: jArchi created JI direct");
+} catch (e) {
+  console.log("jArchi refuses JI direct (Location -> Business Object realization): " + e);
+}
+var dJiSite = relView.add(jiSite, 20, 500, 120, 55);
+var dJi = relView.add(ji, 220, 520, 15, 15);
+var dJiObject = relView.add(jiObject, 380, 500, 120, 55);
+relView.add(rJiSite, dJiSite, dJi);
+relView.add(rJiOut, dJi, dJiObject);
+
+// ---------------------------------------------------------------- invalid by the matrix / hasDirectRelationship
+var invObject = el("business-object", "Invalid Object");
+var invActor = el("business-actor", "Invalid Actor");
+var rInv = forceRel("createTriggeringRelationship", "triggering-relationship", "Invalid Triggering", invObject, invActor);
+var dInvObject = relView.add(invObject, 20, 600, 120, 55);
+var dInvActor = relView.add(invActor, 380, 600, 120, 55);
+relView.add(rInv, dInvObject, dInvActor);
+
+var srActor = el("business-actor", "Self Ref Actor");
+var srRole = el("business-role", "Self Ref Role");
+var rSr = rel("assignment-relationship", "Self Ref Assignment", srActor, srRole);
+var rSrAssoc = forceRel("createAssociationRelationship", "association-relationship", "Self Ref Association", srActor, rSr);
+var dSrActor = relView.add(srActor, 20, 700, 120, 55);
+var dSrRole = relView.add(srRole, 380, 700, 120, 55);
+var dSr = relView.add(rSr, dSrActor, dSrRole);
+relView.add(rSrAssoc, dSrActor, dSr);
+
+// ---------------------------------------------------------------- save + id listing
+m.save(target);
+console.log("saved " + target);
+
+m.find("element").each(function (e) { console.log("OUT|obj|" + e.id + "|" + e.type + "|" + e.name); });
+m.find("relationship").each(function (r) {
+  console.log("OUT|obj|" + r.id + "|" + r.type + "|" + r.name + "|" + r.source.name + " -> " + r.target.name);
+});
+m.find("view").each(function (v) { console.log("OUT|obj|" + v.id + "|view|" + v.name); });
+console.log("=== done ===");

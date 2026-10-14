@@ -22,6 +22,7 @@ Facts marked *verified* were confirmed by running the real Archi through `tools/
 | [open-exchange-format.md](open-exchange-format.md) | Open Group exchange XML: byte-level JDOM output, type and viewpoint mapping, property definitions, organizations, views and styles, import rules and losses |
 | [model-importer.md](model-importer.md) | "Import Model" merge: ID and profile matching, update/updateAll, folder placement, view replacement, reconnection pass, status messages |
 | [analysis.md](analysis.md) | Archi's Navigator (Down/Up children rules) and Beam's depth neighbourhood |
+| [validator.md](validator.md) | "Validate Model" (`com.archimatetool.hammer`): the eight checkers, their order, categories, exact texts and quirks (Archi-created relationships it calls illegal, nesting direction only checked for drawn connections) |
 | [templates.md](templates.md) | `.architemplate` format, Save As Template, New Model from Template, thumbnails, id regeneration |
 | [canvas.md](canvas.md) | Zoom levels and keys, panning, grid painting, snap to grid and alignment guides, selection and marquee, align/match/default size/z-order (from GEF/Draw2d in `sources/gef`) |
 

@@ -590,3 +590,27 @@ try {
 - Self-check for a port: compute the expected value in plain JS inside the oracle script (Java int semantics:
   `trunc(v) = v < 0 ? Math.ceil(v) : Math.floor(v)`, no `Math.trunc` for Nashorn; Java floats via `Math.fround`, which is ES6 = GraalJS only) and print
   a `CHECK n/m` summary next to Archi's numbers. A mismatch shows a misread rule before Beam is written.
+
+## Class from another Archi bundle (OSGi `loadClass` + reflection), e.g. the model Validator
+**Purpose:** call Archi code that jArchi's class loader cannot see (`Java.type` → "Access to host class … is not
+allowed or does not exist."), here `com.archimatetool.hammer.validation.Validator` ("Validate Model").
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. **Status:** 2026-10-14 (`tests/probe-validator.ajs`)
+```js
+var Platform = Java.type("org.eclipse.core.runtime.Platform");
+var bundle = Platform.getBundle("com.archimatetool.hammer");
+var V = bundle.loadClass("com.archimatetool.hammer.validation.Validator");   // also activates the lazy bundle
+var IArchimateModel = Java.type("com.archimatetool.model.IArchimateModel");   // visible: jArchi imports the model
+var validator = V.getConstructor(IArchimateModel.class).newInstance(getEO(model)); // getEO: "EMF-Objekt hinter einem Proxy"
+var result = validator.validate();                         // java.util.List: result.size(), result.get(i)
+var store = bundle.loadClass("com.archimatetool.hammer.ArchiHammerPlugin")
+                  .getMethod("getInstance").invoke(null).getPreferenceStore();
+var IIssueCategory = bundle.loadClass("com.archimatetool.hammer.validation.issues.IIssueCategory");
+if (IIssueCategory.isInstance(result.get(0))) { /* ... */ }  // instanceof needs the Class object
+```
+**Notes:**
+- Objects returned by such classes are ordinary host objects: their public methods (`getIssues()`, `getName()`)
+  can be called directly; only the *type* is unreachable by name.
+- Lazy bundles are in state 8 (STARTING) until the first class load; `loadClass` moves them to 32 (ACTIVE), so plugin
+  singletons (`getInstance()`) are set. `bundle.start(Bundle.START_TRANSIENT)` is a harmless fallback.
+- Read-only use. Check plugin preferences (`store.getBoolean(k)` vs `getDefaultBoolean(k)`) when the result depends
+  on them; a headless run uses the same workspace (and preferences) as the GUI unless `-data` is given.

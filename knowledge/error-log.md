@@ -1238,3 +1238,52 @@
 - **Linked to:** archi-internals/diagram-model.md §5.2 ✔, tests/MODELS.md ✔, patterns.md (private Archi method via
   reflection, JS port as self-check) ✔
 - **Tags:** #oracle #anchors #connections #junction #rendering #draw2d
+
+### 2026-10-14 — Validator oracle: hammer classes need OSGi; a failed `setType` leaves an orphan; Archi creates relationships its Validator calls illegal
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-validator.ajs`, `tests/probe-validator.ajs`)
+- **Error messages / findings (verbatim):**
+  ```
+  Java.type FAIL: TypeError: Access to host class com.archimatetool.hammer.validation.Validator is not allowed or does not exist.
+  state before loadClass 8
+  loadClass OK: com.archimatetool.hammer.validation.Validator, state after loadClass 32
+  javax.script.ScriptException: com.archimatetool.script.ArchiScriptException: Attempt to set source of AssignmentRelationship to business-role: JI Converted Role will create invalid relationship between business-role: JI Converted Role and junction: Junction Invalid
+  	at com.archimatetool.script.dom.model.ArchimateRelationshipProxy.setSource(ArchimateRelationshipProxy.java:69)
+  	at com.archimatetool.script.dom.model.ArchimateElementProxy.setType(ArchimateElementProxy.java:71)
+  el business-actor 'Conv' (old id) rels=1
+  el business-role 'Conv'  rels=0          <- left behind by the failed conversion
+  OUT|Errors|ErrorType|Illegal relation|Realization relation is not allowed between 'Junction Invalid' and 'JI Object'|...
+  ```
+- **Triggering code:**
+  ```js
+  Java.type("com.archimatetool.hammer.validation.Validator");          // not visible to jArchi
+  // actor -assignment-> junction -assignment-> role, then:
+  actor.type = "business-role";      // meant to make Role->Role through the junction invalid
+  ```
+- **Causes:**
+  1. jArchi's bundle does not import `com.archimatetool.hammer`, so `Java.type` cannot see it. The bundle is lazy
+     (state 8 = STARTING); `Bundle.loadClass` activates it (state 32), which runs the activator that
+     `ArchiHammerPlugin.getInstance()` (preference store) needs.
+  2. `ModelUtil.isAllowedSetType` checks only the classes (`isValidRelationship(EClass, EClass, EClass)`), but
+     `ArchimateElementProxy.setType` then creates the new element and moves each relationship end with
+     `setSource/setTarget`, which apply the full `isValidRelationship(concept, concept, class)` incl. junction rules.
+     When that throws, the new element already exists: the model keeps the old element (with its relationships)
+     **and** an orphan new element with the same name.
+  3. Junction rules are checked only at creation time, and Location/Grouping aggregation/composition into a junction
+     skips them. Create `junction -realization-> Business Object` first, then `Location -composition-> junction`:
+     both are accepted, but the Validator re-checks the realization against the Location behind the junction and
+     reports it as illegal (and the JunctionsChecker reports the mixed types, since it has no Location/Grouping skip).
+  4. Side note: Git Bash `grep -c $'\r'` reported 0 for a CRLF file (CR stripped in text mode); `tr -cd '\r' < f | wc -c`
+     counts correctly.
+- **Fix / rule:**
+  1. Classes of other Archi bundles: `Platform.getBundle(id).loadClass(name)` + reflection
+     (`getConstructor(...).newInstance(...)`, `getMethod(...).invoke(...)`); patterns.md "Class from another Archi bundle".
+  2. Before `concept.type = X`, check the relationships with the full rules (or catch the exception and delete the
+     orphan: find the element of type X with the same name and no relationships). Fixtures should not rely on
+     `setType` to produce invalid models.
+  3. To get a relationship that Archi created but the Validator rejects, use the creation-order route above; for a
+     plainly invalid one, create it on the EMF objects (`IArchimateFactory`, `rel.connect(s, t)`,
+     `model.getDefaultFolderForObject(rel).getElements().add(rel)`); `view.add(rel, s, t)` draws it without checks.
+  4. Count CR bytes with `tr`, not `grep -c`.
+- **Linked to:** archi-internals/validator.md ✔, api-cheatsheet.md (Typkonvertierung) ✔, patterns.md ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #validator #osgi #java-interop #settype #junction #relationship-rules #git-bash
