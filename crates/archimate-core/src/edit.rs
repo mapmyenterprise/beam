@@ -628,6 +628,7 @@ pub fn empty_model(ids: &mut IdGen, name: Option<&str>) -> Model {
         common: Common { id: ids.next_id(), name: name.map(str::to_string), ..Default::default() },
         version: Some("5.0.0".into()),
         purpose: None,
+        images: Default::default(),
         folders: FOLDERS
             .iter()
             .map(|(name, kind)| Folder {

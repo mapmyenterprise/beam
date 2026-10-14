@@ -1397,7 +1397,8 @@ export function download(name: string, content: BlobPart, type: string) {
 
 function save() {
   if (!model) return;
-  download(fileName, model.toXml(), "application/xml");
+  // A model with images is saved as Archi's ZIP archive, otherwise as XML.
+  download(fileName, model.toBytes(), "application/octet-stream");
   model.markSaved();
   updateButtons();
 }
@@ -1409,11 +1410,12 @@ function mayReplace(): boolean {
   return !model || !(model.history() as History).dirty || confirm("The open model has unsaved changes. Discard them?");
 }
 
-function load(xml: string, name: string) {
+/** Open a model from text (the sample) or file bytes (plain XML or Archi's ZIP archive with images). */
+function load(content: string | Uint8Array, name: string) {
   if (!mayReplace()) return;
   let next: ArchiModel;
   try {
-    next = ArchiModel.fromXml(xml, randomSeed());
+    next = typeof content === "string" ? ArchiModel.fromXml(content, randomSeed()) : ArchiModel.fromBytes(content, randomSeed());
   } catch (e) {
     status.textContent = `Could not load ${name}: ${e}`;
     return;
@@ -1456,7 +1458,7 @@ async function main() {
   $<HTMLInputElement>("file").addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (file) load(await file.text(), file.name);
+    if (file) load(new Uint8Array(await file.arrayBuffer()), file.name);
     input.value = "";
   });
   $("sample").addEventListener("click", () => load(sampleXml, "basic.archimate"));

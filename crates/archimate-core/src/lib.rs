@@ -2,6 +2,7 @@
 //!
 //! Reference implementation is Archi (`sources/archi`, see `knowledge/archi-internals/`).
 
+pub mod archive;
 pub mod arm;
 pub mod catalog;
 pub mod csv;

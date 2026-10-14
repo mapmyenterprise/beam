@@ -1,0 +1,73 @@
+//! Archi's archive format (`ArchiveManager`, knowledge/archi-internals/file-format.md §4): a
+//! model with images is a ZIP holding `model.xml` and one `images/<name>` entry per image; a
+//! model without images is the plain XML file. Loading accepts both.
+
+use std::io::{Cursor, Read, Write};
+
+use crate::model::Model;
+use crate::{from_archimate_xml, to_archimate_xml, Error};
+
+const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
+
+/// Is `bytes` an archive-format file?
+pub fn is_archive(bytes: &[u8]) -> bool {
+    bytes.starts_with(ZIP_MAGIC)
+}
+
+/// Load a `.archimate` file: plain XML, or a ZIP with `model.xml` and `images/*`.
+pub fn load(bytes: &[u8]) -> Result<Model, Error> {
+    if !is_archive(bytes) {
+        let text = std::str::from_utf8(bytes).map_err(|e| Error::Format(format!("not UTF-8: {e}")))?;
+        return from_archimate_xml(text);
+    }
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| Error::Format(format!("bad archive: {e}")))?;
+    let mut xml = None;
+    let mut images = std::collections::BTreeMap::new();
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| Error::Format(format!("bad archive entry: {e}")))?;
+        let name = entry.name().to_string();
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).map_err(|e| Error::Format(format!("{name}: {e}")))?;
+        if name == "model.xml" {
+            xml = Some(String::from_utf8(data).map_err(|e| Error::Format(format!("model.xml: {e}")))?);
+        } else if name.starts_with("images/") {
+            images.insert(name, data);
+        }
+    }
+    let mut model = from_archimate_xml(&xml.ok_or_else(|| Error::Format("archive has no model.xml".into()))?)?;
+    model.images = images;
+    Ok(model)
+}
+
+/// Image paths the model refers to (`imagePath` on profiles, image objects, iconic figures), in
+/// document order, each once.
+pub fn referenced_images(xml: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in xml.split("imagePath=\"").skip(1) {
+        if let Some(end) = part.find('"') {
+            let path = part[..end].to_string();
+            if !out.contains(&path) {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+/// Save as Archi does: a ZIP if any referenced image is loaded, else the plain XML.
+pub fn save(model: &Model) -> Vec<u8> {
+    let xml = to_archimate_xml(model);
+    let images: Vec<(String, &Vec<u8>)> = referenced_images(&xml).into_iter().filter_map(|p| model.images.get(&p).map(|b| (p, b))).collect();
+    if images.is_empty() {
+        return xml.into_bytes();
+    }
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("model.xml", opts).expect("zip in memory");
+    zip.write_all(xml.as_bytes()).expect("zip in memory");
+    for (path, bytes) in images {
+        zip.start_file(path, opts).expect("zip in memory");
+        zip.write_all(bytes).expect("zip in memory");
+    }
+    zip.finish().expect("zip in memory").into_inner()
+}

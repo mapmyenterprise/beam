@@ -32,6 +32,10 @@ pub struct Model {
     pub version: Option<String>,
     pub purpose: Option<String>,
     pub folders: Vec<Folder>,
+    /// Image bytes by archive path (`images/<name>.png`), from an archive-format file
+    /// (knowledge/archi-internals/file-format.md §4). Not part of the XML.
+    #[serde(skip)]
+    pub images: std::collections::BTreeMap<String, Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

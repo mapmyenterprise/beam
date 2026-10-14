@@ -347,6 +347,24 @@ impl ArchiModel {
         Ok(status.iter().map(|s| s.message()).collect())
     }
 
+    /// Load a `.archimate` file as bytes: plain XML or Archi's ZIP archive with images.
+    #[wasm_bindgen(js_name = fromBytes)]
+    pub fn from_bytes(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
+        let model = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(ArchiModel { editor: Editor::new(model, seed) })
+    }
+
+    /// The file to save: a ZIP archive if the model has images (as Archi), else plain XML.
+    #[wasm_bindgen(js_name = toBytes)]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        archimate_core::archive::save(self.editor.model())
+    }
+
+    /// Bytes of an image in the model (`images/…`), for display.
+    pub fn image(&self, path: &str) -> Option<Vec<u8>> {
+        self.editor.model().images.get(path).cloned()
+    }
+
     #[wasm_bindgen(js_name = toXml)]
     pub fn to_xml(&self) -> String {
         to_archimate_xml(self.editor.model())
