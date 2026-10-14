@@ -54,7 +54,7 @@ not serialise defaults, so a missing `textPosition` on a connection means **midd
 | `IDiagramModelArchimateObject` features | `hideJunctionArrows` (false), `imageSource` (0 profile, 1 custom) |
 | `IDiagramModelGroup` | `BORDER_TABBED = 0` (default), `BORDER_RECTANGLE = 1` |
 | `IDiagramModelNote` | `BORDER_DOGEAR = 0`, `BORDER_RECTANGLE = 1`, `BORDER_NONE = 2`; legend = feature `legend` |
-| `IIconic` | `imagePosition` 0..8 = TOP_LEFT … BOTTOM_RIGHT (row-major 3x3), `9 = FILL` |
+| `IIconic` | `imagePosition` 0..8 = TOP_LEFT … BOTTOM_RIGHT (row-major 3x3), `9 = FILL`; default 2; semantics and placement in §12 |
 
 "Features" are stored as generic name/value pairs (`getFeatures().getBoolean(...)`, see
 `MODEL/impl/DiagramModelObject.java#getDeriveElementLineColor`), not as EMF attributes.
@@ -316,3 +316,45 @@ Ordering rules visible here:
 - `folder.add(concept)` moves the concept into the user folder unchanged (same id, documentation kept).
 - Deleting a view or a user folder (jArchi `FolderProxy.delete` deletes the children first, then
   `DeleteFolderObjectCommand`) leaves no trace in the file.
+
+## 12. Images and specialization images (oracle-verified)
+
+Oracle: `tests/build-fixture-specializations.ajs` → `tests/fixtures/expected/specializations.archimate`
+(ZIP) and `specializations-main-view.png` (render at 100%). Byte format: [file-format.md §4.1–4.2](file-format.md).
+
+**Constants**
+
+| Constant | Values | Default (omitted in the file) |
+|---|---|---|
+| `imagePosition` (EMF attribute on `IIconic`: DiagramObject, Group, Note, DiagramModelReference) | `0` TOP_LEFT, `1` TOP_CENTRE, `2` TOP_RIGHT, `3` MIDDLE_LEFT, `4` MIDDLE_CENTRE, `5` MIDDLE_RIGHT, `6` BOTTOM_LEFT, `7` BOTTOM_CENTRE, `8` BOTTOM_RIGHT, `9` FILL (`MODEL/IIconic.java`) | `2` TOP_RIGHT |
+| `imageSource` (`<feature>` on DiagramObject only) | `0` PROFILE, `1` CUSTOM (`MODEL/IDiagramModelArchimateObject.java`) | `0` PROFILE |
+| `iconVisible` (`<feature>`) | `0` if no image, `1` always, `2` never | `0` |
+
+**Which image a figure draws** (`ED/diagram/figures/IconicDelegate.java#getImagePath`):
+- DiagramObject with `imageSource == PROFILE` (default): the **primary profile's** `imagePath`
+  (`getPrimaryProfile()` = first entry of `profiles`), or nothing. The figure's own `imagePath` is ignored
+  (but kept in the file).
+- DiagramObject with `imageSource == CUSTOM`, and Group/Note/Reference: the object's own `imagePath`.
+- A profile without an image (VIP) changes nothing visually: the normal type icon is drawn.
+- With `iconVisible` 0 (default) the ArchiMate type icon is hidden whenever an image is drawn
+  (render: Shop App shows the red circle instead of the component icon; Order Service has no service icon).
+
+**Placement** (`IconicDelegate#drawIcon`): the image is drawn at its **pixel size** (no scaling for
+element figures: `MAX_IMAGESIZE = -1`) inside the figure bounds, clipped to the figure:
+- left column `x = area.x + leftOffset`, centre `x = area.x + (area.w - imgW)/2`, right
+  `x = area.x + area.w - imgW + rightOffset`; rows the same with `y`, `topOffset`, `bottomOffset`.
+  Offsets are 0 except where a figure sets them (Group/Grouping tab height as `topOffset`, per-figure
+  `drawIconImage(…, offsets)` calls; check the figure class before porting).
+- `FILL` (9): "cover" fill. Scale so the image covers the figure keeping its aspect ratio, centred, clipped:
+  `newW = imgRatio < figRatio ? fig.w : fig.h * imgRatio`, `newH = imgRatio < figRatio ? fig.w / imgRatio : fig.h`.
+  For FILL with no children, the figure's default size is the image's size (§3).
+- Render evidence: Order Service (640,300 120×55) with the 48×24 image at BOTTOM_RIGHT shows the blue
+  rectangle flush with the bottom-right corner, drawn over the rounded border. Shop App's 32×32
+  circle sits flush top-right.
+
+**DiagramModelImage** (`ED/diagram/figures/diagram/DiagramImageFigure.java`): the image is **stretched**
+to the full bounds (no aspect ratio); with no image a landscape placeholder icon is centred. An outline is
+drawn only if `borderColor` is set (and lineStyle is not NONE). The palette default is 200×150, no
+`borderColor`, no name. It is not `IIconic` (no `imagePosition`). jArchi cannot create one
+(`createObject` supports note/legend/group only; see error-log 2026-10-14 and
+[../patterns.md](../patterns.md) "EMF-Objekt hinter einem Proxy").

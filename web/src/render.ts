@@ -22,6 +22,11 @@ export interface RenderNode {
   figure_type: number;
   text_alignment: number | null;
   text_position: number | null;
+  /** Image shown (archive path), as Archi picks it (core view.rs). */
+  image: string | null;
+  /** 0..8 top-left .. bottom-right row by row, 9 = fill. */
+  image_position: number;
+  image_size: [number, number] | null;
 }
 
 export interface RenderConnection {
@@ -56,6 +61,8 @@ export interface RenderOptions {
   selected?: Set<string>;
   /** Source object while the connect tool waits for a target. */
   connectSource?: string | null;
+  /** URL for an image archive path (blob URL), if loaded. */
+  imageUrl?: (path: string) => string | undefined;
   /** Minimum drawing size, e.g. the visible canvas area. */
   minWidth?: number;
   minHeight?: number;
@@ -158,7 +165,29 @@ function noteFigure(n: RenderNode, c: Colors): string {
   return `<path d="M${fmt(r.x)},${fmt(r.y)} H${fmt(x2)} V${fmt(y2 - 13)} L${fmt(x2 - 13)},${fmt(y2)} H${fmt(r.x)} Z" fill="${c.fill}" stroke="${c.line}"/>`;
 }
 
-function drawNode(n: RenderNode, hasChildren: boolean): SVGGElement {
+/**
+ * Archi's iconic image: pixel size at one of nine positions (flush to the edges), or FILL (9)
+ * covering the figure with its aspect ratio kept; clipped to the figure.
+ */
+function drawImage(g: SVGGElement, n: RenderNode, url: string) {
+  const [iw, ih] = n.image_size ?? [32, 32];
+  const clipId = `clip-${n.id}`;
+  const clip = el("clipPath", { id: clipId });
+  clip.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height }));
+  const box = el("g", { class: "figure-image", "clip-path": `url(#${clipId})` });
+  if (n.image_position === 9) {
+    box.appendChild(el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "xMidYMid slice" }));
+  } else {
+    const col = n.image_position % 3;
+    const row = Math.floor(n.image_position / 3);
+    const x = col === 0 ? 0 : col === 1 ? (n.width - iw) / 2 : n.width - iw;
+    const y = row === 0 ? 0 : row === 1 ? (n.height - ih) / 2 : n.height - ih;
+    box.appendChild(el("image", { href: url, x: fmt(n.x + x), y: fmt(n.y + y), width: iw, height: ih }));
+  }
+  g.append(clip, box);
+}
+
+function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string) => string | undefined): SVGGElement {
   // data-bounds: absolute model geometry "x y width height", for tests.
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
@@ -174,6 +203,13 @@ function drawNode(n: RenderNode, hasChildren: boolean): SVGGElement {
     drawText(g, n.name, { x: n.x, y: n.y - 1, width: n.width, height: 18 }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor);
     return g;
   }
+  const url = n.image ? imageUrl?.(n.image) : undefined;
+  if (n.kind === "DiagramModelImage") {
+    // Image object: the picture stretched to the bounds, no border (Archi's render).
+    if (url) g.appendChild(el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "none" }));
+    else g.appendChild(el("rect", { x: n.x + 0.5, y: n.y + 0.5, width: n.width - 1, height: n.height - 1, fill: "#ffffff", stroke: "#c0c0c0", "stroke-dasharray": "4 3" }));
+    return g;
+  }
   if (n.kind === "Note") {
     g.appendChild(markup(noteFigure(n, colors)));
     drawText(g, n.name, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor);
@@ -183,8 +219,10 @@ function drawNode(n: RenderNode, hasChildren: boolean): SVGGElement {
   const fig = figureFor(n.element_kind ?? "");
   const type1 = n.figure_type === 1 && fig.body1 !== undefined;
   let svg = type1 ? fig.body1!(n, colors) : fig.body0(n, colors);
-  if (!type1 && fig.icon) svg += fig.icon(n, colors);
+  // An image replaces the corner icon (Archi hides the icon when the figure shows an image).
+  if (!type1 && fig.icon && !url) svg += fig.icon(n, colors);
   g.appendChild(markup(svg));
+  if (url) drawImage(g, n, url);
 
   const leftByDefault = n.element_kind === "Grouping";
   const align = n.text_alignment ?? (leftByDefault ? ALIGN_LEFT : ALIGN_CENTER);
@@ -324,7 +362,7 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   const nodes = [...view.nodes].sort((a, b) => a.depth - b.depth);
   const hasChildren = new Set(nodes.map((n) => n.parent_id).filter((p): p is string => p !== null));
   for (const n of nodes) {
-    svg.appendChild(drawNode(n, hasChildren.has(n.id)));
+    svg.appendChild(drawNode(n, hasChildren.has(n.id), opts.imageUrl));
   }
 
   // Archi paints all connections after all objects.

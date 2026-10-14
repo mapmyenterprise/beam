@@ -360,6 +360,12 @@ impl ArchiModel {
         archimate_core::archive::save(self.editor.model())
     }
 
+    /// Archive paths of all images the model holds.
+    #[wasm_bindgen(js_name = imagePaths)]
+    pub fn image_paths(&self) -> Vec<String> {
+        self.editor.model().images.keys().cloned().collect()
+    }
+
     /// Bytes of an image in the model (`images/…`), for display.
     pub fn image(&self, path: &str) -> Option<Vec<u8>> {
         self.editor.model().images.get(path).cloned()

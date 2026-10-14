@@ -151,7 +151,10 @@ $(view).find("relationship")                 // visuelle Verbindungen in Views
 $.model.isAllowedRelationship(type, sourceType, targetType)   // ArchiMate-Regelcheck -> bool
 // ⚠️ FALSCH (1.11.0 verifiziert 2026-06-19): model.getArchiRepository() existiert NICHT
 //    ("Unknown identifier"). Ebenso NICHT exponiert: ref.getEObject(), ref.getModelObject().
-//    => Es gibt KEINEN Weg vom Proxy zum EMF-EObject. Low-Level-Features nur via XML-Postprocessing.
+//    Direkt aufrufbar ist getEObject() nicht (protected). KORREKTUR 2026-10-14 (1.12.0/GraalJS, headless):
+//    per Reflection geht es doch -> patterns.md "EMF-Objekt hinter einem Proxy":
+//      var gm = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+//      gm.setAccessible(true); var eo = gm.invoke(proxy);   // Änderungen am EObject: ohne Undo/CommandStack
 $(eObject).get(0)                            // EMF-EObject zurück in jArchi-Objekt wrappen
 concept.merge(otherConcept)                  // zwei Concepts zusammenführen
 ```
@@ -170,7 +173,7 @@ m.save("C:\\pfad\\modell.archimate");        // (in tests/.. via __DIR__ + "/mod
 ```
 > ⚠️ **Die Proxy-API erzwingt ArchiMate-Validität.** `createRelationship(...)` UND der
 > `rel.type`-Setter werfen `ArchiScriptException` bei ungültigen Kombinationen. `proxy.getEObject()`
-> ist NICHT exponiert. → Ungültige Relationen gibt es nur via Import; für Fixtures per
+> ist nicht direkt aufrufbar (Reflection-Umweg: patterns.md). → Ungültige Relationen gibt es nur via Import; für Fixtures per
 > XML-Postprocessing injizieren. Composition-Self-Loops/Zyklen sind valide → normal erzeugbar.
 
 ### jArchi-Dateisystem (`$.fs`) — bestätigt vorhanden
@@ -204,6 +207,32 @@ ref.figureType     = 0|1;         // Figure-Tab: alternative Notation
 ref.labelExpression= "${name}";   // Label-Tab
 ref.imagePosition  = 0..;         // Image-Tab (imageSource = Bild im Image-Store, separat)
 ```
+
+### Bilder und Specialization-Bilder (1.12.0 / GraalJS, headless, Save→Reload verifiziert 2026-10-14)
+Quelle: `dom/model/ArchimateModelProxy.java`, `ModelFactory.java`, `DiagramModelObjectProxy.java`.
+Beispiel: `tests/build-fixture-specializations.ajs`.
+```js
+var img = m.createImage("C:\\pfad\\bild.png");   // Java-Map {path, width, height}; path = "images/_<uuid>.png"
+                                                 // gleiche Bytes -> gleicher path (dedupliziert)
+var p = m.createSpecialization("Gateway", "application-component", img); // 3. Arg optional; nur Elemente
+                                                 // (keine Relationen/Junction) dürfen ein Bild haben
+p.name / p.type / p.image                        // ProfileProxy; image = Map oder null
+dmo.image = img;          // eigenes Bild des Diagramm-Objekts (path muss im Modell geladen sein)
+dmo.imageSource = 1;      // 0 = PROFILE (Default), 1 = CUSTOM; nur ArchiMate-Diagramm-Objekte
+dmo.imagePosition = 8;    // 0..8 = TOP_LEFT..BOTTOM_RIGHT, 9 = FILL; Default 2; außerhalb -> 0
+dmo.showIcon              // Feature iconVisible: 0 if-no-image (Default), 1 always, 2 never
+$.model.renderViewToFile(view, "x.png", "PNG", {scale: 1, margin: 10});
+```
+- Mit `imageSource` 0 zeigt die Figur das Bild der **ersten** Specialization; `dmo.image` bleibt davon
+  unberührt (Getter liefert das eigene Bild, oft `null`).
+- Getter auf Objekten ohne Feature liefern `-1` (`imageSource`, `imagePosition`) bzw. `null` (`image`).
+- **`view.createObject("diagram-model-image", …)` gibt es nicht** — `createObject` kennt nur
+  `diagram-model-note`/`note`, `diagram-model-legend`, `diagram-model-group`/`group`, sonst
+  `ArchiScriptException: Unsupported type`. Umweg über Archis Palette-Factory + Reflection:
+  patterns.md „EMF-Objekt hinter einem Proxy".
+- **`renderViewToFile` skaliert zusätzlich mit dem Display-Zoom** (Pref `scaleImageExport`, Default an
+  auf Windows/Mac): bei 150 % Windows-Skalierung liefert `scale: 1` 1,5-fache Pixel. Für echte 100 %
+  die Pref nur für den Render ausschalten und danach zurücksetzen (error-log 2026-10-14).
 
 ### Konnektoren (Diagramm-Verbindungen) stylen — Teilmenge!
 ```js

@@ -515,3 +515,32 @@ function writeVal(e, v) {
   echten Änderungen (aufgetreten bei einer Propagation entlang `serving`-Ketten).
 - Faustregel: Dry-Run ohne Overlay reicht nur, solange das Skript seinen eigenen Schreibwert
   **nicht** wieder liest.
+
+## EMF-Objekt hinter einem Proxy (Reflection) — z. B. DiagramModelImage anlegen
+**Zweck:** Objekte/Features, die die jArchi-Proxy-API nicht anbietet (hier: ein `DiagramModelImage`
+auf einer View, das `createObject` nicht kennt), mit Archis **eigener** Fabrik erzeugen, damit die
+gespeicherte Datei exakt dem GUI-Verhalten entspricht.
+**Engine getestet:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. Save → Reload verifiziert.
+**Stand:** 2026-10-14 (`tests/build-fixture-specializations.ajs`)
+
+```js
+var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
+var getEObject = EObjectProxy.class.getDeclaredMethod("getEObject");   // protected
+getEObject.setAccessible(true);
+var viewEO = getEObject.invoke(view);                                     // IArchimateDiagramModel
+
+var Factory = Java.type("com.archimatetool.editor.diagram.ArchimateDiagramModelFactory");
+var Pkg = Java.type("com.archimatetool.model.IArchimatePackage");
+var dmi = new Factory(Pkg.eINSTANCE.getDiagramModelImage()).getNewObject(); // Palette-Defaults, 200x150
+dmi.setBounds(700, 40, dmi.getBounds().getWidth(), dmi.getBounds().getHeight());
+dmi.setImagePath(m.createImage(pngPath).path);                           // Bild im ArchiveManager
+viewEO.getChildren().add(dmi);
+m.save(target);
+```
+**Hinweise:**
+- Direkter Aufruf `proxy.getEObject()` scheitert (`Unknown identifier`, protected); über
+  `Class.getDeclaredMethod` + `setAccessible(true)` geht es (OSGi-Bundles sind keine JPMS-Module).
+- Änderungen am EObject laufen **am CommandStack vorbei** (kein Undo, keine jArchi-Prüfungen wie
+  Gültigkeit von Relationen). Nur für Fixtures/Orakel verwenden, nicht in Nutzer-Skripten.
+- Zurück zum Proxy: `$(eObject)` braucht ein *current model*; in selbst ladenden Skripten das Modell
+  neu laden (`$.model.load(target)`) und über `m.find(...)`/`$(view).find()` suchen.

@@ -37,6 +37,40 @@ pub struct RenderNode {
     pub text_alignment: Option<u8>,
     /// `ITextPosition`: 0 top, 1 centre, 2 bottom (`None` = figure default).
     pub text_position: Option<u8>,
+    /// Image shown in the figure (archive path), as Archi picks it: an image object's own image;
+    /// for an element figure its own image if `imageSource` is CUSTOM (1), else the image of its
+    /// first specialization (knowledge/archi-internals/diagram-model.md §12).
+    pub image: Option<String>,
+    /// `IIconic` image position 0..8 (top-left .. bottom-right, row by row), 9 = fill; default 2.
+    pub image_position: u8,
+    /// Pixel size of that image, if the model holds it.
+    pub image_size: Option<(u32, u32)>,
+}
+
+/// Pixel size from a PNG, GIF or JPEG header.
+pub fn image_size(b: &[u8]) -> Option<(u32, u32)> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) && b.len() >= 24 {
+        return Some((u32::from_be_bytes(b[16..20].try_into().ok()?), u32::from_be_bytes(b[20..24].try_into().ok()?)));
+    }
+    if b.starts_with(b"GIF8") && b.len() >= 10 {
+        return Some((u16::from_le_bytes([b[6], b[7]]) as u32, u16::from_le_bytes([b[8], b[9]]) as u32));
+    }
+    if b.starts_with(&[0xFF, 0xD8]) {
+        // Walk the segments to a start-of-frame marker.
+        let mut i = 2;
+        while i + 9 < b.len() {
+            if b[i] != 0xFF {
+                return None;
+            }
+            let marker = b[i + 1];
+            let len = u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+            if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+                return Some((u16::from_be_bytes([b[i + 7], b[i + 8]]) as u32, u16::from_be_bytes([b[i + 5], b[i + 6]]) as u32));
+            }
+            i += 2 + len;
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +169,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         origin: (f64, f64),
         depth: u32,
         elements: &HashMap<&str, &Element>,
+        images: &dyn Fn(&DiagramObject, Option<&Element>) -> Option<String>,
         preview: &HashMap<String, Preview>,
         nodes: &mut Vec<RenderNode>,
         rects: &mut HashMap<String, Rect>,
@@ -185,13 +220,36 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
                 text_alignment: attr(&o.common, "textAlignment").and_then(|v| v.parse().ok()),
                 text_position: attr(&o.common, "textPosition").and_then(|v| v.parse().ok()),
+                image: images(o, element.copied()),
+                image_position: attr(&o.common, "imagePosition").and_then(|v| v.parse().ok()).unwrap_or(2),
+                image_size: None,
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
-            walk(&o.children, Some(o.common.id.as_str()), (rect.x, rect.y), depth + 1, elements, preview, nodes, rects, pending);
+            walk(&o.children, Some(o.common.id.as_str()), (rect.x, rect.y), depth + 1, elements, images, preview, nodes, rects, pending);
         }
     }
-    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, preview, &mut nodes, &mut rects, &mut pending);
+    // Specialization images by profile id.
+    let profile_images: HashMap<&str, &str> = model
+        .common
+        .extra_children
+        .iter()
+        .filter(|n| n.name == "profile")
+        .filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?)))
+        .collect();
+    let images = |o: &DiagramObject, element: Option<&Element>| -> Option<String> {
+        let own = attr(&o.common, "imagePath");
+        if o.kind == "DiagramModelImage" {
+            return own;
+        }
+        let custom = o.common.extra_children.iter().any(|n| n.name == "feature" && n.attr("name") == Some("imageSource") && n.attr("value") == Some("1"));
+        if custom {
+            return own;
+        }
+        let first = element.and_then(|e| attr(&e.common, "profiles")).and_then(|p| p.split_whitespace().next().map(str::to_string))?;
+        profile_images.get(first.as_str()).map(|p| p.to_string())
+    };
+    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &images, preview, &mut nodes, &mut rects, &mut pending);
 
     // Archi hides connections between an object and its direct parent (nesting already shows the
     // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
@@ -255,6 +313,10 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
             })
         })
         .collect();
+
+    for n in &mut nodes {
+        n.image_size = n.image.as_ref().and_then(|p| model.images.get(p)).and_then(|b| image_size(b));
+    }
 
     RenderView {
         id: diagram.common.id.clone(),

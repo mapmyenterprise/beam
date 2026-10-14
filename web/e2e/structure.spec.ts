@@ -106,3 +106,21 @@ test("notes and groups from the palette, note text, plain connection from a note
   expect(xml).toMatch(/<sourceConnection id="id-[0-9a-f]{32}" source="id-[0-9a-f]{32}" target="id-[0-9a-f]{32}"\/>/);
   expect(xml).toContain("<content>Remember the\nprice list</content>");
 });
+
+test("a model with images (Archi's ZIP archive) opens, shows the images and saves as an archive", async ({ page }) => {
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/expected/specializations.archimate");
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  await page.setInputFiles("#file", fixture);
+  await expect(page.locator("#status")).toContainText("Fixture Basic");
+  // Shop App (specialization image), Order Service (own image), and the image object.
+  await expect(page.locator("svg .figure-image image")).toHaveCount(2);
+  await expect(page.locator('svg g.node image[preserveAspectRatio="none"]')).toHaveCount(1);
+  await page.locator("#canvas svg").screenshot({ path: "test-results/screens/42-images.png" });
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+  const bytes = await (await import("node:fs/promises")).readFile((await download.path())!);
+  expect(bytes.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
+});

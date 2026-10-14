@@ -113,6 +113,70 @@ All paths below are relative to `sources/`.
 - Verified with the headless runner: a model with one specialization image was saved as a zip
   (`PK\3\4`) holding `model.xml` and `images/_hd8EkcbiEfGWiMKI9BiHAg.png`.
 
+### 4.1 ZIP layout, byte level (oracle: `tests/fixtures/expected/specializations.archimate`)
+Written by `java.util.zip.ZipOutputStream` with default settings (Archi 5.10.0, headless, 2026-10-14):
+
+| # | Entry | Method | Flags | Notes |
+|---|---|---|---|---|
+| 0 | `model.xml` | 8 (deflate) | `0x0808` | always first; same XML (CRLF on Windows) as a plain `.archimate` |
+| 1.. | `images/<_uuid>.png` | 8 (deflate) | `0x0808` | one per **referenced** image path, **bytes verbatim** (identical to the source PNG files) |
+
+- Flags `0x0808` = bit 3 (sizes/CRC in a trailing data descriptor) + bit 11 (UTF-8 names). Version made
+  by / needed = 20, no extra fields, no archive comment, external attributes 0, no directory entries
+  (there is no `images/` entry, just `images/…` names).
+- **Image entry order is not deterministic:** `saveImagesToArchiveFile` iterates `getImagePaths()`, a
+  `HashSet` over `eAllContents()`. Two runs of the same script wrote red-then-blue and blue-then-red. Readers
+  must not depend on it; a writer may use any order (Beam: `model.xml` first, then sorted or first-reference order).
+- Only images whose path is referenced by some `IDiagramModelImageProvider` (profiles, diagram objects,
+  DiagramModelImage) **and** loaded are written. An image added with `createImage` but never referenced
+  is dropped on save; a model with no referenced, loaded image is written as plain XML (from source:
+  `ArchiveManager.hasImages`/`getImagePaths`; not separately oracle-tested).
+- The image entry name is `images/` + `EcoreUtil.generateUUID()` + the source file's extension
+  (`_K3UbUcgGEfGnvuKfr0DiNw.png`). Names change on every run; the file's own name is not kept.
+- Loading such a zip in a fresh `$.model.load` restores profile images, custom images and the
+  DiagramModelImage (verified in the same build script, then rendered).
+
+### 4.2 Profiles (specializations) and image references in `model.xml`
+Diff of `basic.archimate` → `specializations.archimate` (everything else unchanged):
+```xml
+<element xsi:type="archimate:BusinessActor" name="Customer" id="…" profiles="id-f2a7…">
+<element xsi:type="archimate:ApplicationComponent" name="Shop App" id="…" profiles="id-5b4e…">
+<element xsi:type="archimate:ServingRelationship" id="…" profiles="id-14f8…" source="…" target="…"/>
+<!-- Order Service figure: custom image, imageSource CUSTOM, imagePosition BOTTOM_RIGHT -->
+<child xsi:type="archimate:DiagramObject" id="…" targetConnections="…" imagePath="images/_K3rn….png" imagePosition="8" archimateElement="…">
+  <bounds x="640" y="300" width="120" height="55"/>
+  <feature name="imageSource" value="1"/>
+  <sourceConnection …/>
+</child>
+<!-- DiagramModelImage (palette factory defaults, moved to 700,40) -->
+<child xsi:type="archimate:DiagramModelImage" id="…" imagePath="images/_K3rn….png">
+  <bounds x="700" y="40" width="200" height="150"/>
+</child>
+…
+  <property key="fixture" value="basic"/>
+  <purpose>…</purpose>
+  <profile name="VIP" id="id-f2a7…" conceptType="BusinessActor"/>
+  <profile name="Gateway" id="id-5b4e…" imagePath="images/_K3Ub….png" conceptType="ApplicationComponent"/>
+  <profile name="Owner" id="id-14f8…" conceptType="ServingRelationship"/>
+</archimate:model>
+```
+- `<profile>` elements are the **last children of the root**, after `folder*`, `property*`, `purpose`
+  (and `metadata`), in creation order. Attribute order `name, id, imagePath, conceptType`;
+  `conceptType` is the EClass name (PascalCase), `imagePath` only when the profile has an image.
+- `profiles` on a concept is an IDREF list (space-separated; jArchi only ever sets one, the
+  "primary" profile = first entry). On a **relationship** it comes **before** `source`/`target`
+  (`ArchimateConcept.profiles` precedes `ArchimateRelationship.source/target` in feature order).
+- On a `DiagramObject`, `imagePath` and `imagePosition` sit between `targetConnections`/style
+  attributes and `archimateElement`; `imageSource` is a `<feature>` after `<bounds>`, before
+  `sourceConnection`. Default values are omitted: a figure that uses its profile's image (Shop App,
+  `imageSource` 0 = PROFILE) gets **no** attribute at all; `imagePosition` 2 (TOP_RIGHT) is omitted.
+- A figure keeps its own `imagePath` independent of `imageSource`; with source PROFILE it is ignored
+  for drawing but still saved (and still forces ZIP format).
+- The DiagramModelImage from Archi's palette factory has no `name`, no `textAlignment`
+  (provider default = CENTER = EMF default), no `borderColor` (null = no border), size 200×150.
+- Without images (`tests/fixtures/expected/specializations-noimages.archimate`, VIP + Owner only)
+  the file is plain XML, identical in shape apart from the missing `imagePath` attributes.
+
 ## 5. Version attribute and compatibility handling
 `model.version` is set to `ModelVersion.VERSION` (`"5.0.0"`) on every save. On load
 (`editor/model/compatibility/ModelCompatibility`):
@@ -241,6 +305,7 @@ Archi-specific styling, though.
 - Apply ecore defaults for missing attributes. Omit defaults on write.
 - Keep IDs verbatim. Generate new ones as `id-` + 32 hex characters.
 - After loading, add the missing default folders with the same names and order as `setDefaults`.
-- Write `version="5.0.0"`. Zip only when images are referenced (zip crate; entry `model.xml` first).
+- Write `version="5.0.0"`. Zip only when images are referenced (zip crate; entry `model.xml` first,
+  deflate, image bytes unchanged; see §4.1).
 - Port the five compatibility handlers only if we need to load models older than 5.0.0.
   Otherwise reject them, or open them in Archi once and re-save.

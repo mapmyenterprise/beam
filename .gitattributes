@@ -5,3 +5,8 @@ tests/fixtures/*.csv -text
 tests/fixtures/exchange/** -text
 # jArchi oracle expectations (OUT| lines LF, saved models CRLF, errors.full.txt mixed) must stay byte-identical.
 tests/fixtures/jarchi/** -text
+# Archi writes a model with images as a ZIP (model.xml + images/*); keep it byte-identical.
+tests/fixtures/expected/specializations.archimate binary
+# Test images and Archi view renders.
+tests/fixtures/images/** binary
+tests/fixtures/expected/*.png binary

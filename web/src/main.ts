@@ -141,8 +141,24 @@ function nodeById(id: string | null): RenderNode | undefined {
   return id === null ? undefined : view?.nodes.find((n) => n.id === id);
 }
 
+/** Blob URLs of the open model's images (archive path -> URL). */
+let imageUrls = new Map<string, string>();
+
+function loadImages() {
+  for (const url of imageUrls.values()) URL.revokeObjectURL(url);
+  imageUrls = new Map();
+  if (!model) return;
+  for (const path of model.imagePaths()) {
+    const bytes = model.image(path);
+    if (!bytes) continue;
+    const type = /.jpe?g$/i.test(path) ? "image/jpeg" : /.gif$/i.test(path) ? "image/gif" : /.svg$/i.test(path) ? "image/svg+xml" : "image/png";
+    imageUrls.set(path, URL.createObjectURL(new Blob([bytes], { type })));
+  }
+}
+
 function svgFor(v: RenderView) {
   return renderSvg(v, {
+    imageUrl: (path) => imageUrls.get(path),
     invalid,
     selected: selection,
     connectSource: tool.mode === "connect" ? tool.source : null,
@@ -1434,6 +1450,7 @@ function newModel() {
 function openModel(next: ArchiModel, name: string) {
   model?.free();
   model = next;
+  loadImages();
   fileName = name;
   viewId = null;
   inspected = null;

@@ -185,7 +185,11 @@ fn write_common_attrs(node: &mut Node, c: &Common) {
 }
 
 fn write_common_children(node: &mut Node, c: &Common) {
-    node.attrs.extend(c.extra_attrs.iter().cloned());
+    for (k, v) in &c.extra_attrs {
+        if node.attr(k).is_none() {
+            node.attrs.push((k.clone(), v.clone()));
+        }
+    }
     // EMF order: features (kept in extra_children) before documentation and properties.
     let (features, rest): (Vec<_>, Vec<_>) = c.extra_children.iter().partition(|n| n.name == "feature");
     node.children.extend(features.into_iter().cloned());
@@ -225,6 +229,11 @@ fn write_item(item: &Item) -> Node {
         Item::Relationship(r) => {
             let mut n = typed("element", &r.kind);
             write_common_attrs(&mut n, &r.common);
+            // EMF order: `profiles` (ArchimateConcept) before `source`/`target` (fixture
+            // expected/specializations-noimages.archimate); write_common_children skips it then.
+            if let Some((_, v)) = r.common.extra_attrs.iter().find(|(k, _)| k == "profiles") {
+                n.set_attr("profiles", v.clone());
+            }
             n.set_attr("source", r.source.clone());
             n.set_attr("target", r.target.clone());
             write_common_children(&mut n, &r.common);

@@ -1067,3 +1067,32 @@
 - **Lösung / Regel:** Skripte mit dem Edit-Werkzeug ändern (oder `node`, das installiert ist). Schritte, die
   voneinander abhängen, mit `&&` verketten, nie mit `;`.
 - **Tags:** #tooling #windows #bash #python
+
+### 2026-10-14 — Bilder-Orakel: kein `createObject("diagram-model-image")`, Render skaliert mit Display-Zoom, ZIP-Bildreihenfolge zufällig
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Kontext:** Headless
+  (`tests/build-fixture-specializations.ajs`)
+- **Befunde (wörtlich):**
+  ```
+  rendered …/specializations-main-view.png            -> 1320x960 statt 880x640 (scale: 1)
+  deviceZoom=150 scaleImageExport=true (default)
+  Lauf 1: #1 images/_9tQ0….png (blau)  #2 images/_9svQ….png (rot)
+  Lauf 2: #1 images/_K3Ub….png (rot)   #2 images/_K3rn….png (blau)
+  ```
+- **Ursachen:**
+  1. `ModelFactory.createDiagramObject(parent, String type, …)` kennt nur Note/Legend/Group; alles andere wirft
+     `ArchiScriptException: Unsupported type`. Ein `DiagramModelImage` ist über die Proxy-API nicht anlegbar.
+  2. `Model.getImageLoader` ruft `image.getImageData(ImageFactory.getImageDeviceZoom())`; mit Pref `scaleImageExport`
+     (Default true auf Windows/Mac) ist das der Display-Zoom (hier 150 %). `scale` multipliziert sich darauf.
+  3. `ArchiveManager.saveImagesToArchiveFile` iteriert ein `HashSet` (`getImagePaths`); die Reihenfolge der
+     `images/*`-Einträge ändert sich mit den (zufälligen) UUID-Namen.
+- **Lösung / Regel:**
+  1. DiagramModelImage mit Archis `ArchimateDiagramModelFactory` erzeugen und per Reflection auf
+     `EObjectProxy.getEObject()` in die View hängen (patterns.md „EMF-Objekt hinter einem Proxy"). Damit ist die
+     frühere Aussage „kein Weg vom Proxy zum EObject" (Einträge 2026-06-19) überholt; korrigiert in api-cheatsheet.md.
+  2. Für pixelgenaue Orakel-Renders `scaleImageExport` nur um den Render herum auf `false` setzen und danach
+     zurücksetzen (`setToDefault`, wenn es Default war); geprüft: der Prefs-Ordner unter `%APPDATA%\Archi` enthält danach
+     keinen `scaleImageExport`-Eintrag.
+  3. ZIP-Einträge in Tests als Menge vergleichen; nur „`model.xml` zuerst" ist fest.
+- **Verlinkt nach:** archi-internals/file-format.md §4.1–4.2 ✔, archi-internals/diagram-model.md §12 ✔, api-cheatsheet.md ✔,
+  patterns.md ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #images #zip #render #dpi #reflection #java-interop #nondeterminism
