@@ -45,6 +45,8 @@ pub struct RenderNode {
     pub image_position: u8,
     /// Pixel size of that image, if the model holds it.
     pub image_size: Option<(u32, u32)>,
+    /// Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
+    pub ghost: bool,
 }
 
 /// Pixel size from a PNG, GIF or JPEG header.
@@ -93,6 +95,8 @@ pub struct RenderConnection {
     pub directed: bool,
     /// Influence strength label (`+`, `++`, …).
     pub strength: Option<String>,
+    /// Its relationship or one of its ends is not allowed by the viewpoint.
+    pub ghost: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -223,6 +227,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 image: images(o, element.copied()),
                 image_position: attr(&o.common, "imagePosition").and_then(|v| v.parse().ok()).unwrap_or(2),
                 image_size: None,
+                ghost: false,
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
@@ -270,7 +275,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         }
     }
 
-    let connections = pending
+    let connections: Vec<RenderConnection> = pending
         .into_iter()
         .filter(|c| !hidden.contains(c.common.id.as_str()))
         .filter_map(|c| {
@@ -310,12 +315,22 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 access_type: rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0),
                 directed: rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true"),
                 strength: rel.and_then(|r| attr(&r.common, "strength")),
+                ghost: false,
             })
         })
         .collect();
 
+    // Viewpoint ghosting (`ViewpointManager.isAllowedDiagramModelComponent`).
+    let viewpoint = diagram.viewpoint.as_deref().unwrap_or("");
     for n in &mut nodes {
         n.image_size = n.image.as_ref().and_then(|p| model.images.get(p)).and_then(|b| image_size(b));
+        n.ghost = n.element_kind.as_deref().is_some_and(|k| !crate::viewpoints::is_allowed(viewpoint, k));
+    }
+    let ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
+    let mut connections = connections;
+    for c in connections.iter_mut() {
+        let kind_ok = c.relationship_kind.as_deref().map_or(true, |k| crate::viewpoints::is_allowed(viewpoint, k));
+        c.ghost = c.relationship_kind.is_some() && (!kind_ok || ghosted.contains(&c.source_id) || ghosted.contains(&c.target_id));
     }
 
     RenderView {

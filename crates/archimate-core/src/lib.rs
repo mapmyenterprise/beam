@@ -15,6 +15,7 @@ pub mod query;
 pub mod rules;
 pub mod script;
 pub mod view;
+pub mod viewpoints;
 pub mod xml;
 
 mod io;

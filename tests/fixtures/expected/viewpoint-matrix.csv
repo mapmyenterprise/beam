@@ -1,0 +1,1873 @@
+viewpoint,name,type,allowed
+,None,access-relationship,true
+,None,aggregation-relationship,true
+,None,application-collaboration,true
+,None,application-component,true
+,None,application-event,true
+,None,application-function,true
+,None,application-interaction,true
+,None,application-interface,true
+,None,application-process,true
+,None,application-service,true
+,None,artifact,true
+,None,assessment,true
+,None,assignment-relationship,true
+,None,association-relationship,true
+,None,business-actor,true
+,None,business-collaboration,true
+,None,business-event,true
+,None,business-function,true
+,None,business-interaction,true
+,None,business-interface,true
+,None,business-object,true
+,None,business-process,true
+,None,business-role,true
+,None,business-service,true
+,None,capability,true
+,None,communication-network,true
+,None,composition-relationship,true
+,None,constraint,true
+,None,contract,true
+,None,course-of-action,true
+,None,data-object,true
+,None,deliverable,true
+,None,device,true
+,None,distribution-network,true
+,None,driver,true
+,None,equipment,true
+,None,facility,true
+,None,flow-relationship,true
+,None,gap,true
+,None,goal,true
+,None,grouping,true
+,None,implementation-event,true
+,None,influence-relationship,true
+,None,junction,true
+,None,location,true
+,None,material,true
+,None,meaning,true
+,None,node,true
+,None,outcome,true
+,None,path,true
+,None,plateau,true
+,None,principle,true
+,None,product,true
+,None,realization-relationship,true
+,None,representation,true
+,None,requirement,true
+,None,resource,true
+,None,serving-relationship,true
+,None,specialization-relationship,true
+,None,stakeholder,true
+,None,system-software,true
+,None,technology-collaboration,true
+,None,technology-event,true
+,None,technology-function,true
+,None,technology-interaction,true
+,None,technology-interface,true
+,None,technology-process,true
+,None,technology-service,true
+,None,triggering-relationship,true
+,None,value,true
+,None,value-stream,true
+,None,work-package,true
+application_cooperation,Application Cooperation,access-relationship,true
+application_cooperation,Application Cooperation,aggregation-relationship,true
+application_cooperation,Application Cooperation,application-collaboration,true
+application_cooperation,Application Cooperation,application-component,true
+application_cooperation,Application Cooperation,application-event,true
+application_cooperation,Application Cooperation,application-function,true
+application_cooperation,Application Cooperation,application-interaction,true
+application_cooperation,Application Cooperation,application-interface,true
+application_cooperation,Application Cooperation,application-process,true
+application_cooperation,Application Cooperation,application-service,true
+application_cooperation,Application Cooperation,artifact,false
+application_cooperation,Application Cooperation,assessment,false
+application_cooperation,Application Cooperation,assignment-relationship,true
+application_cooperation,Application Cooperation,association-relationship,true
+application_cooperation,Application Cooperation,business-actor,false
+application_cooperation,Application Cooperation,business-collaboration,false
+application_cooperation,Application Cooperation,business-event,false
+application_cooperation,Application Cooperation,business-function,false
+application_cooperation,Application Cooperation,business-interaction,false
+application_cooperation,Application Cooperation,business-interface,false
+application_cooperation,Application Cooperation,business-object,false
+application_cooperation,Application Cooperation,business-process,false
+application_cooperation,Application Cooperation,business-role,false
+application_cooperation,Application Cooperation,business-service,false
+application_cooperation,Application Cooperation,capability,false
+application_cooperation,Application Cooperation,communication-network,false
+application_cooperation,Application Cooperation,composition-relationship,true
+application_cooperation,Application Cooperation,constraint,false
+application_cooperation,Application Cooperation,contract,false
+application_cooperation,Application Cooperation,course-of-action,false
+application_cooperation,Application Cooperation,data-object,true
+application_cooperation,Application Cooperation,deliverable,false
+application_cooperation,Application Cooperation,device,false
+application_cooperation,Application Cooperation,distribution-network,false
+application_cooperation,Application Cooperation,driver,false
+application_cooperation,Application Cooperation,equipment,false
+application_cooperation,Application Cooperation,facility,false
+application_cooperation,Application Cooperation,flow-relationship,true
+application_cooperation,Application Cooperation,gap,false
+application_cooperation,Application Cooperation,goal,false
+application_cooperation,Application Cooperation,grouping,true
+application_cooperation,Application Cooperation,implementation-event,false
+application_cooperation,Application Cooperation,influence-relationship,true
+application_cooperation,Application Cooperation,junction,true
+application_cooperation,Application Cooperation,location,true
+application_cooperation,Application Cooperation,material,false
+application_cooperation,Application Cooperation,meaning,false
+application_cooperation,Application Cooperation,node,false
+application_cooperation,Application Cooperation,outcome,false
+application_cooperation,Application Cooperation,path,false
+application_cooperation,Application Cooperation,plateau,false
+application_cooperation,Application Cooperation,principle,false
+application_cooperation,Application Cooperation,product,false
+application_cooperation,Application Cooperation,realization-relationship,true
+application_cooperation,Application Cooperation,representation,false
+application_cooperation,Application Cooperation,requirement,false
+application_cooperation,Application Cooperation,resource,false
+application_cooperation,Application Cooperation,serving-relationship,true
+application_cooperation,Application Cooperation,specialization-relationship,true
+application_cooperation,Application Cooperation,stakeholder,false
+application_cooperation,Application Cooperation,system-software,false
+application_cooperation,Application Cooperation,technology-collaboration,false
+application_cooperation,Application Cooperation,technology-event,false
+application_cooperation,Application Cooperation,technology-function,false
+application_cooperation,Application Cooperation,technology-interaction,false
+application_cooperation,Application Cooperation,technology-interface,false
+application_cooperation,Application Cooperation,technology-process,false
+application_cooperation,Application Cooperation,technology-service,false
+application_cooperation,Application Cooperation,triggering-relationship,true
+application_cooperation,Application Cooperation,value,false
+application_cooperation,Application Cooperation,value-stream,false
+application_cooperation,Application Cooperation,work-package,false
+application_structure,Application Structure,access-relationship,true
+application_structure,Application Structure,aggregation-relationship,true
+application_structure,Application Structure,application-collaboration,true
+application_structure,Application Structure,application-component,true
+application_structure,Application Structure,application-event,false
+application_structure,Application Structure,application-function,false
+application_structure,Application Structure,application-interaction,false
+application_structure,Application Structure,application-interface,true
+application_structure,Application Structure,application-process,false
+application_structure,Application Structure,application-service,false
+application_structure,Application Structure,artifact,false
+application_structure,Application Structure,assessment,false
+application_structure,Application Structure,assignment-relationship,true
+application_structure,Application Structure,association-relationship,true
+application_structure,Application Structure,business-actor,false
+application_structure,Application Structure,business-collaboration,false
+application_structure,Application Structure,business-event,false
+application_structure,Application Structure,business-function,false
+application_structure,Application Structure,business-interaction,false
+application_structure,Application Structure,business-interface,false
+application_structure,Application Structure,business-object,false
+application_structure,Application Structure,business-process,false
+application_structure,Application Structure,business-role,false
+application_structure,Application Structure,business-service,false
+application_structure,Application Structure,capability,false
+application_structure,Application Structure,communication-network,false
+application_structure,Application Structure,composition-relationship,true
+application_structure,Application Structure,constraint,false
+application_structure,Application Structure,contract,false
+application_structure,Application Structure,course-of-action,false
+application_structure,Application Structure,data-object,true
+application_structure,Application Structure,deliverable,false
+application_structure,Application Structure,device,false
+application_structure,Application Structure,distribution-network,false
+application_structure,Application Structure,driver,false
+application_structure,Application Structure,equipment,false
+application_structure,Application Structure,facility,false
+application_structure,Application Structure,flow-relationship,true
+application_structure,Application Structure,gap,false
+application_structure,Application Structure,goal,false
+application_structure,Application Structure,grouping,true
+application_structure,Application Structure,implementation-event,false
+application_structure,Application Structure,influence-relationship,true
+application_structure,Application Structure,junction,true
+application_structure,Application Structure,location,false
+application_structure,Application Structure,material,false
+application_structure,Application Structure,meaning,false
+application_structure,Application Structure,node,false
+application_structure,Application Structure,outcome,false
+application_structure,Application Structure,path,false
+application_structure,Application Structure,plateau,false
+application_structure,Application Structure,principle,false
+application_structure,Application Structure,product,false
+application_structure,Application Structure,realization-relationship,true
+application_structure,Application Structure,representation,false
+application_structure,Application Structure,requirement,false
+application_structure,Application Structure,resource,false
+application_structure,Application Structure,serving-relationship,true
+application_structure,Application Structure,specialization-relationship,true
+application_structure,Application Structure,stakeholder,false
+application_structure,Application Structure,system-software,false
+application_structure,Application Structure,technology-collaboration,false
+application_structure,Application Structure,technology-event,false
+application_structure,Application Structure,technology-function,false
+application_structure,Application Structure,technology-interaction,false
+application_structure,Application Structure,technology-interface,false
+application_structure,Application Structure,technology-process,false
+application_structure,Application Structure,technology-service,false
+application_structure,Application Structure,triggering-relationship,true
+application_structure,Application Structure,value,false
+application_structure,Application Structure,value-stream,false
+application_structure,Application Structure,work-package,false
+application_usage,Application Usage,access-relationship,true
+application_usage,Application Usage,aggregation-relationship,true
+application_usage,Application Usage,application-collaboration,true
+application_usage,Application Usage,application-component,true
+application_usage,Application Usage,application-event,true
+application_usage,Application Usage,application-function,true
+application_usage,Application Usage,application-interaction,true
+application_usage,Application Usage,application-interface,true
+application_usage,Application Usage,application-process,true
+application_usage,Application Usage,application-service,true
+application_usage,Application Usage,artifact,false
+application_usage,Application Usage,assessment,false
+application_usage,Application Usage,assignment-relationship,true
+application_usage,Application Usage,association-relationship,true
+application_usage,Application Usage,business-actor,true
+application_usage,Application Usage,business-collaboration,true
+application_usage,Application Usage,business-event,true
+application_usage,Application Usage,business-function,true
+application_usage,Application Usage,business-interaction,true
+application_usage,Application Usage,business-interface,false
+application_usage,Application Usage,business-object,true
+application_usage,Application Usage,business-process,true
+application_usage,Application Usage,business-role,true
+application_usage,Application Usage,business-service,false
+application_usage,Application Usage,capability,false
+application_usage,Application Usage,communication-network,false
+application_usage,Application Usage,composition-relationship,true
+application_usage,Application Usage,constraint,false
+application_usage,Application Usage,contract,false
+application_usage,Application Usage,course-of-action,false
+application_usage,Application Usage,data-object,true
+application_usage,Application Usage,deliverable,false
+application_usage,Application Usage,device,false
+application_usage,Application Usage,distribution-network,false
+application_usage,Application Usage,driver,false
+application_usage,Application Usage,equipment,false
+application_usage,Application Usage,facility,false
+application_usage,Application Usage,flow-relationship,true
+application_usage,Application Usage,gap,false
+application_usage,Application Usage,goal,false
+application_usage,Application Usage,grouping,true
+application_usage,Application Usage,implementation-event,false
+application_usage,Application Usage,influence-relationship,true
+application_usage,Application Usage,junction,true
+application_usage,Application Usage,location,false
+application_usage,Application Usage,material,false
+application_usage,Application Usage,meaning,false
+application_usage,Application Usage,node,false
+application_usage,Application Usage,outcome,false
+application_usage,Application Usage,path,false
+application_usage,Application Usage,plateau,false
+application_usage,Application Usage,principle,false
+application_usage,Application Usage,product,false
+application_usage,Application Usage,realization-relationship,true
+application_usage,Application Usage,representation,false
+application_usage,Application Usage,requirement,false
+application_usage,Application Usage,resource,false
+application_usage,Application Usage,serving-relationship,true
+application_usage,Application Usage,specialization-relationship,true
+application_usage,Application Usage,stakeholder,false
+application_usage,Application Usage,system-software,false
+application_usage,Application Usage,technology-collaboration,false
+application_usage,Application Usage,technology-event,false
+application_usage,Application Usage,technology-function,false
+application_usage,Application Usage,technology-interaction,false
+application_usage,Application Usage,technology-interface,false
+application_usage,Application Usage,technology-process,false
+application_usage,Application Usage,technology-service,false
+application_usage,Application Usage,triggering-relationship,true
+application_usage,Application Usage,value,false
+application_usage,Application Usage,value-stream,false
+application_usage,Application Usage,work-package,false
+business_process_cooperation,Business Process Cooperation,access-relationship,true
+business_process_cooperation,Business Process Cooperation,aggregation-relationship,true
+business_process_cooperation,Business Process Cooperation,application-collaboration,true
+business_process_cooperation,Business Process Cooperation,application-component,true
+business_process_cooperation,Business Process Cooperation,application-event,true
+business_process_cooperation,Business Process Cooperation,application-function,true
+business_process_cooperation,Business Process Cooperation,application-interaction,true
+business_process_cooperation,Business Process Cooperation,application-interface,true
+business_process_cooperation,Business Process Cooperation,application-process,true
+business_process_cooperation,Business Process Cooperation,application-service,true
+business_process_cooperation,Business Process Cooperation,artifact,false
+business_process_cooperation,Business Process Cooperation,assessment,false
+business_process_cooperation,Business Process Cooperation,assignment-relationship,true
+business_process_cooperation,Business Process Cooperation,association-relationship,true
+business_process_cooperation,Business Process Cooperation,business-actor,true
+business_process_cooperation,Business Process Cooperation,business-collaboration,true
+business_process_cooperation,Business Process Cooperation,business-event,true
+business_process_cooperation,Business Process Cooperation,business-function,true
+business_process_cooperation,Business Process Cooperation,business-interaction,true
+business_process_cooperation,Business Process Cooperation,business-interface,true
+business_process_cooperation,Business Process Cooperation,business-object,true
+business_process_cooperation,Business Process Cooperation,business-process,true
+business_process_cooperation,Business Process Cooperation,business-role,true
+business_process_cooperation,Business Process Cooperation,business-service,true
+business_process_cooperation,Business Process Cooperation,capability,false
+business_process_cooperation,Business Process Cooperation,communication-network,false
+business_process_cooperation,Business Process Cooperation,composition-relationship,true
+business_process_cooperation,Business Process Cooperation,constraint,false
+business_process_cooperation,Business Process Cooperation,contract,false
+business_process_cooperation,Business Process Cooperation,course-of-action,false
+business_process_cooperation,Business Process Cooperation,data-object,true
+business_process_cooperation,Business Process Cooperation,deliverable,false
+business_process_cooperation,Business Process Cooperation,device,false
+business_process_cooperation,Business Process Cooperation,distribution-network,false
+business_process_cooperation,Business Process Cooperation,driver,false
+business_process_cooperation,Business Process Cooperation,equipment,false
+business_process_cooperation,Business Process Cooperation,facility,false
+business_process_cooperation,Business Process Cooperation,flow-relationship,true
+business_process_cooperation,Business Process Cooperation,gap,false
+business_process_cooperation,Business Process Cooperation,goal,false
+business_process_cooperation,Business Process Cooperation,grouping,true
+business_process_cooperation,Business Process Cooperation,implementation-event,false
+business_process_cooperation,Business Process Cooperation,influence-relationship,true
+business_process_cooperation,Business Process Cooperation,junction,true
+business_process_cooperation,Business Process Cooperation,location,true
+business_process_cooperation,Business Process Cooperation,material,false
+business_process_cooperation,Business Process Cooperation,meaning,false
+business_process_cooperation,Business Process Cooperation,node,false
+business_process_cooperation,Business Process Cooperation,outcome,false
+business_process_cooperation,Business Process Cooperation,path,false
+business_process_cooperation,Business Process Cooperation,plateau,false
+business_process_cooperation,Business Process Cooperation,principle,false
+business_process_cooperation,Business Process Cooperation,product,false
+business_process_cooperation,Business Process Cooperation,realization-relationship,true
+business_process_cooperation,Business Process Cooperation,representation,true
+business_process_cooperation,Business Process Cooperation,requirement,false
+business_process_cooperation,Business Process Cooperation,resource,false
+business_process_cooperation,Business Process Cooperation,serving-relationship,true
+business_process_cooperation,Business Process Cooperation,specialization-relationship,true
+business_process_cooperation,Business Process Cooperation,stakeholder,false
+business_process_cooperation,Business Process Cooperation,system-software,false
+business_process_cooperation,Business Process Cooperation,technology-collaboration,false
+business_process_cooperation,Business Process Cooperation,technology-event,false
+business_process_cooperation,Business Process Cooperation,technology-function,false
+business_process_cooperation,Business Process Cooperation,technology-interaction,false
+business_process_cooperation,Business Process Cooperation,technology-interface,false
+business_process_cooperation,Business Process Cooperation,technology-process,false
+business_process_cooperation,Business Process Cooperation,technology-service,false
+business_process_cooperation,Business Process Cooperation,triggering-relationship,true
+business_process_cooperation,Business Process Cooperation,value,false
+business_process_cooperation,Business Process Cooperation,value-stream,false
+business_process_cooperation,Business Process Cooperation,work-package,false
+capability,Capability Map,access-relationship,true
+capability,Capability Map,aggregation-relationship,true
+capability,Capability Map,application-collaboration,false
+capability,Capability Map,application-component,false
+capability,Capability Map,application-event,false
+capability,Capability Map,application-function,false
+capability,Capability Map,application-interaction,false
+capability,Capability Map,application-interface,false
+capability,Capability Map,application-process,false
+capability,Capability Map,application-service,false
+capability,Capability Map,artifact,false
+capability,Capability Map,assessment,false
+capability,Capability Map,assignment-relationship,true
+capability,Capability Map,association-relationship,true
+capability,Capability Map,business-actor,false
+capability,Capability Map,business-collaboration,false
+capability,Capability Map,business-event,false
+capability,Capability Map,business-function,false
+capability,Capability Map,business-interaction,false
+capability,Capability Map,business-interface,false
+capability,Capability Map,business-object,false
+capability,Capability Map,business-process,false
+capability,Capability Map,business-role,false
+capability,Capability Map,business-service,false
+capability,Capability Map,capability,true
+capability,Capability Map,communication-network,false
+capability,Capability Map,composition-relationship,true
+capability,Capability Map,constraint,false
+capability,Capability Map,contract,false
+capability,Capability Map,course-of-action,false
+capability,Capability Map,data-object,false
+capability,Capability Map,deliverable,false
+capability,Capability Map,device,false
+capability,Capability Map,distribution-network,false
+capability,Capability Map,driver,false
+capability,Capability Map,equipment,false
+capability,Capability Map,facility,false
+capability,Capability Map,flow-relationship,true
+capability,Capability Map,gap,false
+capability,Capability Map,goal,false
+capability,Capability Map,grouping,true
+capability,Capability Map,implementation-event,false
+capability,Capability Map,influence-relationship,true
+capability,Capability Map,junction,true
+capability,Capability Map,location,false
+capability,Capability Map,material,false
+capability,Capability Map,meaning,false
+capability,Capability Map,node,false
+capability,Capability Map,outcome,true
+capability,Capability Map,path,false
+capability,Capability Map,plateau,false
+capability,Capability Map,principle,false
+capability,Capability Map,product,false
+capability,Capability Map,realization-relationship,true
+capability,Capability Map,representation,false
+capability,Capability Map,requirement,false
+capability,Capability Map,resource,true
+capability,Capability Map,serving-relationship,true
+capability,Capability Map,specialization-relationship,true
+capability,Capability Map,stakeholder,false
+capability,Capability Map,system-software,false
+capability,Capability Map,technology-collaboration,false
+capability,Capability Map,technology-event,false
+capability,Capability Map,technology-function,false
+capability,Capability Map,technology-interaction,false
+capability,Capability Map,technology-interface,false
+capability,Capability Map,technology-process,false
+capability,Capability Map,technology-service,false
+capability,Capability Map,triggering-relationship,true
+capability,Capability Map,value,false
+capability,Capability Map,value-stream,false
+capability,Capability Map,work-package,false
+goal_realization,Goal Realization,access-relationship,true
+goal_realization,Goal Realization,aggregation-relationship,true
+goal_realization,Goal Realization,application-collaboration,false
+goal_realization,Goal Realization,application-component,false
+goal_realization,Goal Realization,application-event,false
+goal_realization,Goal Realization,application-function,false
+goal_realization,Goal Realization,application-interaction,false
+goal_realization,Goal Realization,application-interface,false
+goal_realization,Goal Realization,application-process,false
+goal_realization,Goal Realization,application-service,false
+goal_realization,Goal Realization,artifact,false
+goal_realization,Goal Realization,assessment,false
+goal_realization,Goal Realization,assignment-relationship,true
+goal_realization,Goal Realization,association-relationship,true
+goal_realization,Goal Realization,business-actor,false
+goal_realization,Goal Realization,business-collaboration,false
+goal_realization,Goal Realization,business-event,false
+goal_realization,Goal Realization,business-function,false
+goal_realization,Goal Realization,business-interaction,false
+goal_realization,Goal Realization,business-interface,false
+goal_realization,Goal Realization,business-object,false
+goal_realization,Goal Realization,business-process,false
+goal_realization,Goal Realization,business-role,false
+goal_realization,Goal Realization,business-service,false
+goal_realization,Goal Realization,capability,false
+goal_realization,Goal Realization,communication-network,false
+goal_realization,Goal Realization,composition-relationship,true
+goal_realization,Goal Realization,constraint,true
+goal_realization,Goal Realization,contract,false
+goal_realization,Goal Realization,course-of-action,false
+goal_realization,Goal Realization,data-object,false
+goal_realization,Goal Realization,deliverable,false
+goal_realization,Goal Realization,device,false
+goal_realization,Goal Realization,distribution-network,false
+goal_realization,Goal Realization,driver,false
+goal_realization,Goal Realization,equipment,false
+goal_realization,Goal Realization,facility,false
+goal_realization,Goal Realization,flow-relationship,true
+goal_realization,Goal Realization,gap,false
+goal_realization,Goal Realization,goal,true
+goal_realization,Goal Realization,grouping,true
+goal_realization,Goal Realization,implementation-event,false
+goal_realization,Goal Realization,influence-relationship,true
+goal_realization,Goal Realization,junction,true
+goal_realization,Goal Realization,location,false
+goal_realization,Goal Realization,material,false
+goal_realization,Goal Realization,meaning,false
+goal_realization,Goal Realization,node,false
+goal_realization,Goal Realization,outcome,true
+goal_realization,Goal Realization,path,false
+goal_realization,Goal Realization,plateau,false
+goal_realization,Goal Realization,principle,true
+goal_realization,Goal Realization,product,false
+goal_realization,Goal Realization,realization-relationship,true
+goal_realization,Goal Realization,representation,false
+goal_realization,Goal Realization,requirement,true
+goal_realization,Goal Realization,resource,false
+goal_realization,Goal Realization,serving-relationship,true
+goal_realization,Goal Realization,specialization-relationship,true
+goal_realization,Goal Realization,stakeholder,false
+goal_realization,Goal Realization,system-software,false
+goal_realization,Goal Realization,technology-collaboration,false
+goal_realization,Goal Realization,technology-event,false
+goal_realization,Goal Realization,technology-function,false
+goal_realization,Goal Realization,technology-interaction,false
+goal_realization,Goal Realization,technology-interface,false
+goal_realization,Goal Realization,technology-process,false
+goal_realization,Goal Realization,technology-service,false
+goal_realization,Goal Realization,triggering-relationship,true
+goal_realization,Goal Realization,value,false
+goal_realization,Goal Realization,value-stream,false
+goal_realization,Goal Realization,work-package,false
+implementation_deployment,Implementation and Deployment,access-relationship,true
+implementation_deployment,Implementation and Deployment,aggregation-relationship,true
+implementation_deployment,Implementation and Deployment,application-collaboration,true
+implementation_deployment,Implementation and Deployment,application-component,true
+implementation_deployment,Implementation and Deployment,application-event,true
+implementation_deployment,Implementation and Deployment,application-function,true
+implementation_deployment,Implementation and Deployment,application-interaction,true
+implementation_deployment,Implementation and Deployment,application-interface,true
+implementation_deployment,Implementation and Deployment,application-process,true
+implementation_deployment,Implementation and Deployment,application-service,true
+implementation_deployment,Implementation and Deployment,artifact,true
+implementation_deployment,Implementation and Deployment,assessment,false
+implementation_deployment,Implementation and Deployment,assignment-relationship,true
+implementation_deployment,Implementation and Deployment,association-relationship,true
+implementation_deployment,Implementation and Deployment,business-actor,false
+implementation_deployment,Implementation and Deployment,business-collaboration,false
+implementation_deployment,Implementation and Deployment,business-event,false
+implementation_deployment,Implementation and Deployment,business-function,false
+implementation_deployment,Implementation and Deployment,business-interaction,false
+implementation_deployment,Implementation and Deployment,business-interface,false
+implementation_deployment,Implementation and Deployment,business-object,false
+implementation_deployment,Implementation and Deployment,business-process,false
+implementation_deployment,Implementation and Deployment,business-role,false
+implementation_deployment,Implementation and Deployment,business-service,false
+implementation_deployment,Implementation and Deployment,capability,false
+implementation_deployment,Implementation and Deployment,communication-network,false
+implementation_deployment,Implementation and Deployment,composition-relationship,true
+implementation_deployment,Implementation and Deployment,constraint,false
+implementation_deployment,Implementation and Deployment,contract,false
+implementation_deployment,Implementation and Deployment,course-of-action,false
+implementation_deployment,Implementation and Deployment,data-object,true
+implementation_deployment,Implementation and Deployment,deliverable,false
+implementation_deployment,Implementation and Deployment,device,false
+implementation_deployment,Implementation and Deployment,distribution-network,false
+implementation_deployment,Implementation and Deployment,driver,false
+implementation_deployment,Implementation and Deployment,equipment,false
+implementation_deployment,Implementation and Deployment,facility,false
+implementation_deployment,Implementation and Deployment,flow-relationship,true
+implementation_deployment,Implementation and Deployment,gap,false
+implementation_deployment,Implementation and Deployment,goal,false
+implementation_deployment,Implementation and Deployment,grouping,true
+implementation_deployment,Implementation and Deployment,implementation-event,false
+implementation_deployment,Implementation and Deployment,influence-relationship,true
+implementation_deployment,Implementation and Deployment,junction,true
+implementation_deployment,Implementation and Deployment,location,false
+implementation_deployment,Implementation and Deployment,material,false
+implementation_deployment,Implementation and Deployment,meaning,false
+implementation_deployment,Implementation and Deployment,node,false
+implementation_deployment,Implementation and Deployment,outcome,false
+implementation_deployment,Implementation and Deployment,path,true
+implementation_deployment,Implementation and Deployment,plateau,false
+implementation_deployment,Implementation and Deployment,principle,false
+implementation_deployment,Implementation and Deployment,product,false
+implementation_deployment,Implementation and Deployment,realization-relationship,true
+implementation_deployment,Implementation and Deployment,representation,false
+implementation_deployment,Implementation and Deployment,requirement,false
+implementation_deployment,Implementation and Deployment,resource,false
+implementation_deployment,Implementation and Deployment,serving-relationship,true
+implementation_deployment,Implementation and Deployment,specialization-relationship,true
+implementation_deployment,Implementation and Deployment,stakeholder,false
+implementation_deployment,Implementation and Deployment,system-software,true
+implementation_deployment,Implementation and Deployment,technology-collaboration,false
+implementation_deployment,Implementation and Deployment,technology-event,false
+implementation_deployment,Implementation and Deployment,technology-function,true
+implementation_deployment,Implementation and Deployment,technology-interaction,true
+implementation_deployment,Implementation and Deployment,technology-interface,true
+implementation_deployment,Implementation and Deployment,technology-process,true
+implementation_deployment,Implementation and Deployment,technology-service,true
+implementation_deployment,Implementation and Deployment,triggering-relationship,true
+implementation_deployment,Implementation and Deployment,value,false
+implementation_deployment,Implementation and Deployment,value-stream,false
+implementation_deployment,Implementation and Deployment,work-package,false
+implementation_migration,Implementation and Migration,access-relationship,true
+implementation_migration,Implementation and Migration,aggregation-relationship,true
+implementation_migration,Implementation and Migration,application-collaboration,true
+implementation_migration,Implementation and Migration,application-component,true
+implementation_migration,Implementation and Migration,application-event,true
+implementation_migration,Implementation and Migration,application-function,true
+implementation_migration,Implementation and Migration,application-interaction,true
+implementation_migration,Implementation and Migration,application-interface,true
+implementation_migration,Implementation and Migration,application-process,true
+implementation_migration,Implementation and Migration,application-service,true
+implementation_migration,Implementation and Migration,artifact,true
+implementation_migration,Implementation and Migration,assessment,false
+implementation_migration,Implementation and Migration,assignment-relationship,true
+implementation_migration,Implementation and Migration,association-relationship,true
+implementation_migration,Implementation and Migration,business-actor,true
+implementation_migration,Implementation and Migration,business-collaboration,true
+implementation_migration,Implementation and Migration,business-event,true
+implementation_migration,Implementation and Migration,business-function,true
+implementation_migration,Implementation and Migration,business-interaction,true
+implementation_migration,Implementation and Migration,business-interface,true
+implementation_migration,Implementation and Migration,business-object,true
+implementation_migration,Implementation and Migration,business-process,true
+implementation_migration,Implementation and Migration,business-role,true
+implementation_migration,Implementation and Migration,business-service,true
+implementation_migration,Implementation and Migration,capability,false
+implementation_migration,Implementation and Migration,communication-network,true
+implementation_migration,Implementation and Migration,composition-relationship,true
+implementation_migration,Implementation and Migration,constraint,true
+implementation_migration,Implementation and Migration,contract,true
+implementation_migration,Implementation and Migration,course-of-action,false
+implementation_migration,Implementation and Migration,data-object,true
+implementation_migration,Implementation and Migration,deliverable,true
+implementation_migration,Implementation and Migration,device,true
+implementation_migration,Implementation and Migration,distribution-network,false
+implementation_migration,Implementation and Migration,driver,false
+implementation_migration,Implementation and Migration,equipment,false
+implementation_migration,Implementation and Migration,facility,false
+implementation_migration,Implementation and Migration,flow-relationship,true
+implementation_migration,Implementation and Migration,gap,true
+implementation_migration,Implementation and Migration,goal,true
+implementation_migration,Implementation and Migration,grouping,true
+implementation_migration,Implementation and Migration,implementation-event,true
+implementation_migration,Implementation and Migration,influence-relationship,true
+implementation_migration,Implementation and Migration,junction,true
+implementation_migration,Implementation and Migration,location,true
+implementation_migration,Implementation and Migration,material,false
+implementation_migration,Implementation and Migration,meaning,false
+implementation_migration,Implementation and Migration,node,true
+implementation_migration,Implementation and Migration,outcome,false
+implementation_migration,Implementation and Migration,path,true
+implementation_migration,Implementation and Migration,plateau,true
+implementation_migration,Implementation and Migration,principle,false
+implementation_migration,Implementation and Migration,product,true
+implementation_migration,Implementation and Migration,realization-relationship,true
+implementation_migration,Implementation and Migration,representation,true
+implementation_migration,Implementation and Migration,requirement,true
+implementation_migration,Implementation and Migration,resource,false
+implementation_migration,Implementation and Migration,serving-relationship,true
+implementation_migration,Implementation and Migration,specialization-relationship,true
+implementation_migration,Implementation and Migration,stakeholder,false
+implementation_migration,Implementation and Migration,system-software,true
+implementation_migration,Implementation and Migration,technology-collaboration,true
+implementation_migration,Implementation and Migration,technology-event,true
+implementation_migration,Implementation and Migration,technology-function,true
+implementation_migration,Implementation and Migration,technology-interaction,true
+implementation_migration,Implementation and Migration,technology-interface,true
+implementation_migration,Implementation and Migration,technology-process,true
+implementation_migration,Implementation and Migration,technology-service,true
+implementation_migration,Implementation and Migration,triggering-relationship,true
+implementation_migration,Implementation and Migration,value,false
+implementation_migration,Implementation and Migration,value-stream,false
+implementation_migration,Implementation and Migration,work-package,true
+information_structure,Information Structure,access-relationship,true
+information_structure,Information Structure,aggregation-relationship,true
+information_structure,Information Structure,application-collaboration,false
+information_structure,Information Structure,application-component,false
+information_structure,Information Structure,application-event,false
+information_structure,Information Structure,application-function,false
+information_structure,Information Structure,application-interaction,false
+information_structure,Information Structure,application-interface,false
+information_structure,Information Structure,application-process,false
+information_structure,Information Structure,application-service,false
+information_structure,Information Structure,artifact,true
+information_structure,Information Structure,assessment,false
+information_structure,Information Structure,assignment-relationship,true
+information_structure,Information Structure,association-relationship,true
+information_structure,Information Structure,business-actor,false
+information_structure,Information Structure,business-collaboration,false
+information_structure,Information Structure,business-event,false
+information_structure,Information Structure,business-function,false
+information_structure,Information Structure,business-interaction,false
+information_structure,Information Structure,business-interface,false
+information_structure,Information Structure,business-object,true
+information_structure,Information Structure,business-process,false
+information_structure,Information Structure,business-role,false
+information_structure,Information Structure,business-service,false
+information_structure,Information Structure,capability,false
+information_structure,Information Structure,communication-network,false
+information_structure,Information Structure,composition-relationship,true
+information_structure,Information Structure,constraint,false
+information_structure,Information Structure,contract,false
+information_structure,Information Structure,course-of-action,false
+information_structure,Information Structure,data-object,true
+information_structure,Information Structure,deliverable,false
+information_structure,Information Structure,device,false
+information_structure,Information Structure,distribution-network,false
+information_structure,Information Structure,driver,false
+information_structure,Information Structure,equipment,false
+information_structure,Information Structure,facility,false
+information_structure,Information Structure,flow-relationship,true
+information_structure,Information Structure,gap,false
+information_structure,Information Structure,goal,false
+information_structure,Information Structure,grouping,true
+information_structure,Information Structure,implementation-event,false
+information_structure,Information Structure,influence-relationship,true
+information_structure,Information Structure,junction,true
+information_structure,Information Structure,location,false
+information_structure,Information Structure,material,false
+information_structure,Information Structure,meaning,true
+information_structure,Information Structure,node,false
+information_structure,Information Structure,outcome,false
+information_structure,Information Structure,path,false
+information_structure,Information Structure,plateau,false
+information_structure,Information Structure,principle,false
+information_structure,Information Structure,product,false
+information_structure,Information Structure,realization-relationship,true
+information_structure,Information Structure,representation,true
+information_structure,Information Structure,requirement,false
+information_structure,Information Structure,resource,false
+information_structure,Information Structure,serving-relationship,true
+information_structure,Information Structure,specialization-relationship,true
+information_structure,Information Structure,stakeholder,false
+information_structure,Information Structure,system-software,false
+information_structure,Information Structure,technology-collaboration,false
+information_structure,Information Structure,technology-event,false
+information_structure,Information Structure,technology-function,false
+information_structure,Information Structure,technology-interaction,false
+information_structure,Information Structure,technology-interface,false
+information_structure,Information Structure,technology-process,false
+information_structure,Information Structure,technology-service,false
+information_structure,Information Structure,triggering-relationship,true
+information_structure,Information Structure,value,false
+information_structure,Information Structure,value-stream,false
+information_structure,Information Structure,work-package,false
+layered,Layered,access-relationship,true
+layered,Layered,aggregation-relationship,true
+layered,Layered,application-collaboration,true
+layered,Layered,application-component,true
+layered,Layered,application-event,true
+layered,Layered,application-function,true
+layered,Layered,application-interaction,true
+layered,Layered,application-interface,true
+layered,Layered,application-process,true
+layered,Layered,application-service,true
+layered,Layered,artifact,true
+layered,Layered,assessment,true
+layered,Layered,assignment-relationship,true
+layered,Layered,association-relationship,true
+layered,Layered,business-actor,true
+layered,Layered,business-collaboration,true
+layered,Layered,business-event,true
+layered,Layered,business-function,true
+layered,Layered,business-interaction,true
+layered,Layered,business-interface,true
+layered,Layered,business-object,true
+layered,Layered,business-process,true
+layered,Layered,business-role,true
+layered,Layered,business-service,true
+layered,Layered,capability,true
+layered,Layered,communication-network,true
+layered,Layered,composition-relationship,true
+layered,Layered,constraint,true
+layered,Layered,contract,true
+layered,Layered,course-of-action,true
+layered,Layered,data-object,true
+layered,Layered,deliverable,true
+layered,Layered,device,true
+layered,Layered,distribution-network,true
+layered,Layered,driver,true
+layered,Layered,equipment,true
+layered,Layered,facility,true
+layered,Layered,flow-relationship,true
+layered,Layered,gap,true
+layered,Layered,goal,true
+layered,Layered,grouping,true
+layered,Layered,implementation-event,true
+layered,Layered,influence-relationship,true
+layered,Layered,junction,true
+layered,Layered,location,true
+layered,Layered,material,true
+layered,Layered,meaning,true
+layered,Layered,node,true
+layered,Layered,outcome,true
+layered,Layered,path,true
+layered,Layered,plateau,true
+layered,Layered,principle,true
+layered,Layered,product,true
+layered,Layered,realization-relationship,true
+layered,Layered,representation,true
+layered,Layered,requirement,true
+layered,Layered,resource,true
+layered,Layered,serving-relationship,true
+layered,Layered,specialization-relationship,true
+layered,Layered,stakeholder,true
+layered,Layered,system-software,true
+layered,Layered,technology-collaboration,true
+layered,Layered,technology-event,true
+layered,Layered,technology-function,true
+layered,Layered,technology-interaction,true
+layered,Layered,technology-interface,true
+layered,Layered,technology-process,true
+layered,Layered,technology-service,true
+layered,Layered,triggering-relationship,true
+layered,Layered,value,true
+layered,Layered,value-stream,true
+layered,Layered,work-package,true
+migration,Migration,access-relationship,true
+migration,Migration,aggregation-relationship,true
+migration,Migration,application-collaboration,false
+migration,Migration,application-component,false
+migration,Migration,application-event,false
+migration,Migration,application-function,false
+migration,Migration,application-interaction,false
+migration,Migration,application-interface,false
+migration,Migration,application-process,false
+migration,Migration,application-service,false
+migration,Migration,artifact,false
+migration,Migration,assessment,false
+migration,Migration,assignment-relationship,true
+migration,Migration,association-relationship,true
+migration,Migration,business-actor,false
+migration,Migration,business-collaboration,false
+migration,Migration,business-event,false
+migration,Migration,business-function,false
+migration,Migration,business-interaction,false
+migration,Migration,business-interface,false
+migration,Migration,business-object,false
+migration,Migration,business-process,false
+migration,Migration,business-role,false
+migration,Migration,business-service,false
+migration,Migration,capability,false
+migration,Migration,communication-network,false
+migration,Migration,composition-relationship,true
+migration,Migration,constraint,false
+migration,Migration,contract,false
+migration,Migration,course-of-action,false
+migration,Migration,data-object,false
+migration,Migration,deliverable,false
+migration,Migration,device,false
+migration,Migration,distribution-network,false
+migration,Migration,driver,false
+migration,Migration,equipment,false
+migration,Migration,facility,false
+migration,Migration,flow-relationship,true
+migration,Migration,gap,true
+migration,Migration,goal,false
+migration,Migration,grouping,true
+migration,Migration,implementation-event,false
+migration,Migration,influence-relationship,true
+migration,Migration,junction,true
+migration,Migration,location,false
+migration,Migration,material,false
+migration,Migration,meaning,false
+migration,Migration,node,false
+migration,Migration,outcome,false
+migration,Migration,path,false
+migration,Migration,plateau,true
+migration,Migration,principle,false
+migration,Migration,product,false
+migration,Migration,realization-relationship,true
+migration,Migration,representation,false
+migration,Migration,requirement,false
+migration,Migration,resource,false
+migration,Migration,serving-relationship,true
+migration,Migration,specialization-relationship,true
+migration,Migration,stakeholder,false
+migration,Migration,system-software,false
+migration,Migration,technology-collaboration,false
+migration,Migration,technology-event,false
+migration,Migration,technology-function,false
+migration,Migration,technology-interaction,false
+migration,Migration,technology-interface,false
+migration,Migration,technology-process,false
+migration,Migration,technology-service,false
+migration,Migration,triggering-relationship,true
+migration,Migration,value,false
+migration,Migration,value-stream,false
+migration,Migration,work-package,false
+motivation,Motivation,access-relationship,true
+motivation,Motivation,aggregation-relationship,true
+motivation,Motivation,application-collaboration,false
+motivation,Motivation,application-component,false
+motivation,Motivation,application-event,false
+motivation,Motivation,application-function,false
+motivation,Motivation,application-interaction,false
+motivation,Motivation,application-interface,false
+motivation,Motivation,application-process,false
+motivation,Motivation,application-service,false
+motivation,Motivation,artifact,false
+motivation,Motivation,assessment,true
+motivation,Motivation,assignment-relationship,true
+motivation,Motivation,association-relationship,true
+motivation,Motivation,business-actor,false
+motivation,Motivation,business-collaboration,false
+motivation,Motivation,business-event,false
+motivation,Motivation,business-function,false
+motivation,Motivation,business-interaction,false
+motivation,Motivation,business-interface,false
+motivation,Motivation,business-object,false
+motivation,Motivation,business-process,false
+motivation,Motivation,business-role,false
+motivation,Motivation,business-service,false
+motivation,Motivation,capability,false
+motivation,Motivation,communication-network,false
+motivation,Motivation,composition-relationship,true
+motivation,Motivation,constraint,true
+motivation,Motivation,contract,false
+motivation,Motivation,course-of-action,false
+motivation,Motivation,data-object,false
+motivation,Motivation,deliverable,false
+motivation,Motivation,device,false
+motivation,Motivation,distribution-network,false
+motivation,Motivation,driver,true
+motivation,Motivation,equipment,false
+motivation,Motivation,facility,false
+motivation,Motivation,flow-relationship,true
+motivation,Motivation,gap,false
+motivation,Motivation,goal,true
+motivation,Motivation,grouping,true
+motivation,Motivation,implementation-event,false
+motivation,Motivation,influence-relationship,true
+motivation,Motivation,junction,true
+motivation,Motivation,location,false
+motivation,Motivation,material,false
+motivation,Motivation,meaning,true
+motivation,Motivation,node,false
+motivation,Motivation,outcome,true
+motivation,Motivation,path,false
+motivation,Motivation,plateau,false
+motivation,Motivation,principle,true
+motivation,Motivation,product,false
+motivation,Motivation,realization-relationship,true
+motivation,Motivation,representation,false
+motivation,Motivation,requirement,true
+motivation,Motivation,resource,false
+motivation,Motivation,serving-relationship,true
+motivation,Motivation,specialization-relationship,true
+motivation,Motivation,stakeholder,true
+motivation,Motivation,system-software,false
+motivation,Motivation,technology-collaboration,false
+motivation,Motivation,technology-event,false
+motivation,Motivation,technology-function,false
+motivation,Motivation,technology-interaction,false
+motivation,Motivation,technology-interface,false
+motivation,Motivation,technology-process,false
+motivation,Motivation,technology-service,false
+motivation,Motivation,triggering-relationship,true
+motivation,Motivation,value,true
+motivation,Motivation,value-stream,false
+motivation,Motivation,work-package,false
+organization,Organization,access-relationship,true
+organization,Organization,aggregation-relationship,true
+organization,Organization,application-collaboration,false
+organization,Organization,application-component,false
+organization,Organization,application-event,false
+organization,Organization,application-function,false
+organization,Organization,application-interaction,false
+organization,Organization,application-interface,false
+organization,Organization,application-process,false
+organization,Organization,application-service,false
+organization,Organization,artifact,false
+organization,Organization,assessment,false
+organization,Organization,assignment-relationship,true
+organization,Organization,association-relationship,true
+organization,Organization,business-actor,true
+organization,Organization,business-collaboration,true
+organization,Organization,business-event,false
+organization,Organization,business-function,false
+organization,Organization,business-interaction,false
+organization,Organization,business-interface,true
+organization,Organization,business-object,false
+organization,Organization,business-process,false
+organization,Organization,business-role,true
+organization,Organization,business-service,false
+organization,Organization,capability,false
+organization,Organization,communication-network,false
+organization,Organization,composition-relationship,true
+organization,Organization,constraint,false
+organization,Organization,contract,false
+organization,Organization,course-of-action,false
+organization,Organization,data-object,false
+organization,Organization,deliverable,false
+organization,Organization,device,false
+organization,Organization,distribution-network,false
+organization,Organization,driver,false
+organization,Organization,equipment,false
+organization,Organization,facility,false
+organization,Organization,flow-relationship,true
+organization,Organization,gap,false
+organization,Organization,goal,false
+organization,Organization,grouping,true
+organization,Organization,implementation-event,false
+organization,Organization,influence-relationship,true
+organization,Organization,junction,true
+organization,Organization,location,true
+organization,Organization,material,false
+organization,Organization,meaning,false
+organization,Organization,node,false
+organization,Organization,outcome,false
+organization,Organization,path,false
+organization,Organization,plateau,false
+organization,Organization,principle,false
+organization,Organization,product,false
+organization,Organization,realization-relationship,true
+organization,Organization,representation,false
+organization,Organization,requirement,false
+organization,Organization,resource,false
+organization,Organization,serving-relationship,true
+organization,Organization,specialization-relationship,true
+organization,Organization,stakeholder,false
+organization,Organization,system-software,false
+organization,Organization,technology-collaboration,false
+organization,Organization,technology-event,false
+organization,Organization,technology-function,false
+organization,Organization,technology-interaction,false
+organization,Organization,technology-interface,false
+organization,Organization,technology-process,false
+organization,Organization,technology-service,false
+organization,Organization,triggering-relationship,true
+organization,Organization,value,false
+organization,Organization,value-stream,false
+organization,Organization,work-package,false
+outcome_realization,Outcome Realization,access-relationship,true
+outcome_realization,Outcome Realization,aggregation-relationship,true
+outcome_realization,Outcome Realization,application-collaboration,true
+outcome_realization,Outcome Realization,application-component,true
+outcome_realization,Outcome Realization,application-event,true
+outcome_realization,Outcome Realization,application-function,true
+outcome_realization,Outcome Realization,application-interaction,true
+outcome_realization,Outcome Realization,application-interface,true
+outcome_realization,Outcome Realization,application-process,true
+outcome_realization,Outcome Realization,application-service,true
+outcome_realization,Outcome Realization,artifact,true
+outcome_realization,Outcome Realization,assessment,false
+outcome_realization,Outcome Realization,assignment-relationship,true
+outcome_realization,Outcome Realization,association-relationship,true
+outcome_realization,Outcome Realization,business-actor,true
+outcome_realization,Outcome Realization,business-collaboration,true
+outcome_realization,Outcome Realization,business-event,true
+outcome_realization,Outcome Realization,business-function,true
+outcome_realization,Outcome Realization,business-interaction,true
+outcome_realization,Outcome Realization,business-interface,true
+outcome_realization,Outcome Realization,business-object,true
+outcome_realization,Outcome Realization,business-process,true
+outcome_realization,Outcome Realization,business-role,true
+outcome_realization,Outcome Realization,business-service,true
+outcome_realization,Outcome Realization,capability,true
+outcome_realization,Outcome Realization,communication-network,true
+outcome_realization,Outcome Realization,composition-relationship,true
+outcome_realization,Outcome Realization,constraint,false
+outcome_realization,Outcome Realization,contract,true
+outcome_realization,Outcome Realization,course-of-action,false
+outcome_realization,Outcome Realization,data-object,true
+outcome_realization,Outcome Realization,deliverable,false
+outcome_realization,Outcome Realization,device,true
+outcome_realization,Outcome Realization,distribution-network,false
+outcome_realization,Outcome Realization,driver,false
+outcome_realization,Outcome Realization,equipment,false
+outcome_realization,Outcome Realization,facility,false
+outcome_realization,Outcome Realization,flow-relationship,true
+outcome_realization,Outcome Realization,gap,false
+outcome_realization,Outcome Realization,goal,false
+outcome_realization,Outcome Realization,grouping,true
+outcome_realization,Outcome Realization,implementation-event,false
+outcome_realization,Outcome Realization,influence-relationship,true
+outcome_realization,Outcome Realization,junction,true
+outcome_realization,Outcome Realization,location,true
+outcome_realization,Outcome Realization,material,false
+outcome_realization,Outcome Realization,meaning,true
+outcome_realization,Outcome Realization,node,true
+outcome_realization,Outcome Realization,outcome,true
+outcome_realization,Outcome Realization,path,true
+outcome_realization,Outcome Realization,plateau,false
+outcome_realization,Outcome Realization,principle,false
+outcome_realization,Outcome Realization,product,true
+outcome_realization,Outcome Realization,realization-relationship,true
+outcome_realization,Outcome Realization,representation,true
+outcome_realization,Outcome Realization,requirement,false
+outcome_realization,Outcome Realization,resource,true
+outcome_realization,Outcome Realization,serving-relationship,true
+outcome_realization,Outcome Realization,specialization-relationship,true
+outcome_realization,Outcome Realization,stakeholder,false
+outcome_realization,Outcome Realization,system-software,true
+outcome_realization,Outcome Realization,technology-collaboration,true
+outcome_realization,Outcome Realization,technology-event,true
+outcome_realization,Outcome Realization,technology-function,true
+outcome_realization,Outcome Realization,technology-interaction,true
+outcome_realization,Outcome Realization,technology-interface,true
+outcome_realization,Outcome Realization,technology-process,true
+outcome_realization,Outcome Realization,technology-service,true
+outcome_realization,Outcome Realization,triggering-relationship,true
+outcome_realization,Outcome Realization,value,true
+outcome_realization,Outcome Realization,value-stream,true
+outcome_realization,Outcome Realization,work-package,false
+physical,Physical,access-relationship,true
+physical,Physical,aggregation-relationship,true
+physical,Physical,application-collaboration,false
+physical,Physical,application-component,false
+physical,Physical,application-event,false
+physical,Physical,application-function,false
+physical,Physical,application-interaction,false
+physical,Physical,application-interface,false
+physical,Physical,application-process,false
+physical,Physical,application-service,false
+physical,Physical,artifact,false
+physical,Physical,assessment,false
+physical,Physical,assignment-relationship,true
+physical,Physical,association-relationship,true
+physical,Physical,business-actor,false
+physical,Physical,business-collaboration,false
+physical,Physical,business-event,false
+physical,Physical,business-function,false
+physical,Physical,business-interaction,false
+physical,Physical,business-interface,false
+physical,Physical,business-object,false
+physical,Physical,business-process,false
+physical,Physical,business-role,false
+physical,Physical,business-service,false
+physical,Physical,capability,false
+physical,Physical,communication-network,true
+physical,Physical,composition-relationship,true
+physical,Physical,constraint,false
+physical,Physical,contract,false
+physical,Physical,course-of-action,false
+physical,Physical,data-object,false
+physical,Physical,deliverable,false
+physical,Physical,device,true
+physical,Physical,distribution-network,true
+physical,Physical,driver,false
+physical,Physical,equipment,true
+physical,Physical,facility,true
+physical,Physical,flow-relationship,true
+physical,Physical,gap,false
+physical,Physical,goal,false
+physical,Physical,grouping,true
+physical,Physical,implementation-event,false
+physical,Physical,influence-relationship,true
+physical,Physical,junction,true
+physical,Physical,location,true
+physical,Physical,material,true
+physical,Physical,meaning,false
+physical,Physical,node,true
+physical,Physical,outcome,false
+physical,Physical,path,true
+physical,Physical,plateau,false
+physical,Physical,principle,false
+physical,Physical,product,false
+physical,Physical,realization-relationship,true
+physical,Physical,representation,false
+physical,Physical,requirement,false
+physical,Physical,resource,false
+physical,Physical,serving-relationship,true
+physical,Physical,specialization-relationship,true
+physical,Physical,stakeholder,false
+physical,Physical,system-software,false
+physical,Physical,technology-collaboration,false
+physical,Physical,technology-event,false
+physical,Physical,technology-function,false
+physical,Physical,technology-interaction,false
+physical,Physical,technology-interface,false
+physical,Physical,technology-process,false
+physical,Physical,technology-service,false
+physical,Physical,triggering-relationship,true
+physical,Physical,value,false
+physical,Physical,value-stream,false
+physical,Physical,work-package,false
+product,Product,access-relationship,true
+product,Product,aggregation-relationship,true
+product,Product,application-collaboration,true
+product,Product,application-component,true
+product,Product,application-event,true
+product,Product,application-function,true
+product,Product,application-interaction,true
+product,Product,application-interface,true
+product,Product,application-process,true
+product,Product,application-service,true
+product,Product,artifact,true
+product,Product,assessment,false
+product,Product,assignment-relationship,true
+product,Product,association-relationship,true
+product,Product,business-actor,true
+product,Product,business-collaboration,true
+product,Product,business-event,true
+product,Product,business-function,true
+product,Product,business-interaction,true
+product,Product,business-interface,true
+product,Product,business-object,true
+product,Product,business-process,true
+product,Product,business-role,true
+product,Product,business-service,true
+product,Product,capability,false
+product,Product,communication-network,false
+product,Product,composition-relationship,true
+product,Product,constraint,false
+product,Product,contract,true
+product,Product,course-of-action,false
+product,Product,data-object,true
+product,Product,deliverable,false
+product,Product,device,false
+product,Product,distribution-network,false
+product,Product,driver,false
+product,Product,equipment,false
+product,Product,facility,false
+product,Product,flow-relationship,true
+product,Product,gap,false
+product,Product,goal,false
+product,Product,grouping,true
+product,Product,implementation-event,false
+product,Product,influence-relationship,true
+product,Product,junction,true
+product,Product,location,false
+product,Product,material,true
+product,Product,meaning,false
+product,Product,node,false
+product,Product,outcome,false
+product,Product,path,false
+product,Product,plateau,false
+product,Product,principle,false
+product,Product,product,true
+product,Product,realization-relationship,true
+product,Product,representation,false
+product,Product,requirement,false
+product,Product,resource,false
+product,Product,serving-relationship,true
+product,Product,specialization-relationship,true
+product,Product,stakeholder,false
+product,Product,system-software,false
+product,Product,technology-collaboration,false
+product,Product,technology-event,false
+product,Product,technology-function,false
+product,Product,technology-interaction,false
+product,Product,technology-interface,false
+product,Product,technology-process,false
+product,Product,technology-service,true
+product,Product,triggering-relationship,true
+product,Product,value,true
+product,Product,value-stream,false
+product,Product,work-package,false
+project,Project,access-relationship,true
+project,Project,aggregation-relationship,true
+project,Project,application-collaboration,false
+project,Project,application-component,false
+project,Project,application-event,false
+project,Project,application-function,false
+project,Project,application-interaction,false
+project,Project,application-interface,false
+project,Project,application-process,false
+project,Project,application-service,false
+project,Project,artifact,false
+project,Project,assessment,false
+project,Project,assignment-relationship,true
+project,Project,association-relationship,true
+project,Project,business-actor,true
+project,Project,business-collaboration,false
+project,Project,business-event,false
+project,Project,business-function,false
+project,Project,business-interaction,false
+project,Project,business-interface,false
+project,Project,business-object,false
+project,Project,business-process,false
+project,Project,business-role,true
+project,Project,business-service,false
+project,Project,capability,false
+project,Project,communication-network,false
+project,Project,composition-relationship,true
+project,Project,constraint,false
+project,Project,contract,false
+project,Project,course-of-action,false
+project,Project,data-object,false
+project,Project,deliverable,true
+project,Project,device,false
+project,Project,distribution-network,false
+project,Project,driver,false
+project,Project,equipment,false
+project,Project,facility,false
+project,Project,flow-relationship,true
+project,Project,gap,false
+project,Project,goal,true
+project,Project,grouping,true
+project,Project,implementation-event,true
+project,Project,influence-relationship,true
+project,Project,junction,true
+project,Project,location,false
+project,Project,material,false
+project,Project,meaning,false
+project,Project,node,false
+project,Project,outcome,true
+project,Project,path,false
+project,Project,plateau,false
+project,Project,principle,false
+project,Project,product,false
+project,Project,realization-relationship,true
+project,Project,representation,false
+project,Project,requirement,false
+project,Project,resource,false
+project,Project,serving-relationship,true
+project,Project,specialization-relationship,true
+project,Project,stakeholder,false
+project,Project,system-software,false
+project,Project,technology-collaboration,false
+project,Project,technology-event,false
+project,Project,technology-function,false
+project,Project,technology-interaction,false
+project,Project,technology-interface,false
+project,Project,technology-process,false
+project,Project,technology-service,false
+project,Project,triggering-relationship,true
+project,Project,value,false
+project,Project,value-stream,false
+project,Project,work-package,true
+requirements_realization,Requirements Realization,access-relationship,true
+requirements_realization,Requirements Realization,aggregation-relationship,true
+requirements_realization,Requirements Realization,application-collaboration,true
+requirements_realization,Requirements Realization,application-component,true
+requirements_realization,Requirements Realization,application-event,true
+requirements_realization,Requirements Realization,application-function,true
+requirements_realization,Requirements Realization,application-interaction,true
+requirements_realization,Requirements Realization,application-interface,true
+requirements_realization,Requirements Realization,application-process,true
+requirements_realization,Requirements Realization,application-service,true
+requirements_realization,Requirements Realization,artifact,true
+requirements_realization,Requirements Realization,assessment,false
+requirements_realization,Requirements Realization,assignment-relationship,true
+requirements_realization,Requirements Realization,association-relationship,true
+requirements_realization,Requirements Realization,business-actor,true
+requirements_realization,Requirements Realization,business-collaboration,true
+requirements_realization,Requirements Realization,business-event,true
+requirements_realization,Requirements Realization,business-function,true
+requirements_realization,Requirements Realization,business-interaction,true
+requirements_realization,Requirements Realization,business-interface,true
+requirements_realization,Requirements Realization,business-object,true
+requirements_realization,Requirements Realization,business-process,true
+requirements_realization,Requirements Realization,business-role,true
+requirements_realization,Requirements Realization,business-service,true
+requirements_realization,Requirements Realization,capability,true
+requirements_realization,Requirements Realization,communication-network,true
+requirements_realization,Requirements Realization,composition-relationship,true
+requirements_realization,Requirements Realization,constraint,true
+requirements_realization,Requirements Realization,contract,true
+requirements_realization,Requirements Realization,course-of-action,true
+requirements_realization,Requirements Realization,data-object,true
+requirements_realization,Requirements Realization,deliverable,false
+requirements_realization,Requirements Realization,device,true
+requirements_realization,Requirements Realization,distribution-network,false
+requirements_realization,Requirements Realization,driver,false
+requirements_realization,Requirements Realization,equipment,false
+requirements_realization,Requirements Realization,facility,false
+requirements_realization,Requirements Realization,flow-relationship,true
+requirements_realization,Requirements Realization,gap,false
+requirements_realization,Requirements Realization,goal,true
+requirements_realization,Requirements Realization,grouping,true
+requirements_realization,Requirements Realization,implementation-event,false
+requirements_realization,Requirements Realization,influence-relationship,true
+requirements_realization,Requirements Realization,junction,true
+requirements_realization,Requirements Realization,location,true
+requirements_realization,Requirements Realization,material,false
+requirements_realization,Requirements Realization,meaning,true
+requirements_realization,Requirements Realization,node,true
+requirements_realization,Requirements Realization,outcome,true
+requirements_realization,Requirements Realization,path,true
+requirements_realization,Requirements Realization,plateau,false
+requirements_realization,Requirements Realization,principle,true
+requirements_realization,Requirements Realization,product,true
+requirements_realization,Requirements Realization,realization-relationship,true
+requirements_realization,Requirements Realization,representation,true
+requirements_realization,Requirements Realization,requirement,true
+requirements_realization,Requirements Realization,resource,true
+requirements_realization,Requirements Realization,serving-relationship,true
+requirements_realization,Requirements Realization,specialization-relationship,true
+requirements_realization,Requirements Realization,stakeholder,false
+requirements_realization,Requirements Realization,system-software,true
+requirements_realization,Requirements Realization,technology-collaboration,true
+requirements_realization,Requirements Realization,technology-event,true
+requirements_realization,Requirements Realization,technology-function,true
+requirements_realization,Requirements Realization,technology-interaction,true
+requirements_realization,Requirements Realization,technology-interface,true
+requirements_realization,Requirements Realization,technology-process,true
+requirements_realization,Requirements Realization,technology-service,true
+requirements_realization,Requirements Realization,triggering-relationship,true
+requirements_realization,Requirements Realization,value,true
+requirements_realization,Requirements Realization,value-stream,true
+requirements_realization,Requirements Realization,work-package,false
+resource,Resource Map,access-relationship,true
+resource,Resource Map,aggregation-relationship,true
+resource,Resource Map,application-collaboration,false
+resource,Resource Map,application-component,false
+resource,Resource Map,application-event,false
+resource,Resource Map,application-function,false
+resource,Resource Map,application-interaction,false
+resource,Resource Map,application-interface,false
+resource,Resource Map,application-process,false
+resource,Resource Map,application-service,false
+resource,Resource Map,artifact,false
+resource,Resource Map,assessment,false
+resource,Resource Map,assignment-relationship,true
+resource,Resource Map,association-relationship,true
+resource,Resource Map,business-actor,false
+resource,Resource Map,business-collaboration,false
+resource,Resource Map,business-event,false
+resource,Resource Map,business-function,false
+resource,Resource Map,business-interaction,false
+resource,Resource Map,business-interface,false
+resource,Resource Map,business-object,false
+resource,Resource Map,business-process,false
+resource,Resource Map,business-role,false
+resource,Resource Map,business-service,false
+resource,Resource Map,capability,true
+resource,Resource Map,communication-network,false
+resource,Resource Map,composition-relationship,true
+resource,Resource Map,constraint,false
+resource,Resource Map,contract,false
+resource,Resource Map,course-of-action,false
+resource,Resource Map,data-object,false
+resource,Resource Map,deliverable,false
+resource,Resource Map,device,false
+resource,Resource Map,distribution-network,false
+resource,Resource Map,driver,false
+resource,Resource Map,equipment,false
+resource,Resource Map,facility,false
+resource,Resource Map,flow-relationship,true
+resource,Resource Map,gap,false
+resource,Resource Map,goal,false
+resource,Resource Map,grouping,true
+resource,Resource Map,implementation-event,false
+resource,Resource Map,influence-relationship,true
+resource,Resource Map,junction,true
+resource,Resource Map,location,false
+resource,Resource Map,material,false
+resource,Resource Map,meaning,false
+resource,Resource Map,node,false
+resource,Resource Map,outcome,false
+resource,Resource Map,path,false
+resource,Resource Map,plateau,false
+resource,Resource Map,principle,false
+resource,Resource Map,product,false
+resource,Resource Map,realization-relationship,true
+resource,Resource Map,representation,false
+resource,Resource Map,requirement,false
+resource,Resource Map,resource,true
+resource,Resource Map,serving-relationship,true
+resource,Resource Map,specialization-relationship,true
+resource,Resource Map,stakeholder,false
+resource,Resource Map,system-software,false
+resource,Resource Map,technology-collaboration,false
+resource,Resource Map,technology-event,false
+resource,Resource Map,technology-function,false
+resource,Resource Map,technology-interaction,false
+resource,Resource Map,technology-interface,false
+resource,Resource Map,technology-process,false
+resource,Resource Map,technology-service,false
+resource,Resource Map,triggering-relationship,true
+resource,Resource Map,value,false
+resource,Resource Map,value-stream,false
+resource,Resource Map,work-package,true
+service_realization,Service Realization,access-relationship,true
+service_realization,Service Realization,aggregation-relationship,true
+service_realization,Service Realization,application-collaboration,true
+service_realization,Service Realization,application-component,true
+service_realization,Service Realization,application-event,true
+service_realization,Service Realization,application-function,true
+service_realization,Service Realization,application-interaction,true
+service_realization,Service Realization,application-interface,true
+service_realization,Service Realization,application-process,true
+service_realization,Service Realization,application-service,true
+service_realization,Service Realization,artifact,false
+service_realization,Service Realization,assessment,false
+service_realization,Service Realization,assignment-relationship,true
+service_realization,Service Realization,association-relationship,true
+service_realization,Service Realization,business-actor,true
+service_realization,Service Realization,business-collaboration,true
+service_realization,Service Realization,business-event,true
+service_realization,Service Realization,business-function,true
+service_realization,Service Realization,business-interaction,true
+service_realization,Service Realization,business-interface,true
+service_realization,Service Realization,business-object,true
+service_realization,Service Realization,business-process,true
+service_realization,Service Realization,business-role,true
+service_realization,Service Realization,business-service,true
+service_realization,Service Realization,capability,false
+service_realization,Service Realization,communication-network,false
+service_realization,Service Realization,composition-relationship,true
+service_realization,Service Realization,constraint,false
+service_realization,Service Realization,contract,false
+service_realization,Service Realization,course-of-action,false
+service_realization,Service Realization,data-object,true
+service_realization,Service Realization,deliverable,false
+service_realization,Service Realization,device,false
+service_realization,Service Realization,distribution-network,false
+service_realization,Service Realization,driver,false
+service_realization,Service Realization,equipment,false
+service_realization,Service Realization,facility,false
+service_realization,Service Realization,flow-relationship,true
+service_realization,Service Realization,gap,false
+service_realization,Service Realization,goal,false
+service_realization,Service Realization,grouping,true
+service_realization,Service Realization,implementation-event,false
+service_realization,Service Realization,influence-relationship,true
+service_realization,Service Realization,junction,true
+service_realization,Service Realization,location,false
+service_realization,Service Realization,material,false
+service_realization,Service Realization,meaning,false
+service_realization,Service Realization,node,false
+service_realization,Service Realization,outcome,false
+service_realization,Service Realization,path,false
+service_realization,Service Realization,plateau,false
+service_realization,Service Realization,principle,false
+service_realization,Service Realization,product,false
+service_realization,Service Realization,realization-relationship,true
+service_realization,Service Realization,representation,true
+service_realization,Service Realization,requirement,false
+service_realization,Service Realization,resource,false
+service_realization,Service Realization,serving-relationship,true
+service_realization,Service Realization,specialization-relationship,true
+service_realization,Service Realization,stakeholder,false
+service_realization,Service Realization,system-software,false
+service_realization,Service Realization,technology-collaboration,false
+service_realization,Service Realization,technology-event,false
+service_realization,Service Realization,technology-function,false
+service_realization,Service Realization,technology-interaction,false
+service_realization,Service Realization,technology-interface,false
+service_realization,Service Realization,technology-process,false
+service_realization,Service Realization,technology-service,false
+service_realization,Service Realization,triggering-relationship,true
+service_realization,Service Realization,value,false
+service_realization,Service Realization,value-stream,false
+service_realization,Service Realization,work-package,false
+stakeholder,Stakeholder,access-relationship,true
+stakeholder,Stakeholder,aggregation-relationship,true
+stakeholder,Stakeholder,application-collaboration,false
+stakeholder,Stakeholder,application-component,false
+stakeholder,Stakeholder,application-event,false
+stakeholder,Stakeholder,application-function,false
+stakeholder,Stakeholder,application-interaction,false
+stakeholder,Stakeholder,application-interface,false
+stakeholder,Stakeholder,application-process,false
+stakeholder,Stakeholder,application-service,false
+stakeholder,Stakeholder,artifact,false
+stakeholder,Stakeholder,assessment,true
+stakeholder,Stakeholder,assignment-relationship,true
+stakeholder,Stakeholder,association-relationship,true
+stakeholder,Stakeholder,business-actor,false
+stakeholder,Stakeholder,business-collaboration,false
+stakeholder,Stakeholder,business-event,false
+stakeholder,Stakeholder,business-function,false
+stakeholder,Stakeholder,business-interaction,false
+stakeholder,Stakeholder,business-interface,false
+stakeholder,Stakeholder,business-object,false
+stakeholder,Stakeholder,business-process,false
+stakeholder,Stakeholder,business-role,false
+stakeholder,Stakeholder,business-service,false
+stakeholder,Stakeholder,capability,false
+stakeholder,Stakeholder,communication-network,false
+stakeholder,Stakeholder,composition-relationship,true
+stakeholder,Stakeholder,constraint,false
+stakeholder,Stakeholder,contract,false
+stakeholder,Stakeholder,course-of-action,false
+stakeholder,Stakeholder,data-object,false
+stakeholder,Stakeholder,deliverable,false
+stakeholder,Stakeholder,device,false
+stakeholder,Stakeholder,distribution-network,false
+stakeholder,Stakeholder,driver,true
+stakeholder,Stakeholder,equipment,false
+stakeholder,Stakeholder,facility,false
+stakeholder,Stakeholder,flow-relationship,true
+stakeholder,Stakeholder,gap,false
+stakeholder,Stakeholder,goal,true
+stakeholder,Stakeholder,grouping,true
+stakeholder,Stakeholder,implementation-event,false
+stakeholder,Stakeholder,influence-relationship,true
+stakeholder,Stakeholder,junction,true
+stakeholder,Stakeholder,location,false
+stakeholder,Stakeholder,material,false
+stakeholder,Stakeholder,meaning,false
+stakeholder,Stakeholder,node,false
+stakeholder,Stakeholder,outcome,true
+stakeholder,Stakeholder,path,false
+stakeholder,Stakeholder,plateau,false
+stakeholder,Stakeholder,principle,false
+stakeholder,Stakeholder,product,false
+stakeholder,Stakeholder,realization-relationship,true
+stakeholder,Stakeholder,representation,false
+stakeholder,Stakeholder,requirement,false
+stakeholder,Stakeholder,resource,false
+stakeholder,Stakeholder,serving-relationship,true
+stakeholder,Stakeholder,specialization-relationship,true
+stakeholder,Stakeholder,stakeholder,true
+stakeholder,Stakeholder,system-software,false
+stakeholder,Stakeholder,technology-collaboration,false
+stakeholder,Stakeholder,technology-event,false
+stakeholder,Stakeholder,technology-function,false
+stakeholder,Stakeholder,technology-interaction,false
+stakeholder,Stakeholder,technology-interface,false
+stakeholder,Stakeholder,technology-process,false
+stakeholder,Stakeholder,technology-service,false
+stakeholder,Stakeholder,triggering-relationship,true
+stakeholder,Stakeholder,value,false
+stakeholder,Stakeholder,value-stream,false
+stakeholder,Stakeholder,work-package,false
+strategy,Strategy,access-relationship,true
+strategy,Strategy,aggregation-relationship,true
+strategy,Strategy,application-collaboration,false
+strategy,Strategy,application-component,false
+strategy,Strategy,application-event,false
+strategy,Strategy,application-function,false
+strategy,Strategy,application-interaction,false
+strategy,Strategy,application-interface,false
+strategy,Strategy,application-process,false
+strategy,Strategy,application-service,false
+strategy,Strategy,artifact,false
+strategy,Strategy,assessment,false
+strategy,Strategy,assignment-relationship,true
+strategy,Strategy,association-relationship,true
+strategy,Strategy,business-actor,false
+strategy,Strategy,business-collaboration,false
+strategy,Strategy,business-event,false
+strategy,Strategy,business-function,false
+strategy,Strategy,business-interaction,false
+strategy,Strategy,business-interface,false
+strategy,Strategy,business-object,false
+strategy,Strategy,business-process,false
+strategy,Strategy,business-role,false
+strategy,Strategy,business-service,false
+strategy,Strategy,capability,true
+strategy,Strategy,communication-network,false
+strategy,Strategy,composition-relationship,true
+strategy,Strategy,constraint,false
+strategy,Strategy,contract,false
+strategy,Strategy,course-of-action,true
+strategy,Strategy,data-object,false
+strategy,Strategy,deliverable,false
+strategy,Strategy,device,false
+strategy,Strategy,distribution-network,false
+strategy,Strategy,driver,false
+strategy,Strategy,equipment,false
+strategy,Strategy,facility,false
+strategy,Strategy,flow-relationship,true
+strategy,Strategy,gap,false
+strategy,Strategy,goal,false
+strategy,Strategy,grouping,true
+strategy,Strategy,implementation-event,false
+strategy,Strategy,influence-relationship,true
+strategy,Strategy,junction,true
+strategy,Strategy,location,false
+strategy,Strategy,material,false
+strategy,Strategy,meaning,false
+strategy,Strategy,node,false
+strategy,Strategy,outcome,true
+strategy,Strategy,path,false
+strategy,Strategy,plateau,false
+strategy,Strategy,principle,false
+strategy,Strategy,product,false
+strategy,Strategy,realization-relationship,true
+strategy,Strategy,representation,false
+strategy,Strategy,requirement,false
+strategy,Strategy,resource,true
+strategy,Strategy,serving-relationship,true
+strategy,Strategy,specialization-relationship,true
+strategy,Strategy,stakeholder,false
+strategy,Strategy,system-software,false
+strategy,Strategy,technology-collaboration,false
+strategy,Strategy,technology-event,false
+strategy,Strategy,technology-function,false
+strategy,Strategy,technology-interaction,false
+strategy,Strategy,technology-interface,false
+strategy,Strategy,technology-process,false
+strategy,Strategy,technology-service,false
+strategy,Strategy,triggering-relationship,true
+strategy,Strategy,value,false
+strategy,Strategy,value-stream,true
+strategy,Strategy,work-package,false
+technology,Technology,access-relationship,true
+technology,Technology,aggregation-relationship,true
+technology,Technology,application-collaboration,false
+technology,Technology,application-component,false
+technology,Technology,application-event,false
+technology,Technology,application-function,false
+technology,Technology,application-interaction,false
+technology,Technology,application-interface,false
+technology,Technology,application-process,false
+technology,Technology,application-service,false
+technology,Technology,artifact,true
+technology,Technology,assessment,false
+technology,Technology,assignment-relationship,true
+technology,Technology,association-relationship,true
+technology,Technology,business-actor,false
+technology,Technology,business-collaboration,false
+technology,Technology,business-event,false
+technology,Technology,business-function,false
+technology,Technology,business-interaction,false
+technology,Technology,business-interface,false
+technology,Technology,business-object,false
+technology,Technology,business-process,false
+technology,Technology,business-role,false
+technology,Technology,business-service,false
+technology,Technology,capability,false
+technology,Technology,communication-network,true
+technology,Technology,composition-relationship,true
+technology,Technology,constraint,false
+technology,Technology,contract,false
+technology,Technology,course-of-action,false
+technology,Technology,data-object,false
+technology,Technology,deliverable,false
+technology,Technology,device,true
+technology,Technology,distribution-network,false
+technology,Technology,driver,false
+technology,Technology,equipment,false
+technology,Technology,facility,false
+technology,Technology,flow-relationship,true
+technology,Technology,gap,false
+technology,Technology,goal,false
+technology,Technology,grouping,true
+technology,Technology,implementation-event,false
+technology,Technology,influence-relationship,true
+technology,Technology,junction,true
+technology,Technology,location,true
+technology,Technology,material,false
+technology,Technology,meaning,false
+technology,Technology,node,true
+technology,Technology,outcome,false
+technology,Technology,path,true
+technology,Technology,plateau,false
+technology,Technology,principle,false
+technology,Technology,product,false
+technology,Technology,realization-relationship,true
+technology,Technology,representation,false
+technology,Technology,requirement,false
+technology,Technology,resource,false
+technology,Technology,serving-relationship,true
+technology,Technology,specialization-relationship,true
+technology,Technology,stakeholder,false
+technology,Technology,system-software,true
+technology,Technology,technology-collaboration,true
+technology,Technology,technology-event,true
+technology,Technology,technology-function,true
+technology,Technology,technology-interaction,true
+technology,Technology,technology-interface,true
+technology,Technology,technology-process,true
+technology,Technology,technology-service,true
+technology,Technology,triggering-relationship,true
+technology,Technology,value,false
+technology,Technology,value-stream,false
+technology,Technology,work-package,false
+technology_usage,Technology Usage,access-relationship,true
+technology_usage,Technology Usage,aggregation-relationship,true
+technology_usage,Technology Usage,application-collaboration,true
+technology_usage,Technology Usage,application-component,true
+technology_usage,Technology Usage,application-event,true
+technology_usage,Technology Usage,application-function,true
+technology_usage,Technology Usage,application-interaction,true
+technology_usage,Technology Usage,application-interface,false
+technology_usage,Technology Usage,application-process,true
+technology_usage,Technology Usage,application-service,false
+technology_usage,Technology Usage,artifact,true
+technology_usage,Technology Usage,assessment,false
+technology_usage,Technology Usage,assignment-relationship,true
+technology_usage,Technology Usage,association-relationship,true
+technology_usage,Technology Usage,business-actor,false
+technology_usage,Technology Usage,business-collaboration,false
+technology_usage,Technology Usage,business-event,false
+technology_usage,Technology Usage,business-function,false
+technology_usage,Technology Usage,business-interaction,false
+technology_usage,Technology Usage,business-interface,false
+technology_usage,Technology Usage,business-object,false
+technology_usage,Technology Usage,business-process,false
+technology_usage,Technology Usage,business-role,false
+technology_usage,Technology Usage,business-service,false
+technology_usage,Technology Usage,capability,false
+technology_usage,Technology Usage,communication-network,true
+technology_usage,Technology Usage,composition-relationship,true
+technology_usage,Technology Usage,constraint,false
+technology_usage,Technology Usage,contract,false
+technology_usage,Technology Usage,course-of-action,false
+technology_usage,Technology Usage,data-object,false
+technology_usage,Technology Usage,deliverable,false
+technology_usage,Technology Usage,device,true
+technology_usage,Technology Usage,distribution-network,false
+technology_usage,Technology Usage,driver,false
+technology_usage,Technology Usage,equipment,false
+technology_usage,Technology Usage,facility,false
+technology_usage,Technology Usage,flow-relationship,true
+technology_usage,Technology Usage,gap,false
+technology_usage,Technology Usage,goal,false
+technology_usage,Technology Usage,grouping,true
+technology_usage,Technology Usage,implementation-event,false
+technology_usage,Technology Usage,influence-relationship,true
+technology_usage,Technology Usage,junction,true
+technology_usage,Technology Usage,location,false
+technology_usage,Technology Usage,material,false
+technology_usage,Technology Usage,meaning,false
+technology_usage,Technology Usage,node,true
+technology_usage,Technology Usage,outcome,false
+technology_usage,Technology Usage,path,true
+technology_usage,Technology Usage,plateau,false
+technology_usage,Technology Usage,principle,false
+technology_usage,Technology Usage,product,false
+technology_usage,Technology Usage,realization-relationship,true
+technology_usage,Technology Usage,representation,false
+technology_usage,Technology Usage,requirement,false
+technology_usage,Technology Usage,resource,false
+technology_usage,Technology Usage,serving-relationship,true
+technology_usage,Technology Usage,specialization-relationship,true
+technology_usage,Technology Usage,stakeholder,false
+technology_usage,Technology Usage,system-software,true
+technology_usage,Technology Usage,technology-collaboration,true
+technology_usage,Technology Usage,technology-event,true
+technology_usage,Technology Usage,technology-function,true
+technology_usage,Technology Usage,technology-interaction,true
+technology_usage,Technology Usage,technology-interface,true
+technology_usage,Technology Usage,technology-process,true
+technology_usage,Technology Usage,technology-service,true
+technology_usage,Technology Usage,triggering-relationship,true
+technology_usage,Technology Usage,value,false
+technology_usage,Technology Usage,value-stream,false
+technology_usage,Technology Usage,work-package,false
+value_stream,Value Stream,access-relationship,true
+value_stream,Value Stream,aggregation-relationship,true
+value_stream,Value Stream,application-collaboration,false
+value_stream,Value Stream,application-component,false
+value_stream,Value Stream,application-event,false
+value_stream,Value Stream,application-function,false
+value_stream,Value Stream,application-interaction,false
+value_stream,Value Stream,application-interface,false
+value_stream,Value Stream,application-process,false
+value_stream,Value Stream,application-service,false
+value_stream,Value Stream,artifact,false
+value_stream,Value Stream,assessment,false
+value_stream,Value Stream,assignment-relationship,true
+value_stream,Value Stream,association-relationship,true
+value_stream,Value Stream,business-actor,false
+value_stream,Value Stream,business-collaboration,false
+value_stream,Value Stream,business-event,false
+value_stream,Value Stream,business-function,false
+value_stream,Value Stream,business-interaction,false
+value_stream,Value Stream,business-interface,false
+value_stream,Value Stream,business-object,false
+value_stream,Value Stream,business-process,false
+value_stream,Value Stream,business-role,false
+value_stream,Value Stream,business-service,false
+value_stream,Value Stream,capability,true
+value_stream,Value Stream,communication-network,false
+value_stream,Value Stream,composition-relationship,true
+value_stream,Value Stream,constraint,false
+value_stream,Value Stream,contract,false
+value_stream,Value Stream,course-of-action,false
+value_stream,Value Stream,data-object,false
+value_stream,Value Stream,deliverable,false
+value_stream,Value Stream,device,false
+value_stream,Value Stream,distribution-network,false
+value_stream,Value Stream,driver,false
+value_stream,Value Stream,equipment,false
+value_stream,Value Stream,facility,false
+value_stream,Value Stream,flow-relationship,true
+value_stream,Value Stream,gap,false
+value_stream,Value Stream,goal,false
+value_stream,Value Stream,grouping,true
+value_stream,Value Stream,implementation-event,false
+value_stream,Value Stream,influence-relationship,true
+value_stream,Value Stream,junction,true
+value_stream,Value Stream,location,false
+value_stream,Value Stream,material,false
+value_stream,Value Stream,meaning,false
+value_stream,Value Stream,node,false
+value_stream,Value Stream,outcome,true
+value_stream,Value Stream,path,false
+value_stream,Value Stream,plateau,false
+value_stream,Value Stream,principle,false
+value_stream,Value Stream,product,false
+value_stream,Value Stream,realization-relationship,true
+value_stream,Value Stream,representation,false
+value_stream,Value Stream,requirement,false
+value_stream,Value Stream,resource,false
+value_stream,Value Stream,serving-relationship,true
+value_stream,Value Stream,specialization-relationship,true
+value_stream,Value Stream,stakeholder,true
+value_stream,Value Stream,system-software,false
+value_stream,Value Stream,technology-collaboration,false
+value_stream,Value Stream,technology-event,false
+value_stream,Value Stream,technology-function,false
+value_stream,Value Stream,technology-interaction,false
+value_stream,Value Stream,technology-interface,false
+value_stream,Value Stream,technology-process,false
+value_stream,Value Stream,technology-service,false
+value_stream,Value Stream,triggering-relationship,true
+value_stream,Value Stream,value,false
+value_stream,Value Stream,value-stream,true
+value_stream,Value Stream,work-package,false

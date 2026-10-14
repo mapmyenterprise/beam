@@ -77,6 +77,8 @@ pub enum Op {
     SetProperties { id: String, properties: Vec<Property> },
     /// The model's `purpose` (Archi: Model "Purpose" field).
     SetPurpose { purpose: Option<String> },
+    /// A view's viewpoint id (`None` = no viewpoint).
+    SetViewpoint { id: String, viewpoint: Option<String> },
     /// A note's text (`content` child element).
     SetContent { id: String, content: Option<String> },
     SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
@@ -398,6 +400,21 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
             let old = std::mem::replace(&mut c.properties, properties);
             Ok(Op::SetProperties { id, properties: old })
+        }
+        Op::SetViewpoint { id, viewpoint } => {
+            let mut old = None;
+            let found = diagrams_mut(model, &mut |d| {
+                if d.common.id == id {
+                    old = std::mem::replace(&mut d.viewpoint, viewpoint.clone());
+                    true
+                } else {
+                    false
+                }
+            });
+            if !found {
+                return Err(EditError::NotFound { id });
+            }
+            Ok(Op::SetViewpoint { id, viewpoint: old })
         }
         Op::SetContent { id, content } => {
             let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
@@ -979,6 +996,12 @@ impl Editor {
             return Err(EditError::NotRenamable { id: id.to_string() });
         }
         self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: non_empty(name) }])
+    }
+
+    /// Set a view's viewpoint (`""` = none). Archi's label: "Set Viewpoint" (ViewpointSection).
+    pub fn set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), EditError> {
+        self.diagram(view)?;
+        self.commit("Viewpoint", vec![Op::SetViewpoint { id: view.to_string(), viewpoint: non_empty(viewpoint) }])
     }
 
     pub fn set_documentation(&mut self, id: &str, text: &str) -> Result<(), EditError> {

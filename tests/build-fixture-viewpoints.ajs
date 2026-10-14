@@ -1,0 +1,148 @@
+/*
+ * Oracle for viewpoints: which concept types Archi allows in each viewpoint, how the viewpoint is
+ * stored on a view, and how Archi ghosts disallowed figures and connections when rendering.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-viewpoints.ajs -TimeoutSec 180
+ *
+ * Input: tests/fixtures/basic.archimate
+ *
+ * Output 1: tests/fixtures/expected/viewpoint-matrix.csv (LF, UTF-8, no BOM)
+ *   header `viewpoint,name,type,allowed`; one row per (viewpoint, concept type).
+ *   - viewpoints in ViewpointManager.getAllViewpoints() order: "None" (id "") first, then sorted by name
+ *   - types: the 61 element types (ArchimateModelUtils.getAllArchimateClasses + Junction) and the
+ *     11 relationship types, as jArchi kebab names, sorted alphabetically by EClass name
+ *   - allowed = view.isAllowedConceptForViewpoint(type) after view.viewpoint = id (jArchi API);
+ *     cross-checked against ViewpointManager.getViewpoint(id).isAllowedConcept(eClass)
+ * Output 2: tests/fixtures/expected/viewpoint-main-view.archimate
+ *   basic.archimate with "Main View".viewpoint = "application_cooperation" (nothing else changed)
+ * Output 3: tests/fixtures/expected/viewpoint-main-view.png
+ *   Main View of output 2 rendered with renderViewToFile (PNG, scale 1, scaleImageExport off)
+ *
+ * The IDs come from basic.archimate and stay stable; the files only change if Archi changes.
+ */
+console.log("=== build-fixture-viewpoints ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+var targetCsv = dir + "/fixtures/expected/viewpoint-matrix.csv";
+var targetModel = dir + "/fixtures/expected/viewpoint-main-view.archimate";
+var targetPng = dir + "/fixtures/expected/viewpoint-main-view.png";
+
+var VpManager = Java.type("com.archimatetool.model.viewpoints.ViewpointManager").INSTANCE;
+var Utils = Java.type("com.archimatetool.model.util.ArchimateModelUtils");
+
+// The one view named `name` (views are matched directly, see error-log 2026-10-14 on find()).
+function viewByName(m, name) {
+  var hits = [];
+  $(m).find("archimate-diagram-model").each(function (v) { if (v.name === name) hits.push(v); });
+  if (hits.length !== 1) { console.error("views named '" + name + "': " + hits.length); exit(); }
+  return hits[0];
+}
+
+// Same conversion as jArchi ModelUtil.getKebabCase.
+function kebab(s) {
+  return String(s).replace(/([a-z])([A-Z]+)/g, "$1-$2").toLowerCase();
+}
+
+function csvField(s) {
+  s = String(s);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// ---------------------------------------------------------------- concept types
+var classes = [];
+function addAll(arr) { for (var i = 0; i < arr.length; i++) classes.push(arr[i]); }
+addAll(Utils.getAllArchimateClasses());
+addAll(Utils.getConnectorClasses());
+var elementCount = classes.length;
+addAll(Utils.getRelationsClasses());
+var relationCount = classes.length - elementCount;
+classes.sort(function (a, b) {
+  var x = String(a.getName()), y = String(b.getName());
+  return x < y ? -1 : (x > y ? 1 : 0);
+});
+console.log("types: elements=" + elementCount + " relationships=" + relationCount + " total=" + classes.length);
+
+// ---------------------------------------------------------------- Output 1 (matrix)
+var vps = VpManager.getAllViewpoints();
+console.log("viewpoints: " + vps.size());
+
+var mx = $.model.load(source);
+var mxView = viewByName(mx, "Main View");
+var lines = ["viewpoint,name,type,allowed"];
+var mismatches = 0;
+for (var v = 0; v < vps.size(); v++) {
+  var vp = vps.get(v);
+  var id = String(vp.getID()), name = String(vp.getName());
+  mxView.viewpoint = id;
+  var got = mxView.viewpoint;
+  if (String(got.id) !== id || String(got.name) !== name) {
+    console.error("viewpoint getter mismatch for '" + id + "': " + got.id + "/" + got.name);
+    exit();
+  }
+  var allowedCount = 0;
+  for (var c = 0; c < classes.length; c++) {
+    var type = kebab(classes[c].getName());
+    var allowed = !!mxView.isAllowedConceptForViewpoint(type);
+    if (allowed !== !!vp.isAllowedConcept(classes[c])) {
+      mismatches++;
+      console.error("MISMATCH " + id + " " + type);
+    }
+    if (allowed) allowedCount++;
+    lines.push(csvField(id) + "," + csvField(name) + "," + type + "," + allowed);
+  }
+  console.log("vp " + v + " id='" + id + "' name='" + name + "' allowed=" + allowedCount + "/" + classes.length);
+}
+$.fs.writeFile(targetCsv, lines.join("\n") + "\n");
+console.log("wrote " + targetCsv + " rows=" + (lines.length - 1) + " mismatches=" + mismatches);
+
+// Unknown ids: what does the setter do?
+mxView.viewpoint = "no_such_viewpoint";
+console.log("unknown id -> getter id='" + mxView.viewpoint.id + "' name='" + mxView.viewpoint.name + "'");
+
+// ---------------------------------------------------------------- Output 2 (saved view)
+var m = $.model.load(source);
+var view = viewByName(m, "Main View");
+console.log("before: viewpoint id='" + view.viewpoint.id + "' name='" + view.viewpoint.name + "'");
+view.viewpoint = "application_cooperation";
+console.log("after: viewpoint id='" + view.viewpoint.id + "' name='" + view.viewpoint.name + "'");
+// Which figures/connections Archi considers allowed (= not ghosted).
+$(view).find().each(function (o) {
+  if (!o.concept) return;
+  var ok = VpManager.isAllowedDiagramModelComponent(getEO(o));
+  console.log("  " + (ok ? "allowed " : "GHOSTED ") + o.type + " '" + o.name + "'");
+});
+m.save(targetModel);
+console.log("saved " + targetModel);
+
+// The EMF object behind a jArchi proxy (EObjectProxy.getEObject() is protected; patterns.md).
+function getEO(proxy) {
+  var meth = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  meth.setAccessible(true);
+  return meth.invoke(proxy);
+}
+
+// ---------------------------------------------------------------- Output 3 (render, after reload)
+var r = $.model.load(targetModel);
+var rView = viewByName(r, "Main View");
+console.log("reloaded: viewpoint id='" + rView.viewpoint.id + "'");
+var prefs = Java.type("com.archimatetool.editor.ArchiPlugin").getInstance().getPreferenceStore();
+var SCALE_KEY = "scaleImageExport";   // IPreferenceConstants.SCALE_IMAGE_EXPORT
+var scaleWasDefault = prefs.isDefault(SCALE_KEY);
+var scaleOld = prefs.getBoolean(SCALE_KEY);
+console.log("deviceZoom=" + Java.type("com.archimatetool.editor.ui.ImageFactory").getDeviceZoom()
+  + " scaleImageExport=" + scaleOld + (scaleWasDefault ? " (default)" : "")
+  + " viewpointsGhostDiagramElements=" + prefs.getBoolean("viewpointsGhostDiagramElements"));
+prefs.setValue(SCALE_KEY, false);
+var renderError = null;
+try {
+  $.model.renderViewToFile(rView, targetPng, "PNG", { scale: 1 });
+} catch (e) {
+  renderError = e;
+}
+if (scaleWasDefault) prefs.setToDefault(SCALE_KEY); else prefs.setValue(SCALE_KEY, scaleOld);
+if (renderError) { console.error("render failed: " + renderError); exit(); }
+var png = Java.type("javax.imageio.ImageIO").read(new (Java.type("java.io.File"))(targetPng));
+console.log("rendered " + targetPng + " " + png.getWidth() + "x" + png.getHeight());
+
+console.log("=== done ===");
