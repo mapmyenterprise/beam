@@ -239,3 +239,28 @@ svg .gap text { fill: #d6249f; font-family: "Segoe UI", system-ui, sans-serif; f
 svg .gap { pointer-events: none; }
 header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-variant-numeric: tabular-nums; }
 .app-dialog.about p { margin: 6px 0; max-width: 52ch; }
+
+/* Analysis tab: Archi's Navigator and the depth analysis. */
+#analysis { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 6px 12px; }
+#analysis[hidden] { display: none; }
+.an-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.an-pin { margin-left: auto; font-size: 12px; color: var(--muted); }
+.an-body { display: flex; gap: 16px; align-items: flex-start; }
+.an-col { flex: 1; min-width: 0; }
+.an-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+.an-title label { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.an-tree, .an-tree ul, .an-list { list-style: none; margin: 0; padding-left: 0; }
+.an-tree ul { padding-left: 16px; }
+.an-tree li { white-space: nowrap; }
+.an-toggle { width: 18px; border: none; background: none; padding: 0; cursor: pointer; color: var(--muted); }
+.an-node { border: none; background: none; padding: 1px 4px; cursor: pointer; text-align: left; font-size: 13px; }
+.an-node:hover { background: var(--accent-soft); }
+.an-concept { display: inline-flex; align-items: center; gap: 4px; }
+.an-concept .icon { width: 16px; height: 16px; }
+.an-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-bottom: 6px; }
+.an-filter { font-size: 12px; position: relative; }
+.an-filter summary { cursor: pointer; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; background: var(--bg); }
+.an-filter[open] { z-index: 5; }
+.an-filter[open] > label { display: block; background: var(--bg); padding: 0 6px; }
+.an-filter[open] { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.an-level-head { font-size: 12px; font-weight: 600; margin-top: 6px; color: var(--muted); }

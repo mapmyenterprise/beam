@@ -1,6 +1,7 @@
 import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
+import { renderAnalysis } from "./analysis";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, registerExchange, type FileCommand } from "./exchange";
@@ -408,8 +409,46 @@ function showInspector() {
   }, look);
   markInspectedInTree();
   renderHint($("hints"), hintFor(hintKind(info)));
+  showAnalysis();
 }
 
+
+// ───────────────────────── bottom tabs, analysis ─────────────────────────
+
+function showTab(tab: string) {
+  for (const b of document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]")) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    $(b.dataset.tab!).hidden = !on;
+  }
+  if (tab === "analysis") showAnalysis();
+}
+
+/** The concept the Analysis tab shows; clicks inside the tab inspect without re-rooting it. */
+let analysisStart: string | null = null;
+let keepAnalysisStart = false;
+
+function showAnalysis() {
+  if (!keepAnalysisStart) analysisStart = inspected;
+  keepAnalysisStart = false;
+  const host = $("analysis");
+  if (host.hidden) return;
+  renderAnalysis(host, model, analysisStart, {
+    open: (id) => {
+      keepAnalysisStart = true;
+      selectOnView(id);
+      inspect(id);
+    },
+    selectOnView: (ids) => {
+      if (!view) return;
+      const set = new Set(ids);
+      select([...view.nodes.filter((n) => n.element_id && set.has(n.element_id)).map((n) => n.id), ...view.connections.filter((c) => c.relationship_id && set.has(c.relationship_id)).map((c) => c.id)]);
+    },
+    elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
+    relationshipTypes: ArchiModel.relationshipTypes(),
+  });
+}
 /** The type whose hint fits the inspected object (concept type, figure kind, view, folder, model). */
 function hintKind(info: Inspection | null): string | null {
   if (!info) return null;
@@ -1224,6 +1263,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     { label: "Rename…", action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
     { label: "Properties", action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: "Select in Model Tree", action: () => revealInTree(concept!), disabled: many || !concept },
+    { label: "Analyse Relations", action: () => (inspect(concept!), showTab("analysis")), disabled: many || !concept },
     "-",
     {
       label: "Connect from Here…",
@@ -1262,6 +1302,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     ...(isConcept && view ? [{ label: "Select in View", action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
     { label: "Rename…", action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
     { label: "Properties", action: focusInspector },
+    ...(isConcept ? [{ label: "Analyse Relations", action: () => (inspect(id), showTab("analysis")) }] : []),
     ...(isConcept ? (["-", { label: "Delete from Model", action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
     "-",
     ...commonEntries(),
@@ -2058,14 +2099,6 @@ async function main() {
     selection: () => (selection.size ? [...selection] : inspected ? [inspected] : []),
     saveAs: (name, xml) => download(name, xml, "application/xml"),
   });
-  const showTab = (tab: string) => {
-    for (const b of document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]")) {
-      const on = b.dataset.tab === tab;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-selected", String(on));
-      $(b.dataset.tab!).hidden = !on;
-    }
-  };
   document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
   exportCommands.push({ label: "View as Image…", needsModel: true, run: () => void exportViewDialog() });
   importCommands.push({

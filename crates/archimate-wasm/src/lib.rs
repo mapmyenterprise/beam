@@ -467,6 +467,23 @@ impl ArchiModel {
         archimate_core::viewpoints::is_allowed(viewpoint, kind)
     }
 
+    /// Archi's Navigator: the root node for a concept, `null` if it is not one.
+    #[wasm_bindgen(js_name = navigatorRoot)]
+    pub fn navigator_root(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::navigator_root(self.editor.model(), id, down))
+    }
+
+    /// Archi's Navigator children (`down` = show target relations).
+    pub fn navigator(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::navigator(self.editor.model(), id, down))
+    }
+
+    /// Neighbourhood by depth: `{start, depth, direction: "out"|"in"|"both", relationship_kinds,
+    /// exclude_element_kinds}` -> `{concepts: [{id, name, kind, depth, via, from}], relationships}`.
+    pub fn neighbourhood(&self, query: JsValue) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::neighbourhood(self.editor.model(), &from_js(query)?))
+    }
+
     /// Concept ids the model tree shows greyed while a view with this viewpoint is active.
     #[wasm_bindgen(js_name = greyedInTree)]
     pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {

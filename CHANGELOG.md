@@ -17,6 +17,8 @@ starts with one or two sentences saying what it is about.
 ### Added
 - jArchi scripts: `view.viewpoint` (read, set by id, `attr("viewpoint")`) and `view.isAllowedConceptForViewpoint()`,
   same results as real Archi.
+- Analysis tab: Archi's Navigator (Down/Up, pin) and a depth analysis (neighbours N1–N5 by direction, relationship
+  and element types), with "Select on View" and "Analyse Relations" in the context menus.
 
 ## [0.1.0] - 2026-10-14
 

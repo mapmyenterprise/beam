@@ -9,7 +9,7 @@ Last updated 2026-10-14, end of a long session. Start a new session by reading t
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (73 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+  (78 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -58,6 +58,9 @@ Log of what was done in this run (newest last):
 6. **jArchi `view.viewpoint`** done: getter/setter/`attr` and `isAllowedConceptForViewpoint` in
    `web/src/jarchi/runtime.ts`; oracle `tests/jarchi-oracle/viewpoint.ajs` run in real Archi by the
    jarchi-specialist (`tests/fixtures/jarchi/viewpoint.*`), Beam matches (`scripts.spec.ts`).
+7. **Analysis tab (27, first part)**: Archi's Navigator + depth analysis (`analysis.rs`,
+   `web/src/analysis.ts`, knowledge `archi-internals/analysis.md`). The generated/editable query
+   waits for the language choice (23, **user decision**).
 
 ## Agreed order
 
