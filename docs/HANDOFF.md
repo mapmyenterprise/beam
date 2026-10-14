@@ -69,7 +69,9 @@ prototype. 4. Collaboration **P0** (commands as data), then history (24). Other 
 
 ## Tooling lessons from this session
 
-- No Python on this machine; use Node for scripts.
+- Python 3.14 is installed (since 2026-10-14, per-user via winget, with pip and the `py`
+  launcher). Shells opened before the install still resolve `python` to the Microsoft Store
+  stub; open a new terminal. Node still works for scripts.
 - Editing files with `node -e` / heredoc template strings mangles `\x..`, `\\` and `` $` ``
   (JS replace patterns). For code with escapes or backticks, use the Edit tool.
 - Files are checked out with CRLF; Archi fixtures must stay byte-identical, so fixture folders
