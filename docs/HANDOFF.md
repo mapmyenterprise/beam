@@ -9,11 +9,11 @@ Last updated 2026-10-14, end of a long session. Start a new session by reading t
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (68 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+  (73 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
-Backlog items 1–16, 18, 26 are done. In short:
+Backlog items 1–18, 26 are done. In short:
 
 - **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
   (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
@@ -40,15 +40,20 @@ Log of what was done in this run (newest last):
    alignment guides) is ported from GEF into `crates/archimate-core/src/snap.rs` and **on by default
    like Archi**; Alt drags freely. Tests that check exact drag positions switch it off in
    `beforeEach` (see `editing.spec.ts`).
+3. **Layout tools (17)** done: `edit/layout.rs` (align and match to the primary selection, distribute,
+   default size per figure type, z-order, all from the GEF/Archi source; locked figures skipped),
+   `Arrange ▾` menu + canvas context menu + draw.io shortcuts, GEF click-selection rules (Shift =
+   append/primary, Ctrl = toggle, a press on a selected figure decides on release), marquee
+   selection, eight resize handles, arrow-key nudging. New backlog: 39 (lock guard), 40 (equal-spacing
+   hints, distance labels).
 
 ## Agreed order
 
-1. **17** layout tools (align, distribute, match
-size, smart guides like draw.io); the user called 17 "very important" on 2026-10-14. 2. **27 + 23 +
-28** as one "Analysis" area (navigator by depth N1/N2/N3 with filters that generate a graph query;
-graph query language; SQL over a shared relational view of the model). 3. **14b Property
-Workbench** once the user has reviewed the prototype. 4. Collaboration **P0** (commands as data),
-then history (24). Other items: 19–38.
+1. ~~**16** zoom/grid/snap, **17** layout tools~~ (done, see the log above). 2. **27 + 23 + 28** as one
+"Analysis" area (navigator by depth N1/N2/N3 with filters that generate a graph query; graph query
+language; SQL over a shared relational view of the model). 3. **14b Property Workbench** once the
+user has reviewed the prototype. 4. Collaboration **P0** (commands as data), then history (24).
+Other items: 19–40.
 
 New on 2026-10-14 (not yet ordered): **34** versioning (SemVer 0.x, changelog, format versions for
 everything Beam writes besides the Archi file), **35** templates / corporate identity (colour schemes

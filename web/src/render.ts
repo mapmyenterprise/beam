@@ -435,16 +435,28 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     svg.appendChild(el("rect", { class: "connect-outline", x: fmt(source.x - o), y: fmt(source.y - o), width: fmt(source.width + 2 * o), height: fmt(source.height + 2 * o) }));
   }
 
-  // Selection outlines on top; a resize handle when exactly one object is selected.
+  // Selection outlines on top. The last selected figure is GEF's primary selection (reference for
+  // align and match size): solid outline. Resize handles when exactly one object is selected.
   const sel = nodes.filter((n) => selected.has(n.id));
+  const primary = [...selected].filter((id) => sel.some((n) => n.id === id)).pop();
   for (const n of sel) {
     const o = 2 / scale;
-    svg.appendChild(el("rect", { class: "selection", x: fmt(n.x - o), y: fmt(n.y - o), width: fmt(n.width + 2 * o), height: fmt(n.height + 2 * o), "data-id": n.id }));
+    const cls = n.id === primary && sel.length > 1 ? "selection primary" : "selection";
+    svg.appendChild(el("rect", { class: cls, x: fmt(n.x - o), y: fmt(n.y - o), width: fmt(n.width + 2 * o), height: fmt(n.height + 2 * o), "data-id": n.id }));
   }
   if (sel.length === 1) {
+    // GEF ResizableEditPolicy: four corners and four edge midpoints; `data-dir` = the dragged edges.
     const n = sel[0];
     const h = HANDLE / scale;
-    svg.appendChild(el("rect", { class: "handle", x: fmt(n.x + n.width - h / 2), y: fmt(n.y + n.height - h / 2), width: fmt(h), height: fmt(h), "data-handle": n.id }));
+    const xs = { w: n.x, c: n.x + n.width / 2, e: n.x + n.width };
+    const ys = { n: n.y, m: n.y + n.height / 2, s: n.y + n.height };
+    const handles: [string, number, number][] = [
+      ["nw", xs.w, ys.n], ["n", xs.c, ys.n], ["ne", xs.e, ys.n], ["e", xs.e, ys.m],
+      ["se", xs.e, ys.s], ["s", xs.c, ys.s], ["sw", xs.w, ys.s], ["w", xs.w, ys.m],
+    ];
+    for (const [dir, x, y] of handles) {
+      svg.appendChild(el("rect", { class: "handle", x: fmt(x - h / 2), y: fmt(y - h / 2), width: fmt(h), height: fmt(h), "data-handle": n.id, "data-dir": dir }));
+    }
   }
 
   // Bendpoint handles on a single selected connection (GEF ManualBendpointEditPolicy): squares on

@@ -21,7 +21,7 @@ Facts marked *verified* were confirmed by running the real Archi through `tools/
 | [csv-format.md](csv-format.md) | CSV export (3 files, quoting, BOM, sort order, special properties) and import (delimiter sniffing, ID matching, validation messages) |
 | [open-exchange-format.md](open-exchange-format.md) | Open Group exchange XML: byte-level JDOM output, type and viewpoint mapping, property definitions, organizations, views and styles, import rules and losses |
 | [model-importer.md](model-importer.md) | "Import Model" merge: ID and profile matching, update/updateAll, folder placement, view replacement, reconnection pass, status messages |
-| [canvas.md](canvas.md) | Zoom levels and keys, panning, grid painting, snap to grid and alignment guides (from GEF/Draw2d in `sources/gef`) |
+| [canvas.md](canvas.md) | Zoom levels and keys, panning, grid painting, snap to grid and alignment guides, selection and marquee, align/match/default size/z-order (from GEF/Draw2d in `sources/gef`) |
 
 ## How Archi is built (one screen)
 

@@ -226,3 +226,10 @@ svg .guide { stroke: #0000ff; stroke-width: 1; pointer-events: none; }
 .toolbar #zoom-level { min-width: 64px; font-variant-numeric: tabular-nums; }
 .toolbar button.on { background: var(--accent-soft); border-color: var(--accent); }
 .menu button .check { display: inline-block; width: 1.2em; }
+svg .handle[data-dir="n"], svg .handle[data-dir="s"] { cursor: ns-resize; }
+svg .handle[data-dir="e"], svg .handle[data-dir="w"] { cursor: ew-resize; }
+svg .handle[data-dir="ne"], svg .handle[data-dir="sw"] { cursor: nesw-resize; }
+/* GEF draws the primary selection's handles black: the reference for align and match size. */
+svg .selection.primary { stroke-dasharray: none; stroke-width: 2; }
+/* Archi's MarqueeSelectionFigure: black/white dashes (3 px). */
+svg .marquee { fill: none; stroke: #000; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; vector-effect: non-scaling-stroke; }

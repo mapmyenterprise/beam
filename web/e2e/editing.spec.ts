@@ -119,7 +119,7 @@ test("drag to move and resize with the handle, each one undo step", async ({ pag
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Move (Ctrl+Z)");
 
   // The moved element is selected, so its resize handle is shown.
-  const handle = page.locator("svg .handle");
+  const handle = page.locator(`svg .handle[data-dir="se"]`);
   const h = await handle.boundingBox();
   await page.mouse.move(h!.x + 4, h!.y + 4);
   await page.mouse.down();

@@ -491,6 +491,33 @@ impl ArchiModel {
 
     // ── editing (each call = one undo step) ──
 
+    /// Align figures to the last id (GEF primary selection): `left|center|right|top|middle|bottom`.
+    pub fn align(&mut self, ids: Vec<String>, how: &str) -> Result<(), JsError> {
+        self.editor.align(&ids, from_js(JsValue::from_str(how))?).map_err(edit_err)
+    }
+
+    /// Match `width|height|size` of the last id.
+    #[wasm_bindgen(js_name = matchSize)]
+    pub fn match_size(&mut self, ids: Vec<String>, what: &str) -> Result<(), JsError> {
+        self.editor.match_size(&ids, from_js(JsValue::from_str(what))?).map_err(edit_err)
+    }
+
+    /// Equal gaps between three or more figures of one parent.
+    pub fn distribute(&mut self, ids: Vec<String>, horizontal: bool) -> Result<(), JsError> {
+        self.editor.distribute(&ids, horizontal).map_err(edit_err)
+    }
+
+    /// Archi's "Default Size".
+    #[wasm_bindgen(js_name = defaultSize)]
+    pub fn default_size(&mut self, ids: Vec<String>) -> Result<(), JsError> {
+        self.editor.default_size(&ids).map_err(edit_err)
+    }
+
+    /// Z-order: `bring-to-front|bring-forward|send-backward|send-to-back`.
+    pub fn reorder(&mut self, ids: Vec<String>, how: &str) -> Result<(), JsError> {
+        self.editor.reorder(&ids, from_js(JsValue::from_str(how))?).map_err(edit_err)
+    }
+
     /// Set a view's viewpoint (`""` = none).
     #[wasm_bindgen(js_name = setViewpoint)]
     pub fn set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), JsError> {

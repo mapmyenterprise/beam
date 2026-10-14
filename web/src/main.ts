@@ -92,12 +92,29 @@ interface NestOption {
 type Drag = { x0: number; y0: number; dx: number; dy: number; started?: boolean } & (
   /** `primary`: the figure grabbed (GEF snaps it first); `moving`: the dragged objects and everything nested in them (never a drop target). */
   | { type: "move"; ids: string[]; primary: string; moving: Set<string> }
-  | { type: "resize"; id: string }
+  /** `dir`: the dragged edges (draw2d PositionConstants); `rect`: the bounds change so far (snapped). */
+  | { type: "resize"; id: string; dir: number; rect?: RectDelta }
   /** One end of `conn` dragged to another object (reconnect). */
   | { type: "end"; conn: string; source: boolean }
   /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
   | { type: "bend"; conn: string; index: number; insert: boolean }
+  /** Marquee on the empty canvas: selects the figures fully inside. */
+  | { type: "marquee"; mode: "replace" | "append" | "toggle" }
 );
+
+/** The marquee rectangle (model units) of a marquee drag. */
+function marqueeRect(d: { x0: number; y0: number; dx: number; dy: number }) {
+  return { x: Math.min(d.x0, d.x0 + d.dx), y: Math.min(d.y0, d.y0 + d.dy), width: Math.abs(d.dx), height: Math.abs(d.dy) };
+}
+
+/** GEF BEHAVIOR_NODES_CONTAINED: every figure (nested ones too) lying fully inside; no connections. */
+function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
+  const r = marqueeRect(d);
+  const inside = (view?.nodes ?? []).filter((n) => n.x >= r.x && n.y >= r.y && n.x + n.width <= r.x + r.width && n.y + n.height <= r.y + r.height).map((n) => n.id);
+  if (d.mode === "replace") return select(inside);
+  if (d.mode === "append") return select([...[...selection].filter((id) => !inside.includes(id)), ...inside]);
+  select([...[...selection].filter((id) => !inside.includes(id)), ...inside.filter((id) => !selection.has(id))]);
+}
 
 
 
@@ -837,6 +854,74 @@ function viewEntries(anchor?: { clientX: number; clientY: number }): MenuEntry[]
   ];
 }
 
+// ───────────────────────── arrange: align, match size, distribute, order ─────────────────────────
+
+/** Selected figures (not connections) in selection order; the last is GEF's primary selection. */
+const selectedFigures = () => [...selection].filter((id) => nodeById(id));
+
+function arrangeEntries(): MenuEntry[] {
+  const ids = selectedFigures();
+  const n = ids.length;
+  const run = (f: (m: ArchiModel) => void) => () => void edit((m) => f(m));
+  const align = (label: string, how: string, key: string): MenuEntry => ({ label, action: run((m) => m.align(ids, how)), disabled: n < 2, hint: `Alt+Shift+${key}` });
+  const order = (label: string, how: string, hint?: string): MenuEntry => ({ label, action: run((m) => m.reorder(ids, how)), disabled: n < 1, hint });
+  return [
+    align("Align Left", "left", "L"),
+    align("Align Center", "center", "C"),
+    align("Align Right", "right", "R"),
+    align("Align Top", "top", "T"),
+    align("Align Middle", "middle", "M"),
+    align("Align Bottom", "bottom", "B"),
+    "-",
+    { label: "Match Width", action: run((m) => m.matchSize(ids, "width")), disabled: n < 2 },
+    { label: "Match Height", action: run((m) => m.matchSize(ids, "height")), disabled: n < 2 },
+    { label: "Match Size", action: run((m) => m.matchSize(ids, "size")), disabled: n < 2 },
+    "-",
+    { label: "Distribute Horizontally", action: run((m) => m.distribute(ids, true)), disabled: n < 3, hint: "Alt+Shift+H" },
+    { label: "Distribute Vertically", action: run((m) => m.distribute(ids, false)), disabled: n < 3, hint: "Alt+Shift+V" },
+    "-",
+    { label: "Default Size", action: run((m) => m.defaultSize(ids)), disabled: n < 1 },
+    "-",
+    order("Bring To Front", "bring-to-front", "Ctrl+Shift+F"),
+    order("Bring Forward", "bring-forward"),
+    order("Send Backward", "send-backward"),
+    order("Send To Back", "send-to-back", "Ctrl+Shift+B"),
+  ];
+}
+
+/** Keyboard shortcuts of the Arrange menu (draw.io's; Archi has none by default). */
+function arrangeKey(ev: KeyboardEvent): boolean {
+  const ids = selectedFigures();
+  const k = ev.key.toLowerCase();
+  if (ev.altKey && ev.shiftKey && !ev.ctrlKey) {
+    const align: Record<string, string> = { l: "left", c: "center", r: "right", t: "top", m: "middle", b: "bottom" };
+    if (align[k]) return ids.length > 1 && (edit((m) => m.align(ids, align[k])), true);
+    if (k === "h" || k === "v") return ids.length > 2 && (edit((m) => m.distribute(ids, k === "h")), true);
+  }
+  if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (k === "f" || k === "b")) {
+    return ids.length > 0 && (edit((m) => m.reorder(ids, k === "f" ? "bring-to-front" : "send-to-back")), true);
+  }
+  return false;
+}
+
+/**
+ * Arrow keys move the selected figures by 1 px, with Shift by the grid size (as drawing tools do;
+ * in Archi the arrow keys walk the selection instead). One undo step per key press.
+ */
+function nudge(ev: KeyboardEvent): boolean {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+  const ids = topSelected();
+  if (!step || ids.length === 0 || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+  const d = ev.shiftKey ? canvasSettings.gridSize : 1;
+  const changes = ids.map((id) => {
+    const n = nodeById(id)!;
+    const at = relative({ x: n.x + step[0] * d, y: n.y + step[1] * d }, nodeById(n.parent_id));
+    return { id, x: at.x, y: at.y, width: n.width, height: n.height };
+  });
+  edit((m) => m.setBounds(changes));
+  return true;
+}
+
 // Panning: drag with the middle mouse button, or with Space held (GEF PanningSelectionTool).
 let pan: { x: number; y: number; left: number; top: number } | null = null;
 let spaceDown = false;
@@ -989,6 +1074,8 @@ function topSelected(): string[] {
 // Double clicks are detected by hand: selecting on the first click redraws the SVG, so the second
 // click hits a new DOM node and the browser never fires `dblclick`.
 let lastClick = { id: "", time: 0 };
+/** A press on an already selected figure: what the release does if there was no drag. */
+let clickSelect: { id: string; mode: "only" | "append" | "toggle" } | null = null;
 
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
   const source = nodeById(sourceId)!;
@@ -1123,6 +1210,7 @@ canvas.addEventListener("contextmenu", (ev) => {
       disabled: many || !n?.element_id,
     },
     ...(conn ? [{ label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
+    ...(n ? [{ label: "Arrange", submenu: arrangeEntries() }] : []),
     "-",
     { label: "Copy", action: copySelection, disabled: !selection.size || !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+C" },
     { label: "Cut", action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
@@ -1244,7 +1332,8 @@ canvas.addEventListener("pointerdown", (ev) => {
     const conn = bend.getAttribute(insert ? "data-bend-new" : "data-bend")!;
     drag = { type: "bend", conn, index: Number(bend.getAttribute("data-index")), insert, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (handle) {
-    drag = { type: "resize", id: handle, x0: p.x, y0: p.y, dx: 0, dy: 0 };
+    const dir = HANDLE_DIRS[target.closest("[data-dir]")?.getAttribute("data-dir") ?? "se"] ?? SOUTH | EAST;
+    drag = { type: "resize", id: handle, dir, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (nodeId) {
     const now = performance.now();
     if (!ev.shiftKey && lastClick.id === nodeId && now - lastClick.time < 400) {
@@ -1253,13 +1342,16 @@ canvas.addEventListener("pointerdown", (ev) => {
       return;
     }
     lastClick = { id: nodeId, time: now };
-    if (ev.shiftKey) {
-      if (selection.has(nodeId)) selection.delete(nodeId);
-      else selection.add(nodeId);
-      select([...selection]);
-    } else if (!selection.has(nodeId)) {
-      select([nodeId]);
+    // GEF SelectEditPartTracker: a press on an unselected figure selects it at once (Shift or
+    // Ctrl adds it); on a selected one the choice waits for the release, so a multi-selection can
+    // be dragged. Released without dragging: Ctrl deselects it, Shift makes it the primary
+    // selection, no key makes it the only one.
+    const toggle = ev.ctrlKey || ev.metaKey;
+    if (!selection.has(nodeId)) {
+      select(ev.shiftKey || toggle ? [...selection, nodeId] : [nodeId]);
+      clickSelect = null;
     } else {
+      clickSelect = { id: nodeId, mode: toggle ? "toggle" : ev.shiftKey ? "append" : "only" };
       inspectSelection();
     }
     const ids = topSelected();
@@ -1270,7 +1362,8 @@ canvas.addEventListener("pointerdown", (ev) => {
   } else if (connId) {
     select(ev.shiftKey ? [...selection, connId] : [connId]);
   } else {
-    select([]);
+    // Empty canvas: marquee (GEF MarqueeSelectionTool; Ctrl toggles, Shift appends).
+    drag = { type: "marquee", mode: ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "append" : "replace", x0: p.x, y0: p.y, dx: 0, dy: 0 };
   }
   if (drag) canvas.setPointerCapture(ev.pointerId);
 });
@@ -1303,6 +1396,17 @@ function drawPreview(p: { x: number; y: number }) {
     if (over) showNestTarget(svg, { target: over });
     return;
   }
+  if (d.type === "marquee") {
+    // Archi's MarqueeSelectionFigure: a dashed black-and-white rectangle.
+    const svg = svgFor(view);
+    canvas.replaceChildren(svg);
+    const r = marqueeRect(d);
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("class", "marquee");
+    for (const [k, v] of Object.entries(r)) rect.setAttribute(k, String(v));
+    svg.appendChild(rect);
+    return;
+  }
   if (d.type === "bend") {
     const pts = bendPoints(d);
     const shown: RenderView = { ...view, connections: view.connections.map((c) => (c.id === d.conn && pts ? { ...c, points: pts } : c)) };
@@ -1311,7 +1415,7 @@ function drawPreview(p: { x: number; y: number }) {
   }
   const preview: Record<string, { dx: number; dy: number; dw?: number; dh?: number }> = {};
   if (d.type === "move") for (const id of d.ids) preview[id] = { dx: d.dx, dy: d.dy };
-  else preview[d.id] = { dx: 0, dy: 0, dw: d.dx, dh: d.dy };
+  else if (d.rect) preview[d.id] = { dx: d.rect.dx, dy: d.rect.dy, dw: d.rect.dw, dh: d.rect.dh };
   const scroll = { left: canvas.scrollLeft, top: canvas.scrollTop };
   const svg = svgFor(model.renderViewPreview(viewId, preview) as RenderView);
   canvas.replaceChildren(svg);
@@ -1336,6 +1440,7 @@ canvas.addEventListener("pointermove", (ev) => {
   drag.dx = snapped.dx;
   drag.dy = snapped.dy;
   dragGuides = snapped.guides;
+  if (drag.type === "resize") drag.rect = snapped.rect;
   if (!previewFrame) previewFrame = requestAnimationFrame(() => drawPreview(p));
 });
 
@@ -1350,6 +1455,42 @@ interface Snapped {
   guides: Guide[];
 }
 type SnapSettings = { grid: number | null; geometry: boolean };
+
+// draw2d PositionConstants.
+const NORTH = 1;
+const SOUTH = 4;
+const WEST = 8;
+const EAST = 16;
+const HANDLE_DIRS: Record<string, number> = { n: NORTH, s: SOUTH, e: EAST, w: WEST, ne: NORTH | EAST, nw: NORTH | WEST, se: SOUTH | EAST, sw: SOUTH | WEST };
+
+/** A change of a figure's bounds: location and size deltas. */
+type RectDelta = { dx: number; dy: number; dw: number; dh: number };
+
+/** Moving the `dir` edges by `d`; the opposite edges stay. */
+function edgeDelta(dir: number, d: { dx: number; dy: number }): RectDelta {
+  const r = { dx: 0, dy: 0, dw: 0, dh: 0 };
+  if (dir & WEST) (r.dx = d.dx), (r.dw = -d.dx);
+  if (dir & EAST) r.dw = d.dx;
+  if (dir & NORTH) (r.dy = d.dy), (r.dh = -d.dy);
+  if (dir & SOUTH) r.dh = d.dy;
+  return r;
+}
+
+/** Keep the 20 x 15 minimum (Beam's resize minimum), moving the dragged edge, not the fixed one. */
+function clampSize(n: Box, dir: number, r: RectDelta): RectDelta {
+  const out = { ...r };
+  if (n.width + out.dw < 20) {
+    const fix = 20 - (n.width + out.dw);
+    out.dw += fix;
+    if (dir & WEST) out.dx -= fix;
+  }
+  if (n.height + out.dh < 15) {
+    const fix = 15 - (n.height + out.dh);
+    out.dh += fix;
+    if (dir & NORTH) out.dy -= fix;
+  }
+  return out;
+}
 
 /** Guides the current drag snapped to (absolute), drawn by the preview. */
 let dragGuides: Guide[] = [];
@@ -1374,31 +1515,36 @@ function siblingBoxes(container: RenderNode | undefined, exclude: Set<string>): 
  * Snap a move or resize delta like Archi: in the coordinates of the container the figure goes
  * into (GEF asks the target edit part for its snap helper), alignment guides first, then the grid.
  */
-function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[] } {
-  if (!s || (d.type !== "move" && d.type !== "resize")) return { ...raw, guides: [] };
-  let container: RenderNode | undefined;
-  let r: Snapped;
-  if (d.type === "move") {
-    container = containerAt(p, d.moving);
-    const origin = container ?? { x: 0, y: 0 };
-    const moved = d.ids.map((id) => nodeById(id)!).filter(Boolean);
-    const primary = nodeById(d.primary) ?? moved[0];
-    const x1 = Math.min(...moved.map((n) => n.x));
-    const y1 = Math.min(...moved.map((n) => n.y));
-    const joint = { x: x1, y: y1, width: Math.max(...moved.map((n) => n.x + n.width)) - x1, height: Math.max(...moved.map((n) => n.y + n.height)) - y1 };
-    const shift = (b: Box) => ({ ...relBox(b, origin), x: b.x - origin.x + raw.dx, y: b.y - origin.y + raw.dy });
-    r = ArchiModel.snapMove(shift(primary), shift(joint), siblingBoxes(container, d.moving), s) as Snapped;
-  } else {
+function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[]; rect?: RectDelta } {
+  if (d.type === "resize") {
     const n = nodeById(d.id)!;
-    container = nodeById(n.parent_id);
-    // The bottom-right handle: south and east edges (draw2d PositionConstants.SOUTH_EAST).
-    r = ArchiModel.snapResize(relBox(n, container ?? { x: 0, y: 0 }, raw.dx, raw.dy), 4 | 16, siblingBoxes(container, new Set([n.id])), s) as Snapped;
+    const container = nodeById(n.parent_id);
+    const origin = container ?? { x: 0, y: 0 };
+    let rect = edgeDelta(d.dir, raw);
+    let guides: Guide[] = [];
+    if (s) {
+      const moved = { x: n.x - origin.x + rect.dx, y: n.y - origin.y + rect.dy, width: n.width + rect.dw, height: n.height + rect.dh };
+      const r = ArchiModel.snapResize(moved, d.dir, siblingBoxes(container, new Set([n.id])), s) as Snapped;
+      const c = r.correction;
+      rect = { dx: rect.dx + c.x, dy: rect.dy + c.y, dw: rect.dw + c.width, dh: rect.dh + c.height };
+      guides = r.guides.map((g) => ({ vertical: g.vertical, at: g.at + (g.vertical ? origin.x : origin.y) }));
+    }
+    rect = clampSize(n, d.dir, { dx: Math.round(rect.dx), dy: Math.round(rect.dy), dw: Math.round(rect.dw), dh: Math.round(rect.dh) });
+    return { ...raw, guides, rect };
   }
+  if (!s || d.type !== "move") return { ...raw, guides: [] };
+  const container = containerAt(p, d.moving);
   const origin = container ?? { x: 0, y: 0 };
-  const c = r.correction;
+  const moved = d.ids.map((id) => nodeById(id)!).filter(Boolean);
+  const primary = nodeById(d.primary) ?? moved[0];
+  const x1 = Math.min(...moved.map((n) => n.x));
+  const y1 = Math.min(...moved.map((n) => n.y));
+  const joint = { x: x1, y: y1, width: Math.max(...moved.map((n) => n.x + n.width)) - x1, height: Math.max(...moved.map((n) => n.y + n.height)) - y1 };
+  const shift = (b: Box) => ({ ...relBox(b, origin), x: b.x - origin.x + raw.dx, y: b.y - origin.y + raw.dy });
+  const r = ArchiModel.snapMove(shift(primary), shift(joint), siblingBoxes(container, d.moving), s) as Snapped;
   return {
-    dx: Math.round(raw.dx + (d.type === "move" ? c.x : c.width)),
-    dy: Math.round(raw.dy + (d.type === "move" ? c.y : c.height)),
+    dx: Math.round(raw.dx + r.correction.x),
+    dy: Math.round(raw.dy + r.correction.y),
     guides: r.guides.map((g) => ({ vertical: g.vertical, at: g.at + (g.vertical ? origin.x : origin.y) })),
   };
 }
@@ -1484,8 +1630,20 @@ canvas.addEventListener("pointerup", (ev) => {
   previewFrame = 0;
   // A drag is not the first half of a double click.
   if (d?.started) lastClick = { id: "", time: 0 };
+  const pending = clickSelect;
+  clickSelect = null;
+  if (d?.type === "marquee") {
+    // A plain click on the empty canvas clears the selection; with Shift or Ctrl it stays.
+    if (d.started) marqueeSelect(d);
+    else if (d.mode === "replace") select([]);
+    else draw();
+    return;
+  }
   if (!d || !d.started || (d.dx === 0 && d.dy === 0)) {
-    if (d) draw();
+    if (pending && !d?.started) {
+      const rest = [...selection].filter((id) => id !== pending.id);
+      select(pending.mode === "toggle" ? rest : pending.mode === "append" ? [...rest, pending.id] : [pending.id]);
+    } else if (d) draw();
     return;
   }
   if (d.type === "end") {
@@ -1508,10 +1666,11 @@ canvas.addEventListener("pointerup", (ev) => {
       return { id, x: at.x, y: at.y, width: n.width, height: n.height };
     });
     edit((m) => m.setBounds(changes));
-  } else {
+  } else if (d.rect) {
     const n = nodeById(d.id)!;
-    const at = relative({ x: n.x, y: n.y }, nodeById(n.parent_id));
-    edit((m) => m.setBounds([{ id: d.id, x: at.x, y: at.y, width: Math.max(20, n.width + d.dx), height: Math.max(15, n.height + d.dy) }]));
+    const r = d.rect;
+    const at = relative({ x: n.x + r.dx, y: n.y + r.dy }, nodeById(n.parent_id));
+    edit((m) => m.setBounds([{ id: d.id, x: at.x, y: at.y, width: n.width + r.dw, height: n.height + r.dh }]));
   }
 });
 
@@ -1595,6 +1754,10 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     spaceDown = true;
     canvas.classList.add("pan-ready");
+    return;
+  }
+  if (view && (arrangeKey(ev) || nudge(ev))) {
+    ev.preventDefault();
     return;
   }
   if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
@@ -1890,6 +2053,7 @@ async function main() {
   $("zoom-out").addEventListener("click", () => zoomOut());
   zoomLevelBtn.addEventListener("click", () => showMenuBelow(zoomLevelBtn, zoomEntries()));
   $("grid-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, gridEntries()));
+  $("arrange-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, arrangeEntries()));
 
   // Search & filter.
   let timer = 0;

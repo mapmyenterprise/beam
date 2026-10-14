@@ -26,6 +26,8 @@ mod clipboard;
 mod reconnect;
 pub use clipboard::Clip;
 mod structure;
+mod layout;
+pub use layout::{default_figure_size, Align, Match, Order};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
