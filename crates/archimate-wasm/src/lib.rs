@@ -119,6 +119,106 @@ impl ArchiModel {
         ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) }
     }
 
+    // ── scripting (jArchi API in web/src/jarchi) ──
+
+    /// All relationship types (EClass names), in Archi's order.
+    #[wasm_bindgen(js_name = relationshipTypes)]
+    pub fn relationship_types() -> Vec<String> {
+        rules::RELATIONSHIPS.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// Type-level check (jArchi `$.model.isAllowedRelationship`), EClass names.
+    #[wasm_bindgen(js_name = isAllowed)]
+    pub fn is_allowed(source_kind: &str, target_kind: &str, relationship_kind: &str) -> bool {
+        rules::is_allowed(source_kind, target_kind, relationship_kind)
+    }
+
+    /// Every object a jArchi proxy can wrap, in Archi's `eAllContents` order.
+    pub fn snapshot(&self) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::script::snapshot(self.editor.model()))
+    }
+
+    #[wasm_bindgen(js_name = createConcept)]
+    pub fn create_concept(&mut self, kind: &str, name: &str, folder: Option<String>) -> Result<String, JsError> {
+        self.editor.create_concept(kind, name, folder.as_deref()).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = createRelationship)]
+    pub fn create_relationship(&mut self, kind: &str, name: &str, source: &str, target: &str, folder: Option<String>) -> Result<String, JsError> {
+        self.editor.create_relationship(kind, name, source, target, folder.as_deref()).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = createView)]
+    pub fn create_view(&mut self, name: &str, folder: Option<String>) -> Result<String, JsError> {
+        self.editor.create_view(name, folder.as_deref()).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = createFolder)]
+    pub fn create_folder(&mut self, parent: &str, name: &str) -> Result<String, JsError> {
+        self.editor.create_folder(parent, name).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = moveToFolder)]
+    pub fn move_to_folder(&mut self, id: &str, folder: &str) -> Result<(), JsError> {
+        self.editor.move_to_folder(id, folder).map_err(edit_err)
+    }
+
+    /// Element on a view or into a diagram object, no ARM; bounds relative, -1 = default size.
+    #[wasm_bindgen(js_name = addElementToView)]
+    pub fn add_element_to_view(&mut self, parent: &str, element: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, JsError> {
+        self.editor.add_element_to_view(parent, element, Bounds { x, y, width, height }).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = addRelationshipToView)]
+    pub fn add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, JsError> {
+        self.editor.add_relationship_to_view(relationship, source, target).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = deleteView)]
+    pub fn delete_view(&mut self, id: &str) -> Result<(), JsError> {
+        self.editor.delete_view(id).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = deleteFolder)]
+    pub fn delete_folder(&mut self, id: &str) -> Result<(), JsError> {
+        self.editor.delete_folder(id).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = deleteDiagramComponent)]
+    pub fn delete_diagram_component(&mut self, id: &str) -> Result<(), JsError> {
+        self.editor.delete_diagram_component(id).map_err(edit_err)
+    }
+
+    /// `[{ key, value }]` replaces the list; no-op if unchanged.
+    #[wasm_bindgen(js_name = setProperties)]
+    pub fn set_properties(&mut self, id: &str, properties: JsValue) -> Result<(), JsError> {
+        #[derive(Deserialize)]
+        struct P {
+            key: Option<String>,
+            value: Option<String>,
+        }
+        let list: Vec<P> = serde_wasm_bindgen::from_value(properties)?;
+        let props = list.into_iter().map(|p| archimate_core::Property { key: p.key.filter(|k| !k.is_empty()), value: p.value.filter(|v| !v.is_empty()) }).collect();
+        match self.editor.set_properties(id, props) {
+            Err(archimate_core::edit::EditError::Empty) => Ok(()),
+            r => r.map_err(edit_err),
+        }
+    }
+
+    /// Set (or with `undefined` remove) a stored attribute such as `fillColor` or `accessType`.
+    #[wasm_bindgen(js_name = setAttribute)]
+    pub fn set_attribute(&mut self, id: &str, key: &str, value: Option<String>) -> Result<(), JsError> {
+        self.editor.set_attribute(id, key, value.as_deref()).map_err(edit_err)
+    }
+
+    /// Replace this model with another one (a script run), one undo step labelled `label`.
+    #[wasm_bindgen(js_name = replaceWithXml)]
+    pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {
+        let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
+        self.editor.replace_with(label, model);
+        Ok(())
+    }
+
     // ── exchange formats ──
 
     /// Archi's CSV export: `[{ name, content }]` for elements, relations, properties.

@@ -953,3 +953,34 @@
   (die CSVs mischen CRLF-Satzenden mit LF in Feldern; autocrlf würde daraus CRLF machen). `expected/` bewusst **nicht**
   geändert: die Blobs liegen schon mit LF im Index, eine Regeländerung macht sie „modified“ (`git add --renormalize` nötig).
 - **Tags:** #git #gitattributes #crlf #fixture
+
+### 2026-10-14 — Erster jArchi-Oracle-Lauf (`tests/jarchi-oracle/`): fünf Eigenheiten, die Beam nachbilden muss
+- **Engine:** GraalJS (js-scriptengine 24.1.2, ECMAScript 2024), Java 21.0.11
+- **jArchi:** 1.12.0 / Archi 5.10.0
+- **Kontext:** Headless, `--loadModel tests/fixtures/basic.archimate`; Erwartungen in `tests/fixtures/jarchi/`
+- **Kein Skript brach ab**; alle Befunde sind Verhalten, keine Fehler. Wörtlich (aus `select/create/style/errors.out.txt`):
+  ```
+  OUT|bounds {}                                  <- JSON.stringify(dmo.bounds)
+  OUT|add proxy true size 3                      <- coll.add(proxy) liefert boolean
+  OUT|exit caught __EXIT__ string                <- try { exit(); } catch (e) {...}
+  OUT|defaults #ffffb5 #000000 2 0 0             <- fillColor fontColor textAlignment textPosition figureType
+  OUT|reset #ffffb5                              <- nach fillColor = null
+  ```
+- **Ursachen (Quelle `sources/jarchi/com.archimatetool.script/src/.../dom/`):**
+  1. `bounds` ist eine **Java-`Map`** (`DiagramModelObjectProxy.getBounds()` → `Map<String,Object>`). `b.x` und `b.x += 5; d.bounds = b`
+     funktionieren, aber `JSON.stringify(b)` ergibt `{}` und `Object.keys(b)` die **Java-Methodennamen**; `String(b)` ergibt
+     `{x=40, width=120, y=40, height=55}` (HashMap-Reihenfolge).
+  2. `EObjectProxyCollection` hat nur `add(String)` und `add(EObjectProxyCollection)` (beide `return this`). `add(proxy)` trifft
+     **`ArrayList.add(E)`** → `true`, hängt ohne Duplikatprüfung an. Auch `add(collection)` dedupliziert nur innerhalb des
+     Arguments (`addAll`), nicht gegen vorhandene Einträge.
+  3. `exit()` wirft den **JS-String `"__EXIT__"`** (typeof `string`); ein umgebendes `try/catch` fängt ihn, und das Skript läuft
+     weiter. Ungefangen meldet `RunArchiScript` `Exited` auf stdout (Zeile ohne `OUT|`), Exit-Code 0.
+  4. Farb-Getter liefern nie `null`: `getFillColor()` fällt auf `ColorFactory.getDefaultFillColor(...)` zurück (Business =
+     `#ffffb5`); `fontColor` default `#000000`. `fillColor = null` entfernt das Attribut aus der Datei, der Getter liefert wieder
+     den Default. Defaults eines frischen Workspace: `textAlignment` 2 (center), `textPosition` 0 (top), `figureType` 0.
+  5. `console.log` endet mit `"\n"` (LF, `Console.java` → `System.out.print`), Archis eigene Zeilen (`[Core] Loaded model`,
+     `Exited`, stderr) mit `println` → CRLF. Mehrere Argumente werden mit einem Leerzeichen verbunden (`OUT|log a 1 true`).
+- **Lösung / Regel:** In Oracle-Skripten Geometrie als `b.x + "," + b.y + ...` ausgeben, nicht per `JSON.stringify`. Kein
+  `exit()` innerhalb von `try`. Beam muss alle fünf Punkte so nachbilden (oder bewusst abweichen und es dokumentieren).
+- **Verlinkt nach:** jarchi-in-beam.md §4.3 ✔, api-cheatsheet.md ✔
+- **Tags:** #oracle #graal #java-interop #bounds #collections #exit #console #defaults

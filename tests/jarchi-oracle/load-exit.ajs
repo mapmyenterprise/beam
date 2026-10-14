@@ -1,0 +1,8 @@
+// load() into global scope, __DIR__, exit() after save.
+load(__DIR__ + "lib/helper.js");
+console.log("OUT|helper " + (typeof HELPER_LOADED) + " dir ends with slash " + /[\/\\]$/.test(__DIR__));
+$("business-actor").each(tag);
+model.save(__DIR__ + "../models/jarchi-load-exit.archimate");
+$(".Customer").first().name = "After save";
+exit();
+console.log("OUT|not reached");

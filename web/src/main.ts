@@ -4,6 +4,7 @@ import { renderSvg, type RenderConnection, type RenderNode, type RenderView } fr
 import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
 import { registerExchange, type FileCommand } from "./exchange";
+import { initScriptConsole } from "./jarchi/console";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -1285,6 +1286,32 @@ async function main() {
     importCommands,
     exportCommands,
   );
+  const scripts = initScriptConsole($("scripts"), {
+    modelXml: () => model?.toXml() ?? null,
+    applyResult: (xml) => {
+      model?.replaceWithXml(xml, "Script");
+      refresh();
+    },
+    selection: () => (selection.size ? [...selection] : inspected ? [inspected] : []),
+    saveAs: (name, xml) => download(name, xml, "application/xml"),
+  });
+  const showTab = (tab: string) => {
+    for (const b of document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]")) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      $(b.dataset.tab!).hidden = !on;
+    }
+  };
+  document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
+  importCommands.push({
+    label: "jArchi Script…",
+    run: () => {
+      showTab("scripts");
+      $<HTMLInputElement>("scripts").querySelector<HTMLInputElement>("[data-open-files]")?.click();
+    },
+  });
+  void scripts;
   undoBtn.addEventListener("click", undo);
   redoBtn.addEventListener("click", redo);
   deleteViewBtn.addEventListener("click", deleteFromView);

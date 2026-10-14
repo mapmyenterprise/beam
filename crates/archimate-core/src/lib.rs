@@ -11,6 +11,7 @@ pub mod importer;
 pub mod model;
 pub mod query;
 pub mod rules;
+pub mod script;
 pub mod view;
 pub mod xml;
 

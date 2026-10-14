@@ -22,6 +22,8 @@ use crate::catalog::{self, FOLDER_RELATIONS};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
 
+mod structure;
+
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
 pub enum EditError {
@@ -41,6 +43,9 @@ pub enum EditError {
     /// Nesting does not offer this relationship type here (see [`crate::arm::offered_kinds`]).
     #[error("nesting does not offer {kind}")]
     NotOffered { kind: String },
+    /// A connection's objects don't show the relationship's source and target.
+    #[error("connection ends do not match the relationship")]
+    EndsMismatch,
 }
 
 /// Primitive, invertible model change.
@@ -71,6 +76,9 @@ pub enum Op {
     SetAttr { id: String, key: String, value: Option<String> },
     /// Replace the whole model (imports and merges: one undo step, like Archi's "Import Model").
     ReplaceModel { model: Box<Model> },
+    /// Insert a sub-folder into a folder (`index: None` = append).
+    InsertFolder { parent: String, index: Option<usize>, folder: Folder },
+    RemoveFolder { id: String },
 }
 
 // ───────────────────────── model navigation (mutable) ─────────────────────────
@@ -392,6 +400,31 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             });
             let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
             Ok(Op::SetBendpoints { id, bendpoints: old })
+        }
+        Op::InsertFolder { parent, index, folder } => {
+            let id = folder.common.id.clone();
+            let mut slot = Some(folder);
+            let ok = folders_mut(&mut model.folders, &mut |f| {
+                if f.common.id != parent {
+                    return false;
+                }
+                let at = index.unwrap_or(f.folders.len()).min(f.folders.len());
+                f.folders.insert(at, slot.take().unwrap());
+                true
+            });
+            ok.then_some(Op::RemoveFolder { id }).ok_or(EditError::NotFound { id: parent })
+        }
+        Op::RemoveFolder { id } => {
+            let mut inverse = None;
+            folders_mut(&mut model.folders, &mut |f| match f.folders.iter().position(|s| s.common.id == id) {
+                Some(at) => {
+                    let folder = f.folders.remove(at);
+                    inverse = Some(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder });
+                    true
+                }
+                None => false,
+            });
+            inverse.ok_or(EditError::NotFound { id })
         }
         Op::ReplaceModel { model: new } => {
             let old = std::mem::replace(model, *new);
@@ -984,18 +1017,19 @@ impl Editor {
         opts: crate::importer::ImportOptions,
     ) -> Result<Vec<crate::importer::Status>, crate::importer::ImportError> {
         let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
-        self.replace_model("Import Model", merged);
+        self.replace_with("Import Model", merged);
         Ok(status)
     }
 
     /// Archi's CSV import into this model, one undo step.
     pub fn import_csv(&mut self, files: &crate::csv_import::CsvFiles) -> Result<Vec<crate::importer::Status>, crate::csv_import::CsvError> {
         let (merged, status) = crate::csv_import::import_csv(&self.model, files, &mut self.ids)?;
-        self.replace_model("Import CSV", merged);
+        self.replace_with("Import CSV", merged);
         Ok(status)
     }
 
-    fn replace_model(&mut self, label: &str, model: Model) {
+    /// Replace the whole model as one undo step (imports, script runs); no step if nothing changed.
+    pub fn replace_with(&mut self, label: &str, model: Model) {
         if model != self.model {
             self.commit(label, vec![Op::ReplaceModel { model: Box::new(model) }]).expect("replacing the model cannot fail");
         }
@@ -1025,6 +1059,13 @@ impl Editor {
 
     /// Delete concepts from the model with Archi's cascade.
     pub fn delete_from_model(&mut self, ids: &[String]) -> Result<(), EditError> {
+        let ops = self.model_deletion_ops(ids)?;
+        self.commit("Delete", ops)
+    }
+
+    /// Ops for deleting concepts with Archi's cascade (relationships recursively, every view
+    /// reference), without committing.
+    fn model_deletion_ops(&self, ids: &[String]) -> Result<Vec<Op>, EditError> {
         let mut concepts: HashSet<String> = HashSet::new();
         for id in ids {
             if self.model.element(id).is_none() && !self.model.relationships().any(|r| &r.common.id == id) {
@@ -1060,7 +1101,7 @@ impl Editor {
         for e in self.model.elements().filter(|e| concepts.contains(&e.common.id)) {
             ops.push(Op::RemoveItem { id: e.common.id.clone() });
         }
-        self.commit("Delete", ops)
+        Ok(ops)
     }
 }
 

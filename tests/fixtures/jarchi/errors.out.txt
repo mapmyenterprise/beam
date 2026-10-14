@@ -1,0 +1,12 @@
+OUT|bad element type ERR Could not create element of type: no-such
+OUT|bad rel type ERR Could not create relationship of type: no-such
+OUT|invalid rel ERR Invalid relationship of type composition-relationship
+OUT|zero width ERR Width or height cannot be zero or less
+OUT|ends mismatch ERR Invalid connection, source and target must match relationship source and target
+OUT|bad isAllowed ERR Invalid type name.
+OUT|delete model ERR delete() is not implemented for archimate-model: Fixture Basic
+OUT|allowed true false
+OUT|isAllowed OK
+OUT|unchanged 13 9
+OUT|exit caught __EXIT__ string
+OUT|log a 1 true

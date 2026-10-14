@@ -1,0 +1,34 @@
+// Selectors and traversal (read only). Oracle for Beam's jArchi runtime: knowledge/jarchi-in-beam.md §4.
+function out(s) { console.log("OUT|" + s); }
+function names(c) { var a = []; c.each(function (o) { a.push(o.type + ":" + o.name); }); return a.join(","); }
+out("element " + $("element").size());
+out("relationship " + $("relationship").size() + " concept " + $("concept").size());
+out("view " + $("view").size() + " folder " + $("folder").size() + " star " + $("*").size());
+out("model.find.element " + $(model).find("element").size());
+out("note via $ " + $("diagram-model-note").size() + " via find " + $(model).find("diagram-model-note").size());
+out("byName " + names($(".Customer")));
+out("typeName " + names($("business-actor.Customer")));
+out("byId " + names($("#id-50a15649314e4be7a303cc1c540020ab")));
+out("byDmoId " + $("#id-84ad6d43d1074faebf554f76ee53059c").first().type);
+out("empty " + $("").size() + " unknown " + $("no-such-type").size());
+out("order " + names($("element")));
+var po = $(".Place Order").first();
+out("out " + names($(po).outRels()) + " in " + names($(po).inRels()));
+out("rels " + $(po).rels().size() + " ends " + names($(po).outRels().targetEnds()));
+out("two-member rels " + $(".Customer").add($(".Buyer")).rels().size());
+out("objectRefs " + $(po).objectRefs().size() + " viewRefs " + names($(po).viewRefs()));
+out("folder children " + names($("folder").filter(".Business").children()));
+out("view children " + $(".Main View").children().size());
+out("dmo find " + $(".Main View").find().size() + "/" + $(".Main View").find("element").size());
+var shopDmo = $(".Shop App").objectRefs().first();
+out("parent " + names($(po).parent()) + " parents " + names($(shopDmo).parents()));
+out("filter fn " + $("element").filter(function (e) { return e.name.indexOf("Order") >= 0; }).size());
+out("not " + $("element").not("business-actor").size() + " is " + $("element").is("junction") + " has " + $("folder").has("junction").size());
+var c = $(".Customer"); var r = c.add($(".Buyer")); out("add returns same " + (r === c) + " size " + c.size());
+out("add proxy " + c.add($(".Order").first()) + " size " + c.size());
+out("first empty " + $("").first());
+out("attr " + $(po).attr("name"));
+out("toString " + po + " | " + $(po).objectRefs().first());
+out("doc " + JSON.stringify($(".Customer").first().documentation));
+out("unnamed junction name " + JSON.stringify($("junction").first().name));
+out("model " + model.name + " purpose " + model.purpose + " type " + model.type);

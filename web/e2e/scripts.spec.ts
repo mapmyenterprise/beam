@@ -1,0 +1,114 @@
+// jArchi scripts in Beam. The oracle: tests/jarchi-oracle/*.ajs were run in real Archi
+// (tests/fixtures/jarchi/<name>.out.txt + <name>.archimate); the same scripts run here through
+// the real UI (folder upload, worker, console panel) and must print the same OUT| lines and save
+// the same model (attribute order and newly generated ids aside).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+
+const SCREENS = "test-results/screens";
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const ORACLE = path.join(ROOT, "tests/jarchi-oracle");
+const EXPECTED = path.join(ROOT, "tests/fixtures/jarchi");
+
+async function loadSample(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  await page.click("#sample");
+  await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
+  await page.click('#bottom-tabs [data-tab="scripts"]');
+}
+
+const output = (page: Page) => page.locator("#scripts [data-output]");
+
+async function runAndWait(page: Page) {
+  const before = await output(page).locator(".line").count();
+  await page.click("#scripts [data-run]");
+  await expect(output(page).locator(".line.info").nth(before === 0 ? 1 : (await output(page).locator(".line.info").count()))).toBeVisible({ timeout: 20000 }).catch(() => {});
+  await expect(output(page).locator(".line", { hasText: /^Script (finished|stopped)/ }).last()).toBeVisible({ timeout: 20000 });
+}
+
+test("run a script: console output, model change is one undo step", async ({ page }) => {
+  await loadSample(page);
+  await page.fill(
+    "#scripts [data-code]",
+    `var n = 0;
+$("business-actor").each(function (a) { console.log("actor " + a.name); n++; });
+var app = model.createElement("application-component", "From Script");
+var v = $(".Main View").first();
+v.add(app, 900, 300, -1, -1);
+console.log("done", n);`,
+  );
+  await runAndWait(page);
+  await expect(output(page)).toContainText("actor Customer");
+  await expect(output(page)).toContainText("done 1");
+  await expect(page.locator("#status")).toContainText("14 elements");
+  await expect(page.locator('svg g.node[data-name="From Script"]')).toHaveCount(1);
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Script (Ctrl+Z)");
+  await page.screenshot({ path: `${SCREENS}/30-script-console.png` });
+  await page.click("#undo");
+  await expect(page.locator("#status")).toContainText("13 elements");
+});
+
+test("script errors are reported; edits before the error stay (as in jArchi)", async ({ page }) => {
+  await loadSample(page);
+  await page.fill("#scripts [data-code]", `model.createElement("goal", "Before");\nmodel.createRelationship("composition-relationship", "", $(".Customer").first(), $(".Grow Revenue").first());`);
+  await runAndWait(page);
+  await expect(output(page)).toContainText("Invalid relationship of type composition-relationship");
+  await expect(page.locator("#status")).toContainText("14 elements");
+});
+
+// ── oracle: same scripts as real Archi ──
+
+function isGenerated(v: string) {
+  return /^id-[0-9a-f]{32}$/.test(v);
+}
+
+/** XML as a comparable tree: attributes sorted, CRLF → LF, ids not in basic.archimate renamed in order of first appearance. */
+function canonical(xml: string, known: Set<string>): string {
+  const map = new Map<string, string>();
+  const rename = (v: string) =>
+    v
+      .split(" ")
+      .map((t) => (isGenerated(t) && !known.has(t) ? (map.get(t) ?? (map.set(t, `new-${map.size}`), map.get(t)!)) : t))
+      .join(" ");
+  return xml
+    .replace(/\r\n/g, "\n")
+    .replace(/<([\w:]+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>/g, (_m, name: string, attrs: string, close: string) => {
+      const list = [...attrs.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, k, v]) => `${k}="${rename(v)}"`).sort();
+      return `<${name}${list.length ? " " + list.join(" ") : ""}${close}>`;
+    })
+    .replace(/>\s+</g, "><")
+    .replace(/></g, ">\n<")
+    // Same characters, escaped differently (Archi writes &quot; and a raw >, Beam " and &gt;).
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+const knownIds = new Set(fs.readFileSync(path.join(ROOT, "tests/fixtures/basic.archimate"), "utf8").match(/id-[0-9a-f]{32}/g) ?? []);
+
+for (const name of ["select", "create", "props", "delete", "errors", "style", "load-exit"]) {
+  const outFile = path.join(EXPECTED, `${name}.out.txt`);
+  test(`oracle: ${name}.ajs gives the same output and model as real Archi`, async ({ page }) => {
+    test.skip(!fs.existsSync(outFile), "expected output from real Archi not generated yet");
+    await loadSample(page);
+    // Open the whole oracle folder so load(__DIR__ + "lib/helper.js") works.
+    await page.locator("#scripts [data-open-folder]").setInputFiles(ORACLE);
+    await page.locator("#scripts [data-script-list]").selectOption({ label: `jarchi-oracle/${name}.ajs` });
+    const downloads: import("@playwright/test").Download[] = [];
+    page.on("download", (d) => downloads.push(d));
+    await runAndWait(page);
+    const lines = (await output(page).locator(".line").allTextContents()).filter((l) => l.startsWith("OUT|"));
+    const expected = fs.readFileSync(outFile, "utf8").replace(/\r\n/g, "\n").trimEnd().split("\n");
+    expect(lines).toEqual(expected);
+
+    const modelFile = path.join(EXPECTED, `${name}.archimate`);
+    if (fs.existsSync(modelFile)) {
+      await expect.poll(() => downloads.length).toBeGreaterThan(0);
+      const got = fs.readFileSync((await downloads[0].path())!, "utf8");
+      expect(canonical(got, knownIds)).toBe(canonical(fs.readFileSync(modelFile, "utf8"), knownIds));
+    }
+  });
+}

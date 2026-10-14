@@ -1,0 +1,5 @@
+OUT|rels left 5
+OUT|shop app still 1
+OUT|views 1
+OUT|before folder delete 13
+OUT|after folder delete 12 folders 9

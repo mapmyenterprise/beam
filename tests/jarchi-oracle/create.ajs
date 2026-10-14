@@ -1,0 +1,30 @@
+// Generation: elements, relationships, folders, views, objects, connections, autoNest.
+function out(s) { console.log("OUT|" + s); }
+var app = model.createElement("application-component", "CRM");
+var wrongFolder = $("folder").filter(".Business").first();
+var svc = model.createElement("application-service", "CRM API", wrongFolder);
+out("svc folder " + $(svc).parent().first().name);
+var sub = $("folder").filter(".Application").first().createFolder("Sub");
+var db = model.createElement("data-object", "CRM DB", sub);
+out("db folder " + $(db).parent().first().name);
+var rel = model.createRelationship("realization-relationship", "", app, svc);
+var acc = model.createRelationship("access-relationship", "reads", app, db);
+out("access " + acc.accessType);
+acc.accessType = "read";
+out("access now " + acc.accessType);
+var v = model.createArchimateView("Generated");
+var a = v.add(app, 20, 20, -1, -1);
+var s = v.add(svc, 300, 20, 140, 60);
+out("bounds " + JSON.stringify(a.bounds));
+var host = v.add(model.createElement("node", "Host"), 10, 200, 400, 200);
+var inner = host.add(db, 20, 40, -1, -1);
+var conn = v.add(rel, a, s);
+out("conn " + conn.type + " " + conn.source.name + "->" + conn.target.name);
+var nested = v.add(model.createElement("system-software", "Auto"), 30, 260, 60, 40, true);
+out("autoNest parent " + $(nested).parent().first().name + " bounds " + JSON.stringify(nested.bounds));
+var views = $("folder").filter(".Views").first();
+var vf = views.createFolder("Generated Views");
+vf.add(v);
+out("view folder " + $(v).parent().first().name);
+out("new elements " + $("element").size() + " relationships " + $("relationship").size() + " views " + $("view").size());
+model.save(__DIR__ + "../models/jarchi-create.archimate");

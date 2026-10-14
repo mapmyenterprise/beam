@@ -1,0 +1,18 @@
+// Properties, name, documentation, purpose.
+function out(s) { console.log("OUT|" + s); }
+var c = $(".Customer").first();
+c.prop("Owner", "Sales"); c.prop("Owner", "Marketing", true); c.prop("Owner", "Ops");
+out("keys " + c.prop() + " first " + c.prop("Owner") + " all " + c.prop("Owner", true));
+out("missing " + c.prop("Nope"));
+c.prop("", "empty key"); c.prop("NullVal", null); c.prop(null, "x");
+var sa = $(".Shop App").first(); sa.removeProp("owner"); sa.prop("cost", "2000");
+$("business-role").prop("Layer", "Business");
+$(".Place Order").objectRefs().first().prop("ViaDmo", "yes");
+$(".Order").first().documentation = "Doc";
+$(".Main View").first().prop("Audience", "All");
+model.purpose = "Changed purpose"; model.prop("Version", "2");
+$(".Buyer").first().name = "Purchaser";
+$(".Grow Revenue").objectRefs().first().name = "Grow Profit";
+out("renamed " + $(".Grow Profit").size());
+out("dmo doc " + JSON.stringify($(".Order").objectRefs().first().documentation));
+model.save(__DIR__ + "../models/jarchi-props.archimate");

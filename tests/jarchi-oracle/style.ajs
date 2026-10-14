@@ -1,0 +1,14 @@
+// Appearance and geometry of diagram objects.
+function out(s) { console.log("OUT|" + s); }
+var d = $(".Customer").objectRefs().first();
+out("defaults " + d.fillColor + " " + d.fontColor + " " + d.textAlignment + " " + d.textPosition + " " + d.figureType);
+d.fillColor = "#ff0000"; d.fontColor = "#0000ff";
+d.textAlignment = TEXT_ALIGNMENT.LEFT; d.textPosition = TEXT_POSITION.BOTTOM;
+d.figureType = 1;
+out("set " + d.fillColor + " " + d.fontColor + " " + d.textAlignment + " " + d.textPosition + " " + d.figureType);
+var b = d.bounds; b.x += 5; d.bounds = b;
+$(".Buyer").objectRefs().first().bounds = {y: 100};
+out("bounds " + JSON.stringify(d.bounds) + " " + JSON.stringify($(".Buyer").objectRefs().first().bounds));
+$(".Place Order").objectRefs().first().fillColor = null;
+out("reset " + $(".Place Order").objectRefs().first().fillColor);
+model.save(__DIR__ + "../models/jarchi-style.archimate");

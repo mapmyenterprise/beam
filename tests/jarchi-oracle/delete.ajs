@@ -1,0 +1,15 @@
+// Delete cascades.
+function out(s) { console.log("OUT|" + s); }
+$(".Place Order").first().delete();
+out("rels left " + $("relationship").size());
+$(".Shop App").objectRefs().first().delete();
+out("shop app still " + $(".Shop App").size());
+$("#id-bb705a89836645518c98485daf2e57bf").delete();
+$(".Second View").first().delete();
+out("views " + $("view").size());
+var f = $("folder").filter(".Technology & Physical").first().createFolder("Old");
+model.createElement("device", "Old Device", f);
+out("before folder delete " + $("element").size());
+$(f).delete();
+out("after folder delete " + $("element").size() + " folders " + $("folder").size());
+model.save(__DIR__ + "../models/jarchi-delete.archimate");

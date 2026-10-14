@@ -1,0 +1,4 @@
+OUT|defaults #ffffb5 #000000 2 0 0
+OUT|set #ff0000 #0000ff 1 2 1
+OUT|bounds {} {}
+OUT|reset #ffffb5

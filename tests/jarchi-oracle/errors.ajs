@@ -1,0 +1,21 @@
+// Error texts and console formatting; nothing must change.
+function out(s) { console.log("OUT|" + s); }
+function attempt(label, f) {
+  try { f(); out(label + " OK"); }
+  catch (e) { out(label + " ERR " + (e && e.message !== undefined ? e.message : String(e))); }
+}
+var cu = $(".Customer").first(), go = $(".Grow Revenue").first();
+attempt("bad element type", function () { model.createElement("no-such", "x"); });
+attempt("bad rel type", function () { model.createRelationship("no-such", "", cu, go); });
+attempt("invalid rel", function () { model.createRelationship("composition-relationship", "", cu, go); });
+attempt("zero width", function () { $(".Main View").first().add(go, 0, 0, 0, 10); });
+attempt("ends mismatch", function () {
+  var v = $(".Main View").first(), r = $(".performs").first();
+  v.add(r, $(".Place Order").objectRefs().first(), $(".Buyer").objectRefs().first());
+});
+attempt("bad isAllowed", function () { $.model.isAllowedRelationship("x", "y", "z"); });
+attempt("delete model", function () { model.delete(); });
+attempt("isAllowed", function () { out("allowed " + $.model.isAllowedRelationship("assignment-relationship", "business-actor", "business-role") + " " + $.model.isAllowedRelationship("composition-relationship", "business-actor", "goal")); });
+out("unchanged " + $("element").size() + " " + $("relationship").size());
+try { exit(); } catch (e) { out("exit caught " + e + " " + typeof e); }
+console.log("OUT|log", "a", 1, true);

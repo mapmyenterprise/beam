@@ -16,8 +16,8 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 6 | Open Exchange Format import | Rust: import Archi's export, compare with Archi's import of the same file | Archi CLI `--xmlexchange.import` | [ ] |
 | 7 | Import another model into the open one (merge, Archi's Model Importer: update by id, add new) | Rust: compare with Archi's import result | Archi CLI model importer | [x] `exchange_merge.rs` (default, update, updateAll, unrelated model) |
 | 8 | Import / export in the UI: file menu + context menu, download/upload, errors shown | Playwright: each format round trip through the UI | – | [~] CSV, merge, new model done (`exchange.spec.ts`); Open Exchange follows |
-| 9 | jArchi scripts in Beam: run `.ajs` scripts in the browser against the open model (jArchi API subset: `$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views) | Same script in real Archi and in Beam gives the same model | jArchi headless | [ ] |
-| 10 | Script console UI: open/paste a script, run, see console output, undo the whole run as one step | Playwright | – | [ ] |
+| 9 | jArchi scripts in Beam: run `.ajs` scripts in the browser against the open model (jArchi API subset: `$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views) | Same script in real Archi and in Beam gives the same model | jArchi headless | [x] `scripts.spec.ts`: 7 oracle scripts (select, create, props, delete, errors, style, load-exit) give the same output and saved model as real Archi; priority B (notes/groups, specializations, re-pointing ends, fonts, bendpoints) open |
+| 10 | Script console UI: open/paste a script, run, see console output, undo the whole run as one step | Playwright | – | [x] `scripts.spec.ts` |
 
 ## Next
 

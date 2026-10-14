@@ -69,7 +69,12 @@
         </div>
         <section id="canvas"><p class="hint">Open an Archi model to start.</p></section>
         <div id="inspector-resize" title="Drag to resize"></div>
+        <div id="bottom-tabs" role="tablist">
+          <button role="tab" data-tab="inspector" class="active" aria-selected="true">Properties</button>
+          <button role="tab" data-tab="scripts" aria-selected="false">Scripts</button>
+        </div>
         <section id="inspector"><p class="hint">Nothing selected.</p></section>
+        <section id="scripts" hidden></section>
       </div>
       <div class="splitter" data-panel="palette" data-var="--palette-width" data-dir="-1" title="Drag to resize"></div>
       <aside id="palette" aria-label="Palette"></aside>

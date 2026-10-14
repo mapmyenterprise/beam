@@ -681,3 +681,46 @@ Graal conversion rules for `name = 3`, `fontSize = 9.5`, `"12"`; whether Graal e
 `Array.prototype` methods (`forEach`, `map`) on collections; `$(array)` and `$(collection)`
 behaviour; default appearance values returned by getters on a fresh workspace; whether
 `$.fs.deleteFile` and `console.warn` exist (source says no).
+
+#### 4.3.1 Settled by the first run (2026-10-14; Archi 5.10.0, jArchi 1.12.0, GraalJS 24.1.2, Java 21)
+
+Expectations: `tests/fixtures/jarchi/` (README there has the command). The scripts that ran are the
+committed `tests/jarchi-oracle/*.ajs`, a reduced version of 4.2 (`errors.ajs` has no specialization /
+number-conversion / colour / filter cases, `style.ajs` only fill/font colour, alignment, position,
+figure type, bounds). No script aborted. Error-log entry 2026-10-14 "Erster jArchi-Oracle-Lauf".
+
+- **Host exception `.message`** (caught in JS; message only, no class prefix):
+  - `createElement("no-such")` → `Could not create element of type: no-such`
+  - `createRelationship("no-such", ...)` → `Could not create relationship of type: no-such`
+  - invalid ArchiMate relationship → `Invalid relationship of type composition-relationship`
+  - `view.add(el, 0, 0, 0, 10)` → `Width or height cannot be zero or less`
+  - `view.add(rel, wrongSrc, wrongTgt)` → `Invalid connection, source and target must match relationship source and target`
+  - `$.model.isAllowedRelationship("x","y","z")` → `Invalid type name.`
+  - `model.delete()` → `delete() is not implemented for archimate-model: Fixture Basic`
+  - None of these changes the model (`unchanged 13 9`).
+- **`exit()`** throws the JS string `"__EXIT__"` (`typeof` `string`); `try/catch` swallows it and the script
+  continues. Uncaught, Archi prints `Exited` (no `OUT|`) and the script stops; edits after the last
+  `model.save` are not on disk.
+- **Console**: `console.log(a, b, c)` joins `toString` of each argument with one space (`OUT|log a 1 true`);
+  each call ends in LF, while Archi's own lines (`[Core] Loaded model: '...'`, `Exited`, stderr) end in CRLF.
+  `null` prints `(null)` (source, `Console.toString`; not exercised).
+- **Getter defaults on a fresh workspace** (Business actor diagram object without style attributes):
+  `fillColor` `#ffffb5` (computed default, never `null`), `fontColor` `#000000`, `textAlignment` 2,
+  `textPosition` 0, `figureType` 0. `fillColor = null` removes the attribute and the getter returns the
+  default again (`reset #ffffb5`).
+- **`bounds`** is a Java `Map`: `b.x` read/write works and `d.bounds = b` / `= {y: 100}` (partial) apply, but
+  `JSON.stringify(bounds)` gives `{}` (the `create`/`style` expectations contain `bounds {}`). Beam must print
+  `{}` too, or the scripts must stop stringifying bounds.
+- **Collections**: `coll.add(proxy)` returns `true` (Java `ArrayList.add`) and appends; `coll.add(coll2)` returns
+  the same collection (`r === c` true). `prop()` returns a Java list printing as `[Owner]`;
+  `prop(k, true)` prints `[Ops, Ops]`; missing key → `null`.
+- **Properties**: `prop("", v)` adds a property with an empty key (written without `key` attribute);
+  `prop("NullVal", null)` and `prop(null, "x")` are silent no-ops; `prop(k, v)` without duplicate flag updates
+  **all** properties with key `k`.
+- **Creation**: `createElement(type, name, wrongFolder)` puts the element in its default folder; size `-1`
+  gives 120x55; `add(..., autoNest=true)` nests into the diagram object underneath (relative bounds) and adds no
+  relationship; new access relationships default to `write` (`accessType` getter `write`, attribute absent);
+  setting `read` writes `accessType="1"`.
+- **`$(dmo).parent()`** of a nested diagram object is the parent diagram object (`Host`).
+- Still open (not exercised): Graal conversions for `name = 3` / `fontSize = 9.5` / `"12"`, `Array.prototype`
+  methods on collections, `$(array)`, `console.log` of JS objects/arrays/`undefined`.

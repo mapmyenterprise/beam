@@ -3,3 +3,5 @@ tests/fixtures/*.archimate -text
 tests/fixtures/*.csv -text
 # Import/export oracle outputs (CSV: CRLF record ends but LF inside quoted fields) must stay byte-identical.
 tests/fixtures/exchange/** -text
+# jArchi oracle expectations (OUT| lines LF, saved models CRLF, errors.full.txt mixed) must stay byte-identical.
+tests/fixtures/jarchi/** -text

@@ -1,0 +1,9 @@
+OUT|svc folder Application
+OUT|db folder Sub
+OUT|access write
+OUT|access now read
+OUT|bounds {}
+OUT|conn realization-relationship CRM->CRM API
+OUT|autoNest parent Host bounds {}
+OUT|view folder Generated Views
+OUT|new elements 18 relationships 11 views 3

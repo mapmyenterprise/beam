@@ -88,7 +88,7 @@ coll.get(i)            // rohes Objekt an Index i
 coll.not(otherColl)    coll.not("relationship")   // Ausschluss
 coll.is("element")     // Typtest -> bool
 coll.isEmpty()         // bool
-coll.add(concept)      // Objekt/Collection hinzufügen
+coll.add(concept)      // hängt an, liefert aber `true` (ArrayList.add), NICHT die Collection; keine Dedup (Oracle 2026-10-14)
 coll.find()            coll.find("concept") / .find("element") / .find("relationship")
 $("#null")             // leere Collection (Trick zum Sammeln)
 $("#" + id)            // Selektion per ID
@@ -136,6 +136,8 @@ parentDO.add(element, x, y, w, h);           // NESTING: Kind IN Parent (Koords 
 dо.fillColor = "#ffcc00";
 dо.fontSize *= 2;
 var b = dо.bounds; b.x*=2; b.y*=2; b.width*=2; dо.bounds = b;   // bounds = Snapshot, neu zuweisen!
+// bounds ist eine Java-Map: b.x geht, JSON.stringify(b) == "{}" und Object.keys(b) = Java-Methoden (Oracle 2026-10-14, error-log)
+// Farb-Getter liefern nie null: unset fillColor -> Default (z. B. "#ffffb5"); fillColor = null setzt zurück
 dо.deleteAllBendpoints();
 dо.relativeBendpoints;                       // [{startX,startY,endX,endY}, ...]
 dо.addRelativeBendpoint({startX,startY,endX,endY}, index);
