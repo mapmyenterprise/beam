@@ -87,6 +87,10 @@ Log of what was done in this run (newest last):
     complete, language picker in the header, `web/tools/i18n-check.mjs` (missing keys, `--unwrapped`
     literals), `e2e/i18n.spec.ts`. New UI text: wrap it in `t()` and add the German line, or the test
     fails. ArchiMate terms stay English (DECISIONS).
+14. **Relationships to/from relationships (38)**: create and reconnect on the canvas, either end on a
+    connection. Archi nests connections that start on connections; Beam keeps them flat in the owning
+    figure's list (`io.rs`, `connection_owner` in `edit.rs`). Oracle `conn-from-conn.archimate`; all
+    edits reproduce Archi's XML. Copy/paste of such connections is still skipped.
 
 ## Agreed order
 

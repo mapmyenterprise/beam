@@ -169,6 +169,23 @@ fn find_object_mut<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mu
     None
 }
 
+/// The figure whose `sourceConnections` hold connections starting at `id`: the figure itself, or
+/// for a connection the figure that owns it.
+fn connection_owner(model: &Model, id: &str) -> Option<String> {
+    if crate::arm::find_object(model, id).is_some() {
+        return Some(id.to_string());
+    }
+    let mut owner = None;
+    for d in model.diagrams() {
+        walk_objects(&d.children, &mut |o| {
+            if owner.is_none() && o.source_connections.iter().any(|c| c.common.id == id) {
+                owner = Some(o.common.id.clone());
+            }
+        });
+    }
+    owner
+}
+
 fn object_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut DiagramObject> {
     fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut DiagramObject> {
         for f in folders.iter_mut() {
@@ -489,37 +506,34 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
         }
         Op::MoveConnectionEnd { id, source_end, object, index } => {
             if source_end {
-                // Take the connection out of its owner's sourceConnections, put it into the new owner's.
+                // The new source is a figure or a connection; either way the connection goes into the
+                // list of the figure that owns it (connections from connections are kept flat, see io.rs).
+                let new_owner = connection_owner(model, &object).ok_or_else(|| EditError::NotFound { id: object.clone() })?;
+                // Take the connection, and the connections starting on it, out of its owner's list.
                 let mut taken = None;
                 all_child_lists_mut(model, &mut |_, list| {
                     for o in list.iter_mut() {
                         if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
-                            taken = Some((o.common.id.clone(), at, o.source_connections.remove(at)));
+                            let mut subtree: HashSet<String> = HashSet::from([id.clone()]);
+                            while let Some(c) = o.source_connections.iter().find(|c| !subtree.contains(&c.common.id) && subtree.contains(&c.source)) {
+                                subtree.insert(c.common.id.clone());
+                            }
+                            let main = o.source_connections.remove(at);
+                            let (nested, rest): (Vec<Connection>, Vec<Connection>) =
+                                std::mem::take(&mut o.source_connections).into_iter().partition(|c| subtree.contains(&c.common.id));
+                            o.source_connections = rest;
+                            taken = Some((o.common.id.clone(), at, main, nested));
                             return true;
                         }
                     }
                     false
                 });
-                let (old_owner, old_at, mut c) = taken.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-                c.source = object.clone();
-                let mut slot = Some(c);
-                let placed = all_child_lists_mut(model, &mut |_, list| {
-                    for o in list.iter_mut() {
-                        if o.common.id == object {
-                            let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
-                            o.source_connections.insert(at, slot.take().unwrap());
-                            return true;
-                        }
-                    }
-                    false
-                });
-                if !placed {
-                    let mut c = slot.take().unwrap();
-                    c.source = old_owner.clone();
-                    object_mut(model, &old_owner).expect("old owner exists").source_connections.insert(old_at, c);
-                    return Err(EditError::NotFound { id: object });
-                }
-                Ok(Op::MoveConnectionEnd { id, source_end, object: old_owner, index: Some(old_at) })
+                let (_, old_at, mut c, nested) = taken.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+                let old_source = std::mem::replace(&mut c.source, object.clone());
+                let o = object_mut(model, &new_owner).ok_or_else(|| EditError::NotFound { id: new_owner.clone() })?;
+                let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
+                o.source_connections.splice(at..at, std::iter::once(c).chain(nested));
+                Ok(Op::MoveConnectionEnd { id, source_end, object: old_source, index: Some(old_at) })
             } else {
                 let mut old = None;
                 all_child_lists_mut(model, &mut |_, list| {
@@ -954,8 +968,9 @@ impl Editor {
     }
 
     /// New relationship + connection between two diagram objects of `view`, validated with Archi's
-    /// rules (the connection-policy check). The target may be a relationship's connection
-    /// (a relationship to a relationship, e.g. an association to an access).
+    /// rules (the connection-policy check). Either end may be a relationship's connection (a
+    /// relationship to or from a relationship, e.g. an association to an access); a connection that
+    /// starts on a connection is kept in the list of the figure owning that connection.
     pub fn create_connection(
         &mut self,
         view: &str,
@@ -976,8 +991,9 @@ impl Editor {
         let relationship_of = |id: &str| -> Option<String> {
             arm::find_connection(&self.model, id).filter(|(cd, _)| cd.common.id == view).and_then(|(_, c)| c.archimate_relationship.clone())
         };
-        let source = element_of(source_object)?;
+        let source = element_of(source_object).or_else(|e| relationship_of(source_object).ok_or(e))?;
         let target = element_of(target_object).or_else(|e| relationship_of(target_object).ok_or(e))?;
+        let owner = connection_owner(&self.model, source_object).ok_or_else(|| EditError::NotFound { id: source_object.to_string() })?;
         Rules::new(&self.model).check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
 
         let folder = self.top_folder(FOLDER_RELATIONS)?;
@@ -993,7 +1009,7 @@ impl Editor {
             &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
             vec![
                 Op::InsertItem { folder, index: None, item: Item::Relationship(relationship) },
-                Op::InsertConnection { owner: source_object.to_string(), index: None, target_index: None, connection },
+                Op::InsertConnection { owner, index: None, target_index: None, connection },
             ],
         )?;
         Ok(created)
@@ -1426,6 +1442,7 @@ fn view_removal_ops(
             if select_connection(c)
                 || removed.contains(c.source.as_str())
                 || removed.contains(c.target.as_str())
+                || dead.contains(c.source.as_str())
                 || dead.contains(c.target.as_str())
             {
                 dead.insert(&c.common.id);

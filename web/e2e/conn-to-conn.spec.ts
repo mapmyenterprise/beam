@@ -20,7 +20,7 @@ async function centre(page: Page, name: string) {
 
 const half = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 
-test("associate an element with a relationship, then move the end to another relationship", async ({ page }) => {
+test("associate an element with a relationship, move the end to another one, start one on a relationship", async ({ page }) => {
   await loadSample(page);
   const [customer, buyer, placeOrder, order] = [await centre(page, "Customer"), await centre(page, "Buyer"), await centre(page, "Place Order"), await centre(page, "Order")];
   // The assignment Customer → Buyer runs horizontally between the two figures.
@@ -53,7 +53,21 @@ test("associate an element with a relationship, then move the end to another rel
   await expect(page.locator("#inspector .insp-ends")).toContainText("Order → performs");
   await page.screenshot({ path: `${SCREENS}/74-association-reconnected.png` });
 
-  await page.keyboard.press("Control+z");
-  await page.keyboard.press("Control+z");
+  // An association that starts on a relationship: from "performs" (left of its midpoint, where
+  // the moved association now ends) to Order Service.
+  const service = await centre(page, "Order Service");
+  await page.click("#tool-connect");
+  await page.mouse.click(buyer.x + (performs.x - buyer.x) * 0.75, performs.y);
+  await expect(page.locator("svg polyline.connect-outline")).toHaveCount(1);
+  await page.mouse.click(service.x, service.y);
+  await expect(menu).toContainText("performs → Order Service");
+  await expect(menu.getByRole("menuitem")).toHaveCount(1); // only an association, as in Archi
+  await menu.getByRole("menuitem", { name: "Association" }).click();
+  await expect(page.locator("#status")).toContainText("11 relationships");
+  await page.click("#tool-select");
+  await expect(page.locator("#inspector .insp-ends")).toContainText("performs → Order Service");
+  await page.screenshot({ path: `${SCREENS}/75-association-from-relationship.png` });
+
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
   await expect(page.locator("#status")).toContainText("9 relationships");
 });

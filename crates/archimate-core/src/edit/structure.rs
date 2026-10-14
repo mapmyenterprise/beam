@@ -262,12 +262,16 @@ impl Editor {
 
     /// Plain connection (no relationship) between two objects of one view, e.g. from a note.
     pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
-        let (sv, _) = crate::arm::find_object(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
-        // The target may be a connection (a note attached to a relationship).
-        let tv = crate::arm::find_object(&self.model, target)
-            .map(|(d, _)| d)
-            .or_else(|| crate::arm::find_connection(&self.model, target).map(|(d, _)| d))
-            .ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        // Either end may be a relationship's connection (a note attached to a relationship); a
+        // plain connection cannot be an end (jArchi createConnection, conn-from-conn oracle).
+        let view_of = |id: &str| {
+            crate::arm::find_object(&self.model, id)
+                .map(|(d, _)| d)
+                .or_else(|| crate::arm::find_connection(&self.model, id).filter(|(_, c)| c.archimate_relationship.is_some()).map(|(d, _)| d))
+                .ok_or_else(|| EditError::NotFound { id: id.to_string() })
+        };
+        let (sv, tv) = (view_of(source)?, view_of(target)?);
+        let owner = connection_owner(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
         if sv.common.id != tv.common.id || source == target {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }
@@ -279,7 +283,7 @@ impl Editor {
             ..Default::default()
         };
         let id = connection.common.id.clone();
-        self.commit("New Connection", vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection }])?;
+        self.commit("New Connection", vec![Op::InsertConnection { owner, index: None, target_index: None, connection }])?;
         Ok(id)
     }
 }

@@ -63,3 +63,14 @@ fn renders_nested_and_bendpoints() {
     assert_eq!(r.connections.len(), 6);
     assert!(r.connections.iter().all(|c| c.relationship_kind.as_deref() != Some("CompositionRelationship")));
 }
+
+/// Connections that start on connections are nested `<sourceConnection>` elements in Archi's file
+/// (before the bendpoints); Beam keeps them flat and must write the same nesting again.
+#[test]
+fn nested_source_connections_round_trip() {
+    let xml_in = include_str!("../../../tests/fixtures/conn-from-conn.archimate");
+    let m = from_archimate_xml(xml_in).unwrap();
+    let out = to_archimate_xml(&m);
+    assert_eq!(normalize(xml::parse(&out).unwrap()), normalize(xml::parse(xml_in).unwrap()), "\n--- written ---\n{out}");
+    assert_eq!(from_archimate_xml(&out).unwrap(), m);
+}

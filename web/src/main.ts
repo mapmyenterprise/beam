@@ -1442,15 +1442,15 @@ canvas.addEventListener("pointerdown", (ev) => {
   }
 
   if (tool.mode === "connect") {
-    // Sources are figures; a target may also be a relationship's connection (Archi allows
-    // relationships to relationships, e.g. an association to an access).
-    const targetId = nodeId ?? (tool.source && connId !== tool.source ? connId : null);
-    if (!targetId) {
+    // Either end may be a relationship's connection (Archi allows associations from and to
+    // relationships, and notes attached to them).
+    const clicked = nodeId ?? (connId !== tool.source ? connId : null);
+    if (!clicked) {
       setTool({ mode: "connect", source: null });
     } else if (!tool.source) {
-      setTool({ mode: "connect", source: nodeId });
+      setTool({ mode: "connect", source: clicked });
     } else {
-      showRelationshipMenu(ev, tool.source, targetId);
+      showRelationshipMenu(ev, tool.source, clicked);
     }
     return;
   }
@@ -1527,8 +1527,8 @@ function drawPreview(p: { x: number; y: number }) {
     const at = { x: d.x0 + d.dx, y: d.y0 + d.dy };
     const over = nodeAt(at);
     if (over) showNestTarget(svg, { target: over });
-    else if (!d.source) {
-      // A target end over another connection: outline that connection.
+    else {
+      // An end over another connection: outline that connection.
       const c = connectionAt(at, d.conn);
       if (c) {
         const outline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
@@ -1795,9 +1795,9 @@ canvas.addEventListener("pointerup", (ev) => {
     return;
   }
   if (d.type === "end") {
-    // A target end can also be dropped on another connection (relationship to relationship).
+    // An end can also be dropped on another connection (relationship to or from a relationship).
     const p = svgPoint(ev);
-    const over = nodeAt(p)?.id ?? (d.source ? undefined : connectionAt(p, d.conn)?.id);
+    const over = nodeAt(p)?.id ?? connectionAt(p, d.conn)?.id;
     if (over) edit((m) => m.reconnect(d.conn, over, d.source));
     else draw();
   } else if (d.type === "bend") {

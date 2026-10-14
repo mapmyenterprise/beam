@@ -132,6 +132,7 @@ Default sizes (`ED/ui/factory/**/…UIProvider#getDefaultSize`):
   else the average of the two middle points. Its **reference point** is the inherited Draw2d
   `AbstractConnectionAnchor#getReferencePoint` = centre of the connection figure's bounds.
   Which relationships may attach to a relationship is covered in [relationship-rules.md](relationship-rules.md).
+  Measured: §5.1 (connection as target), §5.1a (connection as source, nested `<sourceConnection>` in the file).
 - **Anchors on objects** (`ED/diagram/editparts/AbstractConnectedEditPart.java#getSourceConnectionAnchor`):
   if pref `USE_ORTHOGONAL_ANCHOR` (default **true**) → `OrthogonalAnchor` (extends `ChopboxAnchor`;
   it tries to produce horizontal/vertical end segments). Otherwise the figure's
@@ -196,6 +197,72 @@ Rules this confirms:
 5. HiDPI trap: with draw2d autoscale on (default on Windows), Archi computes anchors in display-zoom space and rounds
    them back, e.g. (280,66) instead of (280,67) at 150 %. Beam must match the 100 % numbers above
    (error-log 2026-10-14 "Connection-to-connection oracle").
+
+### 5.1a Connection *from* a connection, oracle-verified (Archi 5.10.0, jArchi 1.12.0)
+
+Fixture `tests/fixtures/conn-from-conn.archimate` + `tests/fixtures/expected/conn-from-conn.txt` (geometry lines in the
+`anchors-geometry.txt` format, then `OUT|rule|plain|gui` lines) + render `tests/fixtures/expected/conn-from-conn.png`,
+built by `tests/build-fixture-conn-from-conn.ajs`. Same viewer setup as §5.1 (100 %, all figures 120×55).
+
+**File format.** `sourceConnections` is a containment list of every `IConnectable`, so a connection whose source is a
+connection is a `<sourceConnection>` element **nested inside its source connection's `<sourceConnection>`**, to any
+depth (a chain C1 → C2 → C3 is three levels of nesting under C1's source figure). Inside a connection, the nested
+`<sourceConnection>` children come **before** its `<bendpoint>` children (EMF feature order: `IConnectable`'s
+`sourceConnections` precede `IDiagramModelConnection`'s `bendpoints`), and several nested ones keep connect order
+(here the association C2, then the plain connection to Note C). Attributes stay `[xsi:type] id [targetConnections]
+source target [archimateRelationship]`; `source` is the id of the enclosing connection. The source connection does
+*not* list it (only incoming connections go into `targetConnections`). A plain connection keeps having no `xsi:type`.
+```xml
+<sourceConnection xsi:type="archimate:Connection" id="C1" source="Server-DO" target="Portal-DO" archimateRelationship="serving">
+  <sourceConnection xsi:type="archimate:Connection" id="C2" source="C1" target="Goal-DO" archimateRelationship="assoc2">
+    <sourceConnection xsi:type="archimate:Connection" id="C3" source="C2" target="Owner-DO" archimateRelationship="assoc3"/>
+    <bendpoint startX="-121" startY="93" endX="-120" endY="-107"/>
+  </sourceConnection>
+  <sourceConnection id="P" source="C1" target="NoteC-DO"/>
+</sourceConnection>
+```
+The relationship itself is a normal `<element xsi:type="archimate:AssociationRelationship" … source="<relationship id>" …>`.
+jArchi: `view.add(rel, sourceConnectionProxy, targetDO)` and `view.createConnection(relConnProxy, note)` work.
+
+**Measured (model coordinates):**
+
+| Connection | Points (Archi) | Figure bounds | srcRef | tgtRef |
+|---|---|---|---|---|
+| Access App→Data, straight | (160,67) (400,67) | (150,53 262×29) | | |
+| Association access→Req | **(280,67)** (280,220) | (270,57 21×174) | (281,67) | (280,247) |
+| Plain Note A→access | (620,160) **(280,67)** | (270,57 361×114) | (680,187) | (281,67) |
+| C1 Serving Server→Portal, straight | (160,427) (400,427) | (150,413 262×29) | | |
+| C2 Association C1→Goal, bendpoint `-121,93 / -120,-107` at (160,520) | **(280,427)** (160,520) (220,600) | (150,417 141×194) | (281,427) | (280,627) |
+| C3 Association C2→Owner, straight | **(160,520)** (155,720) | (145,510 26×221) | (220,514) | (100,747) |
+| Plain C1→Note C | **(280,427)** (620,560) | (270,417 361×154) | (281,427) | (680,587) |
+
+Rules this confirms (all as §5.1, mirrored to the source end):
+1. A source end on a connection is `LineConnectionAnchor` = `PointList.getMidpoint()` of the source connection; for C3
+   that is C2's bendpoint (3 points), even though C2 itself starts on a connection. Its reference point is the bounds
+   centre of the source connection's figure (C3 srcRef (220,514) = centre of C2's (150,417 141×194)).
+2. The figure end uses `OrthogonalAnchor` with the source anchor's **reference point**, not its location. A straight
+   connection from a connection therefore takes the overlap rule (§5.1 rule 3) with the source connection's figure
+   bounds as the remote box: Req x = (max(220,150) + min(340,412)) / 2 = 280; Owner x = (max(40,150) + min(160,291)) / 2
+   = 155, so C3 ends at (155,720) while it starts at (160,520). The bendpoint of C2 was created GUI-style against
+   srcRef (281,427), hence `startX = 160 - 281 = -121`.
+3. Routing order: C3 needs C2's points, which need C1's; Archi resolves it through figure validation. Beam must route
+   connections in dependency order (source *and* target ends).
+
+**What may be created (all verified, `conn-from-conn.txt` b–d):**
+- `createRelationship` with a relationship as source: only **association**, to any of the 60 non-junction element
+  types; refused to a Junction, to a relationship (relationship → relationship), and to the relationship's own source
+  or target element (`hasDirectRelationship`). Details: [relationship-rules.md](relationship-rules.md) §3.
+- GUI policy (`ArchimateDiagramConnectionPolicy`): ArchiMate connection→connection is refused for every type;
+  connection→figure and figure→connection only association. Plain connection: note↔relationship connection ok;
+  relationship connection ↔ relationship connection or element refused (no Note/Group/Reference end).
+- jArchi `createConnection` (plain): note↔relationship connection ok; refused for two ArchiMate ends ("Cannot create
+  plain connection between two ArchiMate concepts") and for a plain connection at either end ("Cannot create plain
+  connection to another plain connection"). The GUI agrees in effect: the policy statics say plain-connection → note is
+  ok, but `DiagramConnectionEditPart` (plain line) is not a `NodeEditPart` and has no `GRAPHICAL_NODE_ROLE` policy, so
+  only `ArchimateRelationshipEditPart` can be an end in the editor.
+- **Loading is not checked.** An association relationship → relationship built on the EMF objects and drawn between two
+  connections (`tests/models/conn-from-conn-forced.archimate`, sandbox) saves, reloads and draws midpoint to midpoint:
+  (280,67) (280,327) between two straight connections at y 67 and 327. Beam should draw such foreign files the same way.
 
 ### 5.2 Connection ends on figures: OrthogonalAnchor, oracle-verified (Archi 5.10.0, jArchi 1.12.0)
 

@@ -1334,3 +1334,35 @@
   an oracle can check.
 - **Linked to:** archi-internals/labels.md ✔
 - **Tags:** #oracle #labels #markdown #commonmark
+
+### 2026-10-15 — Conn-from-conn oracle: Python stub again; a GUI policy "ok" that the editor can never reach
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-conn-from-conn.ajs`) and agent tooling (Git Bash)
+- **Error messages / findings (verbatim):**
+  ```
+  Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut ...
+  OUT|gui|plain-connection|note|diagram-model-connection|ok
+  plain plain-connection -> note: Cannot create plain connection to another plain connection
+  ```
+- **Triggering code:**
+  ```sh
+  python - <<'EOF' ... EOF        # in the agent's Git Bash, to patch the .ajs
+  ```
+  ```js
+  isSrc.invoke(null, plainConnEO, dmcEClass) && isConn.invoke(null, plainConnEO, noteEO, dmcEClass)   // true
+  ```
+- **Causes:**
+  1. Repeat of 2026-10-14 "Git Bash: `python` ist nur der Microsoft-Store-Alias": the agent's Bash shell still resolves
+     `python` to the WindowsApps stub even though Python is installed (old PATH in the shell). The patch did not run,
+     but the Archi run was a separate later call, so no fixture was built from the unpatched script.
+  2. `ArchimateDiagramConnectionPolicy.isValidConnection` only looks at the end types (a Note end makes any plain line
+     valid). Whether an object can be an end at all is decided earlier by its edit part: only
+     `ArchimateRelationshipEditPart` implements `NodeEditPart` and installs the `GRAPHICAL_NODE_ROLE` policy; the plain
+     `DiagramConnectionEditPart` does neither, so the editor can never start or end a line on a plain connection.
+- **Fix / rule:**
+  1. Edit `.ajs` files with the Edit tool (or `node`), not `python` in Git Bash.
+  2. A policy static's verdict is only half the GUI rule: also check that the edit part of each end is a
+     `NodeEditPart` with a connection policy. Recorded in `archi-internals/diagram-model.md` §5.1a and
+     `relationship-rules.md` §3.
+- **Linked to:** archi-internals/diagram-model.md §5.1a ✔, archi-internals/relationship-rules.md ✔, tests/MODELS.md ✔
+- **Tags:** #tooling #bash #python #oracle #gui-policy #connections

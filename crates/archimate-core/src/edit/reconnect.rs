@@ -19,11 +19,12 @@ impl Editor {
     /// Move the source (`source_end`) or target end of `connection` to diagram object `object`.
     pub fn reconnect(&mut self, connection: &str, object: &str, source_end: bool) -> Result<(), EditError> {
         let (view, conn) = self.find_connection(connection)?;
-        // The dropped-on object: a figure, or (target end only, for now) another connection.
+        // The dropped-on object: a figure, or a relationship's connection (not one that ends on this
+        // connection, which would make a cycle; never a plain connection).
         let (target_view, dropped_concept, dropped_plain) = match crate::arm::find_object(&self.model, object) {
             Some((d, o)) => (d, o.archimate_element.clone(), matches!(o.kind.as_str(), "Note" | "Group" | "DiagramModelReference")),
             None => match crate::arm::find_connection(&self.model, object) {
-                Some((d, c)) if !source_end && !self.attached_to(connection, object) => (d, c.archimate_relationship.clone(), false),
+                Some((d, c)) if c.archimate_relationship.is_some() && !self.attached_to(connection, object) => (d, c.archimate_relationship.clone(), false),
                 _ => return Err(EditError::NotFound { id: object.to_string() }),
             },
         };

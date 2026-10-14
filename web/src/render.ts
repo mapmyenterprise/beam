@@ -458,6 +458,9 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     const o = 2 / scale;
     svg.appendChild(el("rect", { class: "connect-outline", x: fmt(source.x - o), y: fmt(source.y - o), width: fmt(source.width + 2 * o), height: fmt(source.height + 2 * o) }));
   }
+  // A connection as the source of a new one (association from a relationship): outline the line.
+  const sourceLine = view.connections.find((c) => c.id === opts.connectSource);
+  if (sourceLine) svg.appendChild(el("polyline", { class: "connect-outline", points: sourceLine.points.map((q) => q.join(",")).join(" ") }));
 
   // Selection outlines on top. The last selected figure is GEF's primary selection (reference for
   // align and match size): solid outline. Resize handles when exactly one object is selected.

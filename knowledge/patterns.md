@@ -614,3 +614,23 @@ if (IIssueCategory.isInstance(result.get(0))) { /* ... */ }  // instanceof needs
   singletons (`getInstance()`) are set. `bundle.start(Bundle.START_TRANSIENT)` is a harmless fallback.
 - Read-only use. Check plugin preferences (`store.getBoolean(k)` vs `getDefaultBoolean(k)`) when the result depends
   on them; a headless run uses the same workspace (and preferences) as the GUI unless `-data` is given.
+
+## Archi's GUI connection rule without a GUI (`ArchimateDiagramConnectionPolicy` statics by reflection)
+**Purpose:** ask the editor's own "may this line be drawn from A to B with type T?" (palette tools, incl. plain
+connections and connection ends) headlessly, e.g. to oracle-test Beam's canvas rules.
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. **Status:** 2026-10-15 (`tests/build-fixture-conn-from-conn.ajs`)
+```js
+var P = Java.type("com.archimatetool.editor.diagram.policies.ArchimateDiagramConnectionPolicy").class;  // visible to jArchi
+var IConnectable = Java.type("com.archimatetool.model.IConnectable").class;
+var EClassC = Java.type("org.eclipse.emf.ecore.EClass").class;
+var isSrc = P.getDeclaredMethod("isValidConnectionSource", IConnectable, EClassC);          // package-private static
+var isConn = P.getDeclaredMethod("isValidConnection", IConnectable, IConnectable, EClassC);
+isSrc.setAccessible(true); isConn.setAccessible(true);
+var pkg = Java.type("com.archimatetool.model.IArchimatePackage").eINSTANCE;
+var type = pkg.getEClassifier("AssociationRelationship");   // or pkg.getDiagramModelConnection() for a plain line
+var ok = isSrc.invoke(null, getEO(srcProxy), type) && isConn.invoke(null, getEO(srcProxy), getEO(tgtProxy), type);
+```
+**Notes:**
+- `getEO`: section "EMF-Objekt hinter einem Proxy" above. Read-only; works on a live, unsaved model.
+- The statics only judge the end *types*. In the editor an end must also be a `NodeEditPart`: figures and ArchiMate
+  connections are, plain connections are not (error-log 2026-10-15 "Conn-from-conn oracle").

@@ -113,7 +113,7 @@ fn read_object(node: &Node) -> DiagramObject {
                 })
             }
             "child" => o.children.push(read_object(child)),
-            "sourceConnection" => o.source_connections.push(read_connection(child)),
+            "sourceConnection" => read_connections(child, &mut o.source_connections),
             _ => {}
         }
     }
@@ -125,9 +125,20 @@ fn id_list(value: Option<&str>) -> Vec<String> {
     value.map(|v| v.split_whitespace().map(str::to_string).collect()).unwrap_or_default()
 }
 
+/// A connection and the connections that start on it. Archi nests those (`<sourceConnection>` inside
+/// `<sourceConnection>`, any depth); Beam keeps them flat in the owning figure's list, each right
+/// after its source connection (document order), with `source` = that connection's id.
+/// `write_object` nests them again.
+fn read_connections(node: &Node, out: &mut Vec<Connection>) {
+    out.push(read_connection(node));
+    for child in node.children.iter().filter(|c| c.name == "sourceConnection") {
+        read_connections(child, out);
+    }
+}
+
 fn read_connection(node: &Node) -> Connection {
     Connection {
-        common: read_common(node, &["source", "target", "archimateRelationship", "targetConnections"], &["bendpoint"]),
+        common: read_common(node, &["source", "target", "archimateRelationship", "targetConnections"], &["bendpoint", "sourceConnection"]),
         kind: local_type(node),
         target_connections: id_list(node.attr("targetConnections")),
         source: node.attr("source").unwrap_or_default().to_string(),
@@ -320,7 +331,9 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     // Archi writes bounds first, then connections, then content/docs/properties, then children.
     let (features, rest): (Vec<_>, Vec<_>) = o.common.extra_children.iter().partition(|c| c.name == "feature");
     n.children.extend(features.into_iter().cloned());
-    n.children.extend(o.source_connections.iter().map(|c| write_connection(c, targets)));
+    // Connections that start on a connection of this list are written inside it.
+    let nested = |c: &&Connection| o.source_connections.iter().any(|s| s.common.id == c.source);
+    n.children.extend(o.source_connections.iter().filter(|c| !nested(c)).map(|c| write_connection(c, &o.source_connections, targets, 0)));
     let mut tail = Node::new("");
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
@@ -329,7 +342,7 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     n
 }
 
-fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> Node {
+fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<String, Vec<String>>, depth: usize) -> Node {
     // A plain line (DiagramModelConnection) is the declared type of sourceConnections: no xsi:type.
     let mut n = if c.kind.is_empty() { Node::new("sourceConnection") } else { typed("sourceConnection", &c.kind) };
     write_common_attrs(&mut n, &c.common);
@@ -342,6 +355,11 @@ fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> N
         n.set_attr("archimateRelationship", r.clone());
     }
     write_common_children(&mut n, &c.common);
+    // Connections starting on this one, before the bendpoints (Archi's feature order), in list order.
+    // The depth limit only guards against a malformed file whose sources form a cycle.
+    if depth < 64 {
+        n.children.extend(list.iter().filter(|x| x.source == c.common.id && x.common.id != c.common.id).map(|x| write_connection(x, list, targets, depth + 1)));
+    }
     for b in &c.bendpoints {
         let mut bn = Node::new("bendpoint");
         for (k, v) in [("startX", b.start_x), ("startY", b.start_y), ("endX", b.end_x), ("endY", b.end_y)] {

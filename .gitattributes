@@ -12,6 +12,8 @@ tests/fixtures/expected/specializations.archimate binary
 tests/fixtures/expected/viewpoint-matrix.csv -text
 # Anchor geometry (one line per connection): LF on purpose (written by build-fixture-anchors.ajs), same reason.
 tests/fixtures/expected/anchors-geometry.txt -text
+# Connection-from-connection oracle (geometry + OUT| lines written by tests/build-fixture-conn-from-conn.ajs): LF on purpose, same reason.
+tests/fixtures/expected/conn-from-conn.txt -text
 # Validator oracle output (OUT| lines filtered from tests/probe-validator.ajs): LF on purpose, same reason.
 tests/fixtures/expected/validator-*.txt -text
 # Test images and Archi view renders.

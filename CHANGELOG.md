@@ -26,7 +26,8 @@ starts with one or two sentences saying what it is about.
   and element types), with "Select on View" and "Analyse Relations" in the context menus.
 - Model templates as in Archi: "New Model from Template…" (`.architemplate`, also Archi's own) and "Save As Template…"
   with view thumbnails; new ids like Archi.
-- Connections that end on other connections (relationships to relationships) are drawn, exactly as Archi computes them.
+- Connections that end on or start from other connections (associations to and from relationships, notes attached to
+  relationships) are drawn exactly as Archi computes them, and can be created and reconnected on the canvas.
 - Several straight connections between the same two figures fan out like in Archi (Draw2d FanRouter).
 - Validator like Archi's: errors, warnings and advice from the same eight checks, with explanations and "Reveal Object".
 - Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):

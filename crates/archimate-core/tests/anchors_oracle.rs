@@ -54,3 +54,31 @@ fn anchors_match_archi_in_every_case() {
     }
     assert!(wrong.is_empty(), "{} of 92 differ:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+const CONN_FROM_CONN: &str = include_str!("../../../tests/fixtures/conn-from-conn.archimate");
+const CONN_FROM_CONN_GEOMETRY: &str = include_str!("../../../tests/fixtures/expected/conn-from-conn.txt");
+
+/// Connections that start on connections (tests/build-fixture-conn-from-conn.ajs): Archi nests them
+/// in the file; they start at the source connection's midpoint, two levels deep, with a bendpoint,
+/// and plain lines between notes and relationships.
+#[test]
+fn connections_from_connections_match_archi() {
+    let m = from_archimate_xml(&CONN_FROM_CONN.replace("\r\n", "\n")).unwrap();
+    let v = render_view(&m, m.diagrams().next().unwrap());
+    let lines: Vec<&str> = CONN_FROM_CONN_GEOMETRY.lines().filter(|l| l.starts_with("conn=")).collect();
+    assert_eq!(lines.len(), 7);
+    assert_eq!(v.connections.len(), lines.len(), "every connection is drawn");
+    for line in lines {
+        let field = |k: &str| line.split('|').find_map(|f| f.strip_prefix(&format!("{k}="))).unwrap();
+        let expected: Vec<(f64, f64)> = field("points")
+            .split(' ')
+            .map(|p| {
+                let (x, y) = p.split_once(',').unwrap();
+                (x.parse().unwrap(), y.parse().unwrap())
+            })
+            .collect();
+        let c = v.connections.iter().find(|c| c.id == field("conn")).unwrap_or_else(|| panic!("{} not drawn", field("case")));
+        assert_eq!((c.source_id.as_str(), c.target_id.as_str()), (field("source"), field("target")), "{}", field("case"));
+        assert_eq!(c.points, expected, "{}", field("case"));
+    }
+}
