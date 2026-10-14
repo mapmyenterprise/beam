@@ -1472,9 +1472,10 @@ function drawPreview(p: { x: number; y: number }) {
     return;
   }
   if (d.type === "bend") {
-    const pts = bendPoints(d);
-    const shown: RenderView = { ...view, connections: view.connections.map((c) => (c.id === d.conn && pts ? { ...c, points: pts } : c)) };
-    canvas.replaceChildren(svgFor(shown));
+    // The core routes the connection with the dragged bendpoint (Archi's anchors).
+    const t = bendTarget(d);
+    if (!t) return;
+    canvas.replaceChildren(svgFor(model.renderViewPreview(viewId, { [d.conn]: { dx: 0, dy: 0, bend: { index: d.index, insert: d.insert, x: t.x, y: t.y } } }) as RenderView));
     return;
   }
   const preview: Record<string, { dx: number; dy: number; dw?: number; dh?: number }> = {};
@@ -1630,17 +1631,6 @@ function nodeAt(p: { x: number; y: number }): RenderNode | undefined {
     .sort((a, b) => b.depth - a.depth)[0];
 }
 
-/** GEF ChopboxAnchor: where the line from the figure's centre towards `p` leaves its bounds. */
-function chop(n: RenderNode, p: [number, number]): [number, number] {
-  const cx = n.x + Math.floor(n.width / 2);
-  const cy = n.y + Math.floor(n.height / 2);
-  const dx = p[0] - cx;
-  const dy = p[1] - cy;
-  if (dx === 0 && dy === 0) return [cx, cy];
-  const s = Math.min(dx ? n.width / 2 / Math.abs(dx) : Infinity, dy ? n.height / 2 / Math.abs(dy) : Infinity, 1);
-  return [cx + dx * s, cy + dy * s];
-}
-
 /** The dragged bendpoint's position (absolute, rounded) and the connection's polyline with it. */
 function bendTarget(d: Extract<Drag, { type: "bend" }>): { c: RenderConnection; x: number; y: number } | null {
   const c = view?.connections.find((c) => c.id === d.conn);
@@ -1650,18 +1640,6 @@ function bendTarget(d: Extract<Drag, { type: "bend" }>): { c: RenderConnection; 
     ? [(pts[d.index][0] + pts[d.index + 1][0]) / 2, (pts[d.index][1] + pts[d.index + 1][1]) / 2]
     : pts[d.index + 1];
   return { c, x: Math.round(base[0] + d.dx), y: Math.round(base[1] + d.dy) };
-}
-
-function bendPoints(d: Extract<Drag, { type: "bend" }>): [number, number][] | null {
-  const t = bendTarget(d);
-  const src = nodeById(t?.c.source_id ?? null);
-  const tgt = nodeById(t?.c.target_id ?? null);
-  if (!t || !src || !tgt) return null;
-  const mids = t.c.points.slice(1, -1).map((p) => [p[0], p[1]] as [number, number]);
-  if (d.insert) mids.splice(d.index, 0, [t.x, t.y]);
-  else mids[d.index] = [t.x, t.y];
-  const centre = (n: RenderNode): [number, number] => [n.x + Math.floor(n.width / 2), n.y + Math.floor(n.height / 2)];
-  return [chop(src, mids[0] ?? centre(tgt)), ...mids, chop(tgt, mids[mids.length - 1] ?? centre(src))];
 }
 
 /**

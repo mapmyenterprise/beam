@@ -273,7 +273,7 @@ test("right click anywhere in the app shows the main functions", async ({ page }
 
   await page.locator('#palette .palette-item[data-kind="Goal"]').click({ button: "right" });
   await expect(menu.getByRole("menuitem", { name: "Place on View…" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Save(?! As)/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Place on View…" }).click();
   await expect(page.locator("#hint")).toContainText("Click on the view to place a Goal");
   await page.keyboard.press("Escape");

@@ -512,3 +512,11 @@ drawn only if `borderColor` is set (and lineStyle is not NONE). The palette defa
 `borderColor`, no name. It is not `IIconic` (no `imagePosition`). jArchi cannot create one
 (`createObject` supports note/legend/group only; see error-log 2026-10-14 and
 [../patterns.md](../patterns.md) "EMF-Objekt hinter einem Proxy").
+
+> **Beam (2026-10-14):** `crates/archimate-core/src/anchors.rs` implements §5.1: OrthogonalAnchor for every figure
+> except Junctions (EllipseAnchor), corner arcs per `getCornerDimension` (20×20 for the rounded type-0 figures of
+> processes, functions, interactions, events, services, capabilities, courses of action, value streams and work packages;
+> `(min(h, w·8/10), h)` for the service shape; the full size for the Value ellipse), LineConnectionAnchor midpoints,
+> connection-figure bounds with Archi's decorations (template bounds grown by 1, ball 7×7) and an estimated label box,
+> relative bendpoints with a float weight and `1.0 - weight` in double, floored. `tests/anchors_oracle.rs` checks all
+> six connections of `conn-to-conn.archimate` point for point.

@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Fixed
+- Connection ends follow Archi's default anchor (OrthogonalAnchor: straight lines through the overlap of two figures,
+  corner to corner otherwise, arcs on rounded figures; Junctions elliptic) instead of pointing at the figure centres.
+  Checked against points computed by real Archi.
+
 ### Added
 - jArchi scripts: `view.viewpoint` (read, set by id, `attr("viewpoint")`) and `view.isAllowedConceptForViewpoint()`,
   same results as real Archi.
@@ -21,6 +26,7 @@ starts with one or two sentences saying what it is about.
   and element types), with "Select on View" and "Analyse Relations" in the context menus.
 - Model templates as in Archi: "New Model from Template…" (`.architemplate`, also Archi's own) and "Save As Template…"
   with view thumbnails; new ids like Archi.
+- Connections that end on other connections (relationships to relationships) are drawn, exactly as Archi computes them.
 
 ## [0.1.0] - 2026-10-14
 

@@ -64,6 +64,12 @@ Log of what was done in this run (newest last):
 8. **Templates (35, Archi part)**: `.architemplate` read/write, New Model from Template, Save As
    Template with Archi-style thumbnails (`template.rs`, knowledge `templates.md`). The CI/colour-scheme
    part needs a design decision with the user (how the scheme is stored and applied).
+9. **Connections to connections (38) + Archi's OrthogonalAnchor**: the jarchi-specialist built
+   `conn-to-conn.archimate` with Archi's own computed geometry; `anchors.rs` ports OrthogonalAnchor,
+   EllipseAnchor (Junction), LineConnectionAnchor and the connection-figure bounds. **Important
+   finding:** Archi's default `orthogonalAnchor` preference means lines run straight through the
+   overlap of two figures, not centre to centre as Beam drew them before. A broader anchor oracle
+   (`tests/build-fixture-anchors.ajs`, many shapes and positions) was being built in the background.
 
 ## Agreed order
 
