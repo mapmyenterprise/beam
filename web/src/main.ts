@@ -15,6 +15,8 @@ import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette,
 interface TreeNode {
   id: string;
   name: string;
+  /** Concepts and views: the text Archi shows when a folder above has a label expression. */
+  label?: string;
   kind: string;
   /** Folders: type of the top-level folder they are in. */
   folder_type: string | null;
@@ -311,7 +313,7 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, fi
       parent.appendChild(d);
     } else {
       if (n.kind === "view") firstView.id ??= n.id;
-      parent.appendChild(itemRow(n.id, n.name, n.kind));
+      parent.appendChild(itemRow(n.id, n.label ?? n.name, n.kind));
     }
   }
 }
@@ -388,10 +390,14 @@ function showInspector() {
       // Gone (deleted or undone): fall back to the view, then the model.
     }
   }
+  if (info?.category === "folder" && model) info.label_expression = model.labelExpression(info.id) ?? null;
   const look = info ? appearanceOf(info.id) : null;
   renderInspector(inspectorEl, info, propertyKeys, {
     appearance: (key, value) => look && edit((m) => m.setAppearance(look.ids, key, value ?? undefined)),
     clearBendpoints: () => look && edit((m) => m.clearBendpoints(look.ids[0])),
+    labelExpression: (value) =>
+      info!.category === "folder" ? edit((m) => m.setFeature(info!.id, "labelExpression", value)) : look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "labelExpression", value))),
+    nameVisible: (visible) => look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "nameVisible", visible ? "" : "false"))),
     rename: (name) => edit((m) => m.rename(info!.id, name)),
     documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
     purpose: (text) => edit((m) => m.setPurpose(text)),
@@ -527,6 +533,9 @@ function appearanceOf(shownId: string): Appearance | null {
       figureType: 0,
       hasType1: false,
       bendpoints: c.bendpoints,
+      labelExpression: model?.labelExpression(c.id) ?? null,
+      labelSupported: true,
+      nameVisible: !(model?.featureValue(c.id, "nameVisible") === "false"),
     };
   }
   const n = nodes[0];
@@ -544,6 +553,10 @@ function appearanceOf(shownId: string): Appearance | null {
     defaultAlign: leftByDefault ? 1 : 2,
     position: n.text_position,
     figureType: n.figure_type,
+    labelExpression: model?.labelExpression(n.id) ?? null,
+    // TextRenderer.isSupportedObject: no Junctions and no images.
+    labelSupported: n.element_kind !== "Junction" && n.kind !== "DiagramModelImage",
+    nameVisible: true,
     hasType1: !!n.element_kind && figureFor(n.element_kind).body1 !== undefined,
     bendpoints: 0,
   };

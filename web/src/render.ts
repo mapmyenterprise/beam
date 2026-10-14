@@ -27,6 +27,8 @@ export interface RenderNode {
   /** 0..8 top-left .. bottom-right row by row, 9 = fill. */
   image_position: number;
   image_size: [number, number] | null;
+  /** The text drawn (label expression result, else the name). */
+  label: string;
   /** Not allowed by the view's viewpoint: drawn faded, like Archi. */
   ghost: boolean;
 }
@@ -47,6 +49,8 @@ export interface RenderConnection {
   access_type: number;
   directed: boolean;
   strength: string | null;
+  /** The text drawn on the line: empty when the name is hidden, else the label expression result or the name. */
+  label: string;
   /** Its relationship or an end is not allowed by the view's viewpoint. */
   ghost: boolean;
 }
@@ -169,7 +173,7 @@ function drawText(g: SVGGElement, text: string, area: Box, align: number, positi
 function groupFigure(n: RenderNode, c: Colors): string {
   // GroupFigure TABBED: tab = max(w/2, textWidth + 8) capped at w, height max(18, font height).
   const r = inner(n);
-  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.name) + 8));
+  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.label) + 8));
   const tabH = 18;
   return (
     `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(tabW)}" height="${tabH}" fill="${c.darker}" stroke="${c.line}"/>` +
@@ -221,7 +225,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   }
   if (n.kind === "Group") {
     g.appendChild(markup(groupFigure(n, colors)));
-    drawText(g, n.name, { x: n.x, y: n.y - 1, width: n.width, height: 18 }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor);
+    drawText(g, n.label, { x: n.x, y: n.y - 1, width: n.width, height: 18 }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor);
     return g;
   }
   const url = n.image ? imageUrl?.(n.image) : undefined;
@@ -233,7 +237,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   }
   if (n.kind === "Note") {
     g.appendChild(markup(noteFigure(n, colors)));
-    drawText(g, n.name, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor);
+    drawText(g, n.label, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor);
     return g;
   }
 
@@ -265,7 +269,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   }
   // A container's label stays at the top; that is Archi's default anyway (TOP).
   void hasChildren;
-  drawText(g, n.name, area, align, position, fontColor);
+  drawText(g, n.label, area, align, position, fontColor);
   return g;
 }
 
@@ -358,9 +362,8 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   hit.appendChild(title);
   svg.appendChild(hit);
 
-  // Label at the middle of the polyline (ConnectionLocator MIDDLE); influence appends its strength.
-  let text = c.name;
-  if (c.strength && !text.includes(c.strength)) text = text ? `${text} ${c.strength}` : c.strength;
+  // Label at the middle of the polyline (ConnectionLocator MIDDLE), as the core composed it.
+  const text = c.label;
   if (text) {
     const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
     let half = lengths.reduce((a, b) => a + b, 0) / 2;

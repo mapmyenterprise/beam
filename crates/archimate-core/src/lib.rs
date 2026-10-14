@@ -11,6 +11,7 @@ pub mod csv;
 pub mod csv_import;
 pub mod edit;
 pub mod importer;
+pub mod labels;
 pub mod model;
 pub mod oef;
 pub mod query;

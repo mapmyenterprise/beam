@@ -206,6 +206,13 @@ impl Editor {
     pub fn set_attribute(&mut self, id: &str, key: &str, value: Option<&str>) -> Result<(), EditError> {
         self.commit("Set", vec![Op::SetAttr { id: id.to_string(), key: key.to_string(), value: value.map(str::to_string) }])
     }
+
+    /// Set or clear (`""` or `None`) a feature, like Archi's `FeatureCommand` (an empty value
+    /// removes it): `labelExpression` on figures, connections and folders, `nameVisible` …
+    pub fn set_feature(&mut self, id: &str, name: &str, value: Option<&str>) -> Result<(), EditError> {
+        let label = if name == "labelExpression" { "Label Expression" } else { "Set" };
+        self.commit(label, vec![Op::SetFeature { id: id.to_string(), name: name.to_string(), value: value.filter(|v| !v.is_empty()).map(str::to_string) }])
+    }
 }
 
 fn folder_ref<'a>(model: &'a Model, id: &str) -> Option<&'a Folder> {

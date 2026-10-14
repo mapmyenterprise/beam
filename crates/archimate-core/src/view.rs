@@ -46,6 +46,8 @@ pub struct RenderNode {
     pub image_position: u8,
     /// Pixel size of that image, if the model holds it.
     pub image_size: Option<(u32, u32)>,
+    /// The text drawn: the label expression's result if the figure has one, else `name`.
+    pub label: String,
     /// Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
     pub ghost: bool,
 }
@@ -96,6 +98,9 @@ pub struct RenderConnection {
     pub directed: bool,
     /// Influence strength label (`+`, `++`, …).
     pub strength: Option<String>,
+    /// The label drawn on the line: empty when the name is hidden (`nameVisible` false), else the
+    /// label expression's result or the trimmed name.
+    pub label: String,
     /// Its relationship or one of its ends is not allowed by the viewpoint.
     pub ghost: bool,
 }
@@ -207,6 +212,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 element_kind: element.map(|e| e.kind.clone()),
                 element_id: o.archimate_element.clone(),
                 parent_id: parent.map(str::to_string),
+                label: String::new(),
                 name,
                 x: rect.x,
                 y: rect.y,
@@ -383,6 +389,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 relationship_kind: rel.map(|r| r.kind.clone()),
                 relationship_id: c.archimate_relationship.clone(),
                 name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),
+                label: String::new(),
                 points: points.iter().map(|&(x, y)| (x as f64, y as f64)).collect(),
                 line_color: attr(&c.common, "lineColor"),
                 access_type: rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -418,6 +425,45 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
             break;
         }
         ghosted.extend(connections.iter().filter(|c| c.ghost).map(|c| c.id.clone()));
+    }
+
+    // Labels as Archi draws them: label expressions, hidden connection names.
+    let mut objs: HashMap<&str, &DiagramObject> = HashMap::new();
+    let mut conns: HashMap<&str, &Connection> = HashMap::new();
+    fn collect<'a>(list: &'a [DiagramObject], objs: &mut HashMap<&'a str, &'a DiagramObject>, conns: &mut HashMap<&'a str, &'a Connection>) {
+        for o in list {
+            objs.insert(&o.common.id, o);
+            for c in &o.source_connections {
+                conns.insert(&c.common.id, c);
+            }
+            collect(&o.children, objs, conns);
+        }
+    }
+    collect(&diagram.children, &mut objs, &mut conns);
+    let expr = |c: &Common| crate::labels::feature(c, "labelExpression").is_some();
+    let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
+    let renderer = crate::labels::shared();
+    for n in &mut nodes {
+        n.label = match (&ix, objs.get(n.id.as_str())) {
+            (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),
+            _ => n.name.clone(),
+        };
+    }
+    for c in connections.iter_mut() {
+        c.label = match conns.get(c.id.as_str()) {
+            Some(conn) => match &ix {
+                Some(ix) => crate::labels::connection_label(renderer, ix, conn, &c.name),
+                None if crate::labels::feature(&conn.common, "nameVisible") == Some("false") => String::new(),
+                None => c.name.trim().to_string(),
+            },
+            None => c.name.clone(),
+        };
+        // InfluenceConnectionFigure.setText: the strength after the label unless it shows already.
+        if let (Some(conn), Some(s)) = (conns.get(c.id.as_str()), c.strength.as_deref()) {
+            if !s.is_empty() && crate::labels::feature(&conn.common, "nameVisible") != Some("false") && !c.label.contains(s) {
+                c.label = format!("{} {s}", c.label);
+            }
+        }
     }
 
     RenderView {

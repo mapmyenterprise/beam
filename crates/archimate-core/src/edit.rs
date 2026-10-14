@@ -86,6 +86,8 @@ pub enum Op {
     SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
     /// Set (or with `None` remove) a stored attribute kept in `extra_attrs`, e.g. `fillColor`.
     SetAttr { id: String, key: String, value: Option<String> },
+    /// A feature (`<feature name=… value=…/>`, e.g. `labelExpression`); `None` removes it.
+    SetFeature { id: String, name: String, value: Option<String> },
     /// Replace the whole model (imports and merges: one undo step, like Archi's "Import Model").
     ReplaceModel { model: Box<Model> },
     /// Insert a sub-folder into a folder (`index: None` = append).
@@ -569,6 +571,33 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
         Op::ReplaceModel { model: new } => {
             let old = std::mem::replace(model, *new);
             Ok(Op::ReplaceModel { model: Box::new(old) })
+        }
+        Op::SetFeature { id, name, value } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let at = c.extra_children.iter().position(|n| n.name == "feature" && n.attr("name") == Some(name.as_str()));
+            let old = at.and_then(|i| c.extra_children[i].attr("value").map(str::to_string));
+            match (at, value) {
+                (Some(i), Some(v)) => {
+                    let n = &mut c.extra_children[i];
+                    if let Some(slot) = n.attrs.iter_mut().find(|(k, _)| k == "value") {
+                        slot.1 = v;
+                    } else {
+                        n.attrs.push(("value".into(), v));
+                    }
+                }
+                (Some(i), None) => {
+                    c.extra_children.remove(i);
+                }
+                (None, Some(v)) => {
+                    // Features keep their order (IFeatures.putString appends); the writer places them.
+                    let mut n = crate::xml::Node::new("feature");
+                    n.attrs = vec![("name".into(), name.clone()), ("value".into(), v)];
+                    let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
+                    c.extra_children.insert(pos, n);
+                }
+                (None, None) => {}
+            }
+            Ok(Op::SetFeature { id, name, value: old })
         }
         Op::SetAttr { id, key, value } => {
             let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;

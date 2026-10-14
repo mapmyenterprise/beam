@@ -31,6 +31,8 @@ export interface Inspection {
   target: Ref | null;
   relations: { id: string; kind: string; name: string; direction: "in" | "out"; other: Ref }[];
   views: Ref[];
+  /** Folders: their label expression (labels the concepts and views below them in the tree). */
+  label_expression?: string | null;
   /** Views: the viewpoint id as stored (`""` = none). */
   viewpoint: string | null;
 }
@@ -64,12 +66,21 @@ export interface Appearance {
   figureType: number;
   hasType1: boolean;
   bendpoints: number;
+  /** The figures' / connections' label expression (Archi's Label tab), of the first one. */
+  labelExpression: string | null;
+  labelSupported: boolean;
+  /** Connections: the name is shown (feature `nameVisible`). */
+  nameVisible: boolean;
 }
 
 export interface InspectorHandlers {
   /** `null` = back to Archi's default (attribute removed). */
   appearance(key: "fillColor" | "lineColor" | "fontColor" | "textAlignment" | "textPosition" | "type", value: string | null): void;
   clearBendpoints(): void;
+  /** Set (or clear with "") the label expression of the figures / connections or of the folder. */
+  labelExpression(value: string): void;
+  /** Connections: show or hide the name. */
+  nameVisible(visible: boolean): void;
   rename(name: string): void;
   documentation(text: string): void;
   purpose(text: string): void;
@@ -167,6 +178,22 @@ function choiceRow(title: string, field: string, options: [number, string][], va
 const ALIGN: [number, string][] = [[1, "Left"], [2, "Centre"], [4, "Right"]];
 const POSITION: [number, string][] = [[0, "Top"], [1, "Centre"], [2, "Bottom"]];
 
+
+/** Archi's Label tab: the label expression (`${name}`, `${property:key}`, …; see Archi's help). */
+function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
+  const rows: HTMLElement[] = [];
+  if (a.target === "connection") {
+    const show = h("input", { type: "checkbox", checked: a.nameVisible });
+    show.dataset.field = "nameVisible";
+    show.addEventListener("change", () => handlers.nameVisible(show.checked));
+    rows.push(h("label", { className: "appear-row" }, show, h("span", {}, "Show name")));
+  }
+  if (a.labelSupported) {
+    const area = field("textarea", "labelExpression", a.labelExpression ?? "", handlers.labelExpression, { rows: "2", placeholder: "e.g. ${name}\n${property:Owner}", "aria-label": "Label expression" });
+    rows.push(h("label", { className: "label-expr" }, "Label expression", area));
+  }
+  return rows;
+}
 function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLElement {
   const col = h("div", { className: "insp-col insp-appear" });
   const n = a.ids.length;
@@ -180,6 +207,7 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
       h("div", { className: "appear-row" }, h("span", {}, "Bendpoints"), h("span", { className: "muted" }, String(a.bendpoints)), straighten),
       h("p", { className: "muted small" }, "Drag a square to move a bendpoint, a dot to add one. Right-click a bendpoint to remove it."),
     );
+    col.append(...labelRows(a, handlers));
     return col;
   }
   col.append(colourRow("Fill colour", "fillColor", a.fill, a.defaultFill, set("fillColor")));
@@ -196,6 +224,7 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
   if (a.hasType1) {
     col.append(choiceRow("Figure", "type", [[0, "Rectangle with icon"], [1, "ArchiMate shape"]], a.figureType, 0, set("type")));
   }
+  col.append(...labelRows(a, handlers));
   return col;
 }
 
@@ -253,6 +282,10 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
     main.append(h("label", { className: "grow" }, "Purpose", field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));
   } else if (info.kind !== "Note") {
     main.append(h("label", { className: "grow" }, "Documentation", field("textarea", "doc", info.documentation, handlers.documentation)));
+  }
+  if (info.category === "folder") {
+    // Archi: a folder's expression labels the concepts and views below it in the model tree.
+    main.append(h("label", { className: "label-expr" }, "Label expression for the items in this folder", field("textarea", "labelExpression", info.label_expression ?? "", handlers.labelExpression, { rows: "2", "aria-label": "Folder label expression" })));
   }
 
   // ── properties table ──

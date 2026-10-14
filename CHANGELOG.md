@@ -29,6 +29,9 @@ starts with one or two sentences saying what it is about.
 - Connections that end on other connections (relationships to relationships) are drawn, exactly as Archi computes them.
 - Several straight connections between the same two figures fan out like in Archi (Draw2d FanRouter).
 - Validator like Archi's: errors, warnings and advice from the same eight checks, with explanations and "Reveal Object".
+- Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):
+  on figures, connections and folders (model tree), editable in the inspector and from jArchi scripts; connection names
+  can be hidden.
 
 ## [0.1.0] - 2026-10-14
 

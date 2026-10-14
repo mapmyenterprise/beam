@@ -45,6 +45,9 @@ export interface ScriptModel {
   setRelationshipEnd(relationship: string, concept: string, sourceEnd: boolean): void;
   setBounds(changes: { id: string; x: number; y: number; width: number; height: number }[]): void;
   setViewpoint(view: string, viewpoint: string): void;
+  setFeature(id: string, name: string, value?: string): void;
+  labelExpression(id: string): string | undefined;
+  labelValue(id: string): string;
   toXml(): string;
 }
 
@@ -583,6 +586,23 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       const kind = camel(String(name));
       if (!ELEMENT_TYPES.has(kind) && !RELATIONSHIP_TYPES.has(kind)) return false;
       return allowedInViewpoint(this.stored("viewpoint") ?? "", kind);
+    }
+
+    // ── label expressions (jArchi EObjectProxy, Archi TextRenderer.isSupportedObject) ──
+    private labelSupported(): boolean {
+      const o = this.obj;
+      if (o.class === "DiagramModelArchimateObject") return referenced(o).class !== "Junction";
+      return ["DiagramModelArchimateConnection", "DiagramModelNote", "DiagramModelGroup", "DiagramModelReference", "DiagramModelConnection", "Folder"].includes(o.class);
+    }
+    get labelExpression(): string | null {
+      return this.labelSupported() ? (m.labelExpression(this.id) ?? null) : null;
+    }
+    set labelExpression(v: unknown) {
+      if (!this.labelSupported()) throw new ScriptError(`Label expressions are not supported for ${this}`);
+      write(() => m.setFeature(this.id, "labelExpression", v == null ? "" : String(v)));
+    }
+    get labelValue(): string {
+      return this.labelSupported() ? m.labelValue(this.id) : "";
     }
     // ── relationship and junction attributes ──
     private stored(key: string): string | undefined {

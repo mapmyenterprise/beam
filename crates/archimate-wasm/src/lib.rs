@@ -50,6 +50,9 @@ struct TreeNode {
     kind: String,
     /// Folders: Archi's folder type of the top-level folder this one is in (`business`, `diagrams`, …).
     folder_type: Option<String>,
+    /// Concepts and views: the text Archi shows when a folder above has a label expression.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
     /// Folders: a top-level folder (can't be renamed, moved or deleted).
     top: bool,
     children: Vec<TreeNode>,
@@ -68,11 +71,12 @@ fn folder_node(f: &archimate_core::Folder, folder_type: Option<&str>, top: bool)
             Item::Diagram(d) => (&d.common.id, &d.common.name, "view".to_string()),
             Item::Other(_) => continue,
         };
-        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), kind, folder_type: None, top: false, children: vec![] });
+        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), label: None, kind, folder_type: None, top: false, children: vec![] });
     }
     TreeNode {
         id: f.common.id.clone(),
         name: f.common.name.clone().unwrap_or_default(),
+        label: None,
         kind: "folder".into(),
         folder_type: folder_type.map(str::to_string),
         top,
@@ -428,7 +432,23 @@ impl ArchiModel {
 
     /// Model tree (folders → items) for the sidebar.
     pub fn tree(&self) -> Result<JsValue, JsError> {
-        to_js(&self.editor.model().folders.iter().map(folder_tree).collect::<Vec<_>>())
+        let model = self.editor.model();
+        let mut tree: Vec<TreeNode> = model.folders.iter().map(folder_tree).collect();
+        // Folder label expressions (Archi's TreeModelViewer.getAncestorFolderRenderText).
+        if model.all_folders().iter().any(|f| archimate_core::labels::feature(&f.common, "labelExpression").is_some()) {
+            let ix = archimate_core::labels::Index::new(model);
+            fn label(nodes: &mut [TreeNode], ix: &archimate_core::labels::Index) {
+                for n in nodes {
+                    if n.kind == "folder" {
+                        label(&mut n.children, ix);
+                    } else {
+                        n.label = archimate_core::labels::tree_label(archimate_core::labels::shared(), ix, &n.id);
+                    }
+                }
+            }
+            label(&mut tree, &ix);
+        }
+        to_js(&tree)
     }
 
     /// Absolute geometry of one view, ready to draw.
@@ -493,6 +513,35 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = isAllowedInViewpoint)]
     pub fn is_allowed_in_viewpoint(viewpoint: &str, kind: &str) -> bool {
         archimate_core::viewpoints::is_allowed(viewpoint, kind)
+    }
+
+    /// Set or clear a feature (e.g. `labelExpression`); an empty value removes it (one undo step).
+    #[wasm_bindgen(js_name = setFeature)]
+    pub fn set_feature(&mut self, id: &str, name: &str, value: Option<String>) -> Result<(), JsError> {
+        self.editor.set_feature(id, name, value.as_deref()).map_err(edit_err)
+    }
+
+    /// A feature's value (`undefined` if not set), e.g. `nameVisible`.
+    #[wasm_bindgen(js_name = featureValue)]
+    pub fn feature_value(&self, id: &str, name: &str) -> Option<String> {
+        archimate_core::query::common(self.editor.model(), id).and_then(|c| archimate_core::labels::feature(c, name)).map(str::to_string)
+    }
+
+    /// The label expression of an object (`undefined` if none).
+    #[wasm_bindgen(js_name = labelExpression)]
+    pub fn label_expression(&self, id: &str) -> Option<String> {
+        archimate_core::query::common(self.editor.model(), id).and_then(|c| archimate_core::labels::feature(c, "labelExpression")).map(str::to_string)
+    }
+
+    /// jArchi `labelValue`: the label expression rendered for this object, `""` without one.
+    #[wasm_bindgen(js_name = labelValue)]
+    pub fn label_value(&self, id: &str) -> String {
+        let m = self.editor.model();
+        let ix = archimate_core::labels::Index::new(m);
+        match (ix.obj(id), self.label_expression(id)) {
+            (Some(o), Some(expr)) => archimate_core::labels::shared().render(&ix, o, &expr),
+            _ => String::new(),
+        }
     }
 
     /// Archi's model Validator: `[{severity, name, description, explanation, object, object_label}]`,

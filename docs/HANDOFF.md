@@ -78,6 +78,10 @@ Log of what was done in this run (newest last):
     text), Validator tab and "Validate Model". An oracle run of Archi's own Validator (reflection on
     the hammer plugin) by the jarchi-specialist: Beam's output is identical for both fixtures
     (`tests/validator.rs` `matches_archis_validator`).
+12. **Label expressions (31)**: `labels.rs` (all ten Archi renderers, prefixes, recursion limit,
+    escapes), rendering on figures/connections/tree, `nameVisible`, inspector field, jArchi
+    `labelExpression`/`labelValue`. A real-Archi oracle (`build-fixture-labels.ajs`, 60+ cases incl.
+    Markdown in `${documentation}`) was started; compare `tests/fixtures/expected/labels.txt`.
 
 ## Agreed order
 
