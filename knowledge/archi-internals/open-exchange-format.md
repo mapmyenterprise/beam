@@ -167,8 +167,11 @@ The relationship type check is `eClass() ==` (exact class).
 No `xml:lang` on these. The values come from the wizard only and are not stored in the model.
 
 ## 8. Views (`writeViews`, `:639-696`)
-Only `IArchimateDiagramModel`s are written, in `model.getDiagramModels()` order (Views folder tree order).
-Sketch and canvas views are dropped.
+Only `IArchimateDiagramModel`s are written, in `model.getDiagramModels()` order = `viewsFolder.eAllContents()`
+(`MODEL/impl/ArchimateModel.java:417-432`). Because `Folder.folders` precedes `Folder.elements` in the ecore, **views in
+sub-folders come before the views directly in the Views folder** (oracle: `merge-source.xml` writes the "Merge Views"
+sub-folder's view first). `<elements>`, `<relationships>` and `<organizations>` items do the opposite (own objects first,
+then sub-folders; `getElements`, `writeFolder`). Sketch and canvas views are dropped.
 ```
 <view identifier="ID" xsi:type="Diagram" [viewpoint="Layered"]>
   <name …>…</name>                  <!-- mandatory -->
@@ -301,7 +304,10 @@ of the name table; an unknown name → `""`. Name, documentation and properties 
 Nodes (`addNodes`, `:633-736`):
 - has `elementRef` → must resolve to an **element** (`XMLModelImporter_5` *"Element not found for id: "*) →
   `ArchimateDiagramModelFactory.createDiagramModelArchimateObject` (`ED/diagram/ArchimateDiagramModelFactory.java:49-70`:
-  figure type from prefs, provider text position and alignment, user default colours, gradient pref).
+  figure type from prefs, provider text position and alignment, user default colours, gradient pref). Without user
+  preferences only **Grouping** differs from the EMF defaults: `GroupingUIProvider.getDefaultTextAlignment` = LEFT, so every
+  imported Grouping node gets `textAlignment="1"` (oracle: `notation-oef-import.archimate`). Group and Note nodes get
+  `textAlignment="1"` the same way (`GroupUIProvider`, `NoteUIProvider`); `textPosition` stays at the default (top).
 - else `xsi:type="Container"` **or any child `<node>`** → Group (factory defaults; name defaults to `"Group"` when
   there is no `<label>`; label normalised; documentation raw).
 - else `Label` with `<viewRef>` → `DiagramModelReference` (created bare; label ignored). The reference is resolved after all views;
@@ -341,6 +347,11 @@ Connections (`addConnections`, `:786-884`), two passes per view:
   for every ArchiMate node and each **direct** ArchiMate child, every relationship parent→child and child→parent (in the
   element's `sourceRelationships` order) that has no connection yet gets a **new** connection (fresh `id-…`, factory defaults).
   This restores the connections that the export hid (§8.4), but also adds connections that never existed in the source model.
+  The order of `getSourceRelationships()` is dynamic: `ArchimateRelationship.setSource` removes the relationship from the old
+  source's list and appends it to the new one, **even when the source is unchanged** (`MODEL/impl/ArchimateRelationship.java:99-112`).
+  Every `connect` of an ArchiMate connection (explicit or implicit) calls `reconnect` → `setSource`, so a relationship moves to
+  the end of its source's list each time one of its connections is created. That list order decides the order of the implicit
+  connections when a parent and child are related more than once.
 
 ### 10.5 Organizations (`parseItem`, `:399-565`)
 For each `<item>` (depth-first, document order):
@@ -351,7 +362,9 @@ For each `<item>` (depth-first, document order):
 - Anything else is a **folder item**: `getSubFolder(item, topLevelFolderInHierarchy(item))`.
 - `getSubFolder` walks the item ancestry from the top (the first `<item>` below `<organizations>`) down:
   - A top-level item whose normalised `<label>` **exactly equals a top-level folder name in the new model** (the default names,
-    case-sensitive) is mapped to that folder, and that folder's documentation is set (`""` if absent).
+    case-sensitive) is mapped to that folder, and that folder's documentation is set (`""` if absent; `""` is the EMF default
+    and is not saved). Folder documentation in organizations is read **normalised** (`getSubFolder` passes `true`), unlike
+    element documentation.
   - Every other level → `createSubFolder(folder, label, documentation)`: reuses an existing child folder with the **same name**
     (so same-named sibling folders are **merged**), else creates one (fresh ID, the name and documentation `""` if absent).
   - If no ancestor maps to a top-level folder (e.g. a tool that labels it "Business Layer"), a folder item creates nothing.
@@ -402,3 +415,18 @@ Fixtures: `tests/fixtures/exchange/*.xml` and `*-oef-import.archimate` (commands
   as implicit ones with a **random** id. Bendpoints are re-derived from one absolute point: exported point = start-derived point
   weighted with end-derived point, `w = (i+1)/(n+1)`; on import `start = p - srcCentre`, `end = p - tgtCentre`. Example: basic
   `startX=200 endX=-40 endY=30` → `startX=306 startY=-5 endX=-254 endY=38`. This is deterministic but not identical.
+
+## Status in Beam (2026-10-14)
+`crates/archimate-core/src/oef.rs`: `export_oef(&Model, &OefExportOptions { folders, lang }) -> String` and
+`import_oef(&str, &mut IdGen) -> Result<Model, OefError>`. Tests: `crates/archimate-core/tests/exchange_oef.rs`.
+- Export is **byte-identical** to all 8 Archi exports (`basic`, `properties-edits`, `notation`, `merge-source`, each with and
+  without `-folders`). Defaults are those of Archi on Windows without user preferences (Segoe UI 9, rendering.md §3.1 fills,
+  line (92,92,92)/black).
+- Import matches all 8 `*-oef-import.archimate` (XML tree compared with attribute order ignored; folder, profile and implicit
+  nested-connection ids are random in Archi and are compared by order of first appearance). Nothing in the import was
+  nondeterministic for these inputs.
+- Deliberate differences: no XSD validation. A root that is not `{…/3.0/}model` is rejected with the Xerces text Archi's
+  validator reports (`cvc-elt.1.a: Cannot find the declaration of element 'archimate:model'.`); other schema violations are
+  not detected. `xml:lang` selection on import prefers `en` (Archi uses the JVM locale). A relationship type inside
+  `<elements>` (Archi: `ClassCastException`) is reported as an error with a matching message. `Character.isDigit` in
+  `checkID` is approximated by ASCII digits.

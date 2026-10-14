@@ -221,6 +221,21 @@ impl ArchiModel {
 
     // ── exchange formats ──
 
+    /// Archi's Open Exchange Format export. `folders` = organizations; `lang` = xml:lang.
+    #[wasm_bindgen(js_name = exportOef)]
+    pub fn export_oef(&self, folders: bool, lang: Option<String>) -> String {
+        let opts = archimate_core::oef::OefExportOptions { folders, lang: lang.filter(|l| !l.is_empty()) };
+        archimate_core::oef::export_oef(self.editor.model(), &opts)
+    }
+
+    /// Archi's Open Exchange Format import: always a new model. Errors carry Archi's text.
+    #[wasm_bindgen(js_name = fromOef)]
+    pub fn from_oef(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::oef::import_oef(xml, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(29)) })
+    }
+
     /// Archi's CSV export: `[{ name, content }]` for elements, relations, properties.
     /// `opts`: `{ delimiter: "," | ";" | "\t", prefix, bom, strip_newlines, excel_compatible }`.
     #[wasm_bindgen(js_name = exportCsv)]

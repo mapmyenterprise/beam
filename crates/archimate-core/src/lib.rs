@@ -9,6 +9,7 @@ pub mod csv_import;
 pub mod edit;
 pub mod importer;
 pub mod model;
+pub mod oef;
 pub mod query;
 pub mod rules;
 pub mod script;

@@ -188,6 +188,46 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
     },
   });
 
+  // ── Open Exchange Format ──
+  exports.push({
+    label: "Model to Open Exchange File…",
+    needsModel: true,
+    run: async () => {
+      const model = host.model();
+      if (!model) return;
+      const folders = check("Include folders (organizations)", "folders");
+      const lang = document.createElement("input");
+      lang.name = "lang";
+      lang.placeholder = "(none)";
+      lang.size = 6;
+      const ok = await dialog(
+        "Export Model to Open Exchange File",
+        [para("ArchiMate 3.1 Open Exchange Format (.xml), as Archi writes it."), folders, field("Language (xml:lang)", lang)],
+        [
+          { label: "Cancel", value: "" },
+          { label: "Export", value: "ok", primary: true },
+        ],
+        "oef-export-dialog",
+      );
+      if (ok !== "ok") return;
+      const xml = model.exportOef(folders.querySelector("input")!.checked, lang.value.trim() || undefined);
+      host.download(host.fileName().replace(/\.archimate$/i, "") + ".xml", xml, "application/xml");
+    },
+  });
+  imports.push({
+    label: "Open Exchange File…",
+    run: async () => {
+      const [file] = await pickFiles(".xml,application/xml,text/xml");
+      if (!file) return;
+      try {
+        const model = ArchiModel.fromOef(await file.text(), seed());
+        host.open(model, file.name.replace(/\.xml$/i, "") + ".archimate");
+      } catch (e) {
+        await showError("Import Open Exchange File", e);
+      }
+    },
+  });
+
   // ── CSV import ──
   imports.push({
     label: "CSV into this Model…",

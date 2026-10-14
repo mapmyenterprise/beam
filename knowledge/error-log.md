@@ -984,3 +984,18 @@
   `exit()` innerhalb von `try`. Beam muss alle fünf Punkte so nachbilden (oder bewusst abweichen und es dokumentieren).
 - **Verlinkt nach:** jarchi-in-beam.md §4.3 ✔, api-cheatsheet.md ✔
 - **Tags:** #oracle #graal #java-interop #bounds #collections #exit #console #defaults
+
+### 2026-10-14 — OEF-Import: Grouping-Knoten bekommen `textAlignment="1"`, Views in Unterordnern kommen zuerst
+- **Engine:** – (Archi 5.10 CLI, `--xmlexchange.import` / `--xmlexchange.export`)
+- **jArchi:** –
+- **Kontext:** Headless (Oracle-Fixtures `tests/fixtures/exchange/*.xml`, `*-oef-import.archimate`)
+- **Fehlermeldung:** Beams `import_oef` wich bei `notation` ab: zwei Grouping-Diagrammobjekte hatten bei Archi
+  `textAlignment="1"`, bei Beam keins.
+- **Ursache:** `ArchimateDiagramModelFactory.createDiagramModelArchimateObject` setzt `provider.getDefaultTextAlignment()`.
+  Für Elemente kommt das aus den Preferences (center = EMF-Default, wird nicht gespeichert), aber
+  `GroupingUIProvider` überschreibt es mit LEFT (1). Außerdem: `<views>` folgt `viewsFolder.eAllContents()`, also stehen Views in
+  Unterordnern **vor** den Views direkt im Views-Ordner; `<elements>` und `<organizations>` machen es umgekehrt.
+- **Lösung / Regel:** Beim Nachbilden von Archi-Fabriken immer die UI-Provider-Overrides prüfen (`grep getDefaultTextAlignment`).
+  Reihenfolgen, die über `eAllContents` laufen, folgen der ecore-Feature-Reihenfolge (`Folder`: `folders` vor `elements`).
+- **Verlinkt nach:** archi-internals/open-exchange-format.md §8, §10.4 ✔
+- **Tags:** #oef #import #defaults #order #oracle

@@ -125,3 +125,37 @@ test("new empty model; import and export are in every context menu", async ({ pa
   await expect(sub.getByRole("menuitem", { name: "Model into this Model (merge)…" })).toBeVisible();
   await page.screenshot({ path: `${SCREENS}/23-import-submenu.png` });
 });
+
+for (const [folders, expected] of [[false, "basic.xml"], [true, "basic-folders.xml"]] as const) {
+  test(`export to Open Exchange${folders ? " with folders" : ""} is byte-identical to Archi's`, async ({ page }) => {
+    await loadSample(page);
+    await menuCommand(page, "export", "Model to Open Exchange File…");
+    const dlg = page.locator("dialog.oef-export-dialog");
+    if (folders) await dlg.getByLabel("Include folders (organizations)").check();
+    const [download] = await Promise.all([page.waitForEvent("download"), dlg.getByRole("button", { name: "Export" }).click()]);
+    expect(download.suggestedFilename()).toBe("basic.xml");
+    const got = await fs.readFile((await download.path())!, "utf8");
+    expect(got).toBe(await fs.readFile(path.join(EXCHANGE, expected), "utf8"));
+  });
+}
+
+test("import an Open Exchange file as a new model", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  // The same model loaded directly, for comparison.
+  await page.setInputFiles("#file", path.join(EXCHANGE, "../notation.archimate"));
+  await expect(page.locator("#status")).toContainText("Fixture Notation");
+  const direct = await counts(page);
+  await withFiles(page, [path.join(EXCHANGE, "notation-folders.xml")], () => menuCommand(page, "import", "Open Exchange File…"));
+  await expect(page.locator("#status")).toContainText("Fixture Notation");
+  expect(await counts(page)).toEqual(direct);
+  expect(direct.views).toBe(4);
+  await page.locator("#tree .item.view", { hasText: "Elements type 1" }).click();
+  await page.screenshot({ path: `${SCREENS}/24-oef-import.png` });
+});
+
+test("a file that is not Open Exchange gets Archi's error", async ({ page }) => {
+  await loadSample(page);
+  await withFiles(page, [path.join(EXCHANGE, "merge-source.archimate")], () => menuCommand(page, "import", "Open Exchange File…"));
+  await expect(page.locator("dialog.error-dialog")).toContainText("cvc-elt.1.a");
+});
