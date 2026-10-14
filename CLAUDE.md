@@ -79,5 +79,7 @@ findings go into `knowledge/archi-internals/`.
   German parts are being translated, see `docs/BACKLOG.md`).
 - UI texts go through language files so other languages can be added by contributors; English is
   the source, German the first translation.
+- Versions: SemVer `0.MINOR.PATCH`, one number in `Cargo.toml` and `web/package.json`. Every user-visible change
+  gets a line under `[Unreleased]` in `CHANGELOG.md` in the same commit (`tests/version.rs` checks the numbers).
 - Beam is meant to be published as open source on GitHub (MIT). Record decisions in
   `docs/DECISIONS.md` with date, decision and reason, so others can follow them.

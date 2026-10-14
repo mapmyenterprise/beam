@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to Beam. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and Beam uses [Semantic Versioning](https://semver.org/) in its pre-1.0 form `0.MINOR.PATCH`:
+
+- **MINOR** goes up for new features and for any change to a file format Beam writes besides the Archi
+  file (templates, history, settings); see "Format versions" in `docs/DECISIONS.md`.
+- **PATCH** goes up for fixes that change no feature and no format.
+- The `.archimate` file keeps Archi's own format and `version` attribute; Archi compatibility comes first.
+
+One version number for the whole project: `Cargo.toml` (workspace) and `web/package.json` must agree, and
+this file must have a section for it (`crates/archimate-core/tests/version.rs` checks both). Each version
+starts with one or two sentences saying what it is about.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-10-14
+
+The first numbered version: a web ArchiMate modeller that opens, edits and saves Archi models without
+losing data, checked feature by feature against real Archi.
+
+### Added
+- Files: Archi's `.archimate` XML and archive (ZIP with images), lossless round trip; CSV export and import,
+  Open Exchange Format export and import (byte-identical with Archi), model import/merge like Archi's
+  Model Importer; view export as PNG, JPEG, SVG and PDF.
+- Model: ArchiMate 3.2 relationship rules exactly as Archi (cell by cell), invalid relationships listed;
+  specializations with images; viewpoints (Archi's 25 plus None) with ghosted figures, a restricted palette
+  and a greyed model tree.
+- Editing with undo/redo: create, move, resize, nest with Archi's nested-relationship dialog, connect with only
+  the allowed relationship types, reconnect ends, bendpoints, copy/cut/paste, notes, groups, folders, views,
+  properties, documentation, appearance, delete from view or model with Archi's cascade.
+- Canvas: Archi's notation for all element and relationship types; zoom (25–800 %, Ctrl+wheel, fit), panning,
+  grid, snap to grid and to alignment guides like Archi; align, match size, distribute, default size,
+  z-order; marquee selection, resize handles on all sides, arrow-key nudging; equal-spacing snapping.
+- Workbench: model tree with search and filters, palette with Archi's icons and hints, inspector, resizable
+  panels, context menus everywhere.
+- jArchi scripts run in the browser with the same results as real Archi for the tested API.
+
+[Unreleased]: https://github.com/smartRes1/beam/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/smartRes1/beam/releases/tag/v0.1.0

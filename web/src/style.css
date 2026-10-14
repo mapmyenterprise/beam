@@ -237,3 +237,5 @@ svg .marquee { fill: none; stroke: #000; stroke-width: 1; stroke-dasharray: 3 3;
 svg .gap path { stroke: #d6249f; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
 svg .gap text { fill: #d6249f; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 svg .gap { pointer-events: none; }
+header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-variant-numeric: tabular-nums; }
+.app-dialog.about p { margin: 6px 0; max-width: 52ch; }

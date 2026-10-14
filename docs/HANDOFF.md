@@ -51,6 +51,10 @@ Log of what was done in this run (newest last):
    markers, "Snap to Equal Spacing" in the Grid menu. Correction on the way: ArchiMate figures are
    never lockable in Archi (only Canvas-plugin objects), so the layout code has no lock check;
    backlog 39 is now "Canvas views".
+5. **Versioning (34)** done: `CHANGELOG.md` with 0.1.0 = everything up to here, one version in
+   `Cargo.toml` + `web/package.json` (checked by `tests/version.rs`), header + "About Beam",
+   format-version rule (`beamFormat`) in `docs/DECISIONS.md`. **Not done on purpose:** the git tag
+   `v0.1.0` (a release is the user's call). From now on, changes go under `[Unreleased]`.
 
 ## Agreed order
 
@@ -70,7 +74,7 @@ as Archi-compatible specializations with icons, shipped as a template.
 - Feedback on the clickable **Property Workbench prototype**:
   https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ (property matrix with column statistics and
   transformations, specializations with property schemas, insights; every change previewed).
-- Merge the branch into `main` and push? Make the repo public?
+- Merge the branch into `main` and push? Make the repo public? Tag `v0.1.0`?
 
 ## Working agreements (also in CLAUDE.md)
 

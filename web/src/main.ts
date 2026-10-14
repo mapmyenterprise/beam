@@ -1137,7 +1137,24 @@ function commonEntries(): MenuEntry[] {
     { label: "Save", action: save, disabled: !model, hint: "Ctrl+S" },
     { label: "Import", submenu: fileEntries(importCommands) },
     { label: "Export", submenu: fileEntries(exportCommands) },
+    "-",
+    { label: "About Beam", action: () => void showAbout() },
   ];
+}
+
+/** "About Beam": version, what it is, licence and credits. */
+function showAbout() {
+  const p = (text: string) => Object.assign(document.createElement("p"), { textContent: text });
+  return dialog(
+    `Beam ${__BEAM_VERSION__}`,
+    [
+      p("A web ArchiMate modeller that reads and writes Archi's .archimate files without losing data. Archi is its reference: every feature Archi has is checked against real Archi."),
+      p("Versions follow Semantic Versioning (0.MINOR.PATCH before 1.0); what changed is listed in CHANGELOG.md."),
+      p("MIT licence. Element hints from Archi (MIT, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group)."),
+    ],
+    [{ label: "Close", value: "close", primary: true }],
+    "about",
+  );
 }
 
 /** Right-click anywhere else in the app: what fits the spot, then the main functions. */
@@ -1996,6 +2013,7 @@ function openModel(next: ArchiModel, name: string) {
 async function main() {
   await init();
   setViewpoints(ArchiModel.viewpoints() as Viewpoint[]);
+  $("beam-version").textContent = __BEAM_VERSION__;
   buildPalette(paletteEl, [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])], {
     pick: (kind) => {
       if (!model || !viewId) {

@@ -1,5 +1,6 @@
 // The workbench around the view: inspector (properties, documentation, appearance), palette,
 // search & filter, context menus, live connections while dragging, bendpoint editing.
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
@@ -305,4 +306,15 @@ test("hints: palette tooltip, Hints tab follows the selection and the palette (t
   await clickConnectionOf(page, "Customer");
   await expect(hints.locator("h3")).toHaveText(/Assignment relationship/i);
   await page.screenshot({ path: `${SCREENS}/19-hints-tab.png` });
+});
+
+test("the version from package.json shows in the header and in About Beam", async ({ page }) => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+  await page.goto("/");
+  await expect(page.locator("#beam-version")).toHaveText(version);
+  await page.locator("header").click({ button: "right", position: { x: 600, y: 10 } });
+  await page.getByRole("menuitem", { name: "About Beam" }).click();
+  await expect(page.locator("dialog.about h3")).toHaveText(`Beam ${version}`);
+  await page.locator("dialog.about").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("dialog.about")).toHaveCount(0);
 });
