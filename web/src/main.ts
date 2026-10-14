@@ -3,6 +3,7 @@ import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
+import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
 interface TreeNode {
@@ -62,13 +63,7 @@ type Drag =
   /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
   | { type: "bend"; conn: string; index: number; insert: boolean; x0: number; y0: number; dx: number; dy: number };
 
-interface MenuItem {
-  label: string;
-  action?: () => void;
-  disabled?: boolean;
-  hint?: string;
-}
-type MenuEntry = MenuItem | "-";
+
 
 const ELEMENT_MIME = "application/x-beam-element";
 
@@ -678,51 +673,6 @@ function topSelected(): string[] {
 // click hits a new DOM node and the browser never fires `dblclick`.
 let lastClick = { id: "", time: 0 };
 
-let menu: HTMLElement | null = null;
-
-function closeMenu() {
-  menu?.remove();
-  menu = null;
-}
-
-/** Popup menu at a screen position, kept inside the window. */
-function showMenu(x: number, y: number, title: string | null, entries: MenuEntry[]) {
-  closeMenu();
-  menu = document.createElement("div");
-  menu.className = "menu";
-  menu.setAttribute("role", "menu");
-  if (title) {
-    const t = document.createElement("div");
-    t.className = "title";
-    t.textContent = title;
-    menu.appendChild(t);
-  }
-  for (const e of entries) {
-    if (e === "-") {
-      menu.appendChild(Object.assign(document.createElement("hr"), {}));
-      continue;
-    }
-    const b = document.createElement("button");
-    b.setAttribute("role", "menuitem");
-    b.disabled = !!e.disabled;
-    b.textContent = e.label;
-    if (e.hint) {
-      const k = document.createElement("kbd");
-      k.textContent = e.hint;
-      b.appendChild(k);
-    }
-    b.addEventListener("click", () => {
-      closeMenu();
-      e.action?.();
-    });
-    menu.appendChild(b);
-  }
-  document.body.appendChild(menu);
-  const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.min(x + 2, window.innerWidth - r.width - 4)}px`;
-  menu.style.top = `${Math.min(y + 2, window.innerHeight - r.height - 4)}px`;
-}
-
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
   const source = nodeById(sourceId)!;
   const target = nodeById(targetId)!;
@@ -753,13 +703,55 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   );
 }
 
-function undoRedoEntries(): MenuEntry[] {
+/**
+ * Import and export commands. Formats register themselves here (exchange.ts), so the header
+ * drop-downs and every context menu offer the same list.
+ */
+export interface FileCommand {
+  label: string;
+  run: () => void;
+  /** Needs an open model (exports, merge). */
+  needsModel?: boolean;
+}
+export const importCommands: FileCommand[] = [];
+export const exportCommands: FileCommand[] = [];
+
+const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
+  cmds.length ? cmds.map((c) => ({ label: c.label, action: c.run, disabled: c.needsModel && !model })) : [{ label: "(none yet)", disabled: true }];
+
+/** The main functions, at the end of every context menu in the app. */
+function commonEntries(): MenuEntry[] {
   const h = model ? (model.history() as History) : null;
   return [
     { label: h?.undo ? `Undo ${h.undo}` : "Undo", action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
     { label: h?.redo ? `Redo ${h.redo}` : "Redo", action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
+    "-",
+    { label: "Find…", action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
+    { label: "Open…", action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
+    { label: "Save", action: save, disabled: !model, hint: "Ctrl+S" },
+    { label: "Import", submenu: fileEntries(importCommands) },
+    { label: "Export", submenu: fileEntries(exportCommands) },
   ];
 }
+
+/** Right-click anywhere else in the app: what fits the spot, then the main functions. */
+document.addEventListener("contextmenu", (ev) => {
+  if (ev.defaultPrevented) return; // canvas and model tree have their own menus
+  const target = ev.target as Element;
+  // Text fields keep the browser's menu (cut, copy, paste, spelling).
+  if (target.closest("input:not([type=checkbox]):not([type=color]), textarea")) return;
+  ev.preventDefault();
+  const specific: MenuEntry[] = [];
+  const paletteItem = target.closest<HTMLElement>(".palette-item");
+  if (paletteItem?.dataset.kind) {
+    const kind = paletteItem.dataset.kind;
+    specific.push({ heading: label(kind) }, { label: "Place on View…", action: () => paletteItem.click(), disabled: !viewId });
+  } else if (target.closest("#inspector") && inspected && model) {
+    const id = inspected;
+    specific.push({ label: "Add Property", action: () => edit((m) => m.addProperty(id, undefined, "", "")) });
+  }
+  showMenu(ev.clientX, ev.clientY, null, [...specific, ...(specific.length ? (["-"] as MenuEntry[]) : []), ...commonEntries()]);
+});
 
 /** Focus the inspector's name field (context menu "Properties"). */
 function focusInspector() {
@@ -792,7 +784,7 @@ canvas.addEventListener("contextmenu", (ev) => {
       { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
       "-",
-      ...undoRedoEntries(),
+      ...commonEntries(),
     ]);
     return;
   }
@@ -816,11 +808,11 @@ canvas.addEventListener("contextmenu", (ev) => {
     { label: "Delete from View", action: deleteFromView, hint: "Del" },
     { label: "Delete from Model", action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
     "-",
-    ...undoRedoEntries(),
+    ...commonEntries(),
   ]);
 });
 
-treeEl.addEventListener("contextmenu", (ev) => {
+$("sidebar").addEventListener("contextmenu", (ev) => {
   const row = (ev.target as Element).closest<HTMLElement>(".item, summary");
   if (!model || !row?.dataset.id) return;
   ev.preventDefault();
@@ -836,7 +828,7 @@ treeEl.addEventListener("contextmenu", (ev) => {
     { label: "Properties", action: focusInspector },
     ...(isConcept ? (["-", { label: "Delete from Model", action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
     "-",
-    ...undoRedoEntries(),
+    ...commonEntries(),
   ]);
 });
 
@@ -1074,8 +1066,14 @@ canvas.addEventListener("drop", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
-  if (!model || (ev.target as Element).closest("input, select, textarea, dialog")) return;
+  if ((ev.target as Element).closest("input, select, textarea, dialog")) return;
   const mod = ev.ctrlKey || ev.metaKey;
+  if (mod && ev.key.toLowerCase() === "o") {
+    ev.preventDefault();
+    $<HTMLInputElement>("file").click();
+    return;
+  }
+  if (!model) return;
   if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
     ev.preventDefault();
     undo();
@@ -1085,6 +1083,9 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && ev.key.toLowerCase() === "a" && view) {
     ev.preventDefault();
     select(view.nodes.map((n) => n.id));
+  } else if (mod && ev.key.toLowerCase() === "s") {
+    ev.preventDefault();
+    save();
   } else if (mod && ev.key.toLowerCase() === "f") {
     ev.preventDefault();
     searchEl.focus();
@@ -1102,7 +1103,7 @@ document.addEventListener("keydown", (ev) => {
 
 document.addEventListener("pointerdown", (ev) => {
   // The canvas manages its own menus (the connect menu opens on a canvas pointerdown).
-  if (menu && !menu.contains(ev.target as Node) && !canvas.contains(ev.target as Node)) closeMenu();
+  if (menuOpen() && !inMenu(ev.target as Node) && !canvas.contains(ev.target as Node)) closeMenu();
 });
 window.addEventListener("blur", closeMenu);
 
@@ -1124,28 +1125,93 @@ function redo() {
 
 // ───────────────────────── layout ─────────────────────────
 
-/** Drag the splitter above the inspector to change its height. */
-function initInspectorResize() {
-  const bar = $("inspector-resize");
-  bar.addEventListener("pointerdown", (ev) => {
-    bar.setPointerCapture(ev.pointerId);
-    const y0 = ev.clientY;
-    const h0 = inspectorEl.getBoundingClientRect().height;
-    const move = (e: PointerEvent) => {
-      const h = Math.min(Math.max(h0 - (e.clientY - y0), 80), window.innerHeight * 0.7);
-      document.documentElement.style.setProperty("--inspector-height", `${h}px`);
-    };
-    const up = () => {
-      bar.removeEventListener("pointermove", move);
-      bar.removeEventListener("pointerup", up);
+const LAYOUT_KEY = "beam.layout";
+
+/** Panel sizes (CSS variables) remembered per browser; storage may be unavailable. */
+function saveLayout() {
+  const style = document.documentElement.style;
+  const sizes = Object.fromEntries(["--sidebar-width", "--palette-width", "--inspector-height"].map((v) => [v, style.getPropertyValue(v)]).filter(([, v]) => v));
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(sizes));
+  } catch {
+    // Private mode or blocked storage: sizes just are not remembered.
+  }
+}
+
+function restoreLayout() {
+  try {
+    const sizes = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Record<string, string>;
+    for (const [k, v] of Object.entries(sizes)) document.documentElement.style.setProperty(k, v);
+  } catch {
+    // Ignore unreadable storage.
+  }
+}
+
+/**
+ * Splitters: drag to resize the model tree and palette (width) and the inspector (height).
+ * Double-click restores the default size.
+ */
+function initResizers() {
+  const bars: { bar: HTMLElement; panel: HTMLElement; cssVar: string; axis: "x" | "y"; dir: number; min: number; max: () => number }[] = [
+    ...[...document.querySelectorAll<HTMLElement>(".splitter")].map((bar) => ({
+      bar,
+      panel: $(bar.dataset.panel!),
+      cssVar: bar.dataset.var!,
+      axis: "x" as const,
+      dir: Number(bar.dataset.dir),
+      min: 140,
+      max: () => window.innerWidth * 0.45,
+    })),
+    { bar: $("inspector-resize"), panel: inspectorEl, cssVar: "--inspector-height", axis: "y", dir: -1, min: 80, max: () => window.innerHeight * 0.7 },
+  ];
+  for (const b of bars) {
+    b.bar.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      b.bar.setPointerCapture(ev.pointerId);
+      b.bar.classList.add("dragging");
+      const start = b.axis === "x" ? ev.clientX : ev.clientY;
+      const rect = b.panel.getBoundingClientRect();
+      const size0 = b.axis === "x" ? rect.width : rect.height;
+      const move = (e: PointerEvent) => {
+        const delta = ((b.axis === "x" ? e.clientX : e.clientY) - start) * b.dir;
+        const size = Math.round(Math.min(Math.max(size0 + delta, b.min), b.max()));
+        document.documentElement.style.setProperty(b.cssVar, `${size}px`);
+      };
+      const up = () => {
+        b.bar.removeEventListener("pointermove", move);
+        b.bar.removeEventListener("pointerup", up);
+        b.bar.classList.remove("dragging");
+        saveLayout();
+        draw();
+      };
+      b.bar.addEventListener("pointermove", move);
+      b.bar.addEventListener("pointerup", up);
+    });
+    b.bar.addEventListener("dblclick", () => {
+      document.documentElement.style.removeProperty(b.cssVar);
+      saveLayout();
       draw();
-    };
-    bar.addEventListener("pointermove", move);
-    bar.addEventListener("pointerup", up);
-  });
+    });
+  }
 }
 
 // ───────────────────────── load / save ─────────────────────────
+
+/** Offer a file for download. */
+export function download(name: string, content: BlobPart, type: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function save() {
+  if (!model) return;
+  download(fileName, model.toXml(), "application/xml");
+  model.markSaved();
+  updateButtons();
+}
 
 function load(xml: string, name: string) {
   try {
@@ -1185,17 +1251,9 @@ async function main() {
     input.value = "";
   });
   $("sample").addEventListener("click", () => load(sampleXml, "basic.archimate"));
-  saveBtn.addEventListener("click", () => {
-    if (!model) return;
-    const blob = new Blob([model.toXml()], { type: "application/xml" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    model.markSaved();
-    updateButtons();
-  });
+  saveBtn.addEventListener("click", save);
+  $("import-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(importCommands)));
+  $("export-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(exportCommands)));
   undoBtn.addEventListener("click", undo);
   redoBtn.addEventListener("click", redo);
   deleteViewBtn.addEventListener("click", deleteFromView);
@@ -1221,7 +1279,8 @@ async function main() {
   });
   $("f-clear").addEventListener("click", clearSearch);
 
-  initInspectorResize();
+  restoreLayout();
+  initResizers();
   window.addEventListener("beforeunload", (ev) => {
     if (model && (model.history() as History).dirty) ev.preventDefault();
   });

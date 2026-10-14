@@ -7,6 +7,8 @@
   --accent: #2563eb;
   --accent-soft: rgb(37 99 235 / 0.1);
   --inspector-height: 240px;
+  --sidebar-width: 280px;
+  --palette-width: 196px;
   font-family: system-ui, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -35,10 +37,12 @@ input, select, textarea { font: inherit; color: inherit; }
 
 /* ── layout: model tree | view + inspector | palette ── */
 main { flex: 1; display: flex; min-height: 0; }
-#sidebar { width: 280px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--panel); min-height: 0; }
+#sidebar { width: var(--sidebar-width); flex: none; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
 #workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #canvas { flex: 1; overflow: auto; min-height: 120px; }
-#palette { width: 196px; overflow: auto; border-left: 1px solid var(--border); background: var(--panel); padding: 6px; }
+#palette { width: var(--palette-width); flex: none; overflow: auto; background: var(--panel); padding: 6px; }
+.splitter { flex: none; width: 5px; cursor: ew-resize; background: var(--border); }
+.splitter:hover, .splitter.dragging, #inspector-resize.dragging { background: var(--accent); }
 
 /* ── search & filter ── */
 .search { padding: 8px; border-bottom: 1px solid var(--border); }

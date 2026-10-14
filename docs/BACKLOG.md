@@ -1,0 +1,47 @@
+# Beam backlog
+
+Worked top to bottom. Each item is done when it is implemented, tested (Rust and/or Playwright) and,
+where Archi has the same feature, checked against real Archi (oracle). Status: `[ ]` open,
+`[~]` in progress, `[x]` done (with the commit or test that proves it).
+
+## Now
+
+| # | Feature | Acceptance / test | Oracle | Status |
+|---|---|---|---|---|
+| 1 | Resizable side panels (model tree, palette), sizes remembered | Playwright: drag the splitter, width changes, survives reload | – | [x] `workbench.spec.ts` |
+| 2 | Context menu everywhere in the app: right-click anywhere shows the main functions (open, import, export, save, undo/redo, search, new view…) plus what fits the spot | Playwright: right-click on header, tree, palette, inspector, canvas | – | [x] `workbench.spec.ts` (text fields keep the browser menu for copy/paste) |
+| 3 | CSV export (Archi format: `elements.csv`, `relations.csv`, `properties.csv`) | Rust: byte-compare with Archi's export of the same model | Archi CLI `--csv.export` | [ ] |
+| 4 | CSV import (new model and into an existing model, Archi's update rules) | Rust: import Archi's CSV, compare model with Archi's import result | Archi CLI `--csv.import` | [ ] |
+| 5 | Open Exchange Format export (`.xml`, ArchiMate 3.1 exchange) | Rust: compare with Archi's export; XML validates against the Open Group XSD | Archi CLI `--xmlexchange.export` | [ ] |
+| 6 | Open Exchange Format import | Rust: import Archi's export, compare with Archi's import of the same file | Archi CLI `--xmlexchange.import` | [ ] |
+| 7 | Import another model into the open one (merge, Archi's Model Importer: update by id, add new) | Rust: compare with Archi's import result | Archi CLI model importer | [ ] |
+| 8 | Import / export in the UI: file menu + context menu, download/upload, errors shown | Playwright: each format round trip through the UI | – | [ ] |
+| 9 | jArchi scripts in Beam: run `.ajs` scripts in the browser against the open model (jArchi API subset: `$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views) | Same script in real Archi and in Beam gives the same model | jArchi headless | [ ] |
+| 10 | Script console UI: open/paste a script, run, see console output, undo the whole run as one step | Playwright | – | [ ] |
+
+## Next
+
+| # | Feature | Notes |
+|---|---|---|
+| 11 | Create views, folders, notes, groups; delete views; move items between folders | Archi commands in `knowledge/archi-internals/commands-and-editing.md` |
+| 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` |
+| 13 | Copy / paste (within and between views) | Archi `CopySnapshot` |
+| 14 | Specializations (profiles) and images | file-format.md |
+| 15 | Viewpoints (restrict palette and ghost elements) | |
+| 16 | Zoom, pan, fit; grid and snap | |
+| 17 | Align / match size / arrange | |
+| 18 | Export view as PNG / SVG | |
+| 19 | Online collaboration, phases P0–P8 | `docs/collaboration-concept.md` (open questions first) |
+| 20 | Model validation (Archi's Validator: unused elements, empty views, …) | `com.archimatetool.hammer` |
+| 21 | Reports (HTML report like Archi) | |
+| 22 | coArchi bridge | collaboration concept, later phase |
+
+## Done
+
+| Feature | Proof |
+|---|---|
+| Inspector: name, documentation, properties, purpose, relations, views; appearance | `crates/archimate-core/tests/properties_oracle.rs`, `web/e2e/workbench.spec.ts` (e72dc0f) |
+| Palette with icons (click / drag) | `workbench.spec.ts` |
+| Search & filter (name, documentation, properties, type, property key) | `workbench.spec.ts`, `properties_oracle.rs::search_and_inspect` |
+| Context menus on view, figures, connections, bendpoints, tree | `workbench.spec.ts` |
+| Live connections while dragging; bendpoint editing | `workbench.spec.ts`, `properties_oracle.rs::bendpoints_land_where_they_are_dropped` |

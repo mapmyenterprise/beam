@@ -228,3 +228,62 @@ test("drag a new element from the palette onto the view", async ({ page }) => {
   await expect(node(page, "Requirement")).toHaveCount(1);
   await expect(page.locator("#inspector .insp-head")).toContainText("Requirement");
 });
+
+test("side panels and inspector are resizable; sizes are remembered", async ({ page }) => {
+  await loadSample(page);
+  const width = async (sel: string) => (await page.locator(sel).boundingBox())!.width;
+  const [tree0, palette0] = [await width("#sidebar"), await width("#palette")];
+
+  const drag = async (sel: string, dx: number, dy = 0) => {
+    const b = (await page.locator(sel).boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag('.splitter[data-panel="sidebar"]', 100);
+  await drag('.splitter[data-panel="palette"]', -60);
+  const inspector0 = (await page.locator("#inspector").boundingBox())!.height;
+  await drag("#inspector-resize", 0, -80);
+  expect(Math.round(await width("#sidebar"))).toBe(Math.round(tree0 + 100));
+  expect(Math.round(await width("#palette"))).toBe(Math.round(palette0 + 60));
+  expect(Math.round((await page.locator("#inspector").boundingBox())!.height)).toBe(Math.round(inspector0 + 80));
+  await page.screenshot({ path: `${SCREENS}/17-resized-panels.png` });
+
+  await page.reload();
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  expect(Math.round(await width("#sidebar"))).toBe(Math.round(tree0 + 100));
+  // Double-click restores the default.
+  await page.locator('.splitter[data-panel="sidebar"]').dblclick();
+  expect(Math.round(await width("#sidebar"))).toBe(Math.round(tree0));
+});
+
+test("right click anywhere in the app shows the main functions", async ({ page }) => {
+  await loadSample(page);
+  const menu = page.locator(".menu").first();
+  const main = ["Undo", "Redo", "Find…", "Open…", "Save", "Import", "Export"];
+
+  await page.locator("header").click({ button: "right", position: { x: 700, y: 20 } });
+  for (const name of main) await expect(menu.getByRole("menuitem", { name: new RegExp(`^${name.replace("…", "…")}`) }).first()).toBeVisible();
+  // Submenu flies out.
+  await menu.getByRole("menuitem", { name: /^Export/ }).hover();
+  await expect(page.locator('.menu[data-level="1"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.locator('#palette .palette-item[data-kind="Goal"]').click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Place on View…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Place on View…" }).click();
+  await expect(page.locator("#hint")).toContainText("Click on the view to place a Goal");
+  await page.keyboard.press("Escape");
+
+  await node(page, "Order").click();
+  await page.locator("#inspector .insp-head").click({ button: "right" });
+  await page.locator(".menu").getByRole("menuitem", { name: "Add Property" }).click();
+  await expect(page.locator('#inspector [data-field="key-0"]')).toBeVisible();
+
+  // The canvas menu ends with the main functions too.
+  await node(page, "Order").click({ button: "right" });
+  await expect(page.locator(".menu").getByRole("menuitem", { name: /^Import/ })).toBeVisible();
+  await page.screenshot({ path: `${SCREENS}/18-global-context-menu.png` });
+});

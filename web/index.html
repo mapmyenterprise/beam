@@ -11,7 +11,9 @@
       <strong>Beam</strong>
       <label class="button">Open .archimate<input id="file" type="file" accept=".archimate,.xml" hidden /></label>
       <button id="sample">Load sample</button>
-      <button id="save" disabled>Save .archimate</button>
+      <button id="save" disabled title="Save (Ctrl+S)">Save .archimate</button>
+      <button id="import-menu" aria-haspopup="menu">Import ▾</button>
+      <button id="export-menu" aria-haspopup="menu">Export ▾</button>
       <span class="sep"></span>
       <button id="undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
       <button id="redo" disabled title="Redo (Ctrl+Y)">↷ Redo</button>
@@ -54,6 +56,7 @@
         <div id="results" hidden></div>
         <div id="tree"></div>
       </aside>
+      <div class="splitter" data-panel="sidebar" data-var="--sidebar-width" data-dir="1" title="Drag to resize"></div>
       <div id="workspace">
         <div class="toolbar">
           <button id="tool-select" class="active" title="Select, move, resize (Esc)">Select</button>
@@ -67,6 +70,7 @@
         <div id="inspector-resize" title="Drag to resize"></div>
         <section id="inspector"><p class="hint">Nothing selected.</p></section>
       </div>
+      <div class="splitter" data-panel="palette" data-var="--palette-width" data-dir="-1" title="Drag to resize"></div>
       <aside id="palette" aria-label="Palette"></aside>
     </main>
     <script type="module" src="/src/main.ts"></script>
