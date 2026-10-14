@@ -241,6 +241,32 @@ pub fn connection_bounds(points: &[(i32, i32)], decorations: &[IRect], label: &s
     b.expanded(10)
 }
 
+
+/// Draw2d `FanRouter.handleCollision` (Archi routes through FanRouter before the bendpoint router):
+/// the `index`-th straight connection between the same two figures (1-based, either direction)
+/// gets a middle point `10 * (index / 2)` px off the line, alternating sides. Index 1 is unchanged.
+pub fn fan(points: &mut Vec<(i32, i32)>, index: usize) {
+    if points.len() != 2 || index < 2 {
+        return;
+    }
+    let (start, end) = (points[0], points[1]);
+    if start == end {
+        return;
+    }
+    let mid = ((end.0 + start.0) / 2, (end.1 + start.1) / 2);
+    // `end.getPosition(start)`: where start lies seen from end.
+    let (dx, dy) = (start.0 - end.0, start.1 - end.1);
+    let south_or_east = if dx.abs() > dy.abs() { dx >= 0 } else { dy >= 0 };
+    let ray = if south_or_east { ((end.0 - start.0) as f64, (end.1 - start.1) as f64) } else { ((start.0 - end.0) as f64, (start.1 - end.1) as f64) };
+    let length = (ray.0 * ray.0 + ray.1 * ray.1).sqrt();
+    let step = (index / 2) as f64;
+    let (xs, ys) = (10.0 * ray.0 / length * step, 10.0 * ray.1 / length * step);
+    let p = if index % 2 == 0 { (mid.0 as f64 - ys, mid.1 as f64 + xs) } else { (mid.0 as f64 + ys, mid.1 as f64 - xs) };
+    let bend = ((p.0 + 1e-9).floor() as i32, (p.1 + 1e-9).floor() as i32);
+    if bend != mid {
+        points.insert(1, bend);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -578,3 +578,15 @@ try {
 - The viewer is live: model changes made through jArchi afterwards update its figures. Open a fresh viewer after
   reloading a saved model to report what the file renders as.
 - Read-only use of Archi internals; nothing here goes through the command stack.
+- Private helpers of an Archi class are reachable by reflection, e.g. the corner size the anchor uses
+  (tested 2026-10-14, `tests/build-fixture-anchors.ajs`):
+  ```js
+  var OA = Java.type("com.archimatetool.editor.diagram.editparts.OrthogonalAnchor");
+  var getCorner = OA.class.getDeclaredMethod("getCornerDimension", Java.type("org.eclipse.draw2d.IFigure").class);
+  getCorner.setAccessible(true);
+  var anchor = connFig.getSourceAnchor();
+  if (anchor instanceof OA) { var d = getCorner.invoke(anchor, ownerFigure); /* d.width, d.height */ }
+  ```
+- Self-check for a port: compute the expected value in plain JS inside the oracle script (Java int semantics:
+  `trunc(v) = v < 0 ? Math.ceil(v) : Math.floor(v)`, no `Math.trunc` for Nashorn; Java floats via `Math.fround`, which is ES6 = GraalJS only) and print
+  a `CHECK n/m` summary next to Archi's numbers. A mismatch shows a misread rule before Beam is written.

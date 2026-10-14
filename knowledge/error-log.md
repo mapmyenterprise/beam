@@ -1210,3 +1210,31 @@
 - **Linked to:** patterns.md "Archi's computed geometry from an off-screen viewer" ✔, api-cheatsheet.md (renderViewToFile) ✔,
   archi-internals/diagram-model.md §5.1 ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #rendering #hidpi #draw2d #java-interop #connections #bendpoints
+
+### 2026-10-14 — Anchor oracle: shapes are ignored, Junction lines slant, FanRouter adds points that are not in the file
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-anchors.ajs`, draw2d autoscale off)
+- **Findings (no script error; all 184 end points matched a JS port of the anchors on the first run):**
+  ```
+  OUT|geom|G04-group-tab-row-to-actor|points=1080,3607 1160,3607          <- ends in the air right of the group's tab
+  OUT|geom|J05-actor-to-junction-v-offset|points=1827,3295 1825,3390     <- element -> junction is slanted
+  OUT|geom|R14-touching|points=580,707 640,707                           <- touching boxes: target end is its centre
+  OUT|geom|FAN01-h-2-same-direction-b|points=160,5187 225,5177 290,5187  <- 3 points, the model has no bendpoint
+  ```
+- **Triggering code:** reading `connFigure.getPoints()` for figures of every shape (see the script).
+- **Causes:**
+  1. With the default preference `orthogonalAnchor = true`, `AbstractConnectedEditPart` gives *every* figure an
+     `OrthogonalAnchor` on its bounding box; only the corner arc (20×20, service type 1, ellipse = size) is honoured.
+     `GroupFigureConnectionAnchor` (tab shift), Note dog-ear, Process/Function type 1 outlines play no role.
+  2. Junction is a `LeafEditPart` (`canUseOrthogonalAnchor() = false`) → `EllipseAnchor`, which aims at the other
+     figure's centre, while the element side uses the overlap middle.
+  3. Overlap rule: when the boxes touch or overlap, the reference lands inside a box and `getLocation` falls through to
+     the box centre.
+  4. Archi's bendpoint router is `FanRouter` → `BendpointConnectionRouter`: from the 2nd connection between the same two
+     anchors (either direction) on, a perpendicular middle point (separation 10) is inserted at route time.
+- **Fix / rule:** don't "improve" on Archi when porting: anchor on the bounding box, Junction via EllipseAnchor
+  (including its −1/+1 box adjustment and float maths), and emulate FanRouter in the renderer. Use a duplicate-free
+  prefix per case group in fixtures (first run had "F01" both for Function and FanRouter cases; renamed to FAN01…, rerun).
+- **Linked to:** archi-internals/diagram-model.md §5.2 ✔, tests/MODELS.md ✔, patterns.md (private Archi method via
+  reflection, JS port as self-check) ✔
+- **Tags:** #oracle #anchors #connections #junction #rendering #draw2d

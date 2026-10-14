@@ -69,7 +69,11 @@ Log of what was done in this run (newest last):
    EllipseAnchor (Junction), LineConnectionAnchor and the connection-figure bounds. **Important
    finding:** Archi's default `orthogonalAnchor` preference means lines run straight through the
    overlap of two figures, not centre to centre as Beam drew them before. A broader anchor oracle
-   (`tests/build-fixture-anchors.ajs`, many shapes and positions) was being built in the background.
+   (`tests/build-fixture-anchors.ajs`, many shapes and positions) followed, see 10.
+10. **Anchor oracle** (92 cases, `anchors.archimate` + `anchors-geometry.txt`, built by the
+    jarchi-specialist): Beam matches Archi's points in all 92 after adding Draw2d's FanRouter
+    (several straight connections between the same two figures get an offset middle point that is
+    not stored in the file; the UI only offers "new bendpoint" there).
 
 ## Agreed order
 

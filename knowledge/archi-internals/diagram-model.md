@@ -190,12 +190,105 @@ Rules this confirms:
    the line leaves App's top at (260,220), not at x 281. Then the reference is classified LEFT/LEFT_CORNER/MIDDLE/
    RIGHT_CORNER/RIGHT × TOP/…/BOTTOM against the box (corner zones = arc size, 0 for rectangles): MIDDLE|TOP gives
    `(ref.x, top)`, a pure LEFT|BOTTOM etc. gives the box corner (Server (600,305); Rule (340,760) towards the bendpoint),
-   rounded figures use the arc formulas (Process start (403,403), consistent with a 20 px arc: 400 + 10 - (int)(cos45°·10)).
+   rounded figures use the arc formulas (Process start (403,403), consistent with a 20 px arc: 400 + 10 - (int)(cos45°·10)). Full algorithm and 92 measured cases: §5.2.
 4. Painting: the attached line is drawn over the other connection's label (Rule's line ends in the "i" of "on time");
    later connections paint over earlier ones, labels included. Bendpoints are drawn with line curves (radius ≤ 14).
 5. HiDPI trap: with draw2d autoscale on (default on Windows), Archi computes anchors in display-zoom space and rounds
    them back, e.g. (280,66) instead of (280,67) at 150 %. Beam must match the 100 % numbers above
    (error-log 2026-10-14 "Connection-to-connection oracle").
+
+### 5.2 Connection ends on figures: OrthogonalAnchor, oracle-verified (Archi 5.10.0, jArchi 1.12.0)
+
+Fixture `tests/fixtures/anchors.archimate` + `tests/fixtures/expected/anchors-geometry.txt` (one line per connection:
+`conn=…|source=…|target=…|points=x,y …|bounds=x,y,w,h|case=…`, model coordinates, LF) + render
+`tests/fixtures/expected/anchors-main-view.png`, built by `tests/build-fixture-anchors.ajs`: 92 connections in 92 cases
+(rectangles in all relative positions, the six arc-20 types, service type 1, value type 1, process/function type 1,
+Junction, Group, Note, Grouping, 1 and 2 bendpoints, nesting up to two levels, FanRouter). The script also ports the
+anchors below to plain JS and compares all 184 end points with Archi's: **184/184 match**.
+
+**Which anchor.** `ED/diagram/editparts/AbstractConnectedEditPart#getSource/TargetConnectionAnchor`: with the
+preference `orthogonalAnchor` (`USE_ORTHOGONAL_ANCHOR`, default **true**) every figure gets an `OrthogonalAnchor`,
+whatever its shape: elements, Group, Note, Grouping, nested figures. Only `LeafEditPart` (= **Junction**,
+`ui/factory/elements/JunctionUIProvider`) returns `canUseOrthogonalAnchor() = false` and uses
+`JunctionFigure#getDefaultConnectionAnchor` = draw2d **`EllipseAnchor`**. The figures' own default anchors
+(`RoundedRectangleAnchor`, `GroupFigureConnectionAnchor` with its tab shift, Value's `EllipseAnchor`, …) only apply when
+the preference is off.
+
+**Reference point** of any anchor = centre of the owner's bounds, `x + w/2, y + h/2` (int division), absolute.
+The router (`FanRouter` → `BendpointConnectionRouter`, `ED/diagram/editparts/AbstractDiagramPart#setConnectionRouter`)
+asks the source anchor for `getLocation(ref)` with ref = first bendpoint or else the target anchor's reference point,
+and the target anchor with the last bendpoint or else the source anchor's reference point.
+
+**`OrthogonalAnchor.getLocation(ref)`** (`ED/diagram/editparts/OrthogonalAnchor.java`), box = owner bounds (absolute):
+1. *Overlap rule.* Remote = the figure at the other end. If ref lies in the remote box's central rectangle
+   (remote shrunk by `(w-5)/2`, `(h-5)/2`, `contains` = half-open), ref becomes the middle of the overlap of the two
+   boxes: `((max(l1,l2) + min(r1,r2)) / 2, (max(t1,t2) + min(b1,b2)) / 2)` (int). For a straight connection this
+   always fires (ref *is* the remote centre); for a bendpoint it practically never does. Without overlap on an axis
+   this is the middle of the gap, which is what puts diagonal ends on corners.
+2. *Classify* ref against the box with the corner dimension `c` (see below), `c.w/2`, `c.h/2` int:
+   x: `< l` LEFT, `< l + c.w/2` LEFT_CORNER, `< r - c.w/2` MIDDLE, `< r` RIGHT_CORNER, else RIGHT; y likewise
+   (TOP, TOP_CORNER, CENTER, BOTTOM_CORNER, BOTTOM). Right/bottom edges are exclusive: ref.x = r counts as RIGHT.
+3. *Result.* MIDDLE|TOP → `(ref.x, t)`, LEFT|CENTER → `(l, ref.y)` etc. (straight line out of the edge).
+   LEFT|TOP etc. → the 45° point of the corner arc: `l + c.w/2 - (int)(cos45·c.w/2.0)`,
+   `t + c.h/2 - (int)(cos45·c.h/2.0)` (for rectangles the box corner). LEFT_CORNER|TOP etc. → `(ref.x, arc y)` with
+   `y = t + c.h/2 - (int)(sin(acos((l + c.w/2.0 - ref.x)/(c.w/2.0)))·c.h/2.0)`; LEFT|TOP_CORNER etc. →
+   `(arc x, ref.y)` with cos/asin. Note the mix of int `c/2` and double `c/2.0`. Any other combination (ref inside the
+   box, also *_CORNER|*_CORNER) → the box centre.
+
+**Corner dimension** (`OrthogonalAnchor#getCornerDimension`, measured via reflection):
+
+| Figure | Corner | Measured |
+|---|---|---|
+| figure delegate is `RoundedRectangleFigureDelegate`: Process, Event, Function, Service, Capability, Work Package type 0 (also Interaction, Course of Action, Value Stream type 0) | 20 × 20 | P/E/F/S/C/W 01–04 |
+| Service type 1 (`ServiceFigureDelegate#getArc`) | `(min(h, w*8/10), h)` | 120×55 → 55×55, 200×55 → 55×55, 60×100 → 48×100 |
+| Value type 1 (`ValueFigure`) | the figure size (ellipse) | 120×55 → 120×55 |
+| everything else: Actor, Node, Process type 1 (arrow), Function type 1 (chevron), Value type 0, Group, Note, Grouping | 0 × 0 (rectangle) | |
+
+With the ellipse corner the MIDDLE/CENTER bands are empty (`l + w/2 … r - w/2`), so every outside reference uses an
+arc formula; e.g. V01 ends at (142,2647) and (311,2647), V03 at (997,2636) (on the ellipse, 19 px above its bottom).
+
+**Measured examples** (case: points):
+
+| Case | Boxes | Points | Rule |
+|---|---|---|---|
+| R01 same row | (40,40 120×55) → (290,40 120×55) | (160,67) (290,67) | overlap y 40..95 → 67 |
+| R02 offset rows | → (710,70) | (580,82) (710,82) | overlap y 70..95 → 82 |
+| R07 diagonal | (40,360) → (290,510) | (160,415) (290,510) | gap middle → box corners |
+| R15 odd sizes | (880,680 121×57) → (1130,700 95×41) | (1001,718) (1130,718) | (700+737)/2 = 718 |
+| R14 touching | (460,680) → (580,680), no gap | **(580,707) (640,707)** | target: ref.x 580 is MIDDLE of its own box → centre |
+| R17 overlapping | (1720,680) → (1780,710) | **(1780,707) (1840,737)** | both refs inside → centre to centre |
+| P01 arc 20, overlap in corner zone | (40,1000) → (290,1040) | (159,1047) (291,1047) | RIGHT\|BOTTOM_CORNER / LEFT\|TOP_CORNER |
+| P02 arc 20, diagonal | (460,1000) → (710,1150) | (577,1052) (713,1153) | 45° points: 580−10+7, 1055−10+7 |
+| P03 arc 20, vertical corner zone | (880,1000) → (995,1150) | (997,1052) (997,1155) | RIGHT_CORNER\|BOTTOM, LEFT_CORNER\|TOP |
+| SV06 service 60×100 | (2140,2280) → (2290,2360) | (2190,2370) (2300,2370) | arc 48×100 |
+| B04 rounded, 1 bendpoint (1415,4320) | (1300,4200) → (1550,4350) | (1415,4253) (1415,4320) (1553,4353) | ref = bendpoint, no overlap rule |
+| B05 rounded, 2 bendpoints | (1720,4200) → (1970,4200) | (1722,4205) (1695,4205) (2110,4250) (2088,4250) | LEFT\|TOP_CORNER, RIGHT\|BOTTOM_CORNER |
+| X03 two levels nested | absolute (920,4910) → (980,5080) | (1010,4965) (1010,5080) | boxes are absolute (sum of parents) |
+
+**Shapes are ignored beyond the corner.** Group (tab), Note (dog-ear), Process type 1 (arrow), Function type 1
+(chevron) are anchored on their bounding box: G04's line ends in the empty space right of the group's tab
+(1080,3607), N02's on the cut-off dog-ear corner (1905,3640), PT02's beyond the arrow tip. Archi draws it like that.
+
+**Junction (`EllipseAnchor`, draw2d):** `r = bounds` translated by (−1,−1) and grown by 1 (15×15 at (x,y) → 16×16 at
+(x−1,y−1)), c = `r.getCenter()`, d = ref − c. d.x = 0 → `(ref.x, d.y > 0 ? r.bottom : r.y)`; d.y = 0 →
+`(d.x > 0 ? r.right : r.x, ref.y)`; else with floats `k = (float)(d.y·r.w)/(d.x·r.h)`, `k = k·k`,
+`(c.x + (int)(r.w·±0.5f / sqrt(1+k)), c.y + (int)(r.h·±0.5f / sqrt(1+1/k)))`. No overlap rule on the junction side,
+and its reference is the other figure's **centre**, so a line between an element and a junction is generally *not*
+orthogonal: J05 actor (1720,3240 120×55) → junction (1820,3390): (1827,3295) (1825,3390), slanted, because the actor
+end uses the overlap middle 1827 and the junction end aims at the actor centre. J01 ends 1 px left of the junction
+(289,3267) because of the −1 shift; J04 vertical ends at (1359,3254), not on r.bottom 3255 (int truncation).
+
+**FanRouter (not in the model).** `AutomaticRouter`/`FanRouter` (separation 10) runs before the bendpoint router.
+Connections *without* bendpoints whose two anchors are equal (same owners, either direction: `ChopboxAnchor.equals`
+compares owner and box) collide; the n-th one (1-based, in routing = creation order) gets one extra middle point:
+`mid = ((s+e)/2)` int; `ray = e − s` if `e.getPosition(s)` (position of s seen from e) is SOUTH or EAST, else `s − e`;
+`sep = 10·ray/|ray|`; n even: `mid + (n/2)·(−sep.y, sep.x)`, n odd: `mid + (n/2)·(sep.y, −sep.x)`, cast with `(int)`;
+not inserted when it equals mid (so n = 1 stays straight). Measured: FAN01 2nd (160,5187) **(225,5177)** (290,5187);
+FAN02 2nd (530,5287), 3rd (510,5287); FAN03 reverse direction still collides: (1130,5310) **(1070,5253)** (1000,5215).
+The end points are computed before the insert (references = centres). Beam must reproduce this at render time.
+
+**Connection figure bounds** in the txt are the polyline bounds (inclusive, max+1) expanded by 10 on each side
+(line jumps) unioned with decorations; e.g. R01 (160,67)-(290,67) → (150,57 151×21).
 
 ## 6. Bendpoint representation and math
 

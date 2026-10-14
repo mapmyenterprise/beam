@@ -284,6 +284,15 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         })
         .collect();
     let visible: Vec<&Connection> = pending.into_iter().filter(|c| !hidden.contains(c.common.id.as_str())).collect();
+    // FanRouter index: the n-th straight connection between the same two ends, in route order.
+    let mut fan_index: HashMap<&str, usize> = HashMap::new();
+    let mut pairs: HashMap<(&str, &str), usize> = HashMap::new();
+    for c in visible.iter().filter(|c| c.bendpoints.is_empty()) {
+        let key = if c.source <= c.target { (c.source.as_str(), c.target.as_str()) } else { (c.target.as_str(), c.source.as_str()) };
+        let n = pairs.entry(key).or_insert(0);
+        *n += 1;
+        fan_index.insert(c.common.id.as_str(), *n);
+    }
     // Routed connections: id -> (points, figure bounds).
     let mut routed: HashMap<&str, (Vec<(i32, i32)>, IRect)> = HashMap::new();
     let mut left: Vec<&Connection> = visible.clone();
@@ -344,6 +353,9 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
             let mut points = vec![first];
             points.extend(mids);
             points.push(last);
+            if let Some(&i) = fan_index.get(c.common.id.as_str()) {
+                anchors::fan(&mut points, i);
+            }
             let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
             let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
             let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");

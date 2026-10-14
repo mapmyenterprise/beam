@@ -1636,7 +1636,11 @@ function bendTarget(d: Extract<Drag, { type: "bend" }>): { c: RenderConnection; 
   const c = view?.connections.find((c) => c.id === d.conn);
   if (!c) return null;
   const pts = c.points;
-  const base = d.insert
+  // A fanned straight connection (FanRouter point, no stored bendpoints): the new one starts there.
+  const fanned = pts.length - 2 !== c.bendpoints;
+  const base = d.insert && fanned
+    ? pts[1]
+    : d.insert
     ? [(pts[d.index][0] + pts[d.index + 1][0]) / 2, (pts[d.index][1] + pts[d.index + 1][1]) / 2]
     : pts[d.index + 1];
   return { c, x: Math.round(base[0] + d.dx), y: Math.round(base[1] + d.dy) };

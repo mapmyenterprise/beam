@@ -27,6 +27,7 @@ starts with one or two sentences saying what it is about.
 - Model templates as in Archi: "New Model from Template…" (`.architemplate`, also Archi's own) and "Save As Template…"
   with view thumbnails; new ids like Archi.
 - Connections that end on other connections (relationships to relationships) are drawn, exactly as Archi computes them.
+- Several straight connections between the same two figures fan out like in Archi (Draw2d FanRouter).
 
 ## [0.1.0] - 2026-10-14
 

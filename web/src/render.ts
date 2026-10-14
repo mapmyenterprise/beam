@@ -485,13 +485,19 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   if (selConns.length === 1 && selected.size === 1) {
     const c = selConns[0];
     const pts = c.points;
-    for (let i = 0; i + 1 < pts.length; i++) {
+    // A straight connection that Archi's FanRouter bent has a drawn middle point that is not a
+    // stored bendpoint: offer only "new bendpoint" there.
+    const fanned = pts.length - 2 !== c.bendpoints;
+    if (fanned) {
+      svg.appendChild(el("circle", { class: "bend-new", cx: fmt(pts[1][0]), cy: fmt(pts[1][1]), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": 0 }));
+    }
+    for (let i = 0; !fanned && i + 1 < pts.length; i++) {
       const [x1, y1] = pts[i];
       const [x2, y2] = pts[i + 1];
       if (Math.hypot(x2 - x1, y2 - y1) * scale < 16) continue;
       svg.appendChild(el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": i }));
     }
-    for (let i = 1; i < pts.length - 1; i++) {
+    for (let i = 1; !fanned && i < pts.length - 1; i++) {
       svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5 / scale), y: fmt(pts[i][1] - 3.5 / scale), width: fmt(7 / scale), height: fmt(7 / scale), "data-bend": c.id, "data-index": i - 1 }));
     }
     // End handles: drag onto another object to reconnect.

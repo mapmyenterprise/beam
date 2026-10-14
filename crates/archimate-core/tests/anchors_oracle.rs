@@ -26,3 +26,31 @@ fn connections_to_connections_match_archi() {
         assert_eq!(c.points, points.to_vec(), "{id} ({:?})", c.relationship_kind);
     }
 }
+
+const ANCHORS: &str = include_str!("../../../tests/fixtures/anchors.archimate");
+const ANCHORS_GEOMETRY: &str = include_str!("../../../tests/fixtures/expected/anchors-geometry.txt");
+
+/// 92 cases (tests/build-fixture-anchors.ajs): rectangles in every relative position, rounded
+/// figures, service/value/process/function shapes, junctions, groups, notes, bendpoints, nesting,
+/// several connections between the same two figures (Archi's FanRouter).
+#[test]
+fn anchors_match_archi_in_every_case() {
+    let m = from_archimate_xml(&ANCHORS.replace("\r\n", "\n")).unwrap();
+    let v = render_view(&m, m.diagrams().next().unwrap());
+    let mut wrong = Vec::new();
+    for line in ANCHORS_GEOMETRY.lines().filter(|l| !l.is_empty()) {
+        let field = |k: &str| line.split('|').find_map(|f| f.strip_prefix(&format!("{k}="))).unwrap();
+        let expected: Vec<(f64, f64)> = field("points")
+            .split(' ')
+            .map(|p| {
+                let (x, y) = p.split_once(',').unwrap();
+                (x.parse().unwrap(), y.parse().unwrap())
+            })
+            .collect();
+        let got = v.connections.iter().find(|c| c.id == field("conn")).map(|c| c.points.clone());
+        if got.as_ref() != Some(&expected) {
+            wrong.push(format!("{}: Archi {:?}, Beam {:?}", field("case"), expected, got));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 92 differ:\n{}", wrong.len(), wrong.join("\n"));
+}

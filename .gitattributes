@@ -10,6 +10,8 @@ tests/fixtures/expected/specializations.archimate binary
 # Viewpoint matrix: LF on purpose (written by the script). Without -text, autocrlf would check it out as CRLF.
 # Index and worktree are both LF, so this rule needs no renormalize (error-log 2026-10-14, "Fixture-Unterordner").
 tests/fixtures/expected/viewpoint-matrix.csv -text
+# Anchor geometry (one line per connection): LF on purpose (written by build-fixture-anchors.ajs), same reason.
+tests/fixtures/expected/anchors-geometry.txt -text
 # Test images and Archi view renders.
 tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary
