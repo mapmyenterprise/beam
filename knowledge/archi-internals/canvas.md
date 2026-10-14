@@ -133,3 +133,12 @@ context menu; beyond Archi: **Distribute Horizontally/Vertically** (≥ 3 figure
 stay), **arrow keys** move by 1 px (Shift: grid size; in Archi arrows walk the selection), draw.io shortcuts
 (Alt+Shift+L/C/R/T/M/B align, Alt+Shift+H/V distribute, Ctrl+Shift+F/B front/back), resize handles on all
 eight sides (GEF `ResizableEditPolicy`). Tests: `web/e2e/arrange.spec.ts`.
+
+## 7. Equal spacing (Beam only)
+
+Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:
+along each axis still open, the figure's row (column) is the set of siblings overlapping it across that axis.
+Candidates: its gap to the nearest neighbour equals a gap between two consecutive siblings of the row, on either
+side; or it sits exactly between its two neighbours (`floor` of half the free space). The nearest candidate within
+`THRESHOLD` (5) wins. Markers: a line with end ticks and the distance for each equal gap (magenta). Setting "Snap to
+Equal Spacing" in the Grid menu, on by default. Code: `snap.rs` `equal_spacing`; tests there and in `canvas.spec.ts`.

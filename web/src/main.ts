@@ -192,6 +192,7 @@ function svgFor(v: RenderView) {
     scale: zoom,
     grid: canvasSettings.gridVisible ? canvasSettings.gridSize : null,
     guides: dragGuides,
+    gaps: dragGaps,
   });
 }
 
@@ -760,10 +761,12 @@ interface CanvasSettings {
   snapToGrid: boolean;
   /** Snap to alignment guides (GEF SnapToGeometry). */
   guides: boolean;
+  /** Beyond Archi: snap moved figures to equal gaps with their neighbours. */
+  spacing: boolean;
 }
 const CANVAS_KEY = "beam.canvas";
 /** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
-const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true };
+const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true };
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
   canvasSettings = { ...CANVAS_DEFAULTS, ...JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") };
@@ -835,6 +838,7 @@ function gridEntries(): MenuEntry[] {
     { label: "Show Grid", checked: canvasSettings.gridVisible, action: () => setCanvasSettings({ gridVisible: !canvasSettings.gridVisible }) },
     { label: "Snap to Grid", checked: canvasSettings.snapToGrid, action: () => setCanvasSettings({ snapToGrid: !canvasSettings.snapToGrid }) },
     { label: "Snap to Alignment Guides", checked: canvasSettings.guides, action: () => setCanvasSettings({ guides: !canvasSettings.guides }) },
+    { label: "Snap to Equal Spacing", checked: canvasSettings.spacing, action: () => setCanvasSettings({ spacing: !canvasSettings.spacing }) },
     {
       label: "Grid Size",
       submenu: [4, 6, 8, 10, 12, 16, 20, 24, 32].map((g) => ({ label: `${g}`, checked: canvasSettings.gridSize === g, action: () => setCanvasSettings({ gridSize: g }) })),
@@ -1440,6 +1444,7 @@ canvas.addEventListener("pointermove", (ev) => {
   drag.dx = snapped.dx;
   drag.dy = snapped.dy;
   dragGuides = snapped.guides;
+  dragGaps = snapped.gaps ?? [];
   if (drag.type === "resize") drag.rect = snapped.rect;
   if (!previewFrame) previewFrame = requestAnimationFrame(() => drawPreview(p));
 });
@@ -1450,11 +1455,18 @@ interface Guide {
   vertical: boolean;
   at: number;
 }
+interface Gap {
+  horizontal: boolean;
+  from: number;
+  to: number;
+  at: number;
+}
 interface Snapped {
   correction: { x: number; y: number; width: number; height: number };
   guides: Guide[];
+  spacing: Gap[];
 }
-type SnapSettings = { grid: number | null; geometry: boolean };
+type SnapSettings = { grid: number | null; geometry: boolean; spacing: boolean };
 
 // draw2d PositionConstants.
 const NORTH = 1;
@@ -1492,14 +1504,15 @@ function clampSize(n: Box, dir: number, r: RectDelta): RectDelta {
   return out;
 }
 
-/** Guides the current drag snapped to (absolute), drawn by the preview. */
+/** Guides and equal-spacing gaps the current drag snapped to (absolute), drawn by the preview. */
 let dragGuides: Guide[] = [];
+let dragGaps: Gap[] = [];
 
 /** What snaps now: Archi's preferences; Alt held = no snapping (GEF `MODIFIER_NO_SNAPPING`). */
 function snapSettings(ev: { altKey: boolean }): SnapSettings | null {
   if (ev.altKey) return null;
-  const s = { grid: canvasSettings.snapToGrid ? canvasSettings.gridSize : null, geometry: canvasSettings.guides };
-  return s.grid || s.geometry ? s : null;
+  const s = { grid: canvasSettings.snapToGrid ? canvasSettings.gridSize : null, geometry: canvasSettings.guides, spacing: canvasSettings.spacing };
+  return s.grid || s.geometry || s.spacing ? s : null;
 }
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -1515,7 +1528,7 @@ function siblingBoxes(container: RenderNode | undefined, exclude: Set<string>): 
  * Snap a move or resize delta like Archi: in the coordinates of the container the figure goes
  * into (GEF asks the target edit part for its snap helper), alignment guides first, then the grid.
  */
-function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[]; rect?: RectDelta } {
+function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[]; gaps?: Gap[]; rect?: RectDelta } {
   if (d.type === "resize") {
     const n = nodeById(d.id)!;
     const container = nodeById(n.parent_id);
@@ -1546,6 +1559,7 @@ function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: n
     dx: Math.round(raw.dx + r.correction.x),
     dy: Math.round(raw.dy + r.correction.y),
     guides: r.guides.map((g) => ({ vertical: g.vertical, at: g.at + (g.vertical ? origin.x : origin.y) })),
+    gaps: r.spacing.map((g) => ({ ...g, from: g.from + (g.horizontal ? origin.x : origin.y), to: g.to + (g.horizontal ? origin.x : origin.y), at: g.at + (g.horizontal ? origin.y : origin.x) })),
   };
 }
 
@@ -1626,6 +1640,7 @@ canvas.addEventListener("pointerup", (ev) => {
   const d = drag;
   drag = null;
   dragGuides = [];
+  dragGaps = [];
   if (previewFrame) cancelAnimationFrame(previewFrame);
   previewFrame = 0;
   // A drag is not the first half of a double click.

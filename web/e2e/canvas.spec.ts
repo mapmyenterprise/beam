@@ -93,8 +93,9 @@ test("alignment guides: a dragged figure snaps to a sibling and a blue guide sho
   expect(await bounds(page, "Order")).toMatchObject({ x: 640, y: 240 });
   await expect(page.locator("#canvas line.guide")).toHaveCount(0);
 
-  // Both snaps off: exact.
+  // All snapping off: exact.
   await gridMenu(page, "Snap to Alignment Guides");
+  await gridMenu(page, "Snap to Equal Spacing");
   // Grab it left of the centre: the Order Service -> Place Order line now runs through the middle.
   const grip = await centre(page, "Order");
   await dragBy(page, { x: grip.x - 30, y: grip.y }, 3, 7);
@@ -203,4 +204,25 @@ test("pan with the middle mouse button and with Space held", async ({ page }) =>
   expect(await scroll()).toEqual({ left: 220, top: 210 });
   // Panning selects and moves nothing.
   await expect(page.locator("#canvas .selection")).toHaveCount(0);
+});
+
+test("equal spacing (beyond Archi): a figure snaps to equal gaps and shows measured markers", async ({ page }) => {
+  await loadSample(page);
+  await gridMenu(page, "Snap to Grid");
+  await gridMenu(page, "Snap to Alignment Guides");
+  // Buyer sits exactly between Customer (ends at 160) and Place Order (starts at 440): 80 px each side.
+  await dragBy(page, await centre(page, "Buyer"), 3, 2, {
+    hold: async () => {
+      await expect(page.locator("#canvas g.gap")).toHaveCount(2);
+      await expect(page.locator("#canvas g.gap text").first()).toHaveText("80");
+      await page.locator("#canvas").screenshot({ path: `${SCREENS}/67-equal-spacing.png` });
+    },
+  });
+  expect(await bounds(page, "Buyer")).toMatchObject({ x: 240, y: 42 });
+  await expect(page.locator("#canvas g.gap")).toHaveCount(0);
+
+  await gridMenu(page, "Snap to Equal Spacing");
+  await page.waitForTimeout(450);
+  await dragBy(page, await centre(page, "Buyer"), 3, 0);
+  expect((await bounds(page, "Buyer")).x).toBe(243);
 });

@@ -78,6 +78,8 @@ export interface RenderOptions {
   grid?: number | null;
   /** Alignment guides the dragged figure snapped to (absolute model coordinates). */
   guides?: { vertical: boolean; at: number }[];
+  /** Equal gaps the dragged figure snapped to (beyond Archi): drawn as measured markers. */
+  gaps?: { horizontal: boolean; from: number; to: number; at: number }[];
 }
 
 export const HANDLE = 8;
@@ -427,6 +429,24 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   for (const g of opts.guides ?? []) {
     const at = fmt(g.at + 0.5);
     svg.appendChild(el("line", g.vertical ? { class: "guide", x1: at, y1: 0, x2: at, y2: maxY } : { class: "guide", x1: 0, y1: at, x2: maxX, y2: at }));
+  }
+
+  // Equal-spacing markers (draw.io/Figma style): a line with end ticks and the distance.
+  for (const g of opts.gaps ?? []) {
+    const t = 4 / scale;
+    const [a, b, c] = [fmt(g.from), fmt(g.to), fmt(g.at)];
+    const d = g.horizontal
+      ? `M${a},${c} H${b} M${a},${fmt(g.at - t)} V${fmt(g.at + t)} M${b},${fmt(g.at - t)} V${fmt(g.at + t)}`
+      : `M${c},${a} V${b} M${fmt(g.at - t)},${a} H${fmt(g.at + t)} M${fmt(g.at - t)},${b} H${fmt(g.at + t)}`;
+    const marker = el("g", { class: "gap" });
+    marker.appendChild(el("path", { d }));
+    const mid = (g.from + g.to) / 2;
+    const label = el("text", g.horizontal ? { x: fmt(mid), y: fmt(g.at - 6 / scale) } : { x: fmt(g.at + 6 / scale), y: fmt(mid + 4 / scale) });
+    label.textContent = String(Math.round(g.to - g.from));
+    label.setAttribute("text-anchor", g.horizontal ? "middle" : "start");
+    label.setAttribute("font-size", fmt(11 / scale));
+    marker.appendChild(label);
+    svg.appendChild(marker);
   }
 
   const source = nodes.find((n) => n.id === opts.connectSource);

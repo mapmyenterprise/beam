@@ -233,3 +233,7 @@ svg .handle[data-dir="ne"], svg .handle[data-dir="sw"] { cursor: nesw-resize; }
 svg .selection.primary { stroke-dasharray: none; stroke-width: 2; }
 /* Archi's MarqueeSelectionFigure: black/white dashes (3 px). */
 svg .marquee { fill: none; stroke: #000; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; vector-effect: non-scaling-stroke; }
+/* Equal-spacing markers (beyond Archi, as in draw.io and Figma). */
+svg .gap path { stroke: #d6249f; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
+svg .gap text { fill: #d6249f; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+svg .gap { pointer-events: none; }

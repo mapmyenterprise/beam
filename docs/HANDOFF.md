@@ -47,6 +47,10 @@ Log of what was done in this run (newest last):
    selection, eight resize handles, arrow-key nudging. New backlog: 39 (Archi Canvas views: the only
    lockable objects; ArchiMate figures have no lock), 40 (equal-spacing
    hints, distance labels).
+4. **Equal spacing (40)** done (beyond Archi): row/column gap matching and centring with measured
+   markers, "Snap to Equal Spacing" in the Grid menu. Correction on the way: ArchiMate figures are
+   never lockable in Archi (only Canvas-plugin objects), so the layout code has no lock check;
+   backlog 39 is now "Canvas views".
 
 ## Agreed order
 

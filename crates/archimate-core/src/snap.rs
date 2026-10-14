@@ -53,6 +53,8 @@ pub struct Settings {
     pub grid: Option<f64>,
     /// Snap to the edges and centres of sibling figures (Archi: "Snap to Alignment Guides").
     pub geometry: bool,
+    /// Beyond Archi: snap a moved figure to equal gaps with its row or column neighbours.
+    pub spacing: bool,
 }
 
 /// `Math.IEEEremainder`: `x - y * n` with `n` the integer nearest `x / y`, ties to even.
@@ -192,11 +194,98 @@ pub fn snap_to_geometry(rect: Rect, mut flags: u32, siblings: &[Rect], c: &mut C
     flags
 }
 
-/// `CompoundSnapToHelper` over Archi's helpers in order (geometry, then grid) for one rectangle.
-fn snap_compound(rect: Rect, flags: u32, siblings: &[Rect], s: &Settings, c: &mut Correction, guides: &mut Vec<Guide>) -> u32 {
+/// A gap between two figures along one axis, shown as an equal-spacing marker: from `from` to
+/// `to` on x (`horizontal`) or y, at cross position `at` (container coordinates).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Gap {
+    pub horizontal: bool,
+    pub from: f64,
+    pub to: f64,
+    pub at: f64,
+}
+
+/// One axis of a rectangle: start, length; and the cross axis.
+fn axis(r: &Rect, horizontal: bool) -> (f64, f64, f64, f64) {
+    if horizontal {
+        (r.x, r.width, r.y, r.height)
+    } else {
+        (r.y, r.height, r.x, r.width)
+    }
+}
+
+/// Beyond Archi (drawing tools like draw.io and Figma): along one axis, snap the moved rectangle
+/// so that its gap to the nearest neighbour in the same row (column) equals a gap between two
+/// neighbouring siblings of that row, or so that it sits exactly between its two neighbours.
+/// Returns the correction and the gaps to show, or `None` when nothing is within the threshold.
+fn equal_spacing(rect: Rect, siblings: &[Rect], horizontal: bool) -> Option<(f64, Vec<Gap>)> {
+    let (m0, mlen, c0, clen) = axis(&rect, horizontal);
+    // Siblings overlapping the moved figure across the axis form its row.
+    let mut row: Vec<(f64, f64, f64, f64)> = siblings.iter().map(|s| axis(s, horizontal)).filter(|&(_, _, s0, slen)| s0 < c0 + clen && s0 + slen > c0).collect();
+    row.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let pairs: Vec<((f64, f64, f64, f64), (f64, f64, f64, f64))> = row.windows(2).filter(|w| w[0].0 + w[0].1 <= w[1].0).map(|w| (w[0], w[1])).collect();
+    let left = row.iter().filter(|s| s.0 + s.1 <= m0).max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1))).copied();
+    let right = row.iter().filter(|s| s.0 >= m0 + mlen).min_by(|a, b| a.0.total_cmp(&b.0)).copied();
+    // Marker position across the axis: the middle of the overlap of two figures.
+    let mid = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| (a.2.max(b.2) + (a.2 + a.3).min(b.2 + b.3)) / 2.0;
+    let gap = |from: f64, to: f64, at: f64| Gap { horizontal, from, to, at };
+
+    // Candidates: (new start, gaps to show once there).
+    let mut candidates: Vec<(f64, Vec<Gap>)> = Vec::new();
+    for &(a, b) in &pairs {
+        let g = b.0 - (a.0 + a.1);
+        let shown = gap(a.0 + a.1, b.0, mid(a, b));
+        if let Some(l) = left {
+            let start = l.0 + l.1 + g;
+            candidates.push((start, vec![shown, gap(l.0 + l.1, start, mid(l, (start, mlen, c0, clen)))]));
+        }
+        if let Some(r) = right {
+            let start = r.0 - g - mlen;
+            candidates.push((start, vec![shown, gap(start + mlen, r.0, mid((start, mlen, c0, clen), r))]));
+        }
+    }
+    if let (Some(l), Some(r)) = (left, right) {
+        let free = r.0 - (l.0 + l.1) - mlen;
+        if free >= 0.0 {
+            let start = l.0 + l.1 + (free / 2.0).floor();
+            let me = (start, mlen, c0, clen);
+            candidates.push((start, vec![gap(l.0 + l.1, start, mid(l, me)), gap(start + mlen, r.0, mid(me, r))]));
+        }
+    }
+    candidates
+        .into_iter()
+        .filter(|(start, _)| (start - m0).abs() < THRESHOLD)
+        .min_by(|a, b| (a.0 - m0).abs().total_cmp(&(b.0 - m0).abs()))
+        .map(|(start, gaps)| (start - m0, gaps))
+}
+
+/// The axes of a move still open after the alignment guides.
+fn snap_spacing(rect: Rect, mut flags: u32, siblings: &[Rect], c: &mut Correction, gaps: &mut Vec<Gap>) -> u32 {
+    if flags & HORIZONTAL != 0 {
+        if let Some((d, g)) = equal_spacing(rect, siblings, true) {
+            c.x += d;
+            gaps.extend(g);
+            flags &= !HORIZONTAL;
+        }
+    }
+    if flags & VERTICAL != 0 {
+        if let Some((d, g)) = equal_spacing(rect, siblings, false) {
+            c.y += d;
+            gaps.extend(g);
+            flags &= !VERTICAL;
+        }
+    }
+    flags
+}
+
+/// `CompoundSnapToHelper` over Archi's helpers in order (geometry, then grid) for one rectangle;
+/// Beam's equal spacing sits between them, so Archi's guides keep priority.
+fn snap_compound(rect: Rect, flags: u32, siblings: &[Rect], s: &Settings, c: &mut Correction, guides: &mut Vec<Guide>, gaps: &mut Vec<Gap>) -> u32 {
     let mut flags = flags;
     if s.geometry && flags != 0 {
         flags = snap_to_geometry(rect, flags, siblings, c, guides);
+    }
+    if s.spacing && flags & (HORIZONTAL | VERTICAL) != 0 {
+        flags = snap_spacing(rect, flags, siblings, c, gaps);
     }
     if let Some(grid) = s.grid {
         if flags != 0 {
@@ -210,6 +299,8 @@ fn snap_compound(rect: Rect, flags: u32, siblings: &[Rect], s: &Settings, c: &mu
 pub struct Snapped {
     pub correction: Correction,
     pub guides: Vec<Guide>,
+    /// Equal-spacing markers (beyond Archi).
+    pub spacing: Vec<Gap>,
 }
 
 /// Moving a selection (`DragEditPartsTracker.snapPoint`): `primary` is the dragged figure, `joint`
@@ -218,11 +309,12 @@ pub struct Snapped {
 pub fn snap_move(primary: Rect, joint: Rect, siblings: &[Rect], s: &Settings) -> Snapped {
     let mut c = Correction::default();
     let mut guides = Vec::new();
-    let flags = snap_compound(primary, HORIZONTAL | VERTICAL, siblings, s, &mut c, &mut guides);
+    let mut gaps = Vec::new();
+    let flags = snap_compound(primary, HORIZONTAL | VERTICAL, siblings, s, &mut c, &mut guides, &mut gaps);
     if flags != 0 {
-        snap_compound(joint, flags, siblings, s, &mut c, &mut guides);
+        snap_compound(joint, flags, siblings, s, &mut c, &mut guides, &mut gaps);
     }
-    Snapped { correction: c, guides }
+    Snapped { correction: c, guides, spacing: gaps }
 }
 
 /// Resizing (`ResizeTracker`): `rect` already resized by the raw delta, `direction` the edges
@@ -230,8 +322,8 @@ pub fn snap_move(primary: Rect, joint: Rect, siblings: &[Rect], s: &Settings) ->
 pub fn snap_resize(rect: Rect, direction: u32, siblings: &[Rect], s: &Settings) -> Snapped {
     let mut c = Correction::default();
     let mut guides = Vec::new();
-    snap_compound(rect, direction, siblings, s, &mut c, &mut guides);
-    Snapped { correction: c, guides }
+    snap_compound(rect, direction, siblings, s, &mut c, &mut guides, &mut Vec::new());
+    Snapped { correction: c, guides, spacing: Vec::new() }
 }
 
 #[cfg(test)]
@@ -240,7 +332,7 @@ mod tests {
 
     const R: fn(f64, f64, f64, f64) -> Rect = |x, y, width, height| Rect { x, y, width, height };
     fn grid(size: f64) -> Settings {
-        Settings { grid: Some(size), geometry: false }
+        Settings { grid: Some(size), geometry: false, spacing: false }
     }
 
     #[test]
@@ -278,7 +370,7 @@ mod tests {
     #[test]
     fn geometry_snaps_centres_before_edges_and_beats_the_grid() {
         let sibling = R(100.0, 100.0, 120.0, 55.0); // centre x 159, right 219
-        let s = Settings { grid: Some(12.0), geometry: true };
+        let s = Settings { grid: Some(12.0), geometry: true, spacing: false };
         // Centre 3 px off the sibling's centre: aligned on the centre, y still on the grid.
         let moved = R(100.0 + 3.0, 301.0, 120.0, 55.0);
         let out = snap_move(moved, moved, &[sibling], &s);
@@ -287,20 +379,66 @@ mod tests {
         assert_eq!(out.correction.y, -ieee_remainder(301.0, 12.0));
         // Left edge 4 px right of the sibling's right edge -> snaps onto it (edges match either kind).
         let moved = R(223.0, 0.0, 50.0, 50.0);
-        let out = snap_move(moved, moved, &[sibling], &Settings { grid: None, geometry: true });
+        let out = snap_move(moved, moved, &[sibling], &Settings { grid: None, geometry: true, spacing: false });
         assert_eq!(out.correction.x, -4.0);
         // Out of range (6 px): nothing.
         let moved = R(225.0, 0.0, 50.0, 50.0);
-        assert_eq!(snap_move(moved, moved, &[sibling], &Settings { grid: None, geometry: true }).correction.x, 0.0);
+        assert_eq!(snap_move(moved, moved, &[sibling], &Settings { grid: None, geometry: true, spacing: false }).correction.x, 0.0);
     }
 
     #[test]
     fn joint_rectangle_snaps_what_the_primary_left_open() {
         let sibling = R(0.0, 200.0, 50.0, 50.0);
-        let s = Settings { grid: None, geometry: true };
+        let s = Settings { grid: None, geometry: true, spacing: false };
         let primary = R(500.0, 500.0, 20.0, 20.0);
         let joint = R(3.0, 500.0, 600.0, 100.0); // left edge 3 px from the sibling's
         let out = snap_move(primary, joint, &[sibling], &s);
         assert_eq!(out.correction.x, -3.0);
+    }
+
+    fn spacing() -> Settings {
+        Settings { grid: None, geometry: false, spacing: true }
+    }
+
+    #[test]
+    fn equal_spacing_extends_a_row() {
+        // A (0..100) and B (150..250) in a row: gap 50. C dragged to 297 (gap 47 to B) snaps to 300.
+        let (a, b) = (R(0.0, 0.0, 100.0, 50.0), R(150.0, 0.0, 100.0, 50.0));
+        let c = R(297.0, 10.0, 100.0, 50.0);
+        let out = snap_move(c, c, &[a, b], &spacing());
+        assert_eq!(out.correction.x, 3.0);
+        assert_eq!(out.spacing, vec![Gap { horizontal: true, from: 100.0, to: 150.0, at: 25.0 }, Gap { horizontal: true, from: 250.0, to: 300.0, at: 30.0 }]);
+        // Left of A as well: right edge 4 px short of a 50 gap.
+        let c = R(-146.0, 0.0, 100.0, 50.0);
+        assert_eq!(snap_move(c, c, &[a, b], &spacing()).correction.x, -4.0);
+        // Not in the row (no overlap across): nothing.
+        let c = R(297.0, 60.0, 100.0, 50.0);
+        assert_eq!(snap_move(c, c, &[a, b], &spacing()).correction.x, 0.0);
+    }
+
+    #[test]
+    fn equal_spacing_centres_between_two_neighbours() {
+        let (a, b) = (R(0.0, 0.0, 100.0, 50.0), R(300.0, 0.0, 100.0, 50.0));
+        // Free space 200 for a 100 wide figure: 50 each side, so x = 150.
+        let c = R(153.0, 0.0, 100.0, 50.0);
+        let out = snap_move(c, c, &[a, b], &spacing());
+        assert_eq!(out.correction.x, -3.0);
+        assert_eq!(out.spacing.len(), 2);
+        // Vertically too (a column).
+        let (a, b) = (R(0.0, 0.0, 50.0, 100.0), R(0.0, 300.0, 50.0, 100.0));
+        let c = R(0.0, 148.0, 50.0, 100.0);
+        assert_eq!(snap_move(c, c, &[a, b], &spacing()).correction.y, 2.0);
+    }
+
+    #[test]
+    fn alignment_guides_win_over_equal_spacing() {
+        // C's left edge is 2 px from B's left edge (a guide) and 3 px from an equal gap: the guide wins.
+        let (a, b) = (R(0.0, 0.0, 100.0, 50.0), R(150.0, 0.0, 100.0, 50.0));
+        let col = R(298.0, 200.0, 50.0, 50.0); // a figure below whose left edge is a guide at 298
+        let c = R(300.0, 0.0, 100.0, 50.0);
+        let s = Settings { grid: None, geometry: true, spacing: true };
+        let out = snap_move(c, c, &[a, b, col], &s);
+        assert_eq!(out.correction.x, -2.0);
+        assert!(out.spacing.is_empty());
     }
 }
