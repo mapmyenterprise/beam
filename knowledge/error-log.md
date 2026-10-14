@@ -876,3 +876,21 @@
   Geometrie aus `data-bounds` am `g.node` lesen (exakte Modellwerte; Figuren sind um 0,5 px versetzt
   gezeichnet), nicht aus der ersten Figurform.
 - **Tags:** #playwright #ui-test #hit-testing
+
+### 2026-10-14 — Typ-Selektor `$(m).find("business-actor")` liefert auch Diagramm-Objekte
+- **Engine:** GraalJS | **jArchi:** 1.12.0 | **Kontext:** Headless (`tests/build-fixture-properties.ajs`)
+- **Symptom:** Eigener Eindeutigkeits-Check meldete `expected exactly one business-actor named 'Customer', got 2`
+  (Customer steht einmal in „Main View").
+- **Ursache:** Diagramm-Objekt-Proxies melden den `type` ihres Concepts; `find(<typ>)` läuft über den
+  ganzen Modellbaum inkl. Views. Wie bei `find("element")` (Eintrag 2026-06-16 Punkt 3) gilt das auch für
+  konkrete Typ-Selektoren und `realization-relationship` (Connections). `.first()` funktioniert nur
+  zufällig, weil der Concept-Ordner im Dokument vor den Views steht.
+- **Lösung / Regel:** Treffer auf `o.concept` abbilden (bei einem Concept liefert `.concept` sich selbst,
+  `ArchimateConceptProxy.getConcept()`) und nach `id` deduplizieren. Views (`archimate-diagram-model`)
+  haben kein `.concept`, dort direkt filtern.
+- **Nebenbefund (Format):** Leere Strings schreibt Archi gar nicht: `name=""` fehlt als Attribut,
+  `documentation=""` ergibt kein `<documentation>`, `<property key="Priority"/>` (Value ""),
+  `<property value="x"/>` (Key ""). EMF-Default `""` (siehe `archi-internals/metamodel.md` §1).
+  `prop(k, v, true)` hängt Duplikate korrekt an, `prop("", "x", true)` funktioniert (nur `null` wird ignoriert).
+- **Verlinkt nach:** api-cheatsheet ✔, archi-internals/metamodel ✔
+- **Tags:** #selectors #diagram-objects #dedupe #properties #empty-string #file-format

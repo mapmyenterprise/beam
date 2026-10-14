@@ -18,6 +18,10 @@ generator config `archimate.genmodel`. Generated Java interfaces live in
 Archi composes almost everything from small interface EClasses. Attributes in **bold** have a
 non-null default in the ecore (`defaultValueLiteral`), which matters because EMF does **not**
 serialize a value equal to its default.
+Oracle-confirmed (`tests/fixtures/expected/properties-edits.archimate`, 2026-10-14): `name=""` is
+omitted (no `name` attribute), `documentation=""` writes no `<documentation>` child, a property
+with value `""` is `<property key="Priority"/>`, one with key `""` is `<property value="x"/>`.
+A reader must therefore treat a missing `key`/`value`/`name` as `""`.
 
 | EClass | Features (type, default) | Notes |
 |---|---|---|

@@ -8,7 +8,10 @@ use wasm_bindgen::prelude::*;
 use archimate_core::catalog;
 use archimate_core::edit::{EditError, Editor};
 use archimate_core::rules::{self, Rules};
-use archimate_core::view::render_view;
+use std::collections::HashMap;
+
+use archimate_core::query;
+use archimate_core::view::{render_view, render_view_preview, Preview};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Item};
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
@@ -26,6 +29,7 @@ fn edit_err(e: EditError) -> JsError {
 
 #[derive(Serialize)]
 struct Summary {
+    id: String,
     name: String,
     version: Option<String>,
     elements: usize,
@@ -120,6 +124,7 @@ impl ArchiModel {
     pub fn summary(&self) -> Result<JsValue, JsError> {
         let m = self.editor.model();
         to_js(&Summary {
+            id: m.common.id.clone(),
             name: m.common.name.clone().unwrap_or_default(),
             version: m.version.clone(),
             elements: m.elements().count(),
@@ -142,6 +147,19 @@ impl ArchiModel {
             .find(|d| d.common.id == view_id)
             .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view(m, diagram))
+    }
+
+    /// As `renderView` with dragged objects moved/resized: `{ [objectId]: { dx, dy, dw?, dh? } }`.
+    /// For live feedback while dragging; the model is not changed.
+    #[wasm_bindgen(js_name = renderViewPreview)]
+    pub fn render_view_preview(&self, view_id: &str, preview: JsValue) -> Result<JsValue, JsError> {
+        let preview: HashMap<String, Preview> = serde_wasm_bindgen::from_value(preview)?;
+        let m = self.editor.model();
+        let diagram = m
+            .diagrams()
+            .find(|d| d.common.id == view_id)
+            .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        to_js(&render_view_preview(m, diagram, &preview))
     }
 
     /// Relationships Archi would refuse to create as they stand (invalid type, junction rules,
@@ -268,6 +286,95 @@ impl ArchiModel {
 
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), JsError> {
         self.editor.rename(id, name).map_err(edit_err)
+    }
+
+    // ── inspector / properties ──
+
+    /// Everything the inspector shows for one object (model, folder, concept, view, diagram
+    /// object): name, documentation, properties, relations, views it appears in.
+    pub fn inspect(&self, id: &str) -> Result<JsValue, JsError> {
+        let i = query::inspect(self.editor.model(), id).ok_or_else(|| JsError::new(&format!("no object with id {id}")))?;
+        to_js(&i)
+    }
+
+    #[wasm_bindgen(js_name = setDocumentation)]
+    pub fn set_documentation(&mut self, id: &str, text: &str) -> Result<(), JsError> {
+        self.editor.set_documentation(id, text).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = setPurpose)]
+    pub fn set_purpose(&mut self, text: &str) -> Result<(), JsError> {
+        self.editor.set_purpose(text).map_err(edit_err)
+    }
+
+    /// Insert a user property at `index` (undefined = append).
+    #[wasm_bindgen(js_name = addProperty)]
+    pub fn add_property(&mut self, id: &str, index: Option<usize>, key: &str, value: &str) -> Result<(), JsError> {
+        self.editor.add_property(id, index, key, value).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = removeProperties)]
+    pub fn remove_properties(&mut self, id: &str, indices: Vec<usize>) -> Result<(), JsError> {
+        self.editor.remove_properties(id, &indices).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = setPropertyKey)]
+    pub fn set_property_key(&mut self, id: &str, index: usize, key: &str) -> Result<(), JsError> {
+        self.editor.set_property_key(id, index, key).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = setPropertyValue)]
+    pub fn set_property_value(&mut self, id: &str, index: usize, value: &str) -> Result<(), JsError> {
+        self.editor.set_property_value(id, index, value).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = moveProperty)]
+    pub fn move_property(&mut self, id: &str, from: usize, to: usize) -> Result<(), JsError> {
+        self.editor.move_property(id, from, to).map_err(edit_err)
+    }
+
+    // ── bendpoints & appearance ──
+
+    /// New bendpoint at absolute view position `(x, y)`, inserted at `index`.
+    #[wasm_bindgen(js_name = createBendpoint)]
+    pub fn create_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), JsError> {
+        self.editor.create_bendpoint(connection, index, x, y).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = moveBendpoint)]
+    pub fn move_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), JsError> {
+        self.editor.move_bendpoint(connection, index, x, y).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = deleteBendpoint)]
+    pub fn delete_bendpoint(&mut self, connection: &str, index: usize) -> Result<(), JsError> {
+        self.editor.delete_bendpoint(connection, index).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = clearBendpoints)]
+    pub fn clear_bendpoints(&mut self, connection: &str) -> Result<(), JsError> {
+        self.editor.clear_bendpoints(connection).map_err(edit_err)
+    }
+
+    /// `key`: fillColor, lineColor, fontColor, textAlignment, textPosition, type; `value` null =
+    /// default (attribute removed). One undo step for all `ids`.
+    #[wasm_bindgen(js_name = setAppearance)]
+    pub fn set_appearance(&mut self, ids: Vec<String>, key: &str, value: Option<String>) -> Result<(), JsError> {
+        self.editor.set_appearance(&ids, key, value.as_deref()).map_err(edit_err)
+    }
+
+    // ── search ──
+
+    /// `query`: `{ text, in_name, in_documentation, in_properties, property_key, scope }`.
+    /// Returns `[{ id, name, kind, matched, detail }]`.
+    pub fn search(&self, query: JsValue) -> Result<JsValue, JsError> {
+        let q: query::SearchQuery = serde_wasm_bindgen::from_value(query)?;
+        to_js(&query::search(self.editor.model(), &q))
+    }
+
+    #[wasm_bindgen(js_name = propertyKeys)]
+    pub fn property_keys(&self) -> Result<JsValue, JsError> {
+        to_js(&query::property_keys(self.editor.model()))
     }
 
     /// Remove diagram objects/connections from a view only.

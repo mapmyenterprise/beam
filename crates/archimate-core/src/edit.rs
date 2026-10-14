@@ -60,6 +60,15 @@ pub enum Op {
     RemoveConnection { id: String },
     SetBounds { id: String, bounds: Option<Bounds> },
     SetName { id: String, name: Option<String> },
+    SetDocumentation { id: String, documentation: Option<String> },
+    /// Replace the whole user property list (Archi's property commands each change one entry;
+    /// the resulting list is the same).
+    SetProperties { id: String, properties: Vec<Property> },
+    /// The model's `purpose` (Archi: Model "Purpose" field).
+    SetPurpose { purpose: Option<String> },
+    SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
+    /// Set (or with `None` remove) a stored attribute kept in `extra_attrs`, e.g. `fillColor`.
+    SetAttr { id: String, key: String, value: Option<String> },
 }
 
 // ───────────────────────── model navigation (mutable) ─────────────────────────
@@ -181,6 +190,67 @@ fn target_list_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut Vec<Str
     in_folders(&mut model.folders, id)
 }
 
+/// Shared fields (name, documentation, properties) of any object with an id: the model, a
+/// folder, a concept, a view, a diagram object or a connection.
+fn common_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut Common> {
+    fn in_objects<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut Common> {
+        for o in list.iter_mut() {
+            if o.common.id == id {
+                return Some(&mut o.common);
+            }
+            if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
+                return Some(&mut c.common);
+            }
+            if let Some(found) = in_objects(&mut o.children, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    fn in_objects_ref(list: &[DiagramObject], id: &str) -> bool {
+        list.iter().any(|o| o.common.id == id || o.source_connections.iter().any(|c| c.common.id == id) || in_objects_ref(&o.children, id))
+    }
+    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut Common> {
+        for f in folders.iter_mut() {
+            if f.common.id == id {
+                return Some(&mut f.common);
+            }
+            // Find the item first, then borrow it mutably (a conditional return of a borrow
+            // inside the loop does not pass the borrow checker).
+            let holds = |i: &Item| match i {
+                Item::Element(e) => e.common.id == id,
+                Item::Relationship(r) => r.common.id == id,
+                Item::Diagram(d) => d.common.id == id || in_objects_ref(&d.children, id),
+                Item::Other(_) => false,
+            };
+            if let Some(at) = f.items.iter().position(holds) {
+                return match &mut f.items[at] {
+                    Item::Element(e) => Some(&mut e.common),
+                    Item::Relationship(r) => Some(&mut r.common),
+                    Item::Diagram(d) => {
+                        if d.common.id == id { Some(&mut d.common) } else { in_objects(&mut d.children, id) }
+                    }
+                    Item::Other(_) => None,
+                };
+            }
+            if let Some(found) = in_folders(&mut f.folders, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    if model.common.id == id {
+        return Some(&mut model.common);
+    }
+    in_folders(&mut model.folders, id)
+}
+
+/// EMF does not serialize a String feature equal to its default `""` (metamodel.md §1), so an
+/// empty value is stored as "unset".
+fn non_empty(s: &str) -> Option<String> {
+    (!s.is_empty()).then(|| s.to_string())
+}
+
 fn take_object(model: &mut Model, id: &str) -> Option<(String, usize, DiagramObject)> {
     let mut taken = None;
     all_child_lists_mut(model, &mut |pid, list| match list.iter().position(|o| o.common.id == id) {
@@ -289,29 +359,51 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             Ok(Op::SetBounds { id, bounds: old })
         }
         Op::SetName { id, name } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let old = std::mem::replace(&mut c.name, name);
+            Ok(Op::SetName { id, name: old })
+        }
+        Op::SetDocumentation { id, documentation } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let old = std::mem::replace(&mut c.documentation, documentation);
+            Ok(Op::SetDocumentation { id, documentation: old })
+        }
+        Op::SetProperties { id, properties } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let old = std::mem::replace(&mut c.properties, properties);
+            Ok(Op::SetProperties { id, properties: old })
+        }
+        Op::SetPurpose { purpose } => {
+            let old = std::mem::replace(&mut model.purpose, purpose);
+            Ok(Op::SetPurpose { purpose: old })
+        }
+        Op::SetBendpoints { id, bendpoints } => {
             let mut old = None;
-            let mut found = false;
-            folders_mut(&mut model.folders, &mut |f| {
-                for item in f.items.iter_mut() {
-                    let common = match item {
-                        Item::Element(e) => &mut e.common,
-                        Item::Relationship(r) => &mut r.common,
-                        Item::Diagram(d) => &mut d.common,
-                        Item::Other(_) => continue,
-                    };
-                    if common.id == id {
-                        old = std::mem::replace(&mut common.name, name.clone());
-                        found = true;
+            all_child_lists_mut(model, &mut |_, list| {
+                for o in list.iter_mut() {
+                    if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
+                        old = Some(std::mem::replace(&mut c.bendpoints, bendpoints.clone()));
                         return true;
                     }
                 }
                 false
             });
-            if !found {
-                let o = object_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-                old = std::mem::replace(&mut o.common.name, name);
-            }
-            Ok(Op::SetName { id, name: old })
+            let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            Ok(Op::SetBendpoints { id, bendpoints: old })
+        }
+        Op::SetAttr { id, key, value } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let at = c.extra_attrs.iter().position(|(k, _)| *k == key);
+            let old = match (at, value) {
+                (Some(i), Some(v)) => Some(std::mem::replace(&mut c.extra_attrs[i].1, v)),
+                (Some(i), None) => Some(c.extra_attrs.remove(i).1),
+                (None, Some(v)) => {
+                    c.extra_attrs.push((key.clone(), v));
+                    None
+                }
+                (None, None) => None,
+            };
+            Ok(Op::SetAttr { id, key, value: old })
         }
     }
 }
@@ -689,8 +781,179 @@ impl Editor {
         found
     }
 
+    /// Rename any object with an id (model, folder, concept, view, diagram object, connection).
+    /// An empty name is unset, as EMF writes it.
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EditError> {
-        self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: Some(name.to_string()) }])
+        self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: non_empty(name) }])
+    }
+
+    pub fn set_documentation(&mut self, id: &str, text: &str) -> Result<(), EditError> {
+        self.commit("Documentation", vec![Op::SetDocumentation { id: id.to_string(), documentation: non_empty(text) }])
+    }
+
+    pub fn set_purpose(&mut self, text: &str) -> Result<(), EditError> {
+        self.commit("Purpose", vec![Op::SetPurpose { purpose: non_empty(text) }])
+    }
+
+    pub fn properties(&self, id: &str) -> Result<Vec<Property>, EditError> {
+        crate::query::common(&self.model, id).map(|c| c.properties.clone()).ok_or_else(|| EditError::NotFound { id: id.to_string() })
+    }
+
+    fn change_properties(&mut self, id: &str, label: &str, f: impl FnOnce(&mut Vec<Property>) -> bool) -> Result<(), EditError> {
+        let mut props = self.properties(id)?;
+        if !f(&mut props) {
+            return Err(EditError::Empty);
+        }
+        self.commit(label, vec![Op::SetProperties { id: id.to_string(), properties: props }])
+    }
+
+    /// Archi's `NewPropertyCommand`: insert at `index` (`None` or out of range = append).
+    pub fn add_property(&mut self, id: &str, index: Option<usize>, key: &str, value: &str) -> Result<(), EditError> {
+        self.change_properties(id, "New Property", |p| {
+            let at = index.filter(|i| *i <= p.len()).unwrap_or(p.len());
+            p.insert(at, Property { key: non_empty(key), value: non_empty(value) });
+            true
+        })
+    }
+
+    /// Archi's `RemovePropertyCommand`s for the given positions.
+    pub fn remove_properties(&mut self, id: &str, indices: &[usize]) -> Result<(), EditError> {
+        self.change_properties(id, "Remove Property", |p| {
+            let before = p.len();
+            let mut i = 0;
+            p.retain(|_| {
+                i += 1;
+                !indices.contains(&(i - 1))
+            });
+            p.len() != before
+        })
+    }
+
+    pub fn set_property_key(&mut self, id: &str, index: usize, key: &str) -> Result<(), EditError> {
+        self.change_properties(id, "Set Property Name", |p| match p.get_mut(index) {
+            Some(prop) if prop.key != non_empty(key) => {
+                prop.key = non_empty(key);
+                true
+            }
+            _ => false,
+        })
+    }
+
+    pub fn set_property_value(&mut self, id: &str, index: usize, value: &str) -> Result<(), EditError> {
+        self.change_properties(id, "Set Property Value", |p| match p.get_mut(index) {
+            Some(prop) if prop.value != non_empty(value) => {
+                prop.value = non_empty(value);
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// Archi's `MovePropertyCommand`.
+    pub fn move_property(&mut self, id: &str, from: usize, to: usize) -> Result<(), EditError> {
+        self.change_properties(id, "Move Property", |p| {
+            if from >= p.len() || to >= p.len() || from == to {
+                return false;
+            }
+            let prop = p.remove(from);
+            p.insert(to, prop);
+            true
+        })
+    }
+
+    // ── bendpoints (ManualBendpointEditPolicy; knowledge/archi-internals/diagram-model.md §6) ──
+
+    /// Connection and the reference points (`a1`, `a2`) of its ends: the centres of the source and
+    /// target figures' absolute bounds, integer division as in Draw2d.
+    fn bendpoint_frame(&self, connection: &str) -> Result<(Connection, (i32, i32), (i32, i32)), EditError> {
+        let not_found = || EditError::NotFound { id: connection.to_string() };
+        for d in self.model.diagrams() {
+            let mut found = None;
+            walk_objects(&d.children, &mut |o| {
+                if let Some(c) = o.source_connections.iter().find(|c| c.common.id == connection) {
+                    found = Some(c.clone());
+                }
+            });
+            let Some(c) = found else { continue };
+            // Connections ending on connections: not supported yet (as in view.rs).
+            let s = absolute_bounds(d, &c.source).ok_or_else(not_found)?;
+            let t = absolute_bounds(d, &c.target).ok_or_else(not_found)?;
+            let centre = |b: Bounds| (b.x + b.width / 2, b.y + b.height / 2);
+            return Ok((c, centre(s), centre(t)));
+        }
+        Err(not_found())
+    }
+
+    fn change_bendpoints(
+        &mut self,
+        connection: &str,
+        label: &str,
+        f: impl FnOnce(&mut Vec<Bendpoint>, &dyn Fn(i32, i32) -> Bendpoint) -> bool,
+    ) -> Result<(), EditError> {
+        let (c, a1, a2) = self.bendpoint_frame(connection)?;
+        let make = move |x: i32, y: i32| Bendpoint { start_x: x - a1.0, start_y: y - a1.1, end_x: x - a2.0, end_y: y - a2.1 };
+        let mut points = c.bendpoints.clone();
+        if !f(&mut points, &make) {
+            return Err(EditError::Empty);
+        }
+        self.commit(label, vec![Op::SetBendpoints { id: connection.to_string(), bendpoints: points }])
+    }
+
+    /// `CreateBendpointCommand`: a new bendpoint at absolute view position `(x, y)`, inserted at `index`.
+    pub fn create_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
+        self.change_bendpoints(connection, "Create Bendpoint", |p, make| {
+            let at = index.min(p.len());
+            p.insert(at, make(x, y));
+            true
+        })
+    }
+
+    /// `MoveBendpointCommand`: bendpoint `index` to absolute view position `(x, y)`.
+    pub fn move_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
+        self.change_bendpoints(connection, "Move Bendpoint", |p, make| match p.get_mut(index) {
+            Some(bp) => {
+                *bp = make(x, y);
+                true
+            }
+            None => false,
+        })
+    }
+
+    /// `DeleteBendpointCommand`.
+    pub fn delete_bendpoint(&mut self, connection: &str, index: usize) -> Result<(), EditError> {
+        self.change_bendpoints(connection, "Remove Bendpoint", |p, _| {
+            if index >= p.len() {
+                return false;
+            }
+            p.remove(index);
+            true
+        })
+    }
+
+    /// Straighten a connection (all bendpoints removed in one step).
+    pub fn clear_bendpoints(&mut self, connection: &str) -> Result<(), EditError> {
+        self.change_bendpoints(connection, "Remove Bendpoints", |p, _| {
+            let had = !p.is_empty();
+            p.clear();
+            had
+        })
+    }
+
+    /// Appearance of diagram objects/connections (Archi's Fill/Line/Font colour, alignment,
+    /// position, figure type sections), one undo step. `None` = back to the default, which Archi
+    /// does not write (the attribute is removed).
+    pub fn set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
+        let label = match key {
+            "fillColor" => "Fill Colour",
+            "lineColor" => "Line Colour",
+            "fontColor" => "Font Colour",
+            "textAlignment" => "Text Alignment",
+            "textPosition" => "Text Position",
+            "type" => "Figure",
+            _ => return Err(EditError::UnknownType { kind: key.to_string() }),
+        };
+        let ops = ids.iter().map(|id| Op::SetAttr { id: id.clone(), key: key.to_string(), value: value.map(str::to_string) }).collect();
+        self.commit(label, ops)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
@@ -749,6 +1012,23 @@ fn top_folder(model: &Model, kind: &str) -> Result<String, EditError> {
         .find(|f| f.kind.as_deref() == Some(kind))
         .map(|f| f.common.id.clone())
         .ok_or_else(|| EditError::MissingFolder { folder: kind.to_string() })
+}
+
+/// Absolute bounds of a diagram object (bounds are parent-relative; -1 = default size).
+fn absolute_bounds(d: &Diagram, id: &str) -> Option<Bounds> {
+    fn find(list: &[DiagramObject], id: &str, ox: i32, oy: i32) -> Option<Bounds> {
+        list.iter().find_map(|o| {
+            let b = o.bounds.unwrap_or_default();
+            let (x, y) = (ox + b.x, oy + b.y);
+            if o.common.id == id {
+                let (dw, dh) = DEFAULT_FIGURE_SIZE;
+                Some(Bounds { x, y, width: if b.width < 0 { dw } else { b.width }, height: if b.height < 0 { dh } else { b.height } })
+            } else {
+                find(&o.children, id, x, y)
+            }
+        })
+    }
+    find(&d.children, id, 0, 0)
 }
 
 fn subtree_contains(o: &DiagramObject, id: &str) -> bool {

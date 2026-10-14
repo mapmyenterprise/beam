@@ -1,0 +1,119 @@
+// Element palette (right side), grouped by layer like Archi's palette. Each entry shows the
+// element's Archi icon; click it to arm the create tool, or drag it onto the view.
+
+import { darker, defaultFill, derivedLine, figureFor, type Colors } from "./notation";
+
+export const PALETTE_MIME = "application/x-beam-new-element";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+export const FOLDER_LABEL: Record<string, string> = {
+  strategy: "Strategy",
+  business: "Business",
+  application: "Application",
+  technology: "Technology & Physical",
+  motivation: "Motivation",
+  implementation_migration: "Implementation & Migration",
+  other: "Other",
+};
+
+export const label = (kind: string) => kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
+
+/**
+ * 20×20 icon: the figure's corner icon on its layer colour, cropped to the icon's own bounds
+ * (measured after insertion, so `fitIcons` must run once the palette is in the document).
+ * Types without a corner icon show their notation shape.
+ */
+export function elementIcon(kind: string): SVGSVGElement {
+  const fill = defaultFill(kind, "DiagramObject");
+  const colors: Colors = { fill, line: derivedLine(fill), darker: darker(fill), icon: "#000000" };
+  const fig = figureFor(kind);
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  if (kind === "Junction") {
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.innerHTML = `<circle cx="10" cy="10" r="5" fill="#000"/>`;
+    return svg;
+  }
+  const b = { x: 0, y: 0, width: 60, height: 40 };
+  svg.innerHTML = fig.icon ? `<g class="fig">${fig.icon(b, colors)}</g>` : `<g class="fig">${(fig.body1 ?? fig.body0)(b, colors)}</g>`;
+  svg.dataset.fill = fill;
+  svg.dataset.hasIcon = fig.icon ? "1" : "";
+  return svg;
+}
+
+/** Crop each icon's viewBox to its drawing; icons sit on a tile in their layer colour. */
+export function fitIcons(root: ParentNode) {
+  root.querySelectorAll<SVGSVGElement>("svg.icon[data-fill]").forEach((svg) => {
+    const g = svg.querySelector<SVGGElement>("g.fig");
+    if (!g) return;
+    let bb: DOMRect;
+    try {
+      bb = g.getBBox();
+    } catch {
+      return;
+    }
+    const pad = svg.dataset.hasIcon ? 3 : 0.5;
+    const size = Math.max(bb.width, bb.height) + 2 * pad;
+    const x = bb.x + bb.width / 2 - size / 2;
+    const y = bb.y + bb.height / 2 - size / 2;
+    svg.setAttribute("viewBox", `${x} ${y} ${size} ${size}`);
+    if (svg.dataset.hasIcon) {
+      const bg = document.createElementNS(SVG_NS, "rect");
+      Object.entries({ x, y, width: size, height: size, rx: size / 6, fill: svg.dataset.fill!, stroke: derivedLine(svg.dataset.fill!), "stroke-width": size / 20 }).forEach(([k, v]) =>
+        bg.setAttribute(k, String(v)),
+      );
+      svg.insertBefore(bg, g);
+    }
+    delete svg.dataset.fill;
+  });
+}
+
+export interface PaletteHandlers {
+  /** Entry clicked: arm the create tool for this type. */
+  pick(kind: string): void;
+}
+
+export function buildPalette(host: HTMLElement, types: { kind: string; folder: string }[], h: PaletteHandlers) {
+  host.replaceChildren();
+  const title = document.createElement("div");
+  title.className = "palette-title";
+  title.textContent = "Palette";
+  host.appendChild(title);
+  for (const [folder, name] of Object.entries(FOLDER_LABEL)) {
+    const group = document.createElement("details");
+    group.className = "palette-group";
+    group.open = true;
+    const s = document.createElement("summary");
+    s.textContent = name;
+    group.appendChild(s);
+    const grid = document.createElement("div");
+    grid.className = "palette-items";
+    for (const t of types.filter((t) => t.folder === folder)) {
+      const b = document.createElement("button");
+      b.className = "palette-item";
+      b.dataset.kind = t.kind;
+      b.title = `${label(t.kind)}: click, then click on the view; or drag onto the view`;
+      b.draggable = true;
+      const name = document.createElement("span");
+      name.textContent = label(t.kind);
+      b.append(elementIcon(t.kind), name);
+      b.addEventListener("click", () => h.pick(t.kind));
+      b.addEventListener("dragstart", (e) => {
+        e.dataTransfer?.setData(PALETTE_MIME, t.kind);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
+      });
+      grid.appendChild(b);
+    }
+    group.appendChild(grid);
+    host.appendChild(group);
+  }
+  fitIcons(host);
+}
+
+/** Highlight the armed type (or none). */
+export function markPalette(host: HTMLElement, kind: string | null) {
+  host.querySelectorAll<HTMLElement>(".palette-item").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
+}

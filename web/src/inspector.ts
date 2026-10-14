@@ -1,0 +1,288 @@
+// Inspector (bottom panel), Archi's Properties view: name, documentation (purpose for the
+// model), user properties as an editable table, and for concepts the "Model Relations" and the
+// views that show it (Analysis tab). Every change is one undo step in the core.
+
+import { elementIcon, fitIcons, label } from "./palette";
+
+export interface Property {
+  key: string | null;
+  value: string | null;
+}
+
+export interface Ref {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface Inspection {
+  id: string;
+  kind: string;
+  category: "model" | "folder" | "element" | "relationship" | "view" | "diagram-object";
+  name: string;
+  documentation: string;
+  properties: Property[];
+  purpose: string | null;
+  source: Ref | null;
+  target: Ref | null;
+  relations: { id: string; kind: string; name: string; direction: "in" | "out"; other: Ref }[];
+  views: Ref[];
+}
+
+/** Appearance of the selected figure(s) on the view (all of one kind). */
+export interface Appearance {
+  /** Diagram object or connection ids the change applies to. */
+  ids: string[];
+  target: "node" | "connection";
+  /** `DiagramObject`, `Group`, `Note`, …; ArchiMate type for element figures. */
+  objectKind: string;
+  elementKind: string | null;
+  fill: string | null;
+  defaultFill: string;
+  line: string | null;
+  font: string | null;
+  align: number | null;
+  defaultAlign: number;
+  position: number | null;
+  figureType: number;
+  hasType1: boolean;
+  bendpoints: number;
+}
+
+export interface InspectorHandlers {
+  /** `null` = back to Archi's default (attribute removed). */
+  appearance(key: "fillColor" | "lineColor" | "fontColor" | "textAlignment" | "textPosition" | "type", value: string | null): void;
+  clearBendpoints(): void;
+  rename(name: string): void;
+  documentation(text: string): void;
+  purpose(text: string): void;
+  addProperty(index: number | null): void;
+  removeProperty(index: number): void;
+  setKey(index: number, key: string): void;
+  setValue(index: number, value: string): void;
+  moveProperty(from: number, to: number): void;
+  /** Inspect another object (relation, source/target) or open a view. */
+  open(ref: Ref): void;
+}
+
+const CATEGORY: Record<Inspection["category"], string> = {
+  model: "Model",
+  folder: "Folder",
+  element: "Element",
+  relationship: "Relationship",
+  view: "View",
+  "diagram-object": "Diagram object",
+};
+
+/** Field to focus after the next render (e.g. the key of a property just added). */
+let pendingFocus: string | null = null;
+let lastId: string | null = null;
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { dataset?: Record<string, string> } = {}, ...children: (Node | string)[]) {
+  const e = document.createElement(tag);
+  const { dataset, ...rest } = props;
+  Object.assign(e, rest);
+  if (dataset) Object.assign(e.dataset, dataset);
+  e.append(...children);
+  return e;
+}
+
+/**
+ * A text field that commits on change (blur, Enter; Ctrl+Enter in a textarea) and reverts on Esc.
+ * `field` identifies it across re-renders so focus survives the refresh after a commit.
+ */
+function field(kind: "input" | "textarea", field: string, value: string, commit: (v: string) => void, attrs: Record<string, string> = {}) {
+  const e = document.createElement(kind);
+  e.value = value;
+  e.dataset.field = field;
+  e.dataset.committed = value;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  // On blur rather than `change`: text carried over a re-render is set programmatically, which
+  // never fires `change`. Deferred: with Tab, focus moves to the next field after the blur;
+  // committing re-renders the panel, which restores focus to whatever field is focused by then.
+  e.addEventListener("blur", () => {
+    const v = e.value;
+    if (v !== value && e.isConnected) setTimeout(() => commit(v));
+  });
+  e.addEventListener("keydown", (ev) => {
+    const ke = ev as KeyboardEvent;
+    if (ke.key === "Escape") {
+      e.value = value;
+      e.blur();
+    } else if (ke.key === "Enter" && (kind === "input" || ke.ctrlKey)) {
+      ke.preventDefault();
+      e.blur();
+    }
+  });
+  return e;
+}
+
+function refLink(ref: Ref, handlers: InspectorHandlers) {
+  const a = h("button", { className: "ref", title: label(ref.kind) });
+  if (ref.kind && ref.kind !== "view" && !ref.kind.endsWith("Relationship")) a.appendChild(elementIcon(ref.kind));
+  a.append(ref.name || `(${label(ref.kind)})`);
+  a.addEventListener("click", () => handlers.open(ref));
+  return a;
+}
+
+function colourRow(title: string, field: string, value: string | null, fallback: string, set: (v: string | null) => void) {
+  const input = h("input", { type: "color", value: value ?? fallback });
+  input.dataset.field = field;
+  input.setAttribute("aria-label", title);
+  input.addEventListener("change", () => set(input.value));
+  const reset = h("button", { className: "link", disabled: value === null, title: "Back to Archi's default" }, "Default");
+  reset.addEventListener("click", () => set(null));
+  return h("div", { className: "appear-row" }, h("span", {}, title), input, h("span", { className: "muted small" }, value ?? "default"), reset);
+}
+
+function choiceRow(title: string, field: string, options: [number, string][], value: number, defaultValue: number, set: (v: string | null) => void) {
+  const sel = h("select");
+  sel.dataset.field = field;
+  sel.setAttribute("aria-label", title);
+  for (const [v, text] of options) sel.add(new Option(text, String(v), false, v === value));
+  sel.addEventListener("change", () => set(Number(sel.value) === defaultValue ? null : sel.value));
+  return h("div", { className: "appear-row" }, h("span", {}, title), sel);
+}
+
+const ALIGN: [number, string][] = [[1, "Left"], [2, "Centre"], [4, "Right"]];
+const POSITION: [number, string][] = [[0, "Top"], [1, "Centre"], [2, "Bottom"]];
+
+function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLElement {
+  const col = h("div", { className: "insp-col insp-appear" });
+  const n = a.ids.length;
+  col.appendChild(h("div", { className: "insp-title" }, n > 1 ? `Appearance (${n} figures)` : "Appearance"));
+  const set = (key: Parameters<InspectorHandlers["appearance"]>[0]) => (v: string | null) => handlers.appearance(key, v);
+  if (a.target === "connection") {
+    col.append(colourRow("Line colour", "lineColor", a.line, "#000000", set("lineColor")));
+    const straighten = h("button", { disabled: a.bendpoints === 0 || n > 1 }, "Remove all bendpoints");
+    straighten.addEventListener("click", handlers.clearBendpoints);
+    col.append(
+      h("div", { className: "appear-row" }, h("span", {}, "Bendpoints"), h("span", { className: "muted" }, String(a.bendpoints)), straighten),
+      h("p", { className: "muted small" }, "Drag a square to move a bendpoint, a dot to add one. Right-click a bendpoint to remove it."),
+    );
+    return col;
+  }
+  col.append(colourRow("Fill colour", "fillColor", a.fill, a.defaultFill, set("fillColor")));
+  // Archi derives element line colours from the fill by default (preference "Derive element line
+  // colours"), so it ignores a line colour on ArchiMate element figures.
+  if (!a.elementKind) col.append(colourRow("Line colour", "lineColor", a.line, "#5c5c5c", set("lineColor")));
+  if (a.elementKind !== "Junction") {
+    col.append(
+      colourRow("Font colour", "fontColor", a.font, "#000000", set("fontColor")),
+      choiceRow("Text alignment", "textAlignment", ALIGN, a.align ?? a.defaultAlign, a.defaultAlign, set("textAlignment")),
+      choiceRow("Text position", "textPosition", POSITION, a.position ?? 0, 0, set("textPosition")),
+    );
+  }
+  if (a.hasType1) {
+    col.append(choiceRow("Figure", "type", [[0, "Rectangle with icon"], [1, "ArchiMate shape"]], a.figureType, 0, set("type")));
+  }
+  return col;
+}
+
+export function renderInspector(host: HTMLElement, info: Inspection | null, propertyKeys: string[], handlers: InspectorHandlers, appearance: Appearance | null = null) {
+  // Keep the caret where it was if the same object is shown again (a refresh after a commit).
+  const active = document.activeElement as HTMLInputElement | null;
+  // A re-render can land while the user is typing in another field (e.g. Tab commits the key, then
+  // the value is typed): keep that field's uncommitted text too.
+  const keep =
+    info && info.id === lastId && active && host.contains(active)
+      ? {
+          field: active.dataset.field,
+          start: active.selectionStart,
+          end: active.selectionEnd,
+          typed: active.dataset.committed !== undefined && active.value !== active.dataset.committed ? active.value : null,
+        }
+      : null;
+  lastId = info?.id ?? null;
+
+  if (!info) {
+    host.replaceChildren(h("p", { className: "hint" }, "Nothing selected."));
+    return;
+  }
+
+  // ── header ──
+  const head = h("div", { className: "insp-head" });
+  if (info.category === "element") head.appendChild(elementIcon(info.kind));
+  head.append(
+    h("strong", {}, info.name || (info.category === "model" ? "(unnamed model)" : `(${label(info.kind)})`)),
+    h("span", { className: "muted" }, info.category === "element" || info.category === "relationship" ? label(info.kind) : CATEGORY[info.category]),
+  );
+
+  // ── main: name + documentation / purpose ──
+  const main = h("div", { className: "insp-col insp-main" });
+  if (info.kind !== "Note") {
+    main.append(h("label", {}, "Name", field("input", "name", info.name, handlers.rename)));
+  }
+  if (info.category === "relationship" && info.source && info.target) {
+    main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));
+  }
+  if (info.category === "model") {
+    main.append(h("label", { className: "grow" }, "Purpose", field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));
+  } else if (info.kind !== "Note") {
+    main.append(h("label", { className: "grow" }, "Documentation", field("textarea", "doc", info.documentation, handlers.documentation)));
+  }
+
+  // ── properties table ──
+  const props = h("div", { className: "insp-col insp-props" });
+  const datalist = h("datalist", { id: "property-keys" }, ...propertyKeys.map((k) => h("option", { value: k })));
+  const table = h("table", { className: "props" });
+  table.appendChild(h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Value"), h("th", {}))));
+  const body = h("tbody");
+  info.properties.forEach((p, i) => {
+    const up = h("button", { className: "icon-btn", title: "Move up", disabled: i === 0 }, "↑");
+    up.addEventListener("click", () => handlers.moveProperty(i, i - 1));
+    const down = h("button", { className: "icon-btn", title: "Move down", disabled: i === info.properties.length - 1 }, "↓");
+    down.addEventListener("click", () => handlers.moveProperty(i, i + 1));
+    const del = h("button", { className: "icon-btn", title: "Remove property" }, "✕");
+    del.addEventListener("click", () => handlers.removeProperty(i));
+    body.appendChild(
+      h(
+        "tr",
+        { dataset: { index: String(i) } },
+        h("td", {}, field("input", `key-${i}`, p.key ?? "", (v) => handlers.setKey(i, v), { list: "property-keys", placeholder: "(blank)", "aria-label": "Property name" })),
+        h("td", {}, field("input", `value-${i}`, p.value ?? "", (v) => handlers.setValue(i, v), { "aria-label": "Property value" })),
+        h("td", { className: "row-actions" }, up, down, del),
+      ),
+    );
+  });
+  table.appendChild(body);
+  const add = h("button", { className: "add-prop" }, "+ New property");
+  add.addEventListener("click", () => {
+    pendingFocus = `key-${info.properties.length}`;
+    handlers.addProperty(null);
+  });
+  props.append(h("div", { className: "insp-title" }, `Properties (${info.properties.length})`), datalist, table, add);
+
+  // ── model relations + views (concepts only) ──
+  const cols: HTMLElement[] = [main, props];
+  if (info.category === "element" || info.category === "relationship") {
+    const rel = h("div", { className: "insp-col insp-rel" });
+    rel.appendChild(h("div", { className: "insp-title" }, `Model relations (${info.relations.length})`));
+    const list = h("ul", { className: "rel-list" });
+    for (const r of info.relations) {
+      const li = h("li", {}, h("span", { className: "muted" }, `${r.direction === "out" ? "→" : "←"} ${label(r.kind)}${r.name ? ` "${r.name}"` : ""} `), refLink(r.other, handlers));
+      list.appendChild(li);
+    }
+    rel.appendChild(list);
+    rel.appendChild(h("div", { className: "insp-title" }, `In views (${info.views.length})`));
+    const views = h("ul", { className: "rel-list" });
+    for (const v of info.views) views.appendChild(h("li", {}, refLink(v, handlers)));
+    rel.appendChild(views);
+    cols.push(rel);
+  }
+  if (appearance) cols.push(appearanceColumn(appearance, handlers));
+
+  host.replaceChildren(head, h("div", { className: "insp-body" }, ...cols));
+  fitIcons(host);
+
+  const focus = pendingFocus ?? keep?.field;
+  pendingFocus = null;
+  if (focus) {
+    const target = host.querySelector<HTMLInputElement>(`[data-field="${focus}"]`);
+    if (target) {
+      if (keep?.typed != null && keep.field === focus) target.value = keep.typed;
+      target.focus();
+      if (keep && keep.field === focus && keep.start !== null) target.setSelectionRange(keep.start, keep.end);
+    }
+  }
+}

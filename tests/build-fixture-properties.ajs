@@ -1,0 +1,95 @@
+/*
+ * Oracle for archimate-core's documentation / property / purpose / name editing: real Archi
+ * applies the edits below to tests/fixtures/basic.archimate and saves the result.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-properties.ajs
+ *
+ * Edits (in this order):
+ *  1. Customer (BusinessActor): documentation "Buys things.<LF>Second line"; properties
+ *     (Owner, Sales), (Priority, ""), (Owner, Marketing) as a DUPLICATE key (prop(k, v, true)),
+ *     then ("", "x") with an empty key.
+ *  2. Realization Shop App -> Order Service: property (Status, approved).
+ *  3. View "Main View": documentation "Overview", property (Audience, Architects).
+ *  4. Model: purpose "Testing properties", property (Version, 1.0).
+ *  5. Order (BusinessObject): documentation "temp", then "".
+ *  6. Buyer (BusinessRole): name "".
+ *  7. Sales (Capability): properties (A, 1), (B, 2), (C, 3), then removeProp("B").
+ *
+ * Output: tests/fixtures/expected/properties-edits.archimate
+ */
+console.log("=== build-fixture-properties ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+var target = dir + "/fixtures/expected/properties-edits.archimate";
+
+// $(m).find("<type>") also returns the diagram objects that show the element (same type), so
+// resolve each hit to its concept (a concept's .concept is itself) and de-duplicate by id.
+// Views have no .concept; they are matched directly.
+function byName(m, selector, name) {
+  var found = {}, ids = [];
+  $(m).find(selector).each(function (o) {
+    if (o.name !== name) return;
+    var c = (selector === "archimate-diagram-model") ? o : o.concept;
+    if (!found[c.id]) { found[c.id] = c; ids.push(c.id); }
+  });
+  if (ids.length !== 1) {
+    console.error("expected exactly one " + selector + " named '" + name + "', got " + ids.length);
+    exit();
+  }
+  return found[ids[0]];
+}
+
+var m = $.model.load(source);
+
+// 1. Customer
+var customer = byName(m, "business-actor", "Customer");
+customer.documentation = "Buys things.\nSecond line";
+customer.prop("Owner", "Sales");
+customer.prop("Priority", "");
+customer.prop("Owner", "Marketing", true);   // allowDuplicate: always appends
+customer.prop("", "x", true);                // empty key (append; key "" is not null)
+
+// 2. Realization Shop App -> Order Service
+var rels = {}, relIds = [];
+$(m).find("realization-relationship").each(function (r) {
+  var c = r.concept;
+  if (c.source.name === "Shop App" && !rels[c.id]) { rels[c.id] = c; relIds.push(c.id); }
+});
+if (relIds.length !== 1) { console.error("realization from Shop App: " + relIds.length); exit(); }
+rels[relIds[0]].prop("Status", "approved");
+
+// 3. Main View
+var view = byName(m, "archimate-diagram-model", "Main View");
+view.documentation = "Overview";
+view.prop("Audience", "Architects");
+
+// 4. Model
+m.purpose = "Testing properties";
+m.prop("Version", "1.0");
+
+// 5. Order
+var order = byName(m, "business-object", "Order");
+order.documentation = "temp";
+order.documentation = "";
+
+// 6. Buyer
+var buyer = byName(m, "business-role", "Buyer");
+buyer.name = "";
+
+// 7. Sales
+var sales = byName(m, "capability", "Sales");
+sales.prop("A", "1");
+sales.prop("B", "2");
+sales.prop("C", "3");
+sales.removeProp("B");
+
+// In-process read-back (diagnostic only; the saved file is the proof).
+console.log("customer keys=" + customer.prop() + " Owner(all)=" + customer.prop("Owner", true)
+  + " ''=" + customer.prop(""));
+console.log("order doc=[" + order.documentation + "] buyer name=[" + buyer.name + "]");
+console.log("sales keys=" + sales.prop() + " model purpose=[" + m.purpose + "]");
+
+m.save(target);
+console.log("saved " + target);
+console.log("=== done ===");

@@ -43,6 +43,11 @@ pub struct RenderNode {
 pub struct RenderConnection {
     pub id: String,
     pub kind: String,
+    /// Source and target diagram object ids.
+    pub source_id: String,
+    pub target_id: String,
+    /// Number of stored bendpoints (`points` = anchor, bendpoints…, anchor).
+    pub bendpoints: usize,
     pub relationship_kind: Option<String>,
     pub relationship_id: Option<String>,
     pub name: String,
@@ -73,8 +78,9 @@ struct Rect {
 }
 
 impl Rect {
+    /// Draw2d `Rectangle.getCenter()`: integer division, as Archi's anchor reference point.
     fn center(&self) -> (f64, f64) {
-        (self.x + self.w / 2.0, self.y + self.h / 2.0)
+        (self.x + (self.w / 2.0).floor(), self.y + (self.h / 2.0).floor())
     }
 
     /// Point where the line from the centre towards `toward` leaves the rectangle.
@@ -96,7 +102,25 @@ fn attr(c: &Common, key: &str) -> Option<String> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
 }
 
+/// Temporary geometry change of one diagram object while it is dragged: offset and size change,
+/// in view coordinates. Nested objects move with it.
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
+pub struct Preview {
+    pub dx: f64,
+    pub dy: f64,
+    #[serde(default)]
+    pub dw: f64,
+    #[serde(default)]
+    pub dh: f64,
+}
+
 pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
+    render_view_preview(model, diagram, &HashMap::new())
+}
+
+/// As [`render_view`], with some objects moved/resized (live drag feedback: connections follow
+/// the dragged figures as in Archi, the model is not changed).
+pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
     let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
     let rel_kinds: HashMap<&str, &Relationship> =
         model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
@@ -111,6 +135,7 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
         origin: (f64, f64),
         depth: u32,
         elements: &HashMap<&str, &Element>,
+        preview: &HashMap<String, Preview>,
         nodes: &mut Vec<RenderNode>,
         rects: &mut HashMap<String, Rect>,
         pending: &mut Vec<&'a Connection>,
@@ -118,12 +143,21 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
         for o in objs {
             let b = o.bounds.unwrap_or_default();
             let (dw, dh) = DEFAULT_FIGURE_SIZE;
-            let rect = Rect {
+            let mut rect = Rect {
                 x: origin.0 + b.x as f64,
                 y: origin.1 + b.y as f64,
                 w: if b.width < 0 { dw } else { b.width } as f64,
                 h: if b.height < 0 { dh } else { b.height } as f64,
             };
+            if let Some(p) = preview.get(&o.common.id) {
+                // Same minimum size as the resize handle (20 x 15).
+                rect = Rect {
+                    x: rect.x + p.dx,
+                    y: rect.y + p.dy,
+                    w: if p.dw != 0.0 { (rect.w + p.dw).max(20.0) } else { rect.w },
+                    h: if p.dh != 0.0 { (rect.h + p.dh).max(15.0) } else { rect.h },
+                };
+            }
             let element = o.archimate_element.as_deref().and_then(|id| elements.get(id));
             let name = o
                 .common
@@ -154,10 +188,10 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
-            walk(&o.children, Some(o.common.id.as_str()), (rect.x, rect.y), depth + 1, elements, nodes, rects, pending);
+            walk(&o.children, Some(o.common.id.as_str()), (rect.x, rect.y), depth + 1, elements, preview, nodes, rects, pending);
         }
     }
-    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &mut nodes, &mut rects, &mut pending);
+    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, preview, &mut nodes, &mut rects, &mut pending);
 
     // Archi hides connections between an object and its direct parent (nesting already shows the
     // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
@@ -207,6 +241,9 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
             Some(RenderConnection {
                 id: c.common.id.clone(),
                 kind: c.kind.clone(),
+                source_id: c.source.clone(),
+                target_id: c.target.clone(),
+                bendpoints: c.bendpoints.len(),
                 relationship_kind: rel.map(|r| r.kind.clone()),
                 relationship_id: c.archimate_relationship.clone(),
                 name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),

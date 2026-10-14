@@ -237,8 +237,17 @@ fn write_item(item: &Item) -> Node {
                 n.set_attr("viewpoint", vp.clone());
             }
             write_common_children(&mut n, &d.common);
+            // EMF order for DiagramModel: features, then `child*` (DiagramModelContainer), then
+            // documentation and properties (Documentable, Properties come later in the supertype
+            // list). Confirmed by tests/fixtures/expected/properties-edits.archimate.
+            let (doc_props, rest): (Vec<Node>, Vec<Node>) =
+                std::mem::take(&mut n.children).into_iter().partition(|c| c.name == "documentation" || c.name == "property");
+            let (features, other): (Vec<Node>, Vec<Node>) = rest.into_iter().partition(|c| c.name == "feature");
             let targets = target_connections(&d.children);
+            n.children = features;
             n.children.extend(d.children.iter().map(|o| write_object(o, &targets)));
+            n.children.extend(doc_props);
+            n.children.extend(other);
             n
         }
         Item::Other(node) => node.clone(),

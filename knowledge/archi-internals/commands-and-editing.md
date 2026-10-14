@@ -301,5 +301,20 @@ Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
   compares XML trees (Beam's new ids mapped onto Archi's). A Beam-written nested model loads in Archi
   (`tests/probe-nesting.ajs`).
 - Archi preferences are fixed at their defaults (no reverse types, all 11 types nested).
-- Not yet: reconnect (and its propagation to other views), bendpoint editing,
-  views/folders/notes/groups creation, properties.
+- Not yet: reconnect (and its propagation to other views), views/folders/notes/groups creation.
+
+### Properties, documentation, purpose, bendpoints, appearance in Beam (`crates/archimate-core/src/edit.rs`)
+- Ops `SetDocumentation`, `SetProperties` (whole list; Archi's New/Remove/Move/Set Property
+  commands each change one entry, the resulting list is the same), `SetPurpose`, `SetBendpoints`,
+  `SetAttr` (extra attribute, e.g. `fillColor`). Undo labels follow Archi's messages ("New
+  Property", "Remove Property", "Set Property Name", "Set Property Value", "Move Property",
+  "Create Bendpoint", "Move Bendpoint", "Remove Bendpoint").
+- An empty string is stored as unset (EMF does not write `""` defaults): name, documentation,
+  purpose, property key and value. Oracle: `tests/build-fixture-properties.ajs` →
+  `tests/fixtures/expected/properties-edits.archimate`, checked by `tests/properties_oracle.rs`
+  (incl. duplicate keys, empty key, undo/redo back to the original file).
+- Bendpoints from an absolute point P: `start = P - a1`, `end = P - a2` with integer centres
+  (diagram-model.md §6); the renderer uses the same integer centres, so a bendpoint lands where it
+  was dropped (unit test, not oracle-checked against Archi's GUI policy).
+- Appearance: element figures get no line colour in the UI (Archi's default preference derives
+  element line colours from the fill and ignores the attribute).

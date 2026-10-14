@@ -27,6 +27,11 @@ export interface RenderNode {
 export interface RenderConnection {
   id: string;
   kind: string;
+  /** Source / target diagram object ids. */
+  source_id: string;
+  target_id: string;
+  /** Stored bendpoints: `points` = source anchor, bendpoints…, target anchor. */
+  bendpoints: number;
   relationship_kind: string | null;
   relationship_id: string | null;
   name: string;
@@ -340,6 +345,23 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   if (sel.length === 1) {
     const n = sel[0];
     svg.appendChild(el("rect", { class: "handle", x: n.x + n.width - HANDLE / 2, y: n.y + n.height - HANDLE / 2, width: HANDLE, height: HANDLE, "data-handle": n.id }));
+  }
+
+  // Bendpoint handles on a single selected connection (GEF ManualBendpointEditPolicy): squares on
+  // the bendpoints (drag = move), small circles on segment midpoints (drag = new bendpoint there).
+  const selConns = view.connections.filter((c) => selected.has(c.id));
+  if (selConns.length === 1 && selected.size === 1) {
+    const c = selConns[0];
+    const pts = c.points;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[i + 1];
+      if (Math.hypot(x2 - x1, y2 - y1) < 16) continue;
+      svg.appendChild(el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: 3.5, "data-bend-new": c.id, "data-index": i }));
+    }
+    for (let i = 1; i < pts.length - 1; i++) {
+      svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5), y: fmt(pts[i][1] - 3.5), width: 7, height: 7, "data-bend": c.id, "data-index": i - 1 }));
+    }
   }
   return svg;
 }

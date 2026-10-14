@@ -115,6 +115,10 @@ $(model).first().id === model.id   // true -> beide Wege erkennen den Modellknot
 el.specialization              // lesen; setzen mit String ODER null (leeren = null!)
 el.prop()                      // Array aller Property-Keys
 el.prop(key) / el.prop(key,String(val)) / el.removeProp(key)
+// prop(k,v) aktualisiert JEDEN vorhandenen Key k; Duplikat anhaengen: el.prop(k, v, true)
+// alle Werte eines Keys: el.prop(k, true) -> Liste. Leerer Key "" geht (nur null wird ignoriert).
+// Leere Strings (Key, Value, name, documentation, purpose) schreibt Archi NICHT ins XML
+// (EMF-Default ""), verifiziert 1.12.0 headless, tests/build-fixture-properties.ajs
 rel.source  rel.target         // lesbar UND setzbar
 rel.type = "association-relationship"   // Typ setzbar (Vorsicht: Zwischenzustände invalide)
 $(el).rels() / .outRels(type) / .inRels(type)   // Beziehungen
@@ -158,6 +162,8 @@ var e = m.createElement("application-component", "CRM");
 e.specialization = "My-Application";         // … DANN zuweisen (sonst "doesn't exist. Create it first")
 m.createRelationship(type, name, src, tgt);
 $(m).find("element") / $(m).find("relationship")   // (zählt mit View auch Diagramm-Objekte mit!)
+// gilt auch fuer Typ-Selektoren: $(m).find("business-actor") liefert Concept + Diagramm-Objekte.
+// Eindeutig: o.concept (bei einem Concept = es selbst) nehmen und nach id deduplizieren.
 m.save("C:\\pfad\\modell.archimate");        // (in tests/.. via __DIR__ + "/models/..")
 ```
 > ⚠️ **Die Proxy-API erzwingt ArchiMate-Validität.** `createRelationship(...)` UND der

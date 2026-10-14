@@ -18,21 +18,56 @@
       <span id="status"></span>
     </header>
     <main>
-      <aside id="tree"></aside>
+      <aside id="sidebar">
+        <div class="search">
+          <div class="search-row">
+            <input id="search" type="search" placeholder="Search name, documentation, properties…" autocomplete="off" />
+            <button id="filter-toggle" title="Filter options" aria-expanded="false">Filter</button>
+          </div>
+          <div id="filter" class="filter" hidden>
+            <label><input type="checkbox" id="f-name" checked /> Name</label>
+            <label><input type="checkbox" id="f-doc" checked /> Documentation</label>
+            <label><input type="checkbox" id="f-prop" checked /> Property values</label>
+            <label class="wide">Show
+              <select id="f-scope">
+                <option value="all">Everything</option>
+                <option value="elements">Elements</option>
+                <option value="relationships">Relationships</option>
+                <option value="views">Views</option>
+                <optgroup label="Layer">
+                  <option value="strategy">Strategy</option>
+                  <option value="business">Business</option>
+                  <option value="application">Application</option>
+                  <option value="technology">Technology &amp; Physical</option>
+                  <option value="motivation">Motivation</option>
+                  <option value="implementation_migration">Implementation &amp; Migration</option>
+                  <option value="other">Other</option>
+                </optgroup>
+              </select>
+            </label>
+            <label class="wide">Property
+              <select id="f-key"><option value="">(any)</option></select>
+            </label>
+            <button id="f-clear" class="link">Clear filter</button>
+          </div>
+        </div>
+        <div id="results" hidden></div>
+        <div id="tree"></div>
+      </aside>
       <div id="workspace">
         <div class="toolbar">
           <button id="tool-select" class="active" title="Select, move, resize (Esc)">Select</button>
           <button id="tool-connect" title="Click a source, then a target: only relationships Archi allows are offered">Connect</button>
-          <select id="palette" title="Pick a type, then click on the view to place it (inside another element to nest)">
-            <option value="">+ Add element…</option>
-          </select>
           <span class="sep"></span>
           <button id="delete-view" disabled title="Delete from view (Del)">Delete from view</button>
           <button id="delete-model" disabled title="Delete from model, with relationships and all view references (Shift+Del)">Delete from model</button>
           <span id="hint" class="hint"></span>
         </div>
         <section id="canvas"><p class="hint">Open an Archi model to start.</p></section>
+        <div id="inspector-resize" title="Drag to resize"></div>
+        <section id="inspector"><p class="hint">Nothing selected.</p></section>
       </div>
+      <aside id="palette" aria-label="Palette"></aside>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

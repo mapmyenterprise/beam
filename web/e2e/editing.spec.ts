@@ -59,7 +59,7 @@ test("renders the sample model", async ({ page }) => {
 
 test("create an element from the palette, then undo and redo", async ({ page }) => {
   await loadSample(page);
-  await page.selectOption("#palette", "BusinessService");
+  await page.click(`#palette .palette-item[data-kind="BusinessService"]`);
   await expect(page.locator("#hint")).toContainText("Click on the view to place a Business Service");
   await clickView(page, 900, 120);
 
@@ -80,7 +80,7 @@ test("create an element from the palette, then undo and redo", async ({ page }) 
 test("nest a new element by clicking inside a container", async ({ page }) => {
   await loadSample(page);
   const server = await box(page, "App Server");
-  await page.selectOption("#palette", "Device");
+  await page.click(`#palette .palette-item[data-kind="Device"]`);
   await page.mouse.click(server.x + 30, server.y + server.height - 50);
   // Nesting into an element asks for a relationship (ARM); decline it here, see nesting.spec.ts.
   await page.locator("dialog.nest-dialog").getByRole("button", { name: "None" }).click();
@@ -144,7 +144,7 @@ test("connect offers only the relationship types Archi allows", async ({ page })
   await page.keyboard.press("Escape");
 
   // Create Place Order -> new Business Service as Realization.
-  await page.selectOption("#palette", "BusinessService");
+  await page.click(`#palette .palette-item[data-kind="BusinessService"]`);
   await clickView(page, 900, 120);
   await page.click("#tool-connect");
   await node(page, "Place Order").click();
@@ -231,7 +231,7 @@ test("invalid relationships in a loaded file are listed and drawn red", async ({
 
 test("save downloads the edited model and clears the unsaved marker", async ({ page }) => {
   await loadSample(page);
-  await page.selectOption("#palette", "Goal");
+  await page.click(`#palette .palette-item[data-kind="Goal"]`);
   await clickView(page, 900, 120);
   await expect(page).toHaveTitle(/^• /);
 

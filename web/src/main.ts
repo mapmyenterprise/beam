@@ -1,6 +1,9 @@
 import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
-import { renderSvg, type RenderNode, type RenderView } from "./render";
+import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
+import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
+import { defaultFill, figureFor } from "./notation";
+import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
 interface TreeNode {
   id: string;
@@ -10,6 +13,7 @@ interface TreeNode {
 }
 
 interface Summary {
+  id: string;
   name: string;
   version: string | null;
   elements: number;
@@ -36,6 +40,14 @@ interface Created {
   diagram: string;
 }
 
+interface Hit {
+  id: string;
+  name: string;
+  kind: string;
+  matched: "" | "name" | "documentation" | "property";
+  detail: string;
+}
+
 type Tool = { mode: "select" } | { mode: "create"; kind: string } | { mode: "connect"; source: string | null };
 
 interface NestOption {
@@ -46,27 +58,45 @@ interface NestOption {
 type Drag =
   /** `moving`: the dragged objects and everything nested in them (never a drop target). */
   | { type: "move"; ids: string[]; moving: Set<string>; x0: number; y0: number; dx: number; dy: number }
-  | { type: "resize"; id: string; x0: number; y0: number; dx: number; dy: number };
+  | { type: "resize"; id: string; x0: number; y0: number; dx: number; dy: number }
+  /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
+  | { type: "bend"; conn: string; index: number; insert: boolean; x0: number; y0: number; dx: number; dy: number };
+
+interface MenuItem {
+  label: string;
+  action?: () => void;
+  disabled?: boolean;
+  hint?: string;
+}
+type MenuEntry = MenuItem | "-";
+
+const ELEMENT_MIME = "application/x-beam-element";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $("status");
 const hint = $("hint");
 const treeEl = $("tree");
+const resultsEl = $("results");
 const canvas = $("canvas");
+const inspectorEl = $("inspector");
+const paletteEl = $("palette");
+const searchEl = $<HTMLInputElement>("search");
 const saveBtn = $<HTMLButtonElement>("save");
 const undoBtn = $<HTMLButtonElement>("undo");
 const redoBtn = $<HTMLButtonElement>("redo");
 const deleteViewBtn = $<HTMLButtonElement>("delete-view");
 const deleteModelBtn = $<HTMLButtonElement>("delete-model");
-const palette = $<HTMLSelectElement>("palette");
 
 let model: ArchiModel | null = null;
+let modelId: string | null = null;
 let fileName = "model.archimate";
 let viewId: string | null = null;
 let view: RenderView | null = null;
 let issues: Issue[] = [];
 let invalid = new Set<string>();
 let selection = new Set<string>();
+/** Object shown in the inspector (concept, view, model, folder or diagram object id). */
+let inspected: string | null = null;
 let tool: Tool = { mode: "select" };
 let drag: Drag | null = null;
 
@@ -79,17 +109,6 @@ const REASON_TEXT: Record<string, string> = {
   "junction-mixed-types": "mixed relationship types on a junction",
 };
 
-const FOLDER_LABEL: Record<string, string> = {
-  strategy: "Strategy",
-  business: "Business",
-  application: "Application",
-  technology: "Technology & Physical",
-  motivation: "Motivation",
-  implementation_migration: "Implementation & Migration",
-  other: "Other",
-};
-
-const label = (kind: string) => kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 const isElementKind = (kind: string) => kind !== "folder" && kind !== "view" && !kind.endsWith("Relationship");
 
 // ───────────────────────── rendering ─────────────────────────
@@ -98,21 +117,23 @@ function nodeById(id: string | null): RenderNode | undefined {
   return id === null ? undefined : view?.nodes.find((n) => n.id === id);
 }
 
+function svgFor(v: RenderView) {
+  return renderSvg(v, {
+    invalid,
+    selected: selection,
+    connectSource: tool.mode === "connect" ? tool.source : null,
+    minWidth: canvas.clientWidth,
+    minHeight: canvas.clientHeight,
+  });
+}
+
 function draw() {
   if (!model || !viewId) return;
   view = model.renderView(viewId) as RenderView;
   // Drop selected ids that no longer exist (after undo/delete).
   const ids = new Set([...view.nodes.map((n) => n.id), ...view.connections.map((c) => c.id)]);
   selection = new Set([...selection].filter((id) => ids.has(id)));
-  canvas.replaceChildren(
-    renderSvg(view, {
-      invalid,
-      selected: selection,
-      connectSource: tool.mode === "connect" ? tool.source : null,
-      minWidth: canvas.clientWidth,
-      minHeight: canvas.clientHeight,
-    }),
-  );
+  canvas.replaceChildren(svgFor(view));
   treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === viewId));
   updateButtons();
 }
@@ -140,12 +161,38 @@ function buildProblems() {
     const div = document.createElement("div");
     div.className = "problem";
     div.textContent = `${label(i.relationship_kind)}: ${i.source_name} → ${i.target_name}`;
+    div.dataset.id = i.relationship_id;
+    div.addEventListener("click", () => inspect(i.relationship_id));
     const why = document.createElement("small");
     why.textContent = REASON_TEXT[i.reason] ?? i.reason;
     div.appendChild(why);
     d.appendChild(div);
   }
   treeEl.appendChild(d);
+}
+
+/** One row in the model tree or the search results: icon + name, click inspects, views open. */
+function itemRow(id: string, name: string, kind: string): HTMLDivElement {
+  const div = document.createElement("div");
+  div.className = kind === "view" ? "item view" : invalid.has(id) ? "item invalid" : "item";
+  div.dataset.id = id;
+  div.dataset.kind = kind;
+  div.title = label(kind);
+  if (isElementKind(kind)) div.appendChild(elementIcon(kind));
+  const text = document.createElement("span");
+  text.className = "name";
+  text.textContent = name || `(${label(kind)})`;
+  div.appendChild(text);
+  div.addEventListener("click", () => {
+    if (kind === "view") openView(id);
+    else selectOnView(id);
+    inspect(id);
+  });
+  if (isElementKind(kind)) {
+    div.draggable = true;
+    div.addEventListener("dragstart", (e) => e.dataTransfer?.setData(ELEMENT_MIME, id));
+  }
+  return div;
 }
 
 function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, firstView: { id?: string }) {
@@ -156,49 +203,255 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, fi
       d.open = open.has(n.id) || (open.size === 0 && nodes.length < 12);
       const s = document.createElement("summary");
       s.textContent = `${n.name} (${n.children.length})`;
+      s.dataset.id = n.id;
+      s.addEventListener("click", () => inspect(n.id));
       d.appendChild(s);
       buildTree(n.children, d, open, firstView);
       parent.appendChild(d);
     } else {
-      const div = document.createElement("div");
-      div.className = n.kind === "view" ? "item view" : invalid.has(n.id) ? "item invalid" : "item";
-      div.textContent = n.name || `(${label(n.kind)})`;
-      div.title = label(n.kind);
-      div.dataset.id = n.id;
-      if (n.kind === "view") {
-        firstView.id ??= n.id;
-        div.addEventListener("click", () => {
-          viewId = n.id;
-          selection.clear();
-          draw();
-        });
-      } else if (isElementKind(n.kind)) {
-        div.draggable = true;
-        div.addEventListener("dragstart", (e) => e.dataTransfer?.setData("application/x-beam-element", n.id));
-      }
-      parent.appendChild(div);
+      if (n.kind === "view") firstView.id ??= n.id;
+      parent.appendChild(itemRow(n.id, n.name, n.kind));
     }
   }
 }
 
-/** Re-read everything from the model after a change (tree, problems, status, view). */
+function markInspectedInTree() {
+  document.querySelectorAll("#sidebar .selected").forEach((e) => e.classList.remove("selected"));
+  if (inspected) document.querySelectorAll(`#sidebar [data-id="${inspected}"]`).forEach((e) => e.classList.add("selected"));
+}
+
+/** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
+function revealInTree(id: string) {
+  clearSearch();
+  const row = treeEl.querySelector<HTMLElement>(`.item[data-id="${id}"]`);
+  if (!row) return;
+  for (let d = row.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  row.scrollIntoView({ block: "nearest" });
+  inspect(id);
+}
+
+/** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
 function refresh() {
   if (!model) return;
   const s = model.summary() as Summary;
+  modelId = s.id;
   issues = model.validate() as Issue[];
   invalid = new Set(issues.map((i) => i.relationship_id));
   status.textContent =
     `${s.name} — ${s.elements} elements, ${s.relationships} relationships, ${s.views} views` +
     (issues.length ? ` — ⚠ ${issues.length} invalid relationship${issues.length === 1 ? "" : "s"}` : "");
   const open = new Set([...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")].filter((d) => d.open).map((d) => d.dataset.id!));
+  const scroll = treeEl.parentElement!.scrollTop;
   treeEl.replaceChildren();
+  const root = document.createElement("div");
+  root.className = "item model";
+  root.dataset.id = s.id;
+  root.textContent = s.name || "(unnamed model)";
+  root.title = "Model";
+  root.addEventListener("click", () => inspect(s.id));
+  treeEl.appendChild(root);
   buildProblems();
   const firstView: { id?: string } = {};
   buildTree(model.tree() as TreeNode[], treeEl, open, firstView);
+  fitIcons(treeEl);
+  treeEl.parentElement!.scrollTop = scroll;
   viewId ??= firstView.id ?? null;
   if (viewId) draw();
   else canvas.replaceChildren();
+  updatePropertyKeys();
+  runSearch();
+  showInspector();
   updateButtons();
+}
+
+// ───────────────────────── inspector ─────────────────────────
+
+function inspect(id: string | null) {
+  inspected = id;
+  showInspector();
+}
+
+function showInspector() {
+  if (!model) return;
+  let info: Inspection | null = null;
+  for (const id of [inspected, viewId, modelId]) {
+    if (!id) continue;
+    try {
+      info = model.inspect(id) as Inspection;
+      inspected = id;
+      break;
+    } catch {
+      // Gone (deleted or undone): fall back to the view, then the model.
+    }
+  }
+  const look = info ? appearanceOf(info.id) : null;
+  renderInspector(inspectorEl, info, propertyKeys, {
+    appearance: (key, value) => look && edit((m) => m.setAppearance(look.ids, key, value ?? undefined)),
+    clearBendpoints: () => look && edit((m) => m.clearBendpoints(look.ids[0])),
+    rename: (name) => edit((m) => m.rename(info!.id, name)),
+    documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
+    purpose: (text) => edit((m) => m.setPurpose(text)),
+    addProperty: (index) => edit((m) => m.addProperty(info!.id, index ?? undefined, "", "")),
+    removeProperty: (i) => edit((m) => m.removeProperties(info!.id, new Uint32Array([i]))),
+    setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
+    setValue: (i, value) => edit((m) => m.setPropertyValue(info!.id, i, value)),
+    moveProperty: (from, to) => edit((m) => m.moveProperty(info!.id, from, to)),
+    open: (ref: Ref) => {
+      if (ref.kind === "view") openView(ref.id);
+      else selectOnView(ref.id);
+      inspect(ref.id);
+    },
+  }, look);
+  markInspectedInTree();
+}
+
+/**
+ * Appearance section for the canvas selection, when the inspector shows what is selected (the
+ * figures, or the concept behind them). All selected figures must be of one kind (objects or
+ * connections); the first one's values are shown.
+ */
+function appearanceOf(shownId: string): Appearance | null {
+  if (!view || selection.size === 0) return null;
+  const nodes = view.nodes.filter((n) => selection.has(n.id));
+  const conns = view.connections.filter((c) => selection.has(c.id));
+  const first = nodes[0] ?? conns[0];
+  const firstConcept = nodes[0]?.element_id ?? conns[0]?.relationship_id ?? first?.id;
+  if (!first || (nodes.length && conns.length) || (shownId !== firstConcept && shownId !== first.id)) return null;
+  if (conns.length) {
+    const c = conns[0];
+    return {
+      ids: conns.map((c) => c.id),
+      target: "connection",
+      objectKind: c.kind,
+      elementKind: null,
+      fill: null,
+      defaultFill: "#ffffff",
+      line: c.line_color,
+      font: null,
+      align: null,
+      defaultAlign: 2,
+      position: null,
+      figureType: 0,
+      hasType1: false,
+      bendpoints: c.bendpoints,
+    };
+  }
+  const n = nodes[0];
+  const leftByDefault = n.kind === "Group" || n.kind === "Note" || n.element_kind === "Grouping";
+  return {
+    ids: nodes.map((n) => n.id),
+    target: "node",
+    objectKind: n.kind,
+    elementKind: n.element_kind,
+    fill: n.fill_color,
+    defaultFill: defaultFill(n.element_kind, n.kind),
+    line: n.line_color,
+    font: n.font_color,
+    align: n.text_alignment,
+    defaultAlign: leftByDefault ? 1 : 2,
+    position: n.text_position,
+    figureType: n.figure_type,
+    hasType1: !!n.element_kind && figureFor(n.element_kind).body1 !== undefined,
+    bendpoints: 0,
+  };
+}
+
+/** What a canvas selection shows in the inspector: the concept behind a figure, else the figure; nothing = the view. */
+function inspectSelection() {
+  const first = [...selection][0];
+  if (!first || !view) return inspect(viewId);
+  const n = view.nodes.find((n) => n.id === first);
+  const c = view.connections.find((c) => c.id === first);
+  inspect(n?.element_id ?? c?.relationship_id ?? first);
+}
+
+function select(ids: string[]) {
+  selection = new Set(ids);
+  inspectSelection();
+  draw();
+}
+
+/** Select the figures of a concept on the current view, if it is shown there. */
+function selectOnView(conceptId: string) {
+  if (!view) return;
+  const ids = [
+    ...view.nodes.filter((n) => n.element_id === conceptId).map((n) => n.id),
+    ...view.connections.filter((c) => c.relationship_id === conceptId).map((c) => c.id),
+  ];
+  selection = new Set(ids);
+  draw();
+  const first = ids.length ? canvas.querySelector(`g.node[data-id="${ids[0]}"]`) : null;
+  first?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function openView(id: string) {
+  if (viewId !== id) {
+    viewId = id;
+    selection.clear();
+  }
+  draw();
+}
+
+// ───────────────────────── search & filter ─────────────────────────
+
+let propertyKeys: string[] = [];
+const keySelect = $<HTMLSelectElement>("f-key");
+const scopeSelect = $<HTMLSelectElement>("f-scope");
+const checks = { name: $<HTMLInputElement>("f-name"), doc: $<HTMLInputElement>("f-doc"), prop: $<HTMLInputElement>("f-prop") };
+
+function updatePropertyKeys() {
+  if (!model) return;
+  propertyKeys = model.propertyKeys() as string[];
+  const current = keySelect.value;
+  keySelect.replaceChildren(new Option("(any)", ""), ...propertyKeys.map((k) => new Option(k || "(blank)", k)));
+  keySelect.value = propertyKeys.includes(current) ? current : "";
+}
+
+function filterActive() {
+  return searchEl.value.trim() !== "" || keySelect.value !== "" || scopeSelect.value !== "all";
+}
+
+function runSearch() {
+  const active = !!model && filterActive();
+  resultsEl.hidden = !active;
+  treeEl.hidden = active;
+  $("filter-toggle").classList.toggle("on", keySelect.value !== "" || scopeSelect.value !== "all");
+  if (!active) return;
+  const hits = model!.search({
+    text: searchEl.value,
+    in_name: checks.name.checked,
+    in_documentation: checks.doc.checked,
+    in_properties: checks.prop.checked,
+    property_key: keySelect.value || null,
+    scope: scopeSelect.value,
+  }) as Hit[];
+  const head = document.createElement("div");
+  head.className = "results-head";
+  head.textContent = `${hits.length} result${hits.length === 1 ? "" : "s"}`;
+  resultsEl.replaceChildren(head);
+  for (const hit of hits) {
+    const row = itemRow(hit.id, hit.name, hit.kind);
+    const kind = document.createElement("small");
+    kind.className = "kind";
+    kind.textContent = hit.kind === "view" ? "View" : label(hit.kind);
+    row.appendChild(kind);
+    if (hit.detail) {
+      const detail = document.createElement("small");
+      detail.className = "detail";
+      detail.textContent = hit.detail;
+      row.appendChild(detail);
+    }
+    resultsEl.appendChild(row);
+  }
+  fitIcons(resultsEl);
+  markInspectedInTree();
+}
+
+function clearSearch() {
+  searchEl.value = "";
+  keySelect.value = "";
+  scopeSelect.value = "all";
+  runSearch();
 }
 
 // ───────────────────────── editing helpers ─────────────────────────
@@ -210,6 +463,7 @@ function describeError(e: unknown): string {
     if (err.error === "not-allowed") return `Archi doesn't allow that: ${REASON_TEXT[err.violation?.reason] ?? err.violation?.reason}`;
     if (err.error === "not-found") return `Not found: ${err.id}`;
     if (err.error === "missing-folder") return `The model has no "${err.folder}" folder`;
+    if (err.error === "empty") return "";
     return err.error;
   } catch {
     return msg;
@@ -234,7 +488,7 @@ function setTool(t: Tool) {
   tool = t;
   $("tool-select").classList.toggle("active", t.mode === "select");
   $("tool-connect").classList.toggle("active", t.mode === "connect");
-  if (t.mode !== "create") palette.value = "";
+  markPalette(paletteEl, t.mode === "create" ? t.kind : null);
   canvas.classList.toggle("tool-create", t.mode === "create");
   canvas.classList.toggle("tool-connect", t.mode === "connect");
   hint.textContent =
@@ -263,8 +517,7 @@ function deleteFromView() {
   edit((m) => m.deleteFromView(viewId!, ids));
 }
 
-function deleteFromModel() {
-  const concepts = selectedConcepts();
+function deleteFromModel(concepts = selectedConcepts()) {
   if (concepts.length === 0) return;
   const ok = confirm(
     `Delete ${concepts.length} concept${concepts.length === 1 ? "" : "s"} from the model?\n\n` +
@@ -382,6 +635,17 @@ function relative(p: { x: number; y: number }, parent: RenderNode | undefined) {
   return { x: Math.round(p.x - (parent?.x ?? 0)), y: Math.round(p.y - (parent?.y ?? 0)) };
 }
 
+/** Palette create (click with the create tool, or drag from the palette) at a view point. */
+function createAt(kind: string, p: { x: number; y: number }) {
+  const parent = containerAt(p);
+  const at = relative(p, parent);
+  const name = kind === "Junction" ? "" : label(kind);
+  void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
+    const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, name, at.x, at.y, relation) as Created);
+    if (created) select([created.diagram]);
+  });
+}
+
 function descendantsOf(ids: Set<string>): Set<string> {
   const out = new Set(ids);
   let grew = true;
@@ -421,6 +685,44 @@ function closeMenu() {
   menu = null;
 }
 
+/** Popup menu at a screen position, kept inside the window. */
+function showMenu(x: number, y: number, title: string | null, entries: MenuEntry[]) {
+  closeMenu();
+  menu = document.createElement("div");
+  menu.className = "menu";
+  menu.setAttribute("role", "menu");
+  if (title) {
+    const t = document.createElement("div");
+    t.className = "title";
+    t.textContent = title;
+    menu.appendChild(t);
+  }
+  for (const e of entries) {
+    if (e === "-") {
+      menu.appendChild(Object.assign(document.createElement("hr"), {}));
+      continue;
+    }
+    const b = document.createElement("button");
+    b.setAttribute("role", "menuitem");
+    b.disabled = !!e.disabled;
+    b.textContent = e.label;
+    if (e.hint) {
+      const k = document.createElement("kbd");
+      k.textContent = e.hint;
+      b.appendChild(k);
+    }
+    b.addEventListener("click", () => {
+      closeMenu();
+      e.action?.();
+    });
+    menu.appendChild(b);
+  }
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(x + 2, window.innerWidth - r.width - 4)}px`;
+  menu.style.top = `${Math.min(y + 2, window.innerHeight - r.height - 4)}px`;
+}
+
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
   const source = nodeById(sourceId)!;
   const target = nodeById(targetId)!;
@@ -435,32 +737,108 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
     draw();
     return;
   }
-  closeMenu();
-  menu = document.createElement("div");
-  menu.className = "menu";
-  menu.style.left = `${ev.clientX + 4}px`;
-  menu.style.top = `${ev.clientY + 4}px`;
-  const title = document.createElement("div");
-  title.className = "title";
-  title.textContent = `${source.name} → ${target.name}`;
-  menu.appendChild(title);
-  for (const kind of kinds) {
-    const b = document.createElement("button");
-    b.textContent = label(kind);
-    b.addEventListener("click", () => {
-      closeMenu();
-      tool = { mode: "connect", source: null };
-      const created = edit((m) => m.createConnection(viewId!, sourceId, targetId, kind) as Created);
-      if (created) {
-        selection = new Set([created.diagram]);
-        draw();
-      }
-      hint.textContent = "Click the source element (Esc to stop connecting)";
-    });
-    menu.appendChild(b);
-  }
-  document.body.appendChild(menu);
+  showMenu(
+    ev.clientX,
+    ev.clientY,
+    `${source.name} → ${target.name}`,
+    kinds.map((kind) => ({
+      label: label(kind),
+      action: () => {
+        tool = { mode: "connect", source: null };
+        const created = edit((m) => m.createConnection(viewId!, sourceId, targetId, kind) as Created);
+        if (created) select([created.diagram]);
+        hint.textContent = "Click the source element (Esc to stop connecting)";
+      },
+    })),
+  );
 }
+
+function undoRedoEntries(): MenuEntry[] {
+  const h = model ? (model.history() as History) : null;
+  return [
+    { label: h?.undo ? `Undo ${h.undo}` : "Undo", action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
+    { label: h?.redo ? `Redo ${h.redo}` : "Redo", action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
+  ];
+}
+
+/** Focus the inspector's name field (context menu "Properties"). */
+function focusInspector() {
+  inspectorEl.querySelector<HTMLInputElement>('[data-field="name"], textarea, input')?.focus();
+}
+
+canvas.addEventListener("contextmenu", (ev) => {
+  if (!model || !viewId || !view) return;
+  ev.preventDefault();
+  const target = ev.target as Element;
+  const nodeId = target.closest("g.node")?.getAttribute("data-id") ?? null;
+  const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
+  const hitId = nodeId ?? connId;
+  if (tool.mode !== "select") setTool({ mode: "select" });
+
+  const bend = target.closest("[data-bend]");
+  if (bend) {
+    const conn = bend.getAttribute("data-bend")!;
+    const index = Number(bend.getAttribute("data-index"));
+    showMenu(ev.clientX, ev.clientY, null, [
+      { label: "Remove Bendpoint", action: () => edit((m) => m.deleteBendpoint(conn, index)) },
+      { label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn)) },
+    ]);
+    return;
+  }
+
+  if (!hitId) {
+    select([]);
+    showMenu(ev.clientX, ev.clientY, null, [
+      { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
+      { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
+      "-",
+      ...undoRedoEntries(),
+    ]);
+    return;
+  }
+  if (!selection.has(hitId)) select([hitId]);
+  const n = nodeById(nodeId);
+  const conn = view.connections.find((c) => c.id === connId);
+  const concept = n?.element_id ?? conn?.relationship_id ?? null;
+  const many = selection.size > 1;
+  showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
+    { label: "Rename…", action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
+    { label: "Properties", action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
+    { label: "Select in Model Tree", action: () => revealInTree(concept!), disabled: many || !concept },
+    "-",
+    {
+      label: "Connect from Here…",
+      action: () => setTool({ mode: "connect", source: n!.id }),
+      disabled: many || !n?.element_id,
+    },
+    ...(conn ? [{ label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
+    "-",
+    { label: "Delete from View", action: deleteFromView, hint: "Del" },
+    { label: "Delete from Model", action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
+    "-",
+    ...undoRedoEntries(),
+  ]);
+});
+
+treeEl.addEventListener("contextmenu", (ev) => {
+  const row = (ev.target as Element).closest<HTMLElement>(".item, summary");
+  if (!model || !row?.dataset.id) return;
+  ev.preventDefault();
+  const id = row.dataset.id;
+  const kind = row.dataset.kind ?? (row.classList.contains("model") ? "model" : "folder");
+  const isConcept = kind !== "view" && kind !== "folder" && kind !== "model";
+  inspect(id);
+  const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  showMenu(ev.clientX, ev.clientY, null, [
+    ...(kind === "view" ? [{ label: "Open View", action: () => openView(id) }] : []),
+    ...(isConcept && view ? [{ label: "Select in View", action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
+    { label: "Rename…", action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
+    { label: "Properties", action: focusInspector },
+    ...(isConcept ? (["-", { label: "Delete from Model", action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    "-",
+    ...undoRedoEntries(),
+  ]);
+});
 
 canvas.addEventListener("pointerdown", (ev) => {
   if (!model || !viewId || !view || ev.button !== 0) return;
@@ -472,18 +850,9 @@ canvas.addEventListener("pointerdown", (ev) => {
   const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
 
   if (tool.mode === "create") {
-    const parent = containerAt(p);
-    const at = relative(p, parent);
     const kind = tool.kind;
-    const name = kind === "Junction" ? "" : label(kind);
     setTool({ mode: "select" });
-    void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
-      const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, name, at.x, at.y, relation) as Created);
-      if (created) {
-        selection = new Set([created.diagram]);
-        draw();
-      }
-    });
+    createAt(kind, p);
     return;
   }
 
@@ -498,7 +867,12 @@ canvas.addEventListener("pointerdown", (ev) => {
     return;
   }
 
-  if (handle) {
+  const bend = target.closest<SVGElement>("[data-bend], [data-bend-new]");
+  if (bend) {
+    const insert = bend.hasAttribute("data-bend-new");
+    const conn = bend.getAttribute(insert ? "data-bend-new" : "data-bend")!;
+    drag = { type: "bend", conn, index: Number(bend.getAttribute("data-index")), insert, x0: p.x, y0: p.y, dx: 0, dy: 0 };
+  } else if (handle) {
     drag = { type: "resize", id: handle, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (nodeId) {
     const now = performance.now();
@@ -511,45 +885,90 @@ canvas.addEventListener("pointerdown", (ev) => {
     if (ev.shiftKey) {
       if (selection.has(nodeId)) selection.delete(nodeId);
       else selection.add(nodeId);
+      select([...selection]);
     } else if (!selection.has(nodeId)) {
-      selection = new Set([nodeId]);
+      select([nodeId]);
+    } else {
+      inspectSelection();
     }
-    draw();
     const ids = topSelected();
     drag = { type: "move", ids, moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (connId) {
-    if (ev.shiftKey) selection.add(connId);
-    else selection = new Set([connId]);
-    draw();
+    select(ev.shiftKey ? [...selection, connId] : [connId]);
   } else {
-    selection.clear();
-    draw();
+    select([]);
   }
   if (drag) canvas.setPointerCapture(ev.pointerId);
 });
+
+let previewFrame = 0;
+
+/**
+ * Live drag feedback: the view is re-rendered by the core with the dragged objects moved or
+ * resized, so connections (and nested objects) follow the pointer as in Archi.
+ */
+function drawPreview(p: { x: number; y: number }) {
+  previewFrame = 0;
+  const d = drag;
+  if (!d || !model || !viewId || !view) return;
+  if (d.type === "bend") {
+    const pts = bendPoints(d);
+    const shown: RenderView = { ...view, connections: view.connections.map((c) => (c.id === d.conn && pts ? { ...c, points: pts } : c)) };
+    canvas.replaceChildren(svgFor(shown));
+    return;
+  }
+  const preview: Record<string, { dx: number; dy: number; dw?: number; dh?: number }> = {};
+  if (d.type === "move") for (const id of d.ids) preview[id] = { dx: d.dx, dy: d.dy };
+  else preview[d.id] = { dx: 0, dy: 0, dw: d.dx, dh: d.dy };
+  const scroll = { left: canvas.scrollLeft, top: canvas.scrollTop };
+  const svg = svgFor(model.renderViewPreview(viewId, preview) as RenderView);
+  canvas.replaceChildren(svg);
+  canvas.scrollLeft = scroll.left;
+  canvas.scrollTop = scroll.top;
+  if (d.type === "move") showNestTarget(svg, nestTarget(d, p));
+}
 
 canvas.addEventListener("pointermove", (ev) => {
   if (!drag) return;
   const p = svgPoint(ev);
   drag.dx = Math.round(p.x - drag.x0);
   drag.dy = Math.round(p.y - drag.y0);
-  const svg = canvas.querySelector("svg")!;
-  if (drag.type === "move") {
-    // Live preview: shift the moved objects, their children and outlines; connections follow on drop.
-    for (const id of drag.moving) {
-      svg.querySelectorAll(`g.node[data-id="${id}"], .selection[data-id="${id}"], [data-handle="${id}"]`).forEach((e) =>
-        e.setAttribute("transform", `translate(${drag!.dx},${drag!.dy})`),
-      );
-    }
-    showNestTarget(svg, nestTarget(drag, p));
-  } else {
-    const n = nodeById(drag.id)!;
-    const outline = svg.querySelector(`.selection[data-id="${drag.id}"]`);
-    outline?.setAttribute("width", String(Math.max(20, n.width + drag.dx) + 4));
-    outline?.setAttribute("height", String(Math.max(15, n.height + drag.dy) + 4));
-    svg.querySelector(`[data-handle="${drag.id}"]`)?.setAttribute("transform", `translate(${drag.dx},${drag.dy})`);
-  }
+  if (!previewFrame) previewFrame = requestAnimationFrame(() => drawPreview(p));
 });
+
+/** GEF ChopboxAnchor: where the line from the figure's centre towards `p` leaves its bounds. */
+function chop(n: RenderNode, p: [number, number]): [number, number] {
+  const cx = n.x + Math.floor(n.width / 2);
+  const cy = n.y + Math.floor(n.height / 2);
+  const dx = p[0] - cx;
+  const dy = p[1] - cy;
+  if (dx === 0 && dy === 0) return [cx, cy];
+  const s = Math.min(dx ? n.width / 2 / Math.abs(dx) : Infinity, dy ? n.height / 2 / Math.abs(dy) : Infinity, 1);
+  return [cx + dx * s, cy + dy * s];
+}
+
+/** The dragged bendpoint's position (absolute, rounded) and the connection's polyline with it. */
+function bendTarget(d: Extract<Drag, { type: "bend" }>): { c: RenderConnection; x: number; y: number } | null {
+  const c = view?.connections.find((c) => c.id === d.conn);
+  if (!c) return null;
+  const pts = c.points;
+  const base = d.insert
+    ? [(pts[d.index][0] + pts[d.index + 1][0]) / 2, (pts[d.index][1] + pts[d.index + 1][1]) / 2]
+    : pts[d.index + 1];
+  return { c, x: Math.round(base[0] + d.dx), y: Math.round(base[1] + d.dy) };
+}
+
+function bendPoints(d: Extract<Drag, { type: "bend" }>): [number, number][] | null {
+  const t = bendTarget(d);
+  const src = nodeById(t?.c.source_id ?? null);
+  const tgt = nodeById(t?.c.target_id ?? null);
+  if (!t || !src || !tgt) return null;
+  const mids = t.c.points.slice(1, -1).map((p) => [p[0], p[1]] as [number, number]);
+  if (d.insert) mids.splice(d.index, 0, [t.x, t.y]);
+  else mids[d.index] = [t.x, t.y];
+  const centre = (n: RenderNode): [number, number] => [n.x + Math.floor(n.width / 2), n.y + Math.floor(n.height / 2)];
+  return [chop(src, mids[0] ?? centre(tgt)), ...mids, chop(tgt, mids[mids.length - 1] ?? centre(src))];
+}
 
 /**
  * Container a move would drop into, or `null` if every dragged object stays in its parent (a plain
@@ -579,11 +998,16 @@ function showNestTarget(svg: SVGSVGElement, t: { target: RenderNode | undefined 
 canvas.addEventListener("pointerup", (ev) => {
   const d = drag;
   drag = null;
+  if (previewFrame) cancelAnimationFrame(previewFrame);
+  previewFrame = 0;
   if (!d || (Math.abs(d.dx) < 3 && Math.abs(d.dy) < 3)) {
     if (d) draw();
     return;
   }
-  if (d.type === "move") {
+  if (d.type === "bend") {
+    const t = bendTarget(d);
+    if (t) edit((m) => (d.insert ? m.createBendpoint(d.conn, d.index, t.x, t.y) : m.moveBendpoint(d.conn, d.index, t.x, t.y)));
+  } else if (d.type === "move") {
     const nest = nestTarget(d, svgPoint(ev));
     if (nest) {
       void nestInto(nest.target, d.ids, d.dx, d.dy);
@@ -610,30 +1034,42 @@ function rename(nodeId: string) {
   if (name !== null && name !== n.name) edit((m) => m.rename(n.element_id ?? n.id, name));
 }
 
-// Drag an element from the model tree onto the view.
+function renameConcept(id: string, current: string) {
+  const name = prompt("Rename", current);
+  if (name !== null && name !== current) edit((m) => m.rename(id, name));
+}
+
+// Drop onto the view: an element from the model tree / search results, or a new one from the palette.
 canvas.addEventListener("dragover", (ev) => {
-  if (viewId && ev.dataTransfer?.types.includes("application/x-beam-element")) {
+  const types = ev.dataTransfer?.types ?? [];
+  if (viewId && (types.includes(ELEMENT_MIME) || types.includes(PALETTE_MIME))) {
     ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
     canvas.classList.add("drop-target");
   }
 });
 canvas.addEventListener("dragleave", () => canvas.classList.remove("drop-target"));
 canvas.addEventListener("drop", (ev) => {
   canvas.classList.remove("drop-target");
-  const elementId = ev.dataTransfer?.getData("application/x-beam-element");
-  if (!elementId || !viewId || !canvas.querySelector("svg")) return;
-  ev.preventDefault();
+  if (!viewId || !canvas.querySelector("svg")) return;
   const p = svgPoint(ev);
+  const newKind = ev.dataTransfer?.getData(PALETTE_MIME);
+  if (newKind) {
+    ev.preventDefault();
+    setTool({ mode: "select" });
+    createAt(newKind, p);
+    return;
+  }
+  const elementId = ev.dataTransfer?.getData(ELEMENT_MIME);
+  if (!elementId) return;
+  ev.preventDefault();
   const parent = containerAt(p);
   const at = relative(p, parent);
-  const name = treeEl.querySelector<HTMLElement>(`.item[data-id="${elementId}"]`)?.textContent ?? "";
+  const name = document.querySelector<HTMLElement>(`#sidebar .item[data-id="${elementId}"] .name`)?.textContent ?? "";
   const options = () => (model!.nestingOptions(parent!.id, [elementId]) as NestOption[])[0]?.kinds ?? [];
   void askForNewChild(parent, name, options).then((relation) => {
     const created = edit((m) => m.addToView(parent?.id ?? viewId!, elementId, at.x, at.y, relation) as Created);
-    if (created) {
-      selection = new Set([created.diagram]);
-      draw();
-    }
+    if (created) select([created.diagram]);
   });
 });
 
@@ -646,19 +1082,29 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && (ev.key.toLowerCase() === "y" || (ev.key.toLowerCase() === "z" && ev.shiftKey))) {
     ev.preventDefault();
     redo();
+  } else if (mod && ev.key.toLowerCase() === "a" && view) {
+    ev.preventDefault();
+    select(view.nodes.map((n) => n.id));
+  } else if (mod && ev.key.toLowerCase() === "f") {
+    ev.preventDefault();
+    searchEl.focus();
   } else if (ev.key === "Delete" || ev.key === "Backspace") {
     ev.preventDefault();
     if (ev.shiftKey) deleteFromModel();
     else deleteFromView();
   } else if (ev.key === "Escape") {
+    closeMenu();
     selection.clear();
     setTool({ mode: "select" });
+    inspectSelection();
   }
 });
 
 document.addEventListener("pointerdown", (ev) => {
+  // The canvas manages its own menus (the connect menu opens on a canvas pointerdown).
   if (menu && !menu.contains(ev.target as Node) && !canvas.contains(ev.target as Node)) closeMenu();
 });
+window.addEventListener("blur", closeMenu);
 
 function undo() {
   const labelDone = model?.undo();
@@ -676,6 +1122,29 @@ function redo() {
   }
 }
 
+// ───────────────────────── layout ─────────────────────────
+
+/** Drag the splitter above the inspector to change its height. */
+function initInspectorResize() {
+  const bar = $("inspector-resize");
+  bar.addEventListener("pointerdown", (ev) => {
+    bar.setPointerCapture(ev.pointerId);
+    const y0 = ev.clientY;
+    const h0 = inspectorEl.getBoundingClientRect().height;
+    const move = (e: PointerEvent) => {
+      const h = Math.min(Math.max(h0 - (e.clientY - y0), 80), window.innerHeight * 0.7);
+      document.documentElement.style.setProperty("--inspector-height", `${h}px`);
+    };
+    const up = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      draw();
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+  });
+}
+
 // ───────────────────────── load / save ─────────────────────────
 
 function load(xml: string, name: string) {
@@ -690,6 +1159,7 @@ function load(xml: string, name: string) {
   }
   fileName = name;
   viewId = null;
+  inspected = null;
   selection.clear();
   treeEl.replaceChildren();
   setTool({ mode: "select" });
@@ -697,24 +1167,17 @@ function load(xml: string, name: string) {
   saveBtn.disabled = false;
 }
 
-function populatePalette() {
-  const types = ArchiModel.elementTypes() as { kind: string; folder: string }[];
-  for (const [folder, title] of Object.entries(FOLDER_LABEL)) {
-    const group = document.createElement("optgroup");
-    group.label = title;
-    for (const t of types.filter((t) => t.folder === folder)) {
-      const o = document.createElement("option");
-      o.value = t.kind;
-      o.textContent = label(t.kind);
-      group.appendChild(o);
-    }
-    palette.appendChild(group);
-  }
-}
-
 async function main() {
   await init();
-  populatePalette();
+  buildPalette(paletteEl, ArchiModel.elementTypes() as { kind: string; folder: string }[], {
+    pick: (kind) => {
+      if (!model || !viewId) {
+        hint.textContent = "Open a view first";
+        return;
+      }
+      setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
+    },
+  });
   $<HTMLInputElement>("file").addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -736,13 +1199,29 @@ async function main() {
   undoBtn.addEventListener("click", undo);
   redoBtn.addEventListener("click", redo);
   deleteViewBtn.addEventListener("click", deleteFromView);
-  deleteModelBtn.addEventListener("click", deleteFromModel);
+  deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
   $("tool-connect").addEventListener("click", () => setTool({ mode: "connect", source: null }));
-  palette.addEventListener("change", () => {
-    if (palette.value) setTool({ mode: "create", kind: palette.value });
-    palette.blur();
+
+  // Search & filter.
+  let timer = 0;
+  searchEl.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(runSearch, 120);
   });
+  searchEl.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") clearSearch();
+  });
+  for (const e of [checks.name, checks.doc, checks.prop, keySelect, scopeSelect]) e.addEventListener("change", runSearch);
+  const toggle = $("filter-toggle");
+  toggle.addEventListener("click", () => {
+    const f = $("filter");
+    f.hidden = !f.hidden;
+    toggle.setAttribute("aria-expanded", String(!f.hidden));
+  });
+  $("f-clear").addEventListener("click", clearSearch);
+
+  initInspectorResize();
   window.addEventListener("beforeunload", (ev) => {
     if (model && (model.history() as History).dirty) ev.preventDefault();
   });

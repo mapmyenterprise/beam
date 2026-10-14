@@ -128,7 +128,7 @@ test("a new element placed inside an element gets the chosen relationship", asyn
   await loadSample(page);
   const server = await geom(page, "App Server");
   const svg = (await page.locator("#canvas svg").boundingBox())!;
-  await page.selectOption("#palette", "SystemSoftware");
+  await page.click(`#palette .palette-item[data-kind="SystemSoftware"]`);
   await page.mouse.click(svg.x + server.x + 30, svg.y + server.y + 120);
   await expect(dialog(page)).toContainText("between 'App Server' and 'System Software'");
   const options = await dialog(page).locator("select option").allTextContents();

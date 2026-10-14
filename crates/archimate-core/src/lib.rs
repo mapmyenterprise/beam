@@ -6,6 +6,7 @@ pub mod arm;
 pub mod catalog;
 pub mod edit;
 pub mod model;
+pub mod query;
 pub mod rules;
 pub mod view;
 pub mod xml;

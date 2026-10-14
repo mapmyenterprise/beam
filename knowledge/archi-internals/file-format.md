@@ -61,7 +61,10 @@ All paths below are relative to `sources/`.
   order is `id, name, font, fontColor, lineWidth, lineColor, textAlignment, fillColor, alpha,
   textPosition, archimateElement, type`. Children come in the order `bounds, feature*,
   sourceConnection*`. In the model the order is `folder*`, then `feature*`, `property*`, `purpose`,
-  `metadata`, `profile*`. Archi does not care about order on read. We should copy it on write
+  `metadata`, `profile*`. In a **view** (`ArchimateDiagramModel`) the order is `feature*`, `child*`,
+  then `documentation`, `property*`: DiagramModelContainer comes before Documentable/Properties in
+  its supertypes (oracle: `tests/fixtures/expected/properties-edits.archimate`, Main View).
+  Archi does not care about order on read. We should copy it on write
   anyway so diffs against Archi stay small.
 - Encoding UTF-8, XML 1.0, 2-space indentation. Line ends are the **platform separator**
   (Archi on Windows wrote CRLF in our headless probe). Compare files semantically, not byte-for-byte.
