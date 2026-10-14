@@ -35,7 +35,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 20 | Model validation (Archi's Validator: unused elements, empty views, …) | `com.archimatetool.hammer` |
 | 21 | Reports (HTML report like Archi) | |
 | 22 | coArchi bridge | collaboration concept, later phase |
-| 23 | Graph queries with an established query language (openCypher / ISO GQL pattern syntax) over the model: query panel, results as table, select/highlight on views, use in scripts | proposal in the conversation of 2026-10-14; needs a decision on the language |
+| 23 | Graph queries with an established query language (openCypher / ISO GQL pattern syntax) over the model: query panel, results as table, select/highlight on views, use in scripts | Decided 2026-10-14: later, but **before** online collaboration (item 19); language to be chosen then (recommendation: openCypher/GQL pattern syntax in the core, optional Neo4j export) |
 
 ## Done
 
