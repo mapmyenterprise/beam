@@ -711,6 +711,11 @@ figure type, bounds). No script aborted. Error-log entry 2026-10-14 "Erster jArc
 - **`bounds`** is a Java `Map`: `b.x` read/write works and `d.bounds = b` / `= {y: 100}` (partial) apply, but
   `JSON.stringify(bounds)` gives `{}` (the `create`/`style` expectations contain `bounds {}`). Beam must print
   `{}` too, or the scripts must stop stringifying bounds.
+- **`view.viewpoint`** is also a Java `Map` (`{id, name}`): `JSON.stringify(view.viewpoint)` gives `{}`
+  (`viewpoint` expectation, `OUT|json {}`). No viewpoint reads `id ""` / `name "None"`; an unknown id sets
+  "None" without an exception; `$(".Main View").attr("viewpoint", id)` works on a collection;
+  `isAllowedConceptForViewpoint` returns `false` for an unknown type name and `true` for relationship types
+  (viewpoints list no relationships, error-log 2026-10-14 "Viewpoint oracle").
 - **Collections**: `coll.add(proxy)` returns `true` (Java `ArrayList.add`) and appends; `coll.add(coll2)` returns
   the same collection (`r === c` true). `prop()` returns a Java list printing as `[Owner]`;
   `prop(k, true)` prints `[Ops, Ops]`; missing key → `null`.

@@ -1,0 +1,19 @@
+// View viewpoint: getter map, setter by id, unknown id fallback, allowed concepts, attr form.
+function out(s) { console.log("OUT|" + s); }
+function vp(v) { return "id=" + JSON.stringify(v.viewpoint.id) + " name=" + JSON.stringify(v.viewpoint.name); }
+var view = $(".Main View").first();
+out("before " + vp(view));
+view.viewpoint = "application_cooperation";
+out("set " + vp(view));
+var types = ["business-actor", "application-component", "location", "junction", "grouping", "serving-relationship", "no-such-type"];
+var allowed = [];
+for (var i = 0; i < types.length; i++) { allowed.push(types[i] + "=" + view.isAllowedConceptForViewpoint(types[i])); }
+out("allowed " + allowed.join(","));
+$(".Main View").attr("viewpoint", "technology");
+out("attr " + JSON.stringify($(".Main View").attr("viewpoint").id));
+view.viewpoint = "no_such_viewpoint";
+out("unknown " + vp(view));
+view.viewpoint = "layered";
+out("json " + JSON.stringify(view.viewpoint));
+out("second " + vp($(".Second View").first()));
+model.save(__DIR__ + "../models/jarchi-viewpoint.archimate");

@@ -44,6 +44,7 @@ export interface ScriptModel {
   setPurpose(text: string): void;
   setRelationshipEnd(relationship: string, concept: string, sourceEnd: boolean): void;
   setBounds(changes: { id: string; x: number; y: number; width: number; height: number }[]): void;
+  setViewpoint(view: string, viewpoint: string): void;
   toXml(): string;
 }
 
@@ -562,6 +563,27 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return this;
     }
 
+
+    // ── ArchiMate views: viewpoint (jArchi ArchimateDiagramModelProxy) ──
+    /** `{id, name}` as a Java map; an unknown stored id reads as None (ViewpointManager falls back). */
+    get viewpoint(): any {
+      if (this.obj.class !== "ArchimateDiagramModel") return undefined;
+      const id = this.stored("viewpoint") ?? "";
+      const vp = VIEWPOINTS.find((v) => v.id === id) ?? VIEWPOINTS[0];
+      return javaMap({ id: vp.id, name: vp.name });
+    }
+    /** By id; an unknown id silently becomes None (`setViewpoint` stores `getViewpoint(id).getID()`). */
+    set viewpoint(v: unknown) {
+      if (this.obj.class !== "ArchimateDiagramModel") return;
+      const id = VIEWPOINTS.some((p) => p.id === String(v)) ? String(v) : "";
+      write(() => m.setViewpoint(this.id, id));
+    }
+    /** jArchi `isAllowedConceptForViewpoint("business-actor")`: false for an unknown type name. */
+    isAllowedConceptForViewpoint(name: string): boolean {
+      const kind = camel(String(name));
+      if (!ELEMENT_TYPES.has(kind) && !RELATIONSHIP_TYPES.has(kind)) return false;
+      return allowedInViewpoint(this.stored("viewpoint") ?? "", kind);
+    }
     // ── relationship and junction attributes ──
     private stored(key: string): string | undefined {
       return this.obj.attrs.find(([k]) => k === key)?.[1];
@@ -803,6 +825,14 @@ function javaList<T>(items: T[]): T[] {
 let ELEMENT_TYPES = new Set<string>();
 let RELATIONSHIP_TYPES = new Set<string>();
 let allowed: (src: string, tgt: string, rel: string) => boolean = () => false;
+let VIEWPOINTS: { id: string; name: string }[] = [{ id: "", name: "None" }];
+let allowedInViewpoint: (viewpoint: string, kind: string) => boolean = () => true;
+
+/** Archi's viewpoints ("None" first) and its `isAllowedConcept` (the worker passes them once). */
+export function setViewpointInfo(list: { id: string; name: string }[], isAllowed: (viewpoint: string, kind: string) => boolean) {
+  VIEWPOINTS = list;
+  allowedInViewpoint = isAllowed;
+}
 
 /** Type tables from the core (the worker passes them once). */
 export function setTypeInfo(elements: string[], relationships: string[], isAllowed: (src: string, tgt: string, rel: string) => boolean) {

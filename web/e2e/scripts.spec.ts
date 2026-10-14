@@ -89,7 +89,7 @@ function canonical(xml: string, known: Set<string>): string {
 
 const knownIds = new Set(fs.readFileSync(path.join(ROOT, "tests/fixtures/basic.archimate"), "utf8").match(/id-[0-9a-f]{32}/g) ?? []);
 
-for (const name of ["select", "create", "props", "delete", "errors", "style", "load-exit"]) {
+for (const name of ["select", "create", "props", "delete", "errors", "style", "load-exit", "viewpoint"]) {
   const outFile = path.join(EXPECTED, `${name}.out.txt`);
   test(`oracle: ${name}.ajs gives the same output and model as real Archi`, async ({ page }) => {
     test.skip(!fs.existsSync(outFile), "expected output from real Archi not generated yet");

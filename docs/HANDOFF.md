@@ -33,8 +33,8 @@ The user said: do 16, then 17, then the further items, and will review everythin
 Log of what was done in this run (newest last):
 
 1. **Viewpoints (15)** done: inspector select, ghosting (matches Archi's render
-   `tests/fixtures/expected/viewpoint-main-view.png`), palette filter, grey model tree. Left over:
-   jArchi `view.viewpoint` in Beam's script runtime.
+   `tests/fixtures/expected/viewpoint-main-view.png`), palette filter, grey model tree. jArchi
+   `view.viewpoint` followed later (oracle `viewpoint.ajs`, item 6 below).
 2. **Zoom, pan, grid, snap (16)** done. GEF Classic/Draw2d is now a reference source
    (`sources/gef`, tag `R_3_29`); facts in `knowledge/archi-internals/canvas.md`. Snapping (grid +
    alignment guides) is ported from GEF into `crates/archimate-core/src/snap.rs` and **on by default
@@ -55,6 +55,9 @@ Log of what was done in this run (newest last):
    `Cargo.toml` + `web/package.json` (checked by `tests/version.rs`), header + "About Beam",
    format-version rule (`beamFormat`) in `docs/DECISIONS.md`. **Not done on purpose:** the git tag
    `v0.1.0` (a release is the user's call). From now on, changes go under `[Unreleased]`.
+6. **jArchi `view.viewpoint`** done: getter/setter/`attr` and `isAllowedConceptForViewpoint` in
+   `web/src/jarchi/runtime.ts`; oracle `tests/jarchi-oracle/viewpoint.ajs` run in real Archi by the
+   jarchi-specialist (`tests/fixtures/jarchi/viewpoint.*`), Beam matches (`scripts.spec.ts`).
 
 ## Agreed order
 

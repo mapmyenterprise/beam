@@ -141,6 +141,10 @@ var b = dо.bounds; b.x*=2; b.y*=2; b.width*=2; dо.bounds = b;   // bounds = Sn
 dо.deleteAllBendpoints();
 dо.relativeBendpoints;                       // [{startX,startY,endX,endY}, ...]
 dо.addRelativeBendpoint({startX,startY,endX,endY}, index);
+v.viewpoint                                  // Java-Map {id, name}; ohne Viewpoint id "" name "None"; JSON.stringify -> "{}"
+v.viewpoint = "layered"                      // per id; unbekannte id -> still "None" (keine Exception) -> id zurücklesen
+$(".Main View").attr("viewpoint", "technology")  // attr-Form auf Collection; .attr("viewpoint").id liest
+v.isAllowedConceptForViewpoint("location")   // bool; unbekannter Typname -> false (tests/jarchi-oracle/viewpoint.ajs)
 connection.concept                           // View-Connection -> Modell-Relation
 connection.source.concept / connection.target.concept
 $(view).find("relationship")                 // visuelle Verbindungen in Views

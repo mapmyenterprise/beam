@@ -14,6 +14,10 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- jArchi scripts: `view.viewpoint` (read, set by id, `attr("viewpoint")`) and `view.isAllowedConceptForViewpoint()`,
+  same results as real Archi.
+
 ## [0.1.0] - 2026-10-14
 
 The first numbered version: a web ArchiMate modeller that opens, edits and saves Archi models without
