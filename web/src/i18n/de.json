@@ -289,6 +289,7 @@
   "Zoom out": "Verkleinern",
   "Zoom out (Ctrl+-)": "Verkleinern (Strg+-)",
   "attached to its own endpoint": "an einem eigenen Ende befestigt",
+  "Invalid: ": "Ungültig: ",
   "invalid through the junction": "über die Junction ungültig",
   "mixed relationship types on a junction": "gemischte Beziehungstypen an einer Junction",
   "not allowed between these types": "zwischen diesen Typen nicht erlaubt",

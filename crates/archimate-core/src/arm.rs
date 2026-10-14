@@ -70,6 +70,14 @@ pub(crate) fn find_object<'a>(model: &'a Model, id: &str) -> Option<(&'a Diagram
     model.diagrams().find_map(|d| find(&d.children, id).map(|o| (d, o)))
 }
 
+/// The view and connection with `id` (connections are connectable too: relationships to relationships).
+pub(crate) fn find_connection<'a>(model: &'a Model, id: &str) -> Option<(&'a Diagram, &'a Connection)> {
+    fn find<'a>(list: &'a [DiagramObject], id: &str) -> Option<&'a Connection> {
+        list.iter().find_map(|o| o.source_connections.iter().find(|c| c.common.id == id).or_else(|| find(&o.children, id)))
+    }
+    model.diagrams().find_map(|d| find(&d.children, id).map(|c| (d, c)))
+}
+
 fn connections(objects: &[DiagramObject], out: &mut Vec<(String, Connection)>) {
     for o in objects {
         out.extend(o.source_connections.iter().map(|c| (o.common.id.clone(), c.clone())));

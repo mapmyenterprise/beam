@@ -1176,19 +1176,27 @@ let lastClick = { id: "", time: 0 };
 /** A press on an already selected figure: what the release does if there was no drag. */
 let clickSelect: { id: string; mode: "only" | "append" | "toggle" } | null = null;
 
+/** A connect target: a figure, or a relationship's connection (relationships to relationships). */
+function connectEnd(id: string): { name: string; concept: string | null; kind: string } | undefined {
+  const n = nodeById(id);
+  if (n) return { name: n.name, concept: n.element_id ?? null, kind: n.element_kind ?? "" };
+  const c = view?.connections.find((c) => c.id === id);
+  return c && { name: c.name, concept: c.relationship_id, kind: c.relationship_kind ?? "" };
+}
+
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
-  const source = nodeById(sourceId)!;
-  const target = nodeById(targetId)!;
-  if (!source.element_id || !target.element_id) {
+  const source = connectEnd(sourceId)!;
+  const target = connectEnd(targetId)!;
+  if (!source.concept || !target.concept) {
     // Notes and groups connect with a plain line (Archi's "Connection" tool).
     tool = { mode: "connect", source: null };
     const id = edit((m) => m.createPlainConnection(sourceId, targetId));
     if (id) select([id]);
     return;
   }
-  const kinds = model!.validRelationships(source.element_id, target.element_id) as string[];
+  const kinds = model!.validRelationships(source.concept, target.concept) as string[];
   if (kinds.length === 0) {
-    hint.textContent = t("Archi allows no relationship from {source} to {target}", { source: source.name || label(source.element_kind ?? ""), target: target.name || label(target.element_kind ?? "") });
+    hint.textContent = t("Archi allows no relationship from {source} to {target}", { source: source.name || label(source.kind), target: target.name || label(target.kind) });
     tool = { mode: "connect", source: null };
     draw();
     return;
@@ -1196,7 +1204,7 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   showMenu(
     ev.clientX,
     ev.clientY,
-    `${source.name} → ${target.name}`,
+    `${source.name || label(source.kind)} → ${target.name || label(target.kind)}`,
     kinds.map((kind) => ({
       label: label(kind),
       action: () => {
@@ -1434,12 +1442,15 @@ canvas.addEventListener("pointerdown", (ev) => {
   }
 
   if (tool.mode === "connect") {
-    if (!nodeId) {
+    // Sources are figures; a target may also be a relationship's connection (Archi allows
+    // relationships to relationships, e.g. an association to an access).
+    const targetId = nodeId ?? (tool.source && connId !== tool.source ? connId : null);
+    if (!targetId) {
       setTool({ mode: "connect", source: null });
     } else if (!tool.source) {
       setTool({ mode: "connect", source: nodeId });
     } else {
-      showRelationshipMenu(ev, tool.source, nodeId);
+      showRelationshipMenu(ev, tool.source, targetId);
     }
     return;
   }
@@ -1513,8 +1524,19 @@ function drawPreview(p: { x: number; y: number }) {
     line.setAttribute("x2", String(d.x0 + d.dx));
     line.setAttribute("y2", String(d.y0 + d.dy));
     svg.appendChild(line);
-    const over = nodeAt({ x: d.x0 + d.dx, y: d.y0 + d.dy });
+    const at = { x: d.x0 + d.dx, y: d.y0 + d.dy };
+    const over = nodeAt(at);
     if (over) showNestTarget(svg, { target: over });
+    else if (!d.source) {
+      // A target end over another connection: outline that connection.
+      const c = connectionAt(at, d.conn);
+      if (c) {
+        const outline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        outline.setAttribute("class", "connect-outline");
+        outline.setAttribute("points", c.points.map((q) => q.join(",")).join(" "));
+        svg.appendChild(outline);
+      }
+    }
     return;
   }
   if (d.type === "marquee") {
@@ -1682,6 +1704,18 @@ function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: n
 }
 
 /** Deepest object (any kind) under a point. */
+/** The topmost connection within 5 screen pixels of `p` (its click area), other than `except`. */
+function connectionAt(p: { x: number; y: number }, except: string): RenderConnection | undefined {
+  const near = (c: RenderConnection) =>
+    c.points.slice(1).some(([x2, y2], i) => {
+      const [x1, y1] = c.points[i];
+      const len = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      const k = len ? Math.max(0, Math.min(1, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / len)) : 0;
+      return Math.hypot(p.x - (x1 + k * (x2 - x1)), p.y - (y1 + k * (y2 - y1))) <= 5 / zoom;
+    });
+  return [...(view?.connections ?? [])].reverse().find((c) => c.id !== except && near(c));
+}
+
 function nodeAt(p: { x: number; y: number }): RenderNode | undefined {
   return [...(view?.nodes ?? [])]
     .filter((n) => p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height)
@@ -1761,8 +1795,10 @@ canvas.addEventListener("pointerup", (ev) => {
     return;
   }
   if (d.type === "end") {
-    const over = nodeAt(svgPoint(ev));
-    if (over) edit((m) => m.reconnect(d.conn, over.id, d.source));
+    // A target end can also be dropped on another connection (relationship to relationship).
+    const p = svgPoint(ev);
+    const over = nodeAt(p)?.id ?? (d.source ? undefined : connectionAt(p, d.conn)?.id);
+    if (over) edit((m) => m.reconnect(d.conn, over, d.source));
     else draw();
   } else if (d.type === "bend") {
     const t = bendTarget(d);

@@ -19,7 +19,14 @@ impl Editor {
     /// Move the source (`source_end`) or target end of `connection` to diagram object `object`.
     pub fn reconnect(&mut self, connection: &str, object: &str, source_end: bool) -> Result<(), EditError> {
         let (view, conn) = self.find_connection(connection)?;
-        let (target_view, target_obj) = crate::arm::find_object(&self.model, object).ok_or_else(|| EditError::NotFound { id: object.to_string() })?;
+        // The dropped-on object: a figure, or (target end only, for now) another connection.
+        let (target_view, dropped_concept, dropped_plain) = match crate::arm::find_object(&self.model, object) {
+            Some((d, o)) => (d, o.archimate_element.clone(), matches!(o.kind.as_str(), "Note" | "Group" | "DiagramModelReference")),
+            None => match crate::arm::find_connection(&self.model, object) {
+                Some((d, c)) if !source_end && !self.attached_to(connection, object) => (d, c.archimate_relationship.clone(), false),
+                _ => return Err(EditError::NotFound { id: object.to_string() }),
+            },
+        };
         if target_view.common.id != view {
             return Err(EditError::InvalidParent { id: object.to_string() });
         }
@@ -30,13 +37,13 @@ impl Editor {
             // Plain line: notes, groups and view references connect to anything.
             let other = if source_end { &conn.target } else { &conn.source };
             let plain_end = |id: &str| crate::arm::find_object(&self.model, id).is_some_and(|(_, o)| matches!(o.kind.as_str(), "Note" | "Group" | "DiagramModelReference"));
-            if !(plain_end(object) || plain_end(other)) {
+            if !(dropped_plain || plain_end(other)) {
                 return Err(EditError::InvalidParent { id: object.to_string() });
             }
             let ops = self.connect_ops(&conn, source_end, object);
             return self.commit(label(source_end), ops);
         };
-        let new_concept = target_obj.archimate_element.clone().ok_or_else(|| EditError::InvalidParent { id: object.to_string() })?;
+        let new_concept = dropped_concept.ok_or_else(|| EditError::InvalidParent { id: object.to_string() })?;
         let ops = self.end_change_ops(&rel_id, &new_concept, source_end, Some((&view, connection, object)))?;
         self.commit(label(source_end), ops)
     }
@@ -76,10 +83,15 @@ impl Editor {
                         }
                     }
                     _ => {
+                        // `DiagramModelUtils.findDiagramModelComponentsForArchimateConcept`: figures
+                        // for an element, connections for a relationship.
                         let mut first = None;
                         walk_objects(&d.children, &mut |o| {
                             if first.is_none() && o.archimate_element.as_deref() == Some(new_concept) {
                                 first = Some(o.common.id.clone());
+                            }
+                            if first.is_none() {
+                                first = o.source_connections.iter().find(|c| c.archimate_relationship.as_deref() == Some(new_concept)).map(|c| c.common.id.clone());
                             }
                         });
                         match first {
@@ -113,6 +125,26 @@ impl Editor {
         ];
         ops.extend(self.circular_bendpoints(c, s, t));
         ops
+    }
+
+    /// Is `object` the connection itself, or a connection that ends on it (directly or through
+    /// other connections)? Attaching to those would make a connection end on itself.
+    fn attached_to(&self, connection: &str, object: &str) -> bool {
+        let mut visited = std::collections::HashSet::new();
+        let mut todo = vec![object.to_string()];
+        while let Some(id) = todo.pop() {
+            if id == connection {
+                return true;
+            }
+            if !visited.insert(id.clone()) {
+                continue;
+            }
+            if let Some((_, c)) = crate::arm::find_connection(&self.model, &id) {
+                todo.push(c.source.clone());
+                todo.push(c.target.clone());
+            }
+        }
+        false
     }
 
     /// The view holding `id` and a copy of the connection.

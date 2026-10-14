@@ -1,6 +1,7 @@
 // SVG rendering of a RenderView produced by the Rust core, following Archi's figures
 // (knowledge/archi-internals/rendering.md). Element shapes and icons live in ./notation.
 
+import { t } from "./i18n";
 import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
 import { fmt, inner } from "./notation/shapes";
 
@@ -358,7 +359,7 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   // Wide transparent twin for easier clicking.
   const hit = el("polyline", { class: "conn-hit", points, "data-id": c.id });
   const title = el("title", {});
-  title.textContent = (invalid ? "Invalid: " : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
+  title.textContent = (invalid ? t("Invalid: ") : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
   hit.appendChild(title);
   svg.appendChild(hit);
 

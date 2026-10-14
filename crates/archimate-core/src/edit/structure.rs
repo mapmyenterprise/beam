@@ -263,7 +263,11 @@ impl Editor {
     /// Plain connection (no relationship) between two objects of one view, e.g. from a note.
     pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
         let (sv, _) = crate::arm::find_object(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
-        let (tv, _) = crate::arm::find_object(&self.model, target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        // The target may be a connection (a note attached to a relationship).
+        let tv = crate::arm::find_object(&self.model, target)
+            .map(|(d, _)| d)
+            .or_else(|| crate::arm::find_connection(&self.model, target).map(|(d, _)| d))
+            .ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
         if sv.common.id != tv.common.id || source == target {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }

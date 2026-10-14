@@ -954,7 +954,8 @@ impl Editor {
     }
 
     /// New relationship + connection between two diagram objects of `view`, validated with Archi's
-    /// rules (the connection-policy check).
+    /// rules (the connection-policy check). The target may be a relationship's connection
+    /// (a relationship to a relationship, e.g. an association to an access).
     pub fn create_connection(
         &mut self,
         view: &str,
@@ -972,7 +973,11 @@ impl Editor {
             });
             found.ok_or_else(|| EditError::NotFound { id: id.to_string() })
         };
-        let (source, target) = (element_of(source_object)?, element_of(target_object)?);
+        let relationship_of = |id: &str| -> Option<String> {
+            arm::find_connection(&self.model, id).filter(|(cd, _)| cd.common.id == view).and_then(|(_, c)| c.archimate_relationship.clone())
+        };
+        let source = element_of(source_object)?;
+        let target = element_of(target_object).or_else(|e| relationship_of(target_object).ok_or(e))?;
         Rules::new(&self.model).check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
 
         let folder = self.top_folder(FOLDER_RELATIONS)?;
