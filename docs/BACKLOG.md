@@ -30,7 +30,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 15 | Viewpoints (restrict palette and ghost elements) | |
 | 16 | Zoom, pan, fit; grid and snap | |
 | 17 | Align / match size / arrange | |
-| 18 | Export view as PNG / SVG | |
+| 18 | Export view as PNG / JPEG / SVG / PDF | [x] `export.spec.ts`: same size as Archi's export (whole view + 10 px margin, scale 25–400 %), images embedded, vector SVG and PDF |
 | 19 | Online collaboration, phases P0–P8 | `docs/collaboration-concept.md` (open questions first) |
 | 20 | Model validation (Archi's Validator: unused elements, empty views, …) | `com.archimatetool.hammer` |
 | 21 | Reports (HTML report like Archi) | |
@@ -38,6 +38,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 | 23 | Graph queries with an established query language (openCypher / ISO GQL pattern syntax) over the model: query panel, results as table, select/highlight on views, use in scripts | Decided 2026-10-14: later, but **before** online collaboration (item 19); language to be chosen then (recommendation: openCypher/GQL pattern syntax in the core, optional Neo4j export) |
 | 24 | Change history per object (element, relationship, view, folder): who changed what, when, before/after; stored as JSON next to the model (Archi file stays untouched), later distributed; basis for conflict resolution in collaboration | Requested 2026-10-14. Builds on collaboration P0 (commands as data): every undo step already is a list of invertible ops. See `docs/collaboration-concept.md` §9 |
 | 25 | ArchiMate 4 (The Open Group C260, April 2026) alongside 3.2: 42 instead of ~60 element types (common behaviour domain, no layer-specific Process/Function/Event/Service/Interaction, Constraint/Contract/Gap/Representation become specializations), domains instead of layers, relationship multiplicity, changed validity rules; migration 3.2 → 4 as previewed transformations | Requested 2026-10-14. Archi 5.10 (our oracle) supports 3.2 only, so no oracle yet: rules come from the spec's own tables (C260 appendices), file format waits for Archi's or is a Beam extension. Decide after reading C260 |
+| 25a | ArchiMate 4 preparation (decided 2026-10-14: plan for it, build later) | **Language switch** per model (3.2 / 4): in 4 mode the palette hides the 3.2-only elements (layer-specific behaviour, Interaction, Constraint, Contract, Gap, Representation, Implementation Event). **Conformance template**: highlight elements and relationships on views and in the tree that are not ArchiMate 4 conform, with a tip for each ("Business Process → Process", "Contract → Business Object with specialization 'Contract'"). **Migration help**: the tips as previewed transformations (Property Workbench style), one undo step. Preparation now: keep the element catalog, relationship rules and notation keyed by language version instead of hard-coded 3.2, so a 4.0 table can be added next to them |
 
 ## Done
 

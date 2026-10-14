@@ -3,7 +3,8 @@ import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
-import { registerExchange, type FileCommand } from "./exchange";
+import { dialog, registerExchange, type FileCommand } from "./exchange";
+import { exportView, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
@@ -578,6 +579,54 @@ function deleteFromModel(concepts = selectedConcepts()) {
   if (ok) edit((m) => m.deleteFromModel(concepts));
 }
 
+// ───────────────────────── export view as image ─────────────────────────
+
+/** Images embedded as data URLs (standalone SVG/PDF/bitmap export). */
+function imageDataUrl(path: string): string | undefined {
+  const bytes = model?.image(path);
+  if (!bytes) return undefined;
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const type = /.jpe?g$/i.test(path) ? "image/jpeg" : /.gif$/i.test(path) ? "image/gif" : "image/png";
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+/** Archi's "Export View As Image…": format, scale (bitmaps), file named after the view. */
+async function exportViewDialog() {
+  if (!model || !viewId || !view) return;
+  const format = document.createElement("select");
+  format.id = "image-format";
+  for (const [v, t] of [["png", "PNG"], ["jpeg", "JPEG"], ["svg", "SVG (vector)"], ["pdf", "PDF (vector)"]]) format.add(new Option(t, v));
+  const scale = document.createElement("input");
+  scale.id = "image-scale";
+  scale.type = "number";
+  scale.min = "25";
+  scale.max = "400";
+  scale.step = "25";
+  scale.value = "100";
+  const scaleRow = document.createElement("label");
+  scaleRow.className = "opt row";
+  scaleRow.append(Object.assign(document.createElement("span"), { textContent: "Scale (%)" }), scale);
+  const formatRow = document.createElement("label");
+  formatRow.className = "opt row";
+  formatRow.append(Object.assign(document.createElement("span"), { textContent: "Format" }), format);
+  format.addEventListener("change", () => (scaleRow.hidden = format.value === "svg" || format.value === "pdf"));
+  const note = Object.assign(document.createElement("p"), { textContent: "The whole view with a 10 px margin, as Archi exports it." });
+  const ok = await dialog(`Export View '${view.name}' as Image`, [note, formatRow, scaleRow], [
+    { label: "Cancel", value: "" },
+    { label: "Export", value: "ok", primary: true },
+  ], "image-export-dialog");
+  if (ok !== "ok") return;
+  const fmt = format.value as ImageFormat;
+  try {
+    const blob = await exportView(view, fmt, Number(scale.value) / 100, imageDataUrl);
+    const ext = fmt === "jpeg" ? "jpg" : fmt;
+    download(`${view.name || "view"}.${ext}`, blob, blob.type);
+  } catch (e) {
+    hint.textContent = `Export failed: ${e instanceof Error ? e.message : e}`;
+  }
+}
+
 // ───────────────────────── clipboard ─────────────────────────
 
 /** Archi's CopySnapshot, as plain data from the core (survives cut, deletion and other models). */
@@ -892,6 +941,7 @@ canvas.addEventListener("contextmenu", (ev) => {
       { label: "Paste Here", action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
       { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
+      { label: "Export View as Image…", action: () => void exportViewDialog() },
       "-",
       ...commonEntries(),
     ]);
@@ -1515,6 +1565,7 @@ async function main() {
     }
   };
   document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
+  exportCommands.push({ label: "View as Image…", needsModel: true, run: () => void exportViewDialog() });
   importCommands.push({
     label: "jArchi Script…",
     run: () => {

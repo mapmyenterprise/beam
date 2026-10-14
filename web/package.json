@@ -20,5 +20,9 @@
   "allowScripts": {
     "esbuild@0.21.5": true,
     "wasm-pack@0.13.1": true
+  },
+  "dependencies": {
+    "jspdf": "2.5.2",
+    "svg2pdf.js": "2.2.4"
   }
 }
