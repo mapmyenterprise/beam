@@ -2,6 +2,7 @@ import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderAnalysis } from "./analysis";
+import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
@@ -42,7 +43,7 @@ function folderDropTarget(el: HTMLElement, folderId: string) {
     if (!id || id === folderId) return;
     e.preventDefault();
     const err = edit((m) => m.moveToFolder(id, folderId));
-    if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = "Can only move within the same top-level folder";
+    if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = t("Can only move within the same top-level folder");
   });
 }
 
@@ -154,12 +155,12 @@ let tool: Tool = { mode: "select" };
 let drag: Drag | null = null;
 
 const REASON_TEXT: Record<string, string> = {
-  "not-allowed": "not allowed between these types",
-  "dangling-reference": "points to a missing concept",
-  "unknown-type": "unknown type",
-  "own-endpoint": "attached to its own endpoint",
-  "junction-indirect": "invalid through the junction",
-  "junction-mixed-types": "mixed relationship types on a junction",
+  "not-allowed": t("not allowed between these types"),
+  "dangling-reference": t("points to a missing concept"),
+  "unknown-type": t("unknown type"),
+  "own-endpoint": t("attached to its own endpoint"),
+  "junction-indirect": t("invalid through the junction"),
+  "junction-mixed-types": t("mixed relationship types on a junction"),
 };
 
 const isElementKind = (kind: string) => kind !== "folder" && kind !== "view" && !kind.endsWith("Relationship");
@@ -236,8 +237,8 @@ function updateButtons() {
   const h = model ? (model.history() as History) : null;
   undoBtn.disabled = !h?.undo;
   redoBtn.disabled = !h?.redo;
-  undoBtn.title = h?.undo ? `Undo ${h.undo} (Ctrl+Z)` : "Undo (Ctrl+Z)";
-  redoBtn.title = h?.redo ? `Redo ${h.redo} (Ctrl+Y)` : "Redo (Ctrl+Y)";
+  undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
+  redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
   document.title = `${h?.dirty ? "• " : ""}${fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
@@ -249,7 +250,7 @@ function buildProblems() {
   d.className = "problems";
   d.open = true;
   const s = document.createElement("summary");
-  s.textContent = `Problems (${issues.length})`;
+  s.textContent = t("Problems ({n})", { n: issues.length });
   d.appendChild(s);
   for (const i of issues) {
     const div = document.createElement("div");
@@ -341,8 +342,8 @@ function refresh() {
   issues = model.validate() as Issue[];
   invalid = new Set(issues.map((i) => i.relationship_id));
   status.textContent =
-    `${s.name} — ${s.elements} elements, ${s.relationships} relationships, ${s.views} views` +
-    (issues.length ? ` — ⚠ ${issues.length} invalid relationship${issues.length === 1 ? "" : "s"}` : "");
+    t("{name} — {elements} elements, {relationships} relationships, {views} views", { name: s.name, elements: s.elements, relationships: s.relationships, views: s.views }) +
+    (issues.length === 1 ? " — ⚠ " + t("1 invalid relationship") : issues.length ? " — ⚠ " + t("{n} invalid relationships", { n: issues.length }) : "");
   const open = new Set([...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")].filter((d) => d.open).map((d) => d.dataset.id!));
   const scroll = treeEl.parentElement!.scrollTop;
   treeEl.replaceChildren();
@@ -350,7 +351,7 @@ function refresh() {
   root.className = "item model";
   root.dataset.id = s.id;
   root.textContent = s.name || "(unnamed model)";
-  root.title = "Model";
+  root.title = t("Model");
   root.addEventListener("click", () => inspect(s.id));
   treeEl.appendChild(root);
   buildProblems();
@@ -669,12 +670,12 @@ function describeError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   try {
     const err = JSON.parse(msg);
-    if (err.error === "not-allowed") return `Archi doesn't allow that: ${REASON_TEXT[err.violation?.reason] ?? err.violation?.reason}`;
-    if (err.error === "not-found") return `Not found: ${err.id}`;
-    if (err.error === "missing-folder") return `The model has no "${err.folder}" folder`;
+    if (err.error === "not-allowed") return t("Archi doesn't allow that: {reason}", { reason: REASON_TEXT[err.violation?.reason] ?? err.violation?.reason });
+    if (err.error === "not-found") return t("Not found: {id}", { id: err.id });
+    if (err.error === "missing-folder") return t("The model has no \"{folder}\" folder", { folder: err.folder });
     if (err.error === "empty") return "";
-    if (err.error === "not-renamable") return "Top-level folders keep their names";
-    if (err.error === "invalid-parent") return "That object cannot be connected here";
+    if (err.error === "not-renamable") return t("Top-level folders keep their names");
+    if (err.error === "invalid-parent") return t("That object cannot be connected here");
     return err.error;
   } catch {
     return msg;
@@ -695,16 +696,16 @@ function edit<T>(fn: (m: ArchiModel) => T): T | undefined {
   }
 }
 
-function setTool(t: Tool) {
-  tool = t;
-  $("tool-select").classList.toggle("active", t.mode === "select");
-  $("tool-connect").classList.toggle("active", t.mode === "connect");
-  markPalette(paletteEl, t.mode === "create" ? t.kind : null);
-  canvas.classList.toggle("tool-create", t.mode === "create");
-  canvas.classList.toggle("tool-connect", t.mode === "connect");
+function setTool(next: Tool) {
+  tool = next;
+  $("tool-select").classList.toggle("active", next.mode === "select");
+  $("tool-connect").classList.toggle("active", next.mode === "connect");
+  markPalette(paletteEl, next.mode === "create" ? next.kind : null);
+  canvas.classList.toggle("tool-create", next.mode === "create");
+  canvas.classList.toggle("tool-connect", next.mode === "connect");
   hint.textContent =
-    t.mode === "create" ? `Click on the view to place a ${label(t.kind)}`
-    : t.mode === "connect" ? (t.source ? "Now click the target element" : "Click the source element")
+    next.mode === "create" ? t("Click on the view to place a {type}", { type: label(next.kind) })
+    : next.mode === "connect" ? (next.source ? t("Now click the target element") : t("Click the source element"))
     : "";
   closeMenu();
   draw();
@@ -731,8 +732,8 @@ function deleteFromView() {
 function deleteFromModel(concepts = selectedConcepts()) {
   if (concepts.length === 0) return;
   const ok = confirm(
-    `Delete ${concepts.length} concept${concepts.length === 1 ? "" : "s"} from the model?\n\n` +
-      "Their relationships and every appearance in all views are deleted too. You can undo this.",
+    (concepts.length === 1 ? t("Delete 1 concept from the model?") : t("Delete {n} concepts from the model?", { n: concepts.length })) + "\n\n" +
+      t("Their relationships and every appearance in all views are deleted too. You can undo this."),
   );
   if (ok) edit((m) => m.deleteFromModel(concepts));
 }
@@ -754,7 +755,7 @@ async function exportViewDialog() {
   if (!model || !viewId || !view) return;
   const format = document.createElement("select");
   format.id = "image-format";
-  for (const [v, t] of [["png", "PNG"], ["jpeg", "JPEG"], ["svg", "SVG (vector)"], ["pdf", "PDF (vector)"]]) format.add(new Option(t, v));
+  for (const [v, text] of [["png", "PNG"], ["jpeg", "JPEG"], ["svg", t("SVG (vector)")], ["pdf", t("PDF (vector)")]]) format.add(new Option(text, v));
   const scale = document.createElement("input");
   scale.id = "image-scale";
   scale.type = "number";
@@ -764,15 +765,15 @@ async function exportViewDialog() {
   scale.value = "100";
   const scaleRow = document.createElement("label");
   scaleRow.className = "opt row";
-  scaleRow.append(Object.assign(document.createElement("span"), { textContent: "Scale (%)" }), scale);
+  scaleRow.append(Object.assign(document.createElement("span"), { textContent: t("Scale (%)") }), scale);
   const formatRow = document.createElement("label");
   formatRow.className = "opt row";
-  formatRow.append(Object.assign(document.createElement("span"), { textContent: "Format" }), format);
+  formatRow.append(Object.assign(document.createElement("span"), { textContent: t("Format") }), format);
   format.addEventListener("change", () => (scaleRow.hidden = format.value === "svg" || format.value === "pdf"));
-  const note = Object.assign(document.createElement("p"), { textContent: "The whole view with a 10 px margin, as Archi exports it." });
-  const ok = await dialog(`Export View '${view.name}' as Image`, [note, formatRow, scaleRow], [
-    { label: "Cancel", value: "" },
-    { label: "Export", value: "ok", primary: true },
+  const note = Object.assign(document.createElement("p"), { textContent: t("The whole view with a 10 px margin, as Archi exports it.") });
+  const ok = await dialog(t("Export View '{name}' as Image", { name: view.name }), [note, formatRow, scaleRow], [
+    { label: t("Cancel"), value: "" },
+    { label: t("Export"), value: "ok", primary: true },
   ], "image-export-dialog");
   if (ok !== "ok") return;
   const fmt = format.value as ImageFormat;
@@ -781,7 +782,7 @@ async function exportViewDialog() {
     const ext = fmt === "jpeg" ? "jpg" : fmt;
     download(`${view.name || "view"}.${ext}`, blob, blob.type);
   } catch (e) {
-    hint.textContent = `Export failed: ${e instanceof Error ? e.message : e}`;
+    hint.textContent = t("Export failed: {error}", { error: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -802,7 +803,7 @@ function copySelection(): boolean {
   try {
     clip = model.copy(objects) as Clip;
     pasteCount = 0;
-    hint.textContent = `Copied ${objects.length} object${objects.length === 1 ? "" : "s"}`;
+    hint.textContent = objects.length === 1 ? t("Copied 1 object") : t("Copied {n} objects", { n: objects.length });
     return true;
   } catch (e) {
     hint.textContent = describeError(e);
@@ -921,20 +922,20 @@ function zoomEntries(): MenuEntry[] {
   return [
     ...ZOOM_LEVELS.map((l) => ({ label: `${l * 100}%`, checked: Math.abs(l - zoom) < 1e-9, action: () => setZoom(l) })),
     "-",
-    { label: "Fit Page", action: () => fitZoom("page") },
-    { label: "Fit Width", action: () => fitZoom("width") },
-    { label: "Fit Height", action: () => fitZoom("height") },
+    { label: t("Fit Page"), action: () => fitZoom("page") },
+    { label: t("Fit Width"), action: () => fitZoom("width") },
+    { label: t("Fit Height"), action: () => fitZoom("height") },
   ];
 }
 
 function gridEntries(): MenuEntry[] {
   return [
-    { label: "Show Grid", checked: canvasSettings.gridVisible, action: () => setCanvasSettings({ gridVisible: !canvasSettings.gridVisible }) },
-    { label: "Snap to Grid", checked: canvasSettings.snapToGrid, action: () => setCanvasSettings({ snapToGrid: !canvasSettings.snapToGrid }) },
-    { label: "Snap to Alignment Guides", checked: canvasSettings.guides, action: () => setCanvasSettings({ guides: !canvasSettings.guides }) },
-    { label: "Snap to Equal Spacing", checked: canvasSettings.spacing, action: () => setCanvasSettings({ spacing: !canvasSettings.spacing }) },
+    { label: t("Show Grid"), checked: canvasSettings.gridVisible, action: () => setCanvasSettings({ gridVisible: !canvasSettings.gridVisible }) },
+    { label: t("Snap to Grid"), checked: canvasSettings.snapToGrid, action: () => setCanvasSettings({ snapToGrid: !canvasSettings.snapToGrid }) },
+    { label: t("Snap to Alignment Guides"), checked: canvasSettings.guides, action: () => setCanvasSettings({ guides: !canvasSettings.guides }) },
+    { label: t("Snap to Equal Spacing"), checked: canvasSettings.spacing, action: () => setCanvasSettings({ spacing: !canvasSettings.spacing }) },
     {
-      label: "Grid Size",
+      label: t("Grid Size"),
       submenu: [4, 6, 8, 10, 12, 16, 20, 24, 32].map((g) => ({ label: `${g}`, checked: canvasSettings.gridSize === g, action: () => setCanvasSettings({ gridSize: g }) })),
     },
   ];
@@ -943,10 +944,10 @@ function gridEntries(): MenuEntry[] {
 /** Canvas "View" submenu: zoom and grid. */
 function viewEntries(anchor?: { clientX: number; clientY: number }): MenuEntry[] {
   return [
-    { label: "Zoom In", action: () => zoomIn(anchor), hint: "Ctrl+=" },
-    { label: "Zoom Out", action: () => zoomOut(anchor), hint: "Ctrl+-" },
-    { label: "Actual Size", action: () => setZoom(1, anchor), hint: "Ctrl+0" },
-    { label: "Fit Page", action: () => fitZoom("page") },
+    { label: t("Zoom In"), action: () => zoomIn(anchor), hint: "Ctrl+=" },
+    { label: t("Zoom Out"), action: () => zoomOut(anchor), hint: "Ctrl+-" },
+    { label: t("Actual Size"), action: () => setZoom(1, anchor), hint: "Ctrl+0" },
+    { label: t("Fit Page"), action: () => fitZoom("page") },
     "-",
     ...gridEntries(),
   ];
@@ -964,26 +965,26 @@ function arrangeEntries(): MenuEntry[] {
   const align = (label: string, how: string, key: string): MenuEntry => ({ label, action: run((m) => m.align(ids, how)), disabled: n < 2, hint: `Alt+Shift+${key}` });
   const order = (label: string, how: string, hint?: string): MenuEntry => ({ label, action: run((m) => m.reorder(ids, how)), disabled: n < 1, hint });
   return [
-    align("Align Left", "left", "L"),
-    align("Align Center", "center", "C"),
-    align("Align Right", "right", "R"),
-    align("Align Top", "top", "T"),
-    align("Align Middle", "middle", "M"),
-    align("Align Bottom", "bottom", "B"),
+    align(t("Align Left"), "left", "L"),
+    align(t("Align Center"), "center", "C"),
+    align(t("Align Right"), "right", "R"),
+    align(t("Align Top"), "top", "T"),
+    align(t("Align Middle"), "middle", "M"),
+    align(t("Align Bottom"), "bottom", "B"),
     "-",
-    { label: "Match Width", action: run((m) => m.matchSize(ids, "width")), disabled: n < 2 },
-    { label: "Match Height", action: run((m) => m.matchSize(ids, "height")), disabled: n < 2 },
-    { label: "Match Size", action: run((m) => m.matchSize(ids, "size")), disabled: n < 2 },
+    { label: t("Match Width"), action: run((m) => m.matchSize(ids, "width")), disabled: n < 2 },
+    { label: t("Match Height"), action: run((m) => m.matchSize(ids, "height")), disabled: n < 2 },
+    { label: t("Match Size"), action: run((m) => m.matchSize(ids, "size")), disabled: n < 2 },
     "-",
-    { label: "Distribute Horizontally", action: run((m) => m.distribute(ids, true)), disabled: n < 3, hint: "Alt+Shift+H" },
-    { label: "Distribute Vertically", action: run((m) => m.distribute(ids, false)), disabled: n < 3, hint: "Alt+Shift+V" },
+    { label: t("Distribute Horizontally"), action: run((m) => m.distribute(ids, true)), disabled: n < 3, hint: "Alt+Shift+H" },
+    { label: t("Distribute Vertically"), action: run((m) => m.distribute(ids, false)), disabled: n < 3, hint: "Alt+Shift+V" },
     "-",
-    { label: "Default Size", action: run((m) => m.defaultSize(ids)), disabled: n < 1 },
+    { label: t("Default Size"), action: run((m) => m.defaultSize(ids)), disabled: n < 1 },
     "-",
-    order("Bring To Front", "bring-to-front", "Ctrl+Shift+F"),
-    order("Bring Forward", "bring-forward"),
-    order("Send Backward", "send-backward"),
-    order("Send To Back", "send-to-back", "Ctrl+Shift+B"),
+    order(t("Bring To Front"), "bring-to-front", "Ctrl+Shift+F"),
+    order(t("Bring Forward"), "bring-forward"),
+    order(t("Send Backward"), "send-backward"),
+    order(t("Send To Back"), "send-to-back", "Ctrl+Shift+B"),
   ];
 }
 
@@ -1047,12 +1048,12 @@ function askNestedRelations(parentName: string, rows: { child: string; name: str
     const dlg = document.createElement("dialog");
     dlg.className = "nest-dialog";
     const title = document.createElement("h3");
-    title.textContent = "Nested Elements Relationship";
+    title.textContent = t("Nested Elements Relationship");
     const msg = document.createElement("p");
     msg.textContent =
       rows.length === 1
-        ? `Select a relationship type if you wish to create a new relationship between '${parentName}' and '${rows[0].name}'.`
-        : `Select a relationship type if you wish to create new relationships between '${parentName}' and the following elements.`;
+        ? t("Select a relationship type if you wish to create a new relationship between '{parent}' and '{child}'.", { parent: parentName, child: rows[0].name })
+        : t("Select a relationship type if you wish to create new relationships between '{parent}' and the following elements.", { parent: parentName });
     const form = document.createElement("form");
     form.method = "dialog";
     const selects: HTMLSelectElement[] = [];
@@ -1074,11 +1075,11 @@ function askNestedRelations(parentName: string, rows: { child: string; name: str
     buttons.className = "buttons";
     const ok = document.createElement("button");
     ok.value = "ok";
-    ok.textContent = "OK";
+    ok.textContent = t("OK");
     ok.className = "primary";
     const none = document.createElement("button");
     none.value = "none";
-    none.textContent = "None";
+    none.textContent = t("None");
     buttons.append(none, ok);
     form.appendChild(buttons);
     dlg.append(title, msg, form);
@@ -1187,7 +1188,7 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   }
   const kinds = model!.validRelationships(source.element_id, target.element_id) as string[];
   if (kinds.length === 0) {
-    hint.textContent = `Archi allows no relationship from ${source.name || label(source.element_kind ?? "")} to ${target.name || label(target.element_kind ?? "")}`;
+    hint.textContent = t("Archi allows no relationship from {source} to {target}", { source: source.name || label(source.element_kind ?? ""), target: target.name || label(target.element_kind ?? "") });
     tool = { mode: "connect", source: null };
     draw();
     return;
@@ -1202,7 +1203,7 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
         tool = { mode: "connect", source: null };
         const created = edit((m) => m.createConnection(viewId!, sourceId, targetId, kind) as Created);
         if (created) select([created.diagram]);
-        hint.textContent = "Click the source element (Esc to stop connecting)";
+        hint.textContent = t("Click the source element (Esc to stop connecting)");
       },
     })),
   );
@@ -1216,26 +1217,26 @@ const importCommands: FileCommand[] = [];
 const exportCommands: FileCommand[] = [];
 
 const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
-  cmds.length ? cmds.map((c) => ({ label: c.label, action: c.run, disabled: c.needsModel && !model })) : [{ label: "(none yet)", disabled: true }];
+  cmds.length ? cmds.map((c) => ({ label: c.label, action: c.run, disabled: c.needsModel && !model })) : [{ label: t("(none yet)"), disabled: true }];
 
 /** The main functions, at the end of every context menu in the app. */
 function commonEntries(): MenuEntry[] {
   const h = model ? (model.history() as History) : null;
   return [
-    { label: h?.undo ? `Undo ${h.undo}` : "Undo", action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
-    { label: h?.redo ? `Redo ${h.redo}` : "Redo", action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
+    { label: h?.undo ? t("Undo {action}", { action: t(h.undo) }) : t("Undo"), action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
+    { label: h?.redo ? t("Redo {action}", { action: t(h.redo) }) : t("Redo"), action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
     "-",
-    { label: "Find…", action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
-    { label: "Validate Model", action: validateModel, disabled: !model },
-    { label: "New Model", action: newModel },
-    { label: "New Model from Template…", action: () => void newFromTemplate() },
-    { label: "Open…", action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
-    { label: "Save", action: save, disabled: !model, hint: "Ctrl+S" },
-    { label: "Save As Template…", action: () => void saveAsTemplate(), disabled: !model },
-    { label: "Import", submenu: fileEntries(importCommands) },
-    { label: "Export", submenu: fileEntries(exportCommands) },
+    { label: t("Find…"), action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
+    { label: t("Validate Model"), action: validateModel, disabled: !model },
+    { label: t("New Model"), action: newModel },
+    { label: t("New Model from Template…"), action: () => void newFromTemplate() },
+    { label: t("Open…"), action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
+    { label: t("Save"), action: save, disabled: !model, hint: "Ctrl+S" },
+    { label: t("Save As Template…"), action: () => void saveAsTemplate(), disabled: !model },
+    { label: t("Import"), submenu: fileEntries(importCommands) },
+    { label: t("Export"), submenu: fileEntries(exportCommands) },
     "-",
-    { label: "About Beam", action: () => void showAbout() },
+    { label: t("About Beam"), action: () => void showAbout() },
   ];
 }
 
@@ -1245,11 +1246,11 @@ function showAbout() {
   return dialog(
     `Beam ${__BEAM_VERSION__}`,
     [
-      p("A web ArchiMate modeller that reads and writes Archi's .archimate files without losing data. Archi is its reference: every feature Archi has is checked against real Archi."),
-      p("Versions follow Semantic Versioning (0.MINOR.PATCH before 1.0); what changed is listed in CHANGELOG.md."),
-      p("MIT licence. Element hints from Archi (MIT, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group)."),
+      p(t("A web ArchiMate modeller that reads and writes Archi's .archimate files without losing data. Archi is its reference: every feature Archi has is checked against real Archi.")),
+      p(t("Versions follow Semantic Versioning (0.MINOR.PATCH before 1.0); what changed is listed in CHANGELOG.md.")),
+      p(t("MIT licence. Element hints from Archi (MIT, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).")),
     ],
-    [{ label: "Close", value: "close", primary: true }],
+    [{ label: t("Close"), value: "close", primary: true }],
     "about",
   );
 }
@@ -1265,10 +1266,10 @@ document.addEventListener("contextmenu", (ev) => {
   const paletteItem = target.closest<HTMLElement>(".palette-item");
   if (paletteItem?.dataset.kind) {
     const kind = paletteItem.dataset.kind;
-    specific.push({ heading: label(kind) }, { label: "Place on View…", action: () => paletteItem.click(), disabled: !viewId });
+    specific.push({ heading: label(kind) }, { label: t("Place on View…"), action: () => paletteItem.click(), disabled: !viewId });
   } else if (target.closest("#inspector") && inspected && model) {
     const id = inspected;
-    specific.push({ label: "Add Property", action: () => edit((m) => m.addProperty(id, undefined, "", "")) });
+    specific.push({ label: t("Add Property"), action: () => edit((m) => m.addProperty(id, undefined, "", "")) });
   }
   showMenu(ev.clientX, ev.clientY, null, [...specific, ...(specific.length ? (["-"] as MenuEntry[]) : []), ...commonEntries()]);
 });
@@ -1292,8 +1293,8 @@ canvas.addEventListener("contextmenu", (ev) => {
     const conn = bend.getAttribute("data-bend")!;
     const index = Number(bend.getAttribute("data-index"));
     showMenu(ev.clientX, ev.clientY, null, [
-      { label: "Remove Bendpoint", action: () => edit((m) => m.deleteBendpoint(conn, index)) },
-      { label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn)) },
+      { label: t("Remove Bendpoint"), action: () => edit((m) => m.deleteBendpoint(conn, index)) },
+      { label: t("Remove All Bendpoints"), action: () => edit((m) => m.clearBendpoints(conn)) },
     ]);
     return;
   }
@@ -1302,11 +1303,11 @@ canvas.addEventListener("contextmenu", (ev) => {
   if (!hitId) {
     select([]);
     showMenu(ev.clientX, ev.clientY, null, [
-      { label: "Paste Here", action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
-      { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
-      { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
-      { label: "Zoom and Grid", submenu: viewEntries(ev) },
-      { label: "Export View as Image…", action: () => void exportViewDialog() },
+      { label: t("Paste Here"), action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
+      { label: t("Select All"), action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
+      { label: t("View Properties"), action: () => (inspect(viewId), focusInspector()) },
+      { label: t("Zoom and Grid"), submenu: viewEntries(ev) },
+      { label: t("Export View as Image…"), action: () => void exportViewDialog() },
       "-",
       ...commonEntries(),
     ]);
@@ -1318,25 +1319,25 @@ canvas.addEventListener("contextmenu", (ev) => {
   const concept = n?.element_id ?? conn?.relationship_id ?? null;
   const many = selection.size > 1;
   showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
-    { label: "Rename…", action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
-    { label: "Properties", action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
-    { label: "Select in Model Tree", action: () => revealInTree(concept!), disabled: many || !concept },
-    { label: "Analyse Relations", action: () => (inspect(concept!), showTab("analysis")), disabled: many || !concept },
+    { label: t("Rename…"), action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
+    { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
+    { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
+    { label: t("Analyse Relations"), action: () => (inspect(concept!), showTab("analysis")), disabled: many || !concept },
     "-",
     {
-      label: "Connect from Here…",
+      label: t("Connect from Here…"),
       action: () => setTool({ mode: "connect", source: n!.id }),
       disabled: many || !n?.element_id,
     },
-    ...(conn ? [{ label: "Remove All Bendpoints", action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
-    ...(n ? [{ label: "Arrange", submenu: arrangeEntries() }] : []),
+    ...(conn ? [{ label: t("Remove All Bendpoints"), action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
+    ...(n ? [{ label: t("Arrange"), submenu: arrangeEntries() }] : []),
     "-",
-    { label: "Copy", action: copySelection, disabled: !selection.size || !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+C" },
-    { label: "Cut", action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
-    { label: "Paste", action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
+    { label: t("Copy"), action: copySelection, disabled: !selection.size || !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+C" },
+    { label: t("Cut"), action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
+    { label: t("Paste"), action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
     "-",
-    { label: "Delete from View", action: deleteFromView, hint: "Del" },
-    { label: "Delete from Model", action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
+    { label: t("Delete from View"), action: deleteFromView, hint: "Del" },
+    { label: t("Delete from Model"), action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
     "-",
     ...commonEntries(),
   ]);
@@ -1356,12 +1357,12 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     return;
   }
   showMenu(ev.clientX, ev.clientY, null, [
-    ...(kind === "view" ? [{ label: "Open View", action: () => openView(id) }, { label: "Delete View", action: () => deleteView(id) }, "-" as const] : []),
-    ...(isConcept && view ? [{ label: "Select in View", action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
-    { label: "Rename…", action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
-    { label: "Properties", action: focusInspector },
-    ...(isConcept ? [{ label: "Analyse Relations", action: () => (inspect(id), showTab("analysis")) }] : []),
-    ...(isConcept ? (["-", { label: "Delete from Model", action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const] : []),
+    ...(isConcept && view ? [{ label: t("Select in View"), action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
+    { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
+    { label: t("Properties"), action: focusInspector },
+    ...(isConcept ? [{ label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) }] : []),
+    ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
     "-",
     ...commonEntries(),
   ]);
@@ -1376,8 +1377,8 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
     focusInspector();
   };
   const newEntries: MenuEntry[] = [
-    { label: "Folder", action: () => created(edit((m) => m.createFolder(id, "New Folder"))) },
-    ...(folderType === "diagrams" ? [{ label: "ArchiMate View", action: () => {
+    { label: t("Folder"), action: () => created(edit((m) => m.createFolder(id, "New Folder"))) },
+    ...(folderType === "diagrams" ? [{ label: t("ArchiMate View"), action: () => {
       const v = edit((m) => m.createView("New View", id));
       if (v) {
         openView(v);
@@ -1388,14 +1389,14 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
     ...types.map((t) => ({ label: label(t.kind), action: () => created(edit((m) => m.createConcept(t.kind, label(t.kind), id))) })),
   ];
   return [
-    { label: "New", submenu: newEntries },
-    { label: "Rename…", action: () => renameConcept(id, name), disabled: top },
-    { label: "Delete Folder", action: () => deleteFolder(id, name), disabled: top },
+    { label: t("New"), submenu: newEntries },
+    { label: t("Rename…"), action: () => renameConcept(id, name), disabled: top },
+    { label: t("Delete Folder"), action: () => deleteFolder(id, name), disabled: top },
   ];
 }
 
 function deleteView(id: string) {
-  if (!confirm("Delete this view? Elements and relationships stay in the model. You can undo this.")) return;
+  if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
   edit((m) => m.deleteView(id));
   if (viewId === id) {
     viewId = null;
@@ -1405,7 +1406,7 @@ function deleteView(id: string) {
 }
 
 function deleteFolder(id: string, name: string) {
-  if (!confirm(`Delete folder '${name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.`)) return;
+  if (!confirm(t("Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.", { name }))) return;
   edit((m) => m.deleteFolder(id));
 }
 
@@ -1795,7 +1796,7 @@ function rename(nodeId: string) {
     inspectorEl.querySelector<HTMLTextAreaElement>('[data-field="text"]')?.focus();
     return;
   }
-  const name = prompt(`Rename ${label(n.element_kind ?? n.kind)}`, n.name);
+  const name = prompt(t("Rename {type}", { type: label(n.element_kind ?? n.kind) }), n.name);
   if (name !== null && name !== n.name) edit((m) => m.rename(n.element_id ?? n.id, name));
 }
 
@@ -1943,7 +1944,7 @@ function undo() {
   const labelDone = model?.undo();
   if (labelDone) {
     refresh();
-    hint.textContent = `Undid ${labelDone}`;
+    hint.textContent = t("Undid {action}", { action: t(labelDone) });
   }
 }
 
@@ -1951,7 +1952,7 @@ function redo() {
   const labelDone = model?.redo();
   if (labelDone) {
     refresh();
-    hint.textContent = `Redid ${labelDone}`;
+    hint.textContent = t("Redid {action}", { action: t(labelDone) });
   }
 }
 
@@ -2050,7 +2051,7 @@ const randomSeed = () => crypto.getRandomValues(new BigUint64Array(1))[0];
 
 /** Unsaved changes in the open model may be thrown away? */
 function mayReplace(): boolean {
-  return !model || !(model.history() as History).dirty || confirm("The open model has unsaved changes. Discard them?");
+  return !model || !(model.history() as History).dirty || confirm(t("The open model has unsaved changes. Discard them?"));
 }
 
 /** Open a model from text (the sample) or file bytes (plain XML or Archi's ZIP archive with images). */
@@ -2060,7 +2061,7 @@ function load(content: string | Uint8Array, name: string) {
   try {
     next = typeof content === "string" ? ArchiModel.fromXml(content, randomSeed()) : ArchiModel.fromBytes(content, randomSeed());
   } catch (e) {
-    status.textContent = `Could not load ${name}: ${e}`;
+    status.textContent = t("Could not load {name}: {error}", { name, error: String(e) });
     return;
   }
   openModel(next, name);
@@ -2098,9 +2099,9 @@ async function newFromTemplate() {
   let url: string | null = null;
   if (thumb) {
     url = URL.createObjectURL(new Blob([thumb], { type: "image/png" }));
-    body.push(Object.assign(document.createElement("img"), { className: "tpl-thumb", src: url, alt: "Template preview" }));
+    body.push(Object.assign(document.createElement("img"), { className: "tpl-thumb", src: url, alt: t("Template preview") }));
   }
-  const answer = await dialog("New Model from Template", body, [{ label: "Cancel", value: "cancel" }, { label: "Create", value: "create", primary: true }], "template");
+  const answer = await dialog(t("New Model from Template"), body, [{ label: t("Cancel"), value: "cancel" }, { label: t("Create"), value: "create", primary: true }], "template");
   if (url) URL.revokeObjectURL(url);
   if (answer !== "create") return;
   try {
@@ -2131,8 +2132,8 @@ async function saveAsTemplate() {
     return l;
   };
   const check = document.createElement("label");
-  check.append(thumbs, " Include thumbnails of the views");
-  const answer = await dialog("Save As Template", [row("Name", name), row("Description", description), check], [{ label: "Cancel", value: "cancel" }, { label: "Save", value: "save", primary: true }], "template");
+  check.append(thumbs, " " + t("Include thumbnails of the views"));
+  const answer = await dialog(t("Save As Template"), [row(t("Name"), name), row(t("Description"), description), check], [{ label: t("Cancel"), value: "cancel" }, { label: t("Save"), value: "save", primary: true }], "template");
   if (answer !== "save") return;
   const pngs: number[][] = [];
   if (thumbs.checked) {
@@ -2179,10 +2180,16 @@ async function main() {
   await init();
   setViewpoints(ArchiModel.viewpoints() as Viewpoint[]);
   $("beam-version").textContent = __BEAM_VERSION__;
+  // UI language: the static page, then the picker (switching reloads the page).
+  document.documentElement.lang = lang;
+  translateStatic();
+  const picker = $<HTMLSelectElement>("language");
+  for (const [code, name] of Object.entries(LANGUAGES)) picker.add(new Option(name, code, false, code === lang));
+  picker.addEventListener("change", () => setLanguage(picker.value));
   buildPalette(paletteEl, [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])], {
     pick: (kind) => {
       if (!model || !viewId) {
-        hint.textContent = "Open a view first";
+        hint.textContent = t("Open a view first");
         return;
       }
       setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
@@ -2224,7 +2231,7 @@ async function main() {
     saveAs: (name, xml) => download(name, xml, "application/xml"),
   });
   document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
-  exportCommands.push({ label: "View as Image…", needsModel: true, run: () => void exportViewDialog() });
+  exportCommands.push({ label: t("View as Image…"), needsModel: true, run: () => void exportViewDialog() });
   importCommands.push({
     label: "jArchi Script…",
     run: () => {
@@ -2268,7 +2275,7 @@ async function main() {
   window.addEventListener("beforeunload", (ev) => {
     if (model && (model.history() as History).dirty) ev.preventDefault();
   });
-  status.textContent = "Ready.";
+  status.textContent = t("Ready.");
 }
 
 main();

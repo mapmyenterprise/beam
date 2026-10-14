@@ -4,6 +4,7 @@
 // connections plus a 10 px margin (for bitmaps 10 px of the output, whatever the scale), scale
 // 25–400 % for bitmaps, white background, vector output for SVG and PDF.
 
+import { t } from "./i18n";
 import { renderSvg, type RenderView } from "./render";
 
 export type ImageFormat = "png" | "jpeg" | "svg" | "pdf";
@@ -81,7 +82,7 @@ async function raster(view: RenderView, imageData: (path: string) => string | un
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
     }
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode the image"))), type, 0.92));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("Could not encode the image")))), type, 0.92));
   } finally {
     URL.revokeObjectURL(url);
   }

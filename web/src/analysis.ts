@@ -2,6 +2,7 @@
 // (neighbours N1…Nk by direction and type, selectable on the view). The traversal rules live in
 // the core (crates/archimate-core/src/analysis.rs, knowledge/archi-internals/analysis.md).
 
+import { t } from "./i18n";
 import { elementIcon, fitIcons, label } from "./palette";
 
 interface Node {
@@ -72,7 +73,7 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
   const root = model && id ? (model.navigatorRoot(id, down) as Node | null) : null;
   if (!model || !root) {
     pinned = null;
-    host.replaceChildren(h("p", { className: "hint" }, "Select an element or relationship to analyse its relations."));
+    host.replaceChildren(h("p", { className: "hint" }, t("Select an element or relationship to analyse its relations.")));
     return;
   }
 
@@ -89,7 +90,7 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     pinned = pin.checked ? root.id : null;
     renderAnalysis(host, model, start, handlers);
   });
-  const head = h("div", { className: "an-head" }, h("strong", {}, "Analysis of "), conceptLabel(root), h("label", { className: "an-pin", title: "Keep this concept while selecting others (Archi: Pin to selection)" }, pin, " Pin"));
+  const head = h("div", { className: "an-head" }, h("strong", {}, t("Analysis of") + " "), conceptLabel(root), h("label", { className: "an-pin", title: t("Keep this concept while selecting others (Archi: Pin to selection)") }, pin, " " + t("Pin")));
 
   // ── navigator (Archi) ──
   const nav = h("div", { className: "an-col an-nav" });
@@ -103,14 +104,14 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     });
     return h("label", { title: tip }, r, ` ${text}`);
   };
-  nav.append(h("div", { className: "an-title" }, "Navigator ", radio(true, "Down", "Show target relations"), radio(false, "Up", "Show source relations")));
+  nav.append(h("div", { className: "an-title" }, t("Navigator") + " ", radio(true, t("Down"), t("Show target relations")), radio(false, t("Up"), t("Show source relations"))));
   const tree = h("ul", { className: "an-tree" });
   const item = (n: Node, path: string): HTMLLIElement => {
     const li = h("li");
     li.dataset.id = n.id;
     const open = expanded.has(path);
     const toggle = h("button", { className: "an-toggle", disabled: !n.has_children, textContent: n.has_children ? (open ? "▾" : "▸") : "" });
-    toggle.setAttribute("aria-label", open ? "Collapse" : "Expand");
+    toggle.setAttribute("aria-label", open ? t("Collapse") : t("Expand"));
     toggle.addEventListener("click", () => {
       if (open) expanded.delete(path);
       else expanded.add(path);
@@ -164,17 +165,17 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     relationship_kinds: [...relKinds],
     exclude_element_kinds: [...excluded],
   }) as { concepts: Reached[]; relationships: string[] };
-  const selectBtn = h("button", { textContent: "Select on View" });
+  const selectBtn = h("button", { textContent: t("Select on View") });
   selectBtn.addEventListener("click", () => handlers.selectOnView([...result.concepts.map((c) => c.id), ...result.relationships]));
   dep.append(
-    h("div", { className: "an-title" }, "Depth"),
+    h("div", { className: "an-title" }, t("Depth")),
     h(
       "div",
       { className: "an-controls" },
       select("depth", [1, 2, 3, 4, 5].map((d) => [String(d), `N${d}`]), String(depth), (v) => (depth = Number(v))),
-      select("direction", [["both", "Both directions"], ["out", "Outgoing"], ["in", "Incoming"]], direction, (v) => (direction = v as typeof direction)),
-      checklist("Only relationships", "rel-kinds", handlers.relationshipTypes.map((k) => [k, label(k)]), relKinds),
-      checklist("Exclude elements", "exclude", handlers.elementTypes.map((t) => [t.kind, label(t.kind)]), excluded),
+      select("direction", [["both", t("Both directions")], ["out", t("Outgoing")], ["in", t("Incoming")]], direction, (v) => (direction = v as typeof direction)),
+      checklist(t("Only relationships"), "rel-kinds", handlers.relationshipTypes.map((k) => [k, label(k)]), relKinds),
+      checklist(t("Exclude elements"), "exclude", handlers.elementTypes.map((et) => [et.kind, label(et.kind)]), excluded),
       selectBtn,
     ),
   );
@@ -193,7 +194,7 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     }
     levels.append(h("div", { className: "an-level" }, h("div", { className: "an-level-head" }, `N${d} (${at.length})`), ul));
   }
-  if (!levels.childElementCount) levels.append(h("p", { className: "hint" }, "No related concepts with these settings."));
+  if (!levels.childElementCount) levels.append(h("p", { className: "hint" }, t("No related concepts with these settings.")));
   dep.append(levels);
 
   host.replaceChildren(head, h("div", { className: "an-body" }, nav, dep));

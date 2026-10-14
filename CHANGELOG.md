@@ -32,6 +32,8 @@ starts with one or two sentences saying what it is about.
 - Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):
   on figures, connections and folders (model tree), editable in the inspector and from jArchi scripts; connection names
   can be hidden.
+- German user interface with a language picker in the header (English stays the default; the browser language decides
+  on the first visit). ArchiMate terms stay English, as in Archi.
 
 ## [0.1.0] - 2026-10-14
 

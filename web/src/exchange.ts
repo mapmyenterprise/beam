@@ -2,6 +2,7 @@
 // models. The formats themselves live in the Rust core and are checked against real Archi;
 // this module only adds the dialogs and file handling.
 
+import { t } from "./i18n";
 import { ArchiModel } from "./pkg/archimate";
 
 export interface FileCommand {
@@ -104,18 +105,18 @@ function field(label: string, control: HTMLElement): HTMLLabelElement {
 async function showStatus(title: string, messages: string[]) {
   const list = document.createElement("ul");
   list.className = "status-list";
-  for (const m of messages.length ? messages : ["Nothing updated."]) {
+  for (const m of messages.length ? messages : [t("Nothing updated.")]) {
     const li = document.createElement("li");
     li.textContent = m;
     if (m.startsWith("[Warn]")) li.className = "warn";
     list.appendChild(li);
   }
-  await dialog(title, [list], [{ label: "OK", value: "ok", primary: true }], "status-dialog");
+  await dialog(title, [list], [{ label: t("OK"), value: "ok", primary: true }], "status-dialog");
 }
 
 async function showError(title: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
-  await dialog(title, [para(msg, "error")], [{ label: "OK", value: "ok", primary: true }], "error-dialog");
+  await dialog(title, [para(msg, "error")], [{ label: t("OK"), value: "ok", primary: true }], "error-dialog");
 }
 
 /** Which file of a CSV set: Archi requires the name (without .csv) to end with the kind. */
@@ -144,35 +145,35 @@ function seed(): bigint {
 export function registerExchange(host: ExchangeHost, imports: FileCommand[], exports: FileCommand[]) {
   // ── CSV export ──
   exports.push({
-    label: "Model to CSV…",
+    label: t("Model to CSV…"),
     needsModel: true,
     run: async () => {
       const model = host.model();
       if (!model) return;
       const delimiter = document.createElement("select");
       delimiter.name = "delimiter";
-      for (const [v, t] of [[",", "Comma (,)"], [";", "Semicolon (;)"], ["\t", "Tab"]]) delimiter.add(new Option(t, v));
+      for (const [v, text] of [[",", t("Comma (,)")], [";", t("Semicolon (;)")], ["\t", t("Tab")]]) delimiter.add(new Option(text, v));
       const encoding = document.createElement("select");
       encoding.name = "encoding";
       for (const v of ["UTF-8", "UTF-8 BOM"]) encoding.add(new Option(v, v));
       const prefix = document.createElement("input");
       prefix.name = "prefix";
       prefix.placeholder = "(none)";
-      const strip = check("Strip newlines", "strip");
-      const excel = check("Excel compatible", "excel");
+      const strip = check(t("Strip newlines"), "strip");
+      const excel = check(t("Excel compatible"), "excel");
       const ok = await dialog(
-        "Export Model to CSV",
+        t("Export Model to CSV"),
         [
-          para("Writes elements.csv, relations.csv and properties.csv in Archi's CSV format."),
-          field("Delimiter", delimiter),
-          field("Encoding", encoding),
-          field("File prefix", prefix),
+          para(t("Writes elements.csv, relations.csv and properties.csv in Archi's CSV format.")),
+          field(t("Delimiter"), delimiter),
+          field(t("Encoding"), encoding),
+          field(t("File prefix"), prefix),
           strip,
           excel,
         ],
         [
-          { label: "Cancel", value: "" },
-          { label: "Export", value: "ok", primary: true },
+          { label: t("Cancel"), value: "" },
+          { label: t("Export"), value: "ok", primary: true },
         ],
         "csv-export-dialog",
       );
@@ -190,22 +191,22 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
 
   // ── Open Exchange Format ──
   exports.push({
-    label: "Model to Open Exchange File…",
+    label: t("Model to Open Exchange File…"),
     needsModel: true,
     run: async () => {
       const model = host.model();
       if (!model) return;
-      const folders = check("Include folders (organizations)", "folders");
+      const folders = check(t("Include folders (organizations)"), "folders");
       const lang = document.createElement("input");
       lang.name = "lang";
       lang.placeholder = "(none)";
       lang.size = 6;
       const ok = await dialog(
-        "Export Model to Open Exchange File",
-        [para("ArchiMate 3.1 Open Exchange Format (.xml), as Archi writes it."), folders, field("Language (xml:lang)", lang)],
+        t("Export Model to Open Exchange File"),
+        [para(t("ArchiMate 3.1 Open Exchange Format (.xml), as Archi writes it.")), folders, field(t("Language (xml:lang)"), lang)],
         [
-          { label: "Cancel", value: "" },
-          { label: "Export", value: "ok", primary: true },
+          { label: t("Cancel"), value: "" },
+          { label: t("Export"), value: "ok", primary: true },
         ],
         "oef-export-dialog",
       );
@@ -215,7 +216,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
     },
   });
   imports.push({
-    label: "Open Exchange File…",
+    label: t("Open Exchange File…"),
     run: async () => {
       const [file] = await pickFiles(".xml,application/xml,text/xml");
       if (!file) return;
@@ -230,7 +231,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
 
   // ── CSV import ──
   imports.push({
-    label: "CSV into this Model…",
+    label: t("CSV into this Model…"),
     needsModel: true,
     run: async () => {
       const model = host.model();
@@ -247,7 +248,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
     },
   });
   imports.push({
-    label: "CSV as New Model…",
+    label: t("CSV as New Model…"),
     run: async () => {
       try {
         const set = await readCsvSet();
@@ -269,15 +270,15 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
 
   // ── merge another model ──
   imports.push({
-    label: "Model into this Model (merge)…",
+    label: t("Model into this Model (merge)…"),
     needsModel: true,
     run: async () => {
       const model = host.model();
       if (!model) return;
       const [file] = await pickFiles(".archimate,.xml");
       if (!file) return;
-      const update = check("Update existing objects and folders", "update");
-      const updateAll = check("Update model information and top-level folders", "updateAll");
+      const update = check(t("Update existing objects and folders"), "update");
+      const updateAll = check(t("Update model information and top-level folders"), "updateAll");
       const updateBox = update.querySelector("input")!;
       const allBox = updateAll.querySelector("input")!;
       allBox.disabled = true;
@@ -287,10 +288,10 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
       });
       const ok = await dialog(
         "Import Model",
-        [para(`Import '${file.name}' into this model. Objects are matched by id; nothing is deleted.`), update, updateAll],
+        [para(t("Import '{file}' into this model. Objects are matched by id; nothing is deleted.", { file: file.name })), update, updateAll],
         [
-          { label: "Cancel", value: "" },
-          { label: "Import", value: "ok", primary: true },
+          { label: t("Cancel"), value: "" },
+          { label: t("Import"), value: "ok", primary: true },
         ],
         "merge-dialog",
       );

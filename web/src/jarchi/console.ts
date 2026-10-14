@@ -2,6 +2,7 @@
 // the open model in a worker, show console output. A run that changed the model is one undo step
 // "Script", as in jArchi; `model.save(path)` offers the saved model as a download.
 
+import { t } from "../i18n";
 import type { RunRequest, WorkerMessage } from "./worker";
 
 export interface ScriptHost {
@@ -22,8 +23,8 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     <div class="script-bar">
       <label class="button">Open script…<input type="file" accept=".ajs,.js" multiple hidden data-open-files /></label>
       <label class="button">Open folder…<input type="file" webkitdirectory hidden data-open-folder /></label>
-      <select data-script-list title="Scripts in the opened folder"></select>
-      <button class="primary" data-run title="Run (Ctrl+Enter)">▶ Run</button>
+      <select data-script-list title="${t("Scripts in the opened folder")}"></select>
+      <button class="primary" data-run title="${t("Run (Ctrl+Enter)")}">▶ ${t("Run")}</button>
       <button data-stop disabled>■ Stop</button>
       <button data-clear>Clear console</button>
       <span class="muted small" data-script-status></span>
@@ -108,7 +109,7 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     files[current] = code.value;
     runBtn.disabled = true;
     stopBtn.disabled = false;
-    print(`Running ${current.replace(/^\/scripts\//, "")}…`, "info");
+    print(t("Running {script}…", { script: current.replace(/^\/scripts\//, "") }), "info");
     const started = performance.now();
     worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (ev: MessageEvent<WorkerMessage>) => {
@@ -121,11 +122,11 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
       if (msg.xml) host.applyResult(msg.xml);
       for (const s of msg.saves) host.saveAs(s.path.split(/[\\/]/).pop() || "model.archimate", s.xml);
       const secs = ((performance.now() - started) / 1000).toFixed(2);
-      print(msg.ok ? `Script finished (${secs} s)${msg.xml ? "" : ", model unchanged"}.` : `Script stopped with an error (${secs} s).`, msg.ok ? "info" : "error");
+      print(msg.ok ? (msg.xml ? t("Script finished ({s} s).", { s: secs }) : t("Script finished ({s} s), model unchanged.", { s: secs })) : t("Script stopped with an error ({s} s).", { s: secs }), msg.ok ? "info" : "error");
     };
     worker.onerror = (e) => {
       finish();
-      print(`Script worker failed: ${e.message}`, "error");
+      print(t("Script worker failed: {error}", { error: e.message }), "error");
     };
     const req: RunRequest = { xml, code: code.value, file: current, files: { ...files }, selection: host.selection() };
     worker.postMessage(req);

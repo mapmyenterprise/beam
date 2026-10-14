@@ -1,6 +1,7 @@
 // Element palette (right side), grouped by layer like Archi's palette. Each entry shows the
 // element's Archi icon; click it to arm the create tool, or drag it onto the view.
 
+import { t } from "./i18n";
 import { darker, defaultFill, derivedLine, figureFor, type Colors } from "./notation";
 import { hideHintTooltip, hintFor, showHintTooltip } from "./hints/hints";
 
@@ -85,7 +86,7 @@ export function buildPalette(host: HTMLElement, types: { kind: string; folder: s
   host.replaceChildren();
   const title = document.createElement("div");
   title.className = "palette-title";
-  title.textContent = "Palette";
+  title.textContent = t("Palette");
   host.appendChild(title);
   for (const [folder, name] of Object.entries(FOLDER_LABEL)) {
     const group = document.createElement("details");

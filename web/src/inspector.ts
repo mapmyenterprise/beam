@@ -2,6 +2,7 @@
 // model), user properties as an editable table, and for concepts the "Model Relations" and the
 // views that show it (Analysis tab). Every change is one undo step in the core.
 
+import { t } from "./i18n";
 import { elementIcon, fitIcons, label } from "./palette";
 
 export interface Property {
@@ -97,12 +98,12 @@ export interface InspectorHandlers {
 }
 
 const CATEGORY: Record<Inspection["category"], string> = {
-  model: "Model",
-  folder: "Folder",
-  element: "Element",
-  relationship: "Relationship",
-  view: "View",
-  "diagram-object": "Diagram object",
+  model: t("Model"),
+  folder: t("Folder"),
+  element: t("Element"),
+  relationship: t("Relationship"),
+  view: t("View"),
+  "diagram-object": t("Diagram object"),
 };
 
 /** Field to focus after the next render (e.g. the key of a property just added). */
@@ -161,7 +162,7 @@ function colourRow(title: string, field: string, value: string | null, fallback:
   input.dataset.field = field;
   input.setAttribute("aria-label", title);
   input.addEventListener("change", () => set(input.value));
-  const reset = h("button", { className: "link", disabled: value === null, title: "Back to Archi's default" }, "Default");
+  const reset = h("button", { className: "link", disabled: value === null, title: t("Back to Archi's default") }, t("Default"));
   reset.addEventListener("click", () => set(null));
   return h("div", { className: "appear-row" }, h("span", {}, title), input, h("span", { className: "muted small" }, value ?? "default"), reset);
 }
@@ -175,8 +176,8 @@ function choiceRow(title: string, field: string, options: [number, string][], va
   return h("div", { className: "appear-row" }, h("span", {}, title), sel);
 }
 
-const ALIGN: [number, string][] = [[1, "Left"], [2, "Centre"], [4, "Right"]];
-const POSITION: [number, string][] = [[0, "Top"], [1, "Centre"], [2, "Bottom"]];
+const ALIGN: [number, string][] = [[1, t("Left")], [2, t("Centre")], [4, t("Right")]];
+const POSITION: [number, string][] = [[0, t("Top")], [1, t("Centre")], [2, t("Bottom")]];
 
 
 /** Archi's Label tab: the label expression (`${name}`, `${property:key}`, …; see Archi's help). */
@@ -186,43 +187,43 @@ function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
     const show = h("input", { type: "checkbox", checked: a.nameVisible });
     show.dataset.field = "nameVisible";
     show.addEventListener("change", () => handlers.nameVisible(show.checked));
-    rows.push(h("label", { className: "appear-row" }, show, h("span", {}, "Show name")));
+    rows.push(h("label", { className: "appear-row" }, show, h("span", {}, t("Show name"))));
   }
   if (a.labelSupported) {
-    const area = field("textarea", "labelExpression", a.labelExpression ?? "", handlers.labelExpression, { rows: "2", placeholder: "e.g. ${name}\n${property:Owner}", "aria-label": "Label expression" });
-    rows.push(h("label", { className: "label-expr" }, "Label expression", area));
+    const area = field("textarea", "labelExpression", a.labelExpression ?? "", handlers.labelExpression, { rows: "2", placeholder: "e.g. ${name}\n${property:Owner}", "aria-label": t("Label expression") });
+    rows.push(h("label", { className: "label-expr" }, t("Label expression"), area));
   }
   return rows;
 }
 function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLElement {
   const col = h("div", { className: "insp-col insp-appear" });
   const n = a.ids.length;
-  col.appendChild(h("div", { className: "insp-title" }, n > 1 ? `Appearance (${n} figures)` : "Appearance"));
+  col.appendChild(h("div", { className: "insp-title" }, n > 1 ? t("Appearance ({n} figures)", { n }) : t("Appearance")));
   const set = (key: Parameters<InspectorHandlers["appearance"]>[0]) => (v: string | null) => handlers.appearance(key, v);
   if (a.target === "connection") {
-    col.append(colourRow("Line colour", "lineColor", a.line, "#000000", set("lineColor")));
-    const straighten = h("button", { disabled: a.bendpoints === 0 || n > 1 }, "Remove all bendpoints");
+    col.append(colourRow(t("Line colour"), "lineColor", a.line, "#000000", set("lineColor")));
+    const straighten = h("button", { disabled: a.bendpoints === 0 || n > 1 }, t("Remove all bendpoints"));
     straighten.addEventListener("click", handlers.clearBendpoints);
     col.append(
-      h("div", { className: "appear-row" }, h("span", {}, "Bendpoints"), h("span", { className: "muted" }, String(a.bendpoints)), straighten),
-      h("p", { className: "muted small" }, "Drag a square to move a bendpoint, a dot to add one. Right-click a bendpoint to remove it."),
+      h("div", { className: "appear-row" }, h("span", {}, t("Bendpoints")), h("span", { className: "muted" }, String(a.bendpoints)), straighten),
+      h("p", { className: "muted small" }, t("Drag a square to move a bendpoint, a dot to add one. Right-click a bendpoint to remove it.")),
     );
     col.append(...labelRows(a, handlers));
     return col;
   }
-  col.append(colourRow("Fill colour", "fillColor", a.fill, a.defaultFill, set("fillColor")));
+  col.append(colourRow(t("Fill colour"), "fillColor", a.fill, a.defaultFill, set("fillColor")));
   // Archi derives element line colours from the fill by default (preference "Derive element line
   // colours"), so it ignores a line colour on ArchiMate element figures.
-  if (!a.elementKind) col.append(colourRow("Line colour", "lineColor", a.line, "#5c5c5c", set("lineColor")));
+  if (!a.elementKind) col.append(colourRow(t("Line colour"), "lineColor", a.line, "#5c5c5c", set("lineColor")));
   if (a.elementKind !== "Junction") {
     col.append(
-      colourRow("Font colour", "fontColor", a.font, "#000000", set("fontColor")),
-      choiceRow("Text alignment", "textAlignment", ALIGN, a.align ?? a.defaultAlign, a.defaultAlign, set("textAlignment")),
-      choiceRow("Text position", "textPosition", POSITION, a.position ?? 0, 0, set("textPosition")),
+      colourRow(t("Font colour"), "fontColor", a.font, "#000000", set("fontColor")),
+      choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, a.defaultAlign, set("textAlignment")),
+      choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, 0, set("textPosition")),
     );
   }
   if (a.hasType1) {
-    col.append(choiceRow("Figure", "type", [[0, "Rectangle with icon"], [1, "ArchiMate shape"]], a.figureType, 0, set("type")));
+    col.append(choiceRow(t("Figure"), "type", [[0, t("Rectangle with icon")], [1, t("ArchiMate shape")]], a.figureType, 0, set("type")));
   }
   col.append(...labelRows(a, handlers));
   return col;
@@ -245,7 +246,7 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
   lastId = info?.id ?? null;
 
   if (!info) {
-    host.replaceChildren(h("p", { className: "hint" }, "Nothing selected."));
+    host.replaceChildren(h("p", { className: "hint" }, t("Nothing selected.")));
     return;
   }
 
@@ -253,7 +254,7 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
   const head = h("div", { className: "insp-head" });
   if (info.category === "element") head.appendChild(elementIcon(info.kind));
   head.append(
-    h("strong", {}, info.name || (info.category === "model" ? "(unnamed model)" : `(${label(info.kind)})`)),
+    h("strong", {}, info.name || (info.category === "model" ? t("(unnamed model)") : `(${label(info.kind)})`)),
     h("span", { className: "muted" }, info.category === "element" || info.category === "relationship" ? label(info.kind) : CATEGORY[info.category]),
   );
 
@@ -262,7 +263,7 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
   if (info.kind !== "Note") {
     const name = field("input", "name", info.name, handlers.rename);
     if (info.fixed_name) (name as HTMLInputElement).readOnly = true;
-    main.append(h("label", {}, "Name", name));
+    main.append(h("label", {}, t("Name"), name));
   }
   if (info.category === "view" && info.viewpoint !== null) {
     // Archi's ViewpointSection: an unknown id shows as None (ViewpointManager falls back to it).
@@ -271,66 +272,66 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
     sel.dataset.field = "viewpoint";
     for (const v of viewpoints) sel.add(new Option(v.name, v.id, false, v.id === current));
     sel.addEventListener("change", () => handlers.viewpoint(sel.value));
-    main.append(h("label", {}, "Viewpoint", sel));
+    main.append(h("label", {}, t("Viewpoint"), sel));
   }
   if (info.category === "relationship" && info.source && info.target) {
     main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));
   }
   if (info.kind === "Note") {
-    main.append(h("label", { className: "grow" }, "Text", field("textarea", "text", info.text ?? "", handlers.noteText)));
+    main.append(h("label", { className: "grow" }, t("Text"), field("textarea", "text", info.text ?? "", handlers.noteText)));
   } else if (info.category === "model") {
-    main.append(h("label", { className: "grow" }, "Purpose", field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));
+    main.append(h("label", { className: "grow" }, t("Purpose"), field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));
   } else if (info.kind !== "Note") {
-    main.append(h("label", { className: "grow" }, "Documentation", field("textarea", "doc", info.documentation, handlers.documentation)));
+    main.append(h("label", { className: "grow" }, t("Documentation"), field("textarea", "doc", info.documentation, handlers.documentation)));
   }
   if (info.category === "folder") {
     // Archi: a folder's expression labels the concepts and views below it in the model tree.
-    main.append(h("label", { className: "label-expr" }, "Label expression for the items in this folder", field("textarea", "labelExpression", info.label_expression ?? "", handlers.labelExpression, { rows: "2", "aria-label": "Folder label expression" })));
+    main.append(h("label", { className: "label-expr" }, t("Label expression for the items in this folder"), field("textarea", "labelExpression", info.label_expression ?? "", handlers.labelExpression, { rows: "2", "aria-label": t("Folder label expression") })));
   }
 
   // ── properties table ──
   const props = h("div", { className: "insp-col insp-props" });
   const datalist = h("datalist", { id: "property-keys" }, ...propertyKeys.map((k) => h("option", { value: k })));
   const table = h("table", { className: "props" });
-  table.appendChild(h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Value"), h("th", {}))));
+  table.appendChild(h("thead", {}, h("tr", {}, h("th", {}, t("Name")), h("th", {}, t("Value")), h("th", {}))));
   const body = h("tbody");
   info.properties.forEach((p, i) => {
-    const up = h("button", { className: "icon-btn", title: "Move up", disabled: i === 0 }, "↑");
+    const up = h("button", { className: "icon-btn", title: t("Move up"), disabled: i === 0 }, "↑");
     up.addEventListener("click", () => handlers.moveProperty(i, i - 1));
-    const down = h("button", { className: "icon-btn", title: "Move down", disabled: i === info.properties.length - 1 }, "↓");
+    const down = h("button", { className: "icon-btn", title: t("Move down"), disabled: i === info.properties.length - 1 }, "↓");
     down.addEventListener("click", () => handlers.moveProperty(i, i + 1));
-    const del = h("button", { className: "icon-btn", title: "Remove property" }, "✕");
+    const del = h("button", { className: "icon-btn", title: t("Remove property") }, "✕");
     del.addEventListener("click", () => handlers.removeProperty(i));
     body.appendChild(
       h(
         "tr",
         { dataset: { index: String(i) } },
-        h("td", {}, field("input", `key-${i}`, p.key ?? "", (v) => handlers.setKey(i, v), { list: "property-keys", placeholder: "(blank)", "aria-label": "Property name" })),
-        h("td", {}, field("input", `value-${i}`, p.value ?? "", (v) => handlers.setValue(i, v), { "aria-label": "Property value" })),
+        h("td", {}, field("input", `key-${i}`, p.key ?? "", (v) => handlers.setKey(i, v), { list: "property-keys", placeholder: t("(blank)"), "aria-label": t("Property name") })),
+        h("td", {}, field("input", `value-${i}`, p.value ?? "", (v) => handlers.setValue(i, v), { "aria-label": t("Property value") })),
         h("td", { className: "row-actions" }, up, down, del),
       ),
     );
   });
   table.appendChild(body);
-  const add = h("button", { className: "add-prop" }, "+ New property");
+  const add = h("button", { className: "add-prop" }, "+ " + t("New property"));
   add.addEventListener("click", () => {
     pendingFocus = `key-${info.properties.length}`;
     handlers.addProperty(null);
   });
-  props.append(h("div", { className: "insp-title" }, `Properties (${info.properties.length})`), datalist, table, add);
+  props.append(h("div", { className: "insp-title" }, t("Properties ({n})", { n: info.properties.length })), datalist, table, add);
 
   // ── model relations + views (concepts only) ──
   const cols: HTMLElement[] = [main, props];
   if (info.category === "element" || info.category === "relationship") {
     const rel = h("div", { className: "insp-col insp-rel" });
-    rel.appendChild(h("div", { className: "insp-title" }, `Model relations (${info.relations.length})`));
+    rel.appendChild(h("div", { className: "insp-title" }, t("Model relations ({n})", { n: info.relations.length })));
     const list = h("ul", { className: "rel-list" });
     for (const r of info.relations) {
       const li = h("li", {}, h("span", { className: "muted" }, `${r.direction === "out" ? "→" : "←"} ${label(r.kind)}${r.name ? ` "${r.name}"` : ""} `), refLink(r.other, handlers));
       list.appendChild(li);
     }
     rel.appendChild(list);
-    rel.appendChild(h("div", { className: "insp-title" }, `In views (${info.views.length})`));
+    rel.appendChild(h("div", { className: "insp-title" }, t("In views ({n})", { n: info.views.length })));
     const views = h("ul", { className: "rel-list" });
     for (const v of info.views) views.appendChild(h("li", {}, refLink(v, handlers)));
     rel.appendChild(views);

@@ -2,6 +2,7 @@
 // "Hints" view. Texts from Archi's com.archimatetool.help (MIT licence, see
 // LICENSE-archi-hints.txt), extracted with tools/extract-hints.mjs.
 
+import { t } from "../i18n";
 import data from "./hints.json";
 
 export interface Hint {
@@ -28,7 +29,7 @@ export function hintFor(kind: string | null | undefined): Hint | undefined {
   return HINTS[ALIASES[kind] ?? kind];
 }
 
-export const HINTS_CREDIT = "Text from Archi's hints (MIT licence, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).";
+export const HINTS_CREDIT = t("Text from Archi's hints (MIT licence, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).");
 
 /** Show a hint in the Hints panel. */
 export function renderHint(host: HTMLElement, hint: Hint | undefined) {
@@ -36,7 +37,7 @@ export function renderHint(host: HTMLElement, hint: Hint | undefined) {
   if (!hint) {
     const p = document.createElement("p");
     p.className = "hint";
-    p.textContent = "Select an object or point at a palette entry to see what it is and how to use it.";
+    p.textContent = t("Select an object or point at a palette entry to see what it is and how to use it.");
     host.appendChild(p);
     return;
   }
