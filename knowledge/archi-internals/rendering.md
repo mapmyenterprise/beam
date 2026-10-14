@@ -94,6 +94,8 @@ Line 31 of `AbstractArchimateElementUIProvider.java` is empty: there's no separa
   before fill and outline respectively, e.g. `FIG/RectangleFigureDelegate.java#fill/#drawOutline`.
   Viewpoint-ghosted (disabled) figures use `min(100, alpha)` fill alpha and lineAlpha 100
   (`AbstractDiagramModelObjectFigure#getAlpha/#getLineAlpha`). The icon image is always drawn at alpha 255.
+  The vector type icon (actor, role, …) of a ghosted figure is light grey and painted at line alpha 100, so it is faint.
+  Measured colours of ghosted figures, text and connections: [diagram-model.md §9.1](diagram-model.md).
 - `gradient` (feature, default `-1` none, pref `DEFAULT_GRADIENT`): `FIG/FigureUtils.java#createGradient`
   makes a linear gradient from the fill colour to **white**, with the same alpha at both ends. The far
   end is pushed 15 % beyond the figure so it never reaches pure white:

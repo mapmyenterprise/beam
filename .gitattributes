@@ -7,6 +7,9 @@ tests/fixtures/exchange/** -text
 tests/fixtures/jarchi/** -text
 # Archi writes a model with images as a ZIP (model.xml + images/*); keep it byte-identical.
 tests/fixtures/expected/specializations.archimate binary
+# Viewpoint oracle: matrix CSV is LF (written by the script), saved model is CRLF (Archi); keep both byte-identical.
+# New files, so -text needs no renormalize (unlike the older files in expected/, error-log 2026-10-14).
+tests/fixtures/expected/viewpoint-* -text
 # Test images and Archi view renders.
 tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary

@@ -246,6 +246,91 @@ Creating relations on nesting: `ED/diagram/commands/CreateNestedArchimateConnect
   (default true) is on. The figure is set to disabled (`AbstractArchimateConnectionFigure#refreshVisuals`).
   For objects, `AbstractDiagramModelObjectFigure#getAlpha` returns `min(100, alpha)` and line alpha
   becomes 100 (see rendering.md).
+
+### 9.1 Oracle-verified (Archi 5.10.0, jArchi 1.12.0, `tests/build-fixture-viewpoints.ajs`)
+
+Fixtures: `tests/fixtures/expected/viewpoint-matrix.csv`, `viewpoint-main-view.archimate`,
+`viewpoint-main-view.png` (see `tests/MODELS.md`).
+
+**Viewpoint list.** `ViewpointManager.getAllViewpoints()` returns 26 entries: `NONE_VIEWPOINT`
+(id `""`, name `None`) first, then the 25 viewpoints of `viewpoints.xml` sorted by name
+(`String.compareTo`, so by display name, not id):
+
+| # | id | name | # | id | name |
+|---|---|---|---|---|---|
+| 0 | `` | None | 13 | `organization` | Organization |
+| 1 | `application_cooperation` | Application Cooperation | 14 | `outcome_realization` | Outcome Realization |
+| 2 | `application_structure` | Application Structure | 15 | `physical` | Physical |
+| 3 | `application_usage` | Application Usage | 16 | `product` | Product |
+| 4 | `business_process_cooperation` | Business Process Cooperation | 17 | `project` | Project |
+| 5 | `capability` | Capability Map | 18 | `requirements_realization` | Requirements Realization |
+| 6 | `goal_realization` | Goal Realization | 19 | `resource` | Resource Map |
+| 7 | `implementation_deployment` | Implementation and Deployment | 20 | `service_realization` | Service Realization |
+| 8 | `implementation_migration` | Implementation and Migration | 21 | `stakeholder` | Stakeholder |
+| 9 | `information_structure` | Information Structure | 22 | `strategy` | Strategy |
+| 10 | `layered` | Layered | 23 | `technology` | Technology |
+| 11 | `migration` | Migration | 24 | `technology_usage` | Technology Usage |
+| 12 | `motivation` | Motivation | 25 | `value_stream` | Value Stream |
+
+The names come from `$nl$/model/viewpoints.xml` (localised file). On this machine they are English.
+`capability` and `resource` are named "Capability Map" and "Resource Map", so sorting by name and
+sorting by id give the same order today, but only by coincidence; sort by name.
+
+**Allowed concepts** (`Viewpoint.isAllowedConcept`, all 26 × 72 cells cross-checked between the jArchi
+API and the Java method, 0 mismatches):
+- An empty element list allows every element type, and an empty relationship list allows every relationship type.
+  `viewpoints.xml` lists **no relationships at all**, so **every viewpoint allows all 11 relationship types**.
+- `Junction` and `Grouping` are always allowed (`Viewpoint.defaultList`). `Location` is **not** in the default
+  list; it is allowed only where a viewpoint names it (for example `application_cooperation`).
+- Allowed element counts out of 61: None 61, layered 61, requirements_realization 49, implementation_migration 46,
+  outcome_realization 44, product 27, business_process_cooperation 23, service_realization 22, technology_usage 21,
+  application_usage 19, implementation_deployment 19, technology 16, application_cooperation 12, motivation 12,
+  physical 11, project 9, goal_realization 7, information_structure 7, organization 7, stakeholder 7, strategy 7,
+  application_structure 6, value_stream 6, capability 5, resource 5, migration 4. These counts include Junction and Grouping.
+- The full matrix is the CSV. Beam should compile `viewpoints.xml` the same way (collections
+  `$BusinessElements$` and the others expand to `ArchimateModelUtils.get*Classes()`) and test against the CSV cell by cell.
+
+**File format.** Only the attribute changes. It is written **last** on the view element, after `id`
+(EMF feature order: `name`, `id`, then `viewpoint`; `documentation`/`properties` are child elements):
+```xml
+<element xsi:type="archimate:ArchimateDiagramModel" name="Main View" id="id-6d5cd2f2424a4f7c931760487575e115" viewpoint="application_cooperation">
+```
+`""` (none) is the EMF default and is not written. The diff against `basic.archimate` is this one line.
+
+**jArchi setter.** `view.viewpoint = "<id>"` maps through `ViewpointManager.getViewpoint(id)` and stores
+`vp.getID()`. An **unknown id silently becomes `""` (None)** and no error is raised (verified:
+`"no_such_viewpoint"` → getter `{id:"", name:"None"}`). The getter always returns `{id, name}` of the resolved viewpoint.
+Source-only, not oracle-tested: a file whose `viewpoint` attribute holds an unknown id loads unchanged
+(plain EMF string) and behaves as None, because `getViewpoint` falls back to `NONE_VIEWPOINT`.
+
+**Ghosting** (pref `viewpointsGhostDiagramElements`, default true; with it off, `ArchimateDiagramPart` installs
+`ViewpointEditPartFilter` and disallowed parts are **hidden** instead). `renderViewToFile` renders ghosting too.
+Measured in `viewpoint-main-view.png` (Main View, viewpoint `application_cooperation`, scale 1, 805×640),
+compared with the same view without a viewpoint in `specializations-main-view.png`:
+- **Which figures are ghosted:** every ArchiMate figure whose element type is not allowed (here Customer, Buyer,
+  Place Order, Order, App Server, Runtime). Notes and Groups are never ghosted (not ArchiMate components).
+  A ghosted parent does not ghost an allowed child: Shop App inside the ghosted App Server is drawn normally.
+  The allowed Junction stays solid black.
+- **Which connections are ghosted:** a connection is ghosted if its relationship type is disallowed (never, see above)
+  **or either end is ghosted** (`isAllowedDiagramModelComponent` recurses into source and target). Here: Customer→Buyer,
+  Buyer→Place Order "performs", Place Order→Order, Place Order→Junction (the allowed Junction does not help) and
+  Order Service→Place Order (allowed source, ghosted target). The realization Shop App→Order Service stays black.
+- **Fill:** alpha `min(100, alpha)`, so default alpha 255 becomes 100 (39 %). Measured over white: `#ffffb5` →
+  `#ffffe2`, custom `#ffcc00` → `#ffeb9b`, Node `#c9e7b7` → `#eaf6e3`. Nested ghosted figures composite over the
+  ghosted parent (Runtime `#ddf1d2` = `#c9e7b7` at 100 over `#eaf6e3`). A gradient would use the same alpha.
+- **Border:** lineAlpha 100 instead of 255; the derived border colour is unchanged and blended (`#d3d39f` → about `#eeeed5`).
+- **Icon:** `ColorConstants.lightGray` (`#c0c0c0`) instead of the icon colour, painted at line alpha 100
+  (measured darkest `#d4d4cb` over `#ffffe2`). Icons are still drawn, only faint.
+- **Text:** grey instead of the font colour (darkest anti-aliased pixel about `#aeadaa`; normal text
+  about `#10182d`). Whether an extra alpha applies can't be told from small anti-aliased glyphs. This fits draw2d's disabled text colour (`ColorConstants.buttonShadow`, `#a0a0a0` on Windows);
+  draw2d is not in `sources/`, so the exact colour is measured, not cited.
+- **Connections:** line, decorations and label grey. The assignment source dot is exactly `#a0a0a0`
+  (`AssignmentConnectionFigure`: `ColorConstants.buttonDarker` when disabled). A 1 px line that was `#7f7f7f`/`#d4d4d4`
+  (anti-aliased black) becomes `#cfcfcf`/`#efefef`, which is `#a0a0a0` at full alpha. The label "performs" is grey like
+  object text. draw2d's disabled `Shape` painting adds a `buttonLightest` (white) copy offset by 1,1; it is invisible on a white background.
+- For Beam: a ghosted figure = fill alpha `min(100, a)`, line alpha 100, icon `#c0c0c0`, text and connection
+  colour `#a0a0a0` (system colours; Windows values).
+
 - `SketchModel.background` (int, default 1) selects the sketch background
   (pref `SKETCH_DEFAULT_BACKGROUND = 1`). I didn't check what the values look like.
 
