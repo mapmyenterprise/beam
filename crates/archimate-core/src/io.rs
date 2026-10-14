@@ -284,7 +284,12 @@ fn target_list(id: &str, stored: &[String], targets: &HashMap<String, Vec<String
 
 fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> Node {
     let mut n = typed("child", &o.kind);
-    write_common_attrs(&mut n, &o.common);
+    // EMF order for diagram objects: `id` (Identifier) before `name` (Nameable), unlike concepts
+    // and folders (fixtures: basic.archimate Group, expected/structure.archimate).
+    n.set_attr("id", o.common.id.clone());
+    if let Some(name) = &o.common.name {
+        n.set_attr("name", name.clone());
+    }
     if let Some(ids) = target_list(&o.common.id, &o.target_connections, targets) {
         n.set_attr("targetConnections", ids);
     }
@@ -316,7 +321,8 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
 }
 
 fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> Node {
-    let mut n = typed("sourceConnection", &c.kind);
+    // A plain line (DiagramModelConnection) is the declared type of sourceConnections: no xsi:type.
+    let mut n = if c.kind.is_empty() { Node::new("sourceConnection") } else { typed("sourceConnection", &c.kind) };
     write_common_attrs(&mut n, &c.common);
     if let Some(ids) = target_list(&c.common.id, &c.target_connections, targets) {
         n.set_attr("targetConnections", ids);

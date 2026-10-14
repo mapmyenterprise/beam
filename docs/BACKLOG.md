@@ -23,7 +23,7 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 
 | # | Feature | Notes |
 |---|---|---|
-| 11 | Create views, folders, notes, groups; delete views; move items between folders | Archi commands in `knowledge/archi-internals/commands-and-editing.md` |
+| 11 | Create views, folders, notes, groups; delete views; move items between folders | Archi commands in `knowledge/archi-internals/commands-and-editing.md` | [x] `structure_oracle.rs` (same model as real Archi), `structure.spec.ts` |
 | 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` |
 | 13 | Copy / paste (within and between views) | Archi `CopySnapshot` |
 | 14 | Specializations (profiles) and images | file-format.md |

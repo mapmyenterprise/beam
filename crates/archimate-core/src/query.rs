@@ -73,6 +73,10 @@ pub struct Inspection {
     pub properties: Vec<Property>,
     /// Model only.
     pub purpose: Option<String>,
+    /// Notes only: the text.
+    pub text: Option<String>,
+    /// The name can't be changed (top-level folders).
+    pub fixed_name: bool,
     /// Relationship only: source and target concepts.
     pub source: Option<Ref>,
     pub target: Option<Ref>,
@@ -113,6 +117,8 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         documentation: c.documentation.clone().unwrap_or_default(),
         properties: c.properties.clone(),
         purpose: None,
+        text: c.extra_children.iter().find(|n| n.name == "content").map(|n| n.text.clone()),
+        fixed_name: model.folders.iter().any(|f| f.common.id == id),
         source: None,
         target: None,
         relations: Vec::new(),

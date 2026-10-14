@@ -1,0 +1,80 @@
+/*
+ * Oracle for creating model structure the way Archi's palette and model tree do:
+ * user folders, a view inside a user folder, a default-sized Group and Note, nested and
+ * top-level element objects, an ArchiMate connection, a plain (non-ArchiMate) connection,
+ * moving concepts into user folders, and deleting a view and a user folder (cascade).
+ *
+ * view.createObject("note"|"group") and view.createConnection() go through Archi's own
+ * ArchimateDiagramModelFactory (sources/jarchi .../dom/model/ModelFactory.java,
+ * createDiagramObject / createDiagramConnection), the same factory as Archi's palette, so the
+ * defaults written here (name, colours, alignment, size) are what the palette produces.
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-structure.ajs
+ * Input:  tests/fixtures/basic.archimate (read-only)
+ * Output: tests/fixtures/expected/structure.archimate (committed; IDs change on every run)
+ */
+console.log("=== build-fixture-structure ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var m = $.model.load(dir + "/fixtures/basic.archimate");
+
+function topFolder(name) {
+  // basic.archimate's top-level folder names are unique; user folders are created below.
+  return $(m).find("folder").filter(function (f) { return f.name === name; }).first();
+}
+function element(type, name) {
+  // m.find(type) returns concepts only (no diagram objects; error-log 2026-10-14).
+  return m.find(type).filter(function (e) { return e.name === name; }).first();
+}
+
+// 1. User folder "Team Views" in Views, view "Overview" inside it
+var teamViews = topFolder("Views").createFolder("Team Views");
+var overview = m.createArchimateView("Overview", teamViews);
+
+// 2. Group + Note with default size, nested Customer, Buyer, ArchiMate + plain connection
+var group = overview.createObject("group", 20, 20, -1, -1);
+var note = overview.createObject("note", 500, 20, -1, -1);
+note.text = "First line\nSecond line";
+
+var customer = element("business-actor", "Customer");
+var buyer = element("business-role", "Buyer");
+var customerDmo = group.add(customer, 20, 40, -1, -1);
+var buyerDmo = overview.add(buyer, 300, 300, -1, -1);
+
+var assignment = m.find("assignment-relationship").filter(function (r) {
+  return r.source.id === customer.id && r.target.id === buyer.id;
+}).first();
+var conn = overview.add(assignment, customerDmo, buyerDmo);
+var plain = overview.createConnection(note, buyerDmo);
+
+console.log("OUT|group.name=" + group.name);
+console.log("OUT|group.fillColor=" + group.fillColor);
+console.log("OUT|group.textAlignment=" + group.textAlignment);
+console.log("OUT|group.bounds=" + group.bounds.x + "," + group.bounds.y + "," + group.bounds.width + "," + group.bounds.height);
+console.log("OUT|note.name=" + note.name);
+console.log("OUT|note.fillColor=" + note.fillColor);
+console.log("OUT|note.textAlignment=" + note.textAlignment);
+console.log("OUT|note.bounds=" + note.bounds.x + "," + note.bounds.y + "," + note.bounds.width + "," + note.bounds.height);
+console.log("OUT|customerDmo.bounds=" + customerDmo.bounds.x + "," + customerDmo.bounds.y + "," + customerDmo.bounds.width + "," + customerDmo.bounds.height);
+console.log("OUT|conn.type=" + conn.type + " plain.type=" + plain.type);
+
+// 3. Move Customer into Business/Actors, the assignment into Relations/Assignments
+topFolder("Business").createFolder("Actors").add(customer);
+topFolder("Relations").createFolder("Assignments").add(assignment);
+
+// 4. A view created directly in Views, then deleted
+var scratch = m.createArchimateView("Scratch");
+scratch.delete();
+
+// 5. User folder with a Goal in Motivation, then the folder deleted (cascade)
+var temp = topFolder("Motivation").createFolder("Temp");
+var goal = m.createElement("goal", "Temp Goal");
+temp.add(goal);
+temp.delete();
+
+console.log("OUT|views=" + m.find("view").size() + " goals=" + m.find("goal").size() +
+  " tempFolders=" + $(m).find("folder").filter(function (f) { return f.name === "Temp"; }).size());
+
+m.save(dir + "/fixtures/expected/structure.archimate");
+console.log("=== done ===");

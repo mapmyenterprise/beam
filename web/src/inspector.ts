@@ -23,6 +23,10 @@ export interface Inspection {
   documentation: string;
   properties: Property[];
   purpose: string | null;
+  /** Notes: their text. */
+  text: string | null;
+  /** Top-level folders: the name can't be changed. */
+  fixed_name: boolean;
   source: Ref | null;
   target: Ref | null;
   relations: { id: string; kind: string; name: string; direction: "in" | "out"; other: Ref }[];
@@ -56,6 +60,7 @@ export interface InspectorHandlers {
   rename(name: string): void;
   documentation(text: string): void;
   purpose(text: string): void;
+  noteText(text: string): void;
   addProperty(index: number | null): void;
   removeProperty(index: number): void;
   setKey(index: number, key: string): void;
@@ -211,12 +216,16 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
   // ── main: name + documentation / purpose ──
   const main = h("div", { className: "insp-col insp-main" });
   if (info.kind !== "Note") {
-    main.append(h("label", {}, "Name", field("input", "name", info.name, handlers.rename)));
+    const name = field("input", "name", info.name, handlers.rename);
+    if (info.fixed_name) (name as HTMLInputElement).readOnly = true;
+    main.append(h("label", {}, "Name", name));
   }
   if (info.category === "relationship" && info.source && info.target) {
     main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));
   }
-  if (info.category === "model") {
+  if (info.kind === "Note") {
+    main.append(h("label", { className: "grow" }, "Text", field("textarea", "text", info.text ?? "", handlers.noteText)));
+  } else if (info.category === "model") {
     main.append(h("label", { className: "grow" }, "Purpose", field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));
   } else if (info.kind !== "Note") {
     main.append(h("label", { className: "grow" }, "Documentation", field("textarea", "doc", info.documentation, handlers.documentation)));

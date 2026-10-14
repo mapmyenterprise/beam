@@ -8,6 +8,7 @@ export const PALETTE_MIME = "application/x-beam-new-element";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const FOLDER_LABEL: Record<string, string> = {
+  view: "View",
   strategy: "Strategy",
   business: "Business",
   application: "Application",
@@ -25,7 +26,8 @@ export const label = (kind: string) => kind.replace(/Relationship$/, "").replace
  * Types without a corner icon show their notation shape.
  */
 export function elementIcon(kind: string): SVGSVGElement {
-  const fill = defaultFill(kind, "DiagramObject");
+  // Notes and groups are not ArchiMate elements: their own default fills.
+  const fill = kind === "Group" || kind === "Note" ? defaultFill(null, kind) : defaultFill(kind, "DiagramObject");
   const colors: Colors = { fill, line: derivedLine(fill), darker: darker(fill), icon: "#000000" };
   const fig = figureFor(kind);
   const svg = document.createElementNS(SVG_NS, "svg");

@@ -43,6 +43,9 @@ pub enum EditError {
     /// Nesting does not offer this relationship type here (see [`crate::arm::offered_kinds`]).
     #[error("nesting does not offer {kind}")]
     NotOffered { kind: String },
+    /// Top-level folders can't be renamed (Archi `RenameCommandHandler.canRename`).
+    #[error("cannot rename {id}")]
+    NotRenamable { id: String },
     /// A connection's objects don't show the relationship's source and target.
     #[error("connection ends do not match the relationship")]
     EndsMismatch,
@@ -71,6 +74,8 @@ pub enum Op {
     SetProperties { id: String, properties: Vec<Property> },
     /// The model's `purpose` (Archi: Model "Purpose" field).
     SetPurpose { purpose: Option<String> },
+    /// A note's text (`content` child element).
+    SetContent { id: String, content: Option<String> },
     SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
     /// Set (or with `None` remove) a stored attribute kept in `extra_attrs`, e.g. `fillColor`.
     SetAttr { id: String, key: String, value: Option<String> },
@@ -382,6 +387,26 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
             let old = std::mem::replace(&mut c.properties, properties);
             Ok(Op::SetProperties { id, properties: old })
+        }
+        Op::SetContent { id, content } => {
+            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let at = c.extra_children.iter().position(|n| n.name == "content");
+            let old = at.map(|i| c.extra_children[i].text.clone());
+            match (at, content) {
+                (Some(i), Some(text)) => c.extra_children[i].text = text,
+                (Some(i), None) => {
+                    c.extra_children.remove(i);
+                }
+                (None, Some(text)) => {
+                    let mut n = crate::xml::Node::new("content");
+                    n.text = text;
+                    // EMF order for a note: bounds (written by the writer), features, content.
+                    let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
+                    c.extra_children.insert(pos, n);
+                }
+                (None, None) => {}
+            }
+            Ok(Op::SetContent { id, content: old })
         }
         Op::SetPurpose { purpose } => {
             let old = std::mem::replace(&mut model.purpose, purpose);
@@ -852,6 +877,10 @@ impl Editor {
     /// Rename any object with an id (model, folder, concept, view, diagram object, connection).
     /// An empty name is unset, as EMF writes it.
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EditError> {
+        // `RenameCommandHandler.canRename`: top-level folders keep their names.
+        if self.model.folders.iter().any(|f| f.common.id == id) {
+            return Err(EditError::NotRenamable { id: id.to_string() });
+        }
         self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: non_empty(name) }])
     }
 

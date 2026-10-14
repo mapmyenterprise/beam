@@ -23,6 +23,7 @@ erzeugt und von den Rust-Tests per `include_str!` gelesen:
 | `basic.archimate` | `build-fixture-basic.ajs` | Round-Trip, View-Geometrie (`tests/roundtrip.rs`); auch read-only Ziel für Style-/View-Probes |
 | `relationship-matrix.csv` | `build-fixture-relationship-matrix.ajs` | kompilierte Relationship-Matrix, Zelle für Zelle (`tests/rules_oracle.rs`) |
 | `junctions.archimate` + `junctions-candidates.csv` | `build-fixture-junctions.ajs` | Junction-/Endpoint-Regeln gegen `createRelationship`-Urteile (`tests/rules_oracle.rs`) |
+| `expected/structure.archimate` | `build-fixture-structure.ajs` (aus `basic.archimate`) | Struktur anlegen wie Palette/Baum: User-Ordner, View im Unterordner, Group/Note mit Default-Größe, genestetes Element, ArchiMate- und Plain-Connection, Concepts in User-Ordner verschieben, View und User-Ordner (Kaskade) löschen. Defaults: `knowledge/archi-internals/diagram-model.md` §11 (noch kein Rust-Test) |
 | `exchange/` (CSV, Open Exchange XML, Model-Import-Merge) | Archi-CLI-Provider, Kommandos in `exchange/README.md`; `exchange/merge-source.archimate` von `build-fixture-merge-source.ajs` | Import/Export-Features (noch keine Rust-Tests) |
 
 Fixtures nur bewusst neu erzeugen (IDs ändern sich bei jedem Lauf).

@@ -211,3 +211,64 @@ impl Editor {
 fn folder_ref<'a>(model: &'a Model, id: &str) -> Option<&'a Folder> {
     model.all_folders().into_iter().find(|f| f.common.id == id)
 }
+
+impl Editor {
+    /// New Group on a view or in a container (Archi's palette "Group": name "Group", text left,
+    /// 400 x 140 by default; `ArchimateDiagramModelFactory`, `GroupUIProvider`).
+    pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
+        self.container_view(parent)?;
+        let object = DiagramObject {
+            common: Common { id: self.ids.next_id(), name: Some("Group".into()), extra_attrs: vec![("textAlignment".into(), "1".into())], ..Default::default() },
+            kind: "Group".into(),
+            bounds: Some(Bounds { x, y, width: if width < 0 { 400 } else { width }, height: if height < 0 { 140 } else { height } }),
+            ..Default::default()
+        };
+        let id = object.common.id.clone();
+        self.commit("New Group", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        Ok(id)
+    }
+
+    /// New Note (text left, 185 x 80 by default; `NoteUIProvider`).
+    pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
+        self.container_view(parent)?;
+        let mut common = Common { id: self.ids.next_id(), extra_attrs: vec![("textAlignment".into(), "1".into())], ..Default::default() };
+        if !text.is_empty() {
+            let mut n = crate::xml::Node::new("content");
+            n.text = text.to_string();
+            common.extra_children.push(n);
+        }
+        let object = DiagramObject {
+            common,
+            kind: "Note".into(),
+            bounds: Some(Bounds { x, y, width: if width < 0 { 185 } else { width }, height: if height < 0 { 80 } else { height } }),
+            ..Default::default()
+        };
+        let id = object.common.id.clone();
+        self.commit("New Note", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        Ok(id)
+    }
+
+    /// A note's text.
+    pub fn set_note_text(&mut self, id: &str, text: &str) -> Result<(), EditError> {
+        self.commit("Note Text", vec![Op::SetContent { id: id.to_string(), content: non_empty(text) }])
+    }
+
+    /// Plain connection (no relationship) between two objects of one view, e.g. from a note.
+    pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
+        let (sv, _) = crate::arm::find_object(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
+        let (tv, _) = crate::arm::find_object(&self.model, target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        if sv.common.id != tv.common.id || source == target {
+            return Err(EditError::InvalidParent { id: target.to_string() });
+        }
+        let connection = Connection {
+            common: Common { id: self.ids.next_id(), ..Default::default() },
+            kind: String::new(),
+            source: source.to_string(),
+            target: target.to_string(),
+            ..Default::default()
+        };
+        let id = connection.common.id.clone();
+        self.commit("New Connection", vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection }])?;
+        Ok(id)
+    }
+}

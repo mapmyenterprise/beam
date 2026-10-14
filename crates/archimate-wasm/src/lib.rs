@@ -43,11 +43,19 @@ struct TreeNode {
     name: String,
     /// `folder`, `view`, or the concept type (`BusinessActor`, `ServingRelationship`, …).
     kind: String,
+    /// Folders: Archi's folder type of the top-level folder this one is in (`business`, `diagrams`, …).
+    folder_type: Option<String>,
+    /// Folders: a top-level folder (can't be renamed, moved or deleted).
+    top: bool,
     children: Vec<TreeNode>,
 }
 
 fn folder_tree(f: &archimate_core::Folder) -> TreeNode {
-    let mut children: Vec<TreeNode> = f.folders.iter().map(folder_tree).collect();
+    folder_node(f, f.kind.as_deref(), true)
+}
+
+fn folder_node(f: &archimate_core::Folder, folder_type: Option<&str>, top: bool) -> TreeNode {
+    let mut children: Vec<TreeNode> = f.folders.iter().map(|s| folder_node(s, folder_type, false)).collect();
     for item in &f.items {
         let (id, name, kind) = match item {
             Item::Element(e) => (&e.common.id, &e.common.name, e.kind.clone()),
@@ -55,9 +63,16 @@ fn folder_tree(f: &archimate_core::Folder) -> TreeNode {
             Item::Diagram(d) => (&d.common.id, &d.common.name, "view".to_string()),
             Item::Other(_) => continue,
         };
-        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), kind, children: vec![] });
+        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), kind, folder_type: None, top: false, children: vec![] });
     }
-    TreeNode { id: f.common.id.clone(), name: f.common.name.clone().unwrap_or_default(), kind: "folder".into(), children }
+    TreeNode {
+        id: f.common.id.clone(),
+        name: f.common.name.clone().unwrap_or_default(),
+        kind: "folder".into(),
+        folder_type: folder_type.map(str::to_string),
+        top,
+        children,
+    }
 }
 
 #[derive(Serialize)]
@@ -151,6 +166,28 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = createView)]
     pub fn create_view(&mut self, name: &str, folder: Option<String>) -> Result<String, JsError> {
         self.editor.create_view(name, folder.as_deref()).map_err(edit_err)
+    }
+
+    /// New Group (Archi's palette defaults); bounds relative to `parent`, -1 = default size.
+    #[wasm_bindgen(js_name = createGroup)]
+    pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, JsError> {
+        self.editor.create_group(parent, x, y, width, height).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = createNote)]
+    pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, JsError> {
+        self.editor.create_note(parent, x, y, width, height, text).map_err(edit_err)
+    }
+
+    #[wasm_bindgen(js_name = setNoteText)]
+    pub fn set_note_text(&mut self, id: &str, text: &str) -> Result<(), JsError> {
+        self.editor.set_note_text(id, text).map_err(edit_err)
+    }
+
+    /// Plain connection (no relationship), e.g. from a note to an element.
+    #[wasm_bindgen(js_name = createPlainConnection)]
+    pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, JsError> {
+        self.editor.create_plain_connection(source, target).map_err(edit_err)
     }
 
     #[wasm_bindgen(js_name = createFolder)]

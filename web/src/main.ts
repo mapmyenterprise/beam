@@ -12,7 +12,32 @@ interface TreeNode {
   id: string;
   name: string;
   kind: string;
+  /** Folders: type of the top-level folder they are in. */
+  folder_type: string | null;
+  /** Folders: a top-level folder (fixed name, can't be moved or deleted). */
+  top: boolean;
   children: TreeNode[];
+}
+
+const TREE_MIME = "application/x-beam-tree-item";
+
+/** Drop a dragged tree row (concept, view or user folder) onto a folder: move it there. */
+function folderDropTarget(el: HTMLElement, folderId: string) {
+  el.addEventListener("dragover", (e) => {
+    if (e.dataTransfer?.types.includes(TREE_MIME)) {
+      e.preventDefault();
+      el.classList.add("drop-into");
+    }
+  });
+  el.addEventListener("dragleave", () => el.classList.remove("drop-into"));
+  el.addEventListener("drop", (e) => {
+    el.classList.remove("drop-into");
+    const id = e.dataTransfer?.getData(TREE_MIME);
+    if (!id || id === folderId) return;
+    e.preventDefault();
+    const err = edit((m) => m.moveToFolder(id, folderId));
+    if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = "Can only move within the same top-level folder";
+  });
 }
 
 interface Summary {
@@ -185,10 +210,11 @@ function itemRow(id: string, name: string, kind: string): HTMLDivElement {
     else selectOnView(id);
     inspect(id);
   });
-  if (isElementKind(kind)) {
-    div.draggable = true;
-    div.addEventListener("dragstart", (e) => e.dataTransfer?.setData(ELEMENT_MIME, id));
-  }
+  div.draggable = true;
+  div.addEventListener("dragstart", (e) => {
+    e.dataTransfer?.setData(TREE_MIME, id);
+    if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
+  });
   return div;
 }
 
@@ -201,7 +227,15 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, fi
       const s = document.createElement("summary");
       s.textContent = `${n.name} (${n.children.length})`;
       s.dataset.id = n.id;
+      s.dataset.kind = "folder";
+      s.dataset.folderType = n.folder_type ?? "";
+      if (n.top) s.dataset.top = "1";
+      else {
+        s.draggable = true;
+        s.addEventListener("dragstart", (e) => e.dataTransfer?.setData(TREE_MIME, n.id));
+      }
       s.addEventListener("click", () => inspect(n.id));
+      folderDropTarget(s, n.id);
       d.appendChild(s);
       buildTree(n.children, d, open, firstView);
       parent.appendChild(d);
@@ -220,7 +254,7 @@ function markInspectedInTree() {
 /** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
 function revealInTree(id: string) {
   clearSearch();
-  const row = treeEl.querySelector<HTMLElement>(`.item[data-id="${id}"]`);
+  const row = treeEl.querySelector<HTMLElement>(`.item[data-id="${id}"], summary[data-id="${id}"]`);
   if (!row) return;
   for (let d = row.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
   row.scrollIntoView({ block: "nearest" });
@@ -288,6 +322,7 @@ function showInspector() {
     rename: (name) => edit((m) => m.rename(info!.id, name)),
     documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
     purpose: (text) => edit((m) => m.setPurpose(text)),
+    noteText: (text) => edit((m) => m.setNoteText(info!.id, text)),
     addProperty: (index) => edit((m) => m.addProperty(info!.id, index ?? undefined, "", "")),
     removeProperty: (i) => edit((m) => m.removeProperties(info!.id, new Uint32Array([i]))),
     setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
@@ -461,6 +496,7 @@ function describeError(e: unknown): string {
     if (err.error === "not-found") return `Not found: ${err.id}`;
     if (err.error === "missing-folder") return `The model has no "${err.folder}" folder`;
     if (err.error === "empty") return "";
+    if (err.error === "not-renamable") return "Top-level folders keep their names";
     return err.error;
   } catch {
     return msg;
@@ -636,6 +672,11 @@ function relative(p: { x: number; y: number }, parent: RenderNode | undefined) {
 function createAt(kind: string, p: { x: number; y: number }) {
   const parent = containerAt(p);
   const at = relative(p, parent);
+  if (kind === "Note" || kind === "Group") {
+    const id = edit((m) => (kind === "Note" ? m.createNote(parent?.id ?? viewId!, at.x, at.y, -1, -1, "") : m.createGroup(parent?.id ?? viewId!, at.x, at.y, -1, -1)));
+    if (id) select([id]);
+    return;
+  }
   const name = kind === "Junction" ? "" : label(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
     const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, name, at.x, at.y, relation) as Created);
@@ -679,7 +720,10 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   const source = nodeById(sourceId)!;
   const target = nodeById(targetId)!;
   if (!source.element_id || !target.element_id) {
-    hint.textContent = "Relationships connect two ArchiMate elements";
+    // Notes and groups connect with a plain line (Archi's "Connection" tool).
+    tool = { mode: "connect", source: null };
+    const id = edit((m) => m.createPlainConnection(sourceId, targetId));
+    if (id) select([id]);
     return;
   }
   const kinds = model!.validRelationships(source.element_id, target.element_id) as string[];
@@ -818,8 +862,12 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const isConcept = kind !== "view" && kind !== "folder" && kind !== "model";
   inspect(id);
   const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  if (kind === "folder") {
+    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, name.replace(/ (d+)$/, "")), "-", ...commonEntries()]);
+    return;
+  }
   showMenu(ev.clientX, ev.clientY, null, [
-    ...(kind === "view" ? [{ label: "Open View", action: () => openView(id) }] : []),
+    ...(kind === "view" ? [{ label: "Open View", action: () => openView(id) }, { label: "Delete View", action: () => deleteView(id) }, "-" as const] : []),
     ...(isConcept && view ? [{ label: "Select in View", action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
     { label: "Rename…", action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
     { label: "Properties", action: focusInspector },
@@ -828,6 +876,48 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     ...commonEntries(),
   ]);
 });
+
+/** "New ▸" and folder commands for a folder in the model tree (Archi's tree "New" menu). */
+function folderEntries(id: string, folderType: string, top: boolean, name: string): MenuEntry[] {
+  const types = (ArchiModel.elementTypes() as { kind: string; folder: string }[]).filter((t) => t.folder === folderType);
+  const created = (newId: string | undefined) => {
+    if (!newId) return;
+    revealInTree(newId);
+    focusInspector();
+  };
+  const newEntries: MenuEntry[] = [
+    { label: "Folder", action: () => created(edit((m) => m.createFolder(id, "New Folder"))) },
+    ...(folderType === "diagrams" ? [{ label: "ArchiMate View", action: () => {
+      const v = edit((m) => m.createView("New View", id));
+      if (v) {
+        openView(v);
+        created(v);
+      }
+    } }] : []),
+    ...(types.length ? (["-"] as MenuEntry[]) : []),
+    ...types.map((t) => ({ label: label(t.kind), action: () => created(edit((m) => m.createConcept(t.kind, label(t.kind), id))) })),
+  ];
+  return [
+    { label: "New", submenu: newEntries },
+    { label: "Rename…", action: () => renameConcept(id, name), disabled: top },
+    { label: "Delete Folder", action: () => deleteFolder(id, name), disabled: top },
+  ];
+}
+
+function deleteView(id: string) {
+  if (!confirm("Delete this view? Elements and relationships stay in the model. You can undo this.")) return;
+  edit((m) => m.deleteView(id));
+  if (viewId === id) {
+    viewId = null;
+    selection.clear();
+    refresh();
+  }
+}
+
+function deleteFolder(id: string, name: string) {
+  if (!confirm(`Delete folder '${name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.`)) return;
+  edit((m) => m.deleteFolder(id));
+}
 
 canvas.addEventListener("pointerdown", (ev) => {
   if (!model || !viewId || !view || ev.button !== 0) return;
@@ -1018,7 +1108,12 @@ canvas.addEventListener("pointerup", (ev) => {
 
 function rename(nodeId: string) {
   const n = nodeById(nodeId);
-  if (!n || n.kind === "Note") return;
+  if (!n) return;
+  if (n.kind === "Note") {
+    inspect(n.id);
+    inspectorEl.querySelector<HTMLTextAreaElement>('[data-field="text"]')?.focus();
+    return;
+  }
   const name = prompt(`Rename ${label(n.element_kind ?? n.kind)}`, n.name);
   if (name !== null && name !== n.name) edit((m) => m.rename(n.element_id ?? n.id, name));
 }
@@ -1252,7 +1347,7 @@ function openModel(next: ArchiModel, name: string) {
 
 async function main() {
   await init();
-  buildPalette(paletteEl, ArchiModel.elementTypes() as { kind: string; folder: string }[], {
+  buildPalette(paletteEl, [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])], {
     pick: (kind) => {
       if (!model || !viewId) {
         hint.textContent = "Open a view first";

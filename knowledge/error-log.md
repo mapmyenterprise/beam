@@ -999,3 +999,39 @@
   Reihenfolgen, die über `eAllContents` laufen, folgen der ecore-Feature-Reihenfolge (`Folder`: `folders` vor `elements`).
 - **Verlinkt nach:** archi-internals/open-exchange-format.md §8, §10.4 ✔
 - **Tags:** #oef #import #defaults #order #oracle
+
+### 2026-10-14 — Palette-Objekte (Group/Note/Plain-Connection): Getter-Defaults stehen nicht in der Datei, Attribut- und Kind-Reihenfolge weichen ab
+- **Engine:** GraalJS (js-scriptengine 24.1.2)
+- **jArchi:** 1.12.0 / Archi 5.10.0
+- **Kontext:** Headless, `tests/build-fixture-structure.ajs` → `tests/fixtures/expected/structure.archimate`
+- **Kein Fehler**, aber vier Überraschungen für Beams Writer. Wörtlich:
+  ```
+  OUT|group.name=Group            OUT|note.name=
+  OUT|group.fillColor=#d2d7d7     OUT|note.fillColor=#ffffff
+  OUT|group.textAlignment=1       OUT|note.textAlignment=1
+  OUT|group.bounds=20,20,400,140  OUT|note.bounds=500,20,185,80
+  ```
+  Datei:
+  ```xml
+  <child xsi:type="archimate:Group" id="…" name="Group" textAlignment="1">
+  <child xsi:type="archimate:Note" id="…" textAlignment="1">
+    <bounds …/>
+    <sourceConnection id="…" source="<note>" target="<buyer>"/>
+    <content>First line
+  Second line</content>
+  ```
+- **Ursachen:**
+  1. `fillColor` #d2d7d7 / #ffffff liefert nur der jArchi-Getter (`DiagramModelObjectProxy.getFillColor` fällt auf
+     `ColorFactory.getDefaultFillColor` zurück). `ColorFactory.setDefaultColors` schreibt Farben nur bei Pref
+     `SAVE_USER_DEFAULT_COLOR` (Default aus) → **kein `fillColor`-Attribut** in der Datei. Read-Back ≠ Persistenz (vgl. 2026-06-19).
+  2. Bei Diagrammkomponenten steht **`id` vor `name`** (`DiagramModelComponent` eSuperTypes = Identifier, …, Nameable), bei
+     Concepts ist es umgekehrt (`name` vor `id`).
+  3. Bei der Note steht `sourceConnection` **vor** `content` (Feature-Reihenfolge: `Connectable.sourceConnections` aus
+     `DiagramModelObject` kommt vor `TextContent.content`).
+  4. Plain-Connection: **kein `xsi:type`** (deklarierter Typ von `sourceConnections`), kein `textAlignment`/`textPosition`/
+     `type`, nur `id source target`. Die Note bekommt **keinen** `name` (der Factory-Zweig für Notes setzt keinen, nur Legend).
+- **Lösung / Regel:** Defaults immer aus der gespeicherten Datei ablesen, nie aus jArchi-Gettern. Beams Writer muss die
+  EMF-Feature-Reihenfolge je Klasse einhalten (id/name, sourceConnection/content). Details:
+  [archi-internals/diagram-model.md §11](archi-internals/diagram-model.md).
+- **Verlinkt nach:** archi-internals/diagram-model.md §11 ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #defaults #order #note #group #connection #file-format

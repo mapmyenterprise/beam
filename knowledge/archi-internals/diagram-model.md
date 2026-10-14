@@ -260,3 +260,59 @@ Creating relations on nesting: `ED/diagram/commands/CreateNestedArchimateConnect
 > **Beam (2026-10-13):** the hiding rule is implemented in `crates/archimate-core/src/view.rs`
 > (direct parent/child, all 11 types, recursive for attached connections). It was found by looking
 > at a Playwright screenshot: the nested Composition App Server → Runtime was drawn as a stray line.
+
+## 11. New Groups, Notes and plain connections (palette defaults, oracle-verified)
+
+Verified 2026-10-14 with `tests/build-fixture-structure.ajs` → `tests/fixtures/expected/structure.archimate`
+(Archi 5.10.0, jArchi 1.12.0, fresh workspace preferences). jArchi's `view.createObject("group"|"note")` and
+`view.createConnection(a, b)` use `ED/diagram/ArchimateDiagramModelFactory#getNewObject` (jArchi
+`dom/model/ModelFactory.java#createDiagramObject` / `#createDiagramConnection`), the same factory as the palette.
+
+| | Group | Note | Plain connection |
+|---|---|---|---|
+| `name` | `"Group"` (`ArchiLabelProvider.getDefaultName`) | none (attribute absent) | none |
+| size with `-1, -1` | 400 × 140 | 185 × 80 | – |
+| `textAlignment` written | `1` (LEFT) | `1` (LEFT) | not written (2 = EMF default) |
+| `textPosition` | not written (0 = TOP) | not written (0) | not written |
+| `fillColor` | not written; jArchi getter shows `#d2d7d7` | not written; getter shows `#ffffff` | – |
+| `gradient`, `lineColor`, `deriveElementLineColor` | not written (defaults) | not written | not written |
+| `xsi:type` | `archimate:Group` | `archimate:Note` | **none** |
+
+Colours are only written when the preference `SAVE_USER_DEFAULT_COLOR` is on (`ColorFactory.setDefaultColors`); by
+default the file has no `fillColor`, and the renderer uses `ColorFactory.getDefaultFillColor`.
+
+Exact XML (IDs shortened):
+```xml
+<folder name="Team Views" id="…">
+  <element xsi:type="archimate:ArchimateDiagramModel" name="Overview" id="…">
+    <child xsi:type="archimate:Group" id="g" name="Group" textAlignment="1">
+      <bounds x="20" y="20" width="400" height="140"/>
+      <child xsi:type="archimate:DiagramObject" id="c" archimateElement="…">
+        <bounds x="20" y="40" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="r" source="c" target="b" archimateRelationship="…"/>
+      </child>
+    </child>
+    <child xsi:type="archimate:Note" id="n" textAlignment="1">
+      <bounds x="500" y="20" width="185" height="80"/>
+      <sourceConnection id="p" source="n" target="b"/>
+      <content>First line
+Second line</content>
+    </child>
+    <child xsi:type="archimate:DiagramObject" id="b" targetConnections="r p" archimateElement="…">
+      <bounds x="300" y="300" width="120" height="55"/>
+    </child>
+  </element>
+</folder>
+```
+
+Ordering rules visible here:
+- Diagram components write **`id` before `name`** (`DiagramModelComponent` eSuperTypes: Identifier, Cloneable, Adapter,
+  Nameable, …). Concepts and folders write `name` before `id`.
+- In a Note, `sourceConnection` comes **before** `content`; `content` is a child element, with the newline written raw
+  (CRLF on disk, like the rest of the file).
+- `targetConnections` lists connections in connect order (here ArchiMate connection, then the plain one).
+- A user folder has no `type` attribute. Inside a folder, sub-`folder`s come before `element`s, so "Team Views" is written
+  before "Main View". A new view written by `createArchimateView` has no `viewpoint` attribute.
+- `folder.add(concept)` moves the concept into the user folder unchanged (same id, documentation kept).
+- Deleting a view or a user folder (jArchi `FolderProxy.delete` deletes the children first, then
+  `DeleteFolderObjectCommand`) leaves no trace in the file.
