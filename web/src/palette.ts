@@ -124,6 +124,22 @@ export function buildPalette(host: HTMLElement, types: { kind: string; folder: s
   fitIcons(host);
 }
 
+/**
+ * Show only the types the open view's viewpoint allows; a group with nothing left disappears
+ * (Archi's `ArchimateDiagramEditorPalette.createArchimateElementGroup`).
+ */
+export function filterPalette(host: HTMLElement, allowed: (kind: string) => boolean) {
+  host.querySelectorAll<HTMLDetailsElement>(".palette-group").forEach((group) => {
+    let any = false;
+    group.querySelectorAll<HTMLElement>(".palette-item").forEach((b) => {
+      const ok = allowed(b.dataset.kind!);
+      b.hidden = !ok;
+      any ||= ok;
+    });
+    group.hidden = !any;
+  });
+}
+
 /** Highlight the armed type (or none). */
 export function markPalette(host: HTMLElement, kind: string | null) {
   host.querySelectorAll<HTMLElement>(".palette-item").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));

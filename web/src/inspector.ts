@@ -31,6 +31,19 @@ export interface Inspection {
   target: Ref | null;
   relations: { id: string; kind: string; name: string; direction: "in" | "out"; other: Ref }[];
   views: Ref[];
+  /** Views: the viewpoint id as stored (`""` = none). */
+  viewpoint: string | null;
+}
+
+export interface Viewpoint {
+  id: string;
+  name: string;
+}
+
+/** Archi's viewpoints, "None" first (set once from the core). */
+let viewpoints: Viewpoint[] = [];
+export function setViewpoints(list: Viewpoint[]) {
+  viewpoints = list;
 }
 
 /** Appearance of the selected figure(s) on the view (all of one kind). */
@@ -66,6 +79,8 @@ export interface InspectorHandlers {
   setKey(index: number, key: string): void;
   setValue(index: number, value: string): void;
   moveProperty(from: number, to: number): void;
+  /** Views: set the viewpoint (`""` = none). */
+  viewpoint(id: string): void;
   /** Inspect another object (relation, source/target) or open a view. */
   open(ref: Ref): void;
 }
@@ -219,6 +234,15 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
     const name = field("input", "name", info.name, handlers.rename);
     if (info.fixed_name) (name as HTMLInputElement).readOnly = true;
     main.append(h("label", {}, "Name", name));
+  }
+  if (info.category === "view" && info.viewpoint !== null) {
+    // Archi's ViewpointSection: an unknown id shows as None (ViewpointManager falls back to it).
+    const current = viewpoints.some((v) => v.id === info.viewpoint) ? info.viewpoint : "";
+    const sel = h("select");
+    sel.dataset.field = "viewpoint";
+    for (const v of viewpoints) sel.add(new Option(v.name, v.id, false, v.id === current));
+    sel.addEventListener("change", () => handlers.viewpoint(sel.value));
+    main.append(h("label", {}, "Viewpoint", sel));
   }
   if (info.category === "relationship" && info.source && info.target) {
     main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));

@@ -8,12 +8,12 @@ Last updated 2026-10-14, end of a long session. Start a new session by reading t
 - Work is on branch **`workbench-inspector-palette-search`**, ~20 commits ahead of `main`, **not
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
-- All tests green at `3a3ca03`: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (61 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+- All tests green at the viewpoint UI commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
+  (63 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
-Backlog items 1–14, 18, 26 are done, 15 is half done. In short:
+Backlog items 1–15, 18, 26 are done. In short:
 
 - **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
   (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
@@ -27,28 +27,27 @@ Backlog items 1–14, 18, 26 are done, 15 is half done. In short:
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
 
-## In progress: viewpoints (backlog 15)
+## Just finished: viewpoints (backlog 15)
 
-Done in the core (`crates/archimate-core/src/viewpoints.rs`, `view.rs` `ghost` flags,
-`Editor::set_viewpoint`), oracle test `viewpoints_oracle.rs` passes (all 1872 cells of Archi's
-matrix). **Still to do:**
+Inspector "Viewpoint" select, ghosted figures/connections (matches Archi's render
+`tests/fixtures/expected/viewpoint-main-view.png`), palette restricted to allowed types, model
+tree greys disallowed concepts (Archi's `TreeViewpointFilterProvider`). Ghosting spreads over
+connection-to-connection ends like Archi (takes effect with backlog 38). Tests: `viewpoints_oracle.rs` (4), `web/e2e/viewpoints.spec.ts` (2).
+Left over: jArchi `view.viewpoint` in Beam's script runtime.
 
-1. WASM (`crates/archimate-wasm/src/lib.rs`): `viewpoints()` (list), `isAllowedInViewpoint(vp,
-   kind)`, `setViewpoint(view, id)`; add the view's viewpoint to `query::inspect` for views.
-2. Inspector: a "Viewpoint" select for views (Archi's ViewpointSection).
-3. Palette: hide types the open view's viewpoint does not allow (Archi does this).
-4. Renderer: draw `ghost` figures/connections faded. Archi: object alpha `min(100, alpha)` and
-   line alpha 100 (of 255), icon and text grey (#a0a0a0); measured colours in
-   `knowledge/archi-internals/diagram-model.md` §9.1 and `rendering.md`; compare with
-   `tests/fixtures/expected/viewpoint-main-view.png` (Main View with "application_cooperation").
-5. Playwright test; mark backlog 15 done.
+## Agreed order
 
-## Agreed order after that
+1. **16** Zoom, pan, grid/snap, directly followed by **17** layout tools (align, distribute, match
+size, smart guides like draw.io); the user called 17 "very important" on 2026-10-14. 2. **27 + 23 +
+28** as one "Analysis" area (navigator by depth N1/N2/N3 with filters that generate a graph query;
+graph query language; SQL over a shared relational view of the model). 3. **14b Property
+Workbench** once the user has reviewed the prototype. 4. Collaboration **P0** (commands as data),
+then history (24). Other items: 19–38.
 
-1. **16** Zoom, pan, grid/snap. 2. **27 + 23 + 28** as one "Analysis" area (navigator by
-depth N1/N2/N3 with filters that generate a graph query; graph query language; SQL over a shared
-relational view of the model). 3. **14b Property Workbench** once the user has reviewed the
-prototype. 4. Collaboration **P0** (commands as data), then history (24). Other items: 17, 19–33.
+New on 2026-10-14 (not yet ordered): **34** versioning (SemVer 0.x, changelog, format versions for
+everything Beam writes besides the Archi file), **35** templates / corporate identity (colour schemes
+written into the model, Archi `.architemplate` compatible), **36** plugins (undecided), **37** EDGY
+as Archi-compatible specializations with icons, shipped as a template.
 
 ## Waiting for the user
 

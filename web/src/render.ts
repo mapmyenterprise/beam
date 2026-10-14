@@ -27,6 +27,8 @@ export interface RenderNode {
   /** 0..8 top-left .. bottom-right row by row, 9 = fill. */
   image_position: number;
   image_size: [number, number] | null;
+  /** Not allowed by the view's viewpoint: drawn faded, like Archi. */
+  ghost: boolean;
 }
 
 export interface RenderConnection {
@@ -45,11 +47,15 @@ export interface RenderConnection {
   access_type: number;
   directed: boolean;
   strength: string | null;
+  /** Its relationship or an end is not allowed by the view's viewpoint. */
+  ghost: boolean;
 }
 
 export interface RenderView {
   id: string;
   name: string;
+  /** Viewpoint id as stored, `""` = none. */
+  viewpoint: string;
   nodes: RenderNode[];
   connections: RenderConnection[];
 }
@@ -81,6 +87,12 @@ const ALIGN_CENTER = 2;
 const ALIGN_RIGHT = 4;
 const POS_TOP = 0;
 const POS_CENTRE = 1;
+
+// Viewpoint ghosting (knowledge/archi-internals/diagram-model.md §9.1): fill alpha min(100, alpha)
+// and line alpha 100 of 255, icon light grey, text and connections in the disabled grey.
+const GHOST_ALPHA = fmt(100 / 255);
+const GHOST_ICON = "#c0c0c0";
+const GHOST_TEXT = "#a0a0a0";
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG_NS, tag);
@@ -191,8 +203,9 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   // data-bounds: absolute model geometry "x y width height", for tests.
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
-  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: "#000000" };
-  const fontColor = n.font_color ?? "#000000";
+  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : "#000000" };
+  const fontColor = n.ghost ? GHOST_TEXT : n.font_color ?? "#000000";
+  if (n.ghost) g.classList.add("ghost");
 
   if (n.element_kind === "Junction") {
     g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: n.fill_color ?? "#000000" }));
@@ -221,7 +234,13 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   let svg = type1 ? fig.body1!(n, colors) : fig.body0(n, colors);
   // An image replaces the corner icon (Archi hides the icon when the figure shows an image).
   if (!type1 && fig.icon && !url) svg += fig.icon(n, colors);
-  g.appendChild(markup(svg));
+  const body = markup(svg);
+  // Ghosted: fill and outline (icon included) at alpha 100; an image keeps full alpha (Archi).
+  if (n.ghost) {
+    body.setAttribute("fill-opacity", GHOST_ALPHA);
+    body.setAttribute("stroke-opacity", GHOST_ALPHA);
+  }
+  g.appendChild(body);
   if (url) drawImage(g, n, url);
 
   const leftByDefault = n.element_kind === "Grouping";
@@ -310,11 +329,11 @@ function connectionStyle(c: RenderConnection): ConnStyle {
 }
 
 function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolean, selected: boolean) {
-  const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.line_color ?? "#000000";
+  const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.ghost ? GHOST_TEXT : c.line_color ?? "#000000";
   const style = connectionStyle(c);
   const pts = c.points as Pt[];
   const points = pts.map((p) => p.map(fmt).join(",")).join(" ");
-  const g = el("g", { class: ["conn", invalid ? "invalid" : "", selected ? "selected" : ""].filter(Boolean).join(" ") });
+  const g = el("g", { class: ["conn", invalid ? "invalid" : "", selected ? "selected" : "", c.ghost ? "ghost" : ""].filter(Boolean).join(" ") });
   const line = el("polyline", { points, fill: "none", stroke: color, "stroke-width": invalid || selected ? 2 : 1 });
   if (style.dash) line.setAttribute("stroke-dasharray", style.dash);
   g.appendChild(line);
@@ -345,7 +364,7 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
     // CLIPPED label strategy: the line is cut where the label sits.
     const w = textWidth(text) + 2;
     g.appendChild(el("rect", { x: fmt(mx - w / 2), y: fmt(my - 8), width: fmt(w), height: 16, fill: "#ffffff", class: "label-bg" }));
-    const t = el("text", { x: fmt(mx), y: fmt(my + 4), "text-anchor": "middle", fill: "#000000" });
+    const t = el("text", { x: fmt(mx), y: fmt(my + 4), "text-anchor": "middle", fill: c.ghost ? GHOST_TEXT : "#000000" });
     t.textContent = text;
     g.appendChild(t);
   }

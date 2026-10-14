@@ -4,6 +4,8 @@
 
 use serde::Serialize;
 
+use crate::model::Model;
+
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/viewpoints_generated.rs"));
 }
@@ -32,4 +34,14 @@ pub fn is_allowed(viewpoint: &str, kind: &str) -> bool {
         Some((_, _, kinds)) => kinds.is_empty() || kinds.contains(&kind),
         None => true,
     }
+}
+
+/// Concepts the model tree greys out while a view with this viewpoint is active
+/// (`TreeViewpointFilterProvider.getTextColor`): elements whose type is not allowed, and
+/// relationships with a source or target of such a type. The relationship's own type is not checked.
+pub fn greyed_in_tree(model: &Model, viewpoint: &str) -> Vec<String> {
+    let allowed = |id: &str| model.element(id).map_or(true, |e| is_allowed(viewpoint, &e.kind));
+    let elements = model.elements().filter(|e| !is_allowed(viewpoint, &e.kind)).map(|e| e.common.id.clone());
+    let relationships = model.relationships().filter(|r| !allowed(&r.source) || !allowed(&r.target)).map(|r| r.common.id.clone());
+    elements.chain(relationships).collect()
 }

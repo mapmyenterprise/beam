@@ -103,6 +103,8 @@ pub struct RenderConnection {
 pub struct RenderView {
     pub id: String,
     pub name: String,
+    /// Viewpoint id as stored (`""` = none; an unknown id behaves as none).
+    pub viewpoint: String,
     pub nodes: Vec<RenderNode>,
     pub connections: Vec<RenderConnection>,
 }
@@ -326,16 +328,31 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         n.image_size = n.image.as_ref().and_then(|p| model.images.get(p)).and_then(|b| image_size(b));
         n.ghost = n.element_kind.as_deref().is_some_and(|k| !crate::viewpoints::is_allowed(viewpoint, k));
     }
-    let ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
+    let mut ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
     let mut connections = connections;
     for c in connections.iter_mut() {
         let kind_ok = c.relationship_kind.as_deref().map_or(true, |k| crate::viewpoints::is_allowed(viewpoint, k));
-        c.ghost = c.relationship_kind.is_some() && (!kind_ok || ghosted.contains(&c.source_id) || ghosted.contains(&c.target_id));
+        c.ghost = c.relationship_kind.is_some() && !kind_ok;
+    }
+    // An end can be another connection, and Archi checks ends recursively: spread to a fixed point.
+    loop {
+        let mut changed = false;
+        for c in connections.iter_mut().filter(|c| c.relationship_kind.is_some() && !c.ghost) {
+            if ghosted.contains(&c.source_id) || ghosted.contains(&c.target_id) {
+                c.ghost = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+        ghosted.extend(connections.iter().filter(|c| c.ghost).map(|c| c.id.clone()));
     }
 
     RenderView {
         id: diagram.common.id.clone(),
         name: diagram.common.name.clone().unwrap_or_default(),
+        viewpoint: viewpoint.to_string(),
         nodes,
         connections,
     }

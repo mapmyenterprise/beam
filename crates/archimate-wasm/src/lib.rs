@@ -451,7 +451,30 @@ impl ArchiModel {
         to_js(&catalog::element_types().collect::<Vec<_>>())
     }
 
+    /// Viewpoints `{ id, name }` in Archi's menu order, "None" (`""`) first.
+    pub fn viewpoints() -> Result<JsValue, JsError> {
+        to_js(&archimate_core::viewpoints::all())
+    }
+
+    /// Whether a view with this viewpoint allows the concept type (EClass name).
+    #[wasm_bindgen(js_name = isAllowedInViewpoint)]
+    pub fn is_allowed_in_viewpoint(viewpoint: &str, kind: &str) -> bool {
+        archimate_core::viewpoints::is_allowed(viewpoint, kind)
+    }
+
+    /// Concept ids the model tree shows greyed while a view with this viewpoint is active.
+    #[wasm_bindgen(js_name = greyedInTree)]
+    pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {
+        archimate_core::viewpoints::greyed_in_tree(self.editor.model(), viewpoint)
+    }
+
     // ── editing (each call = one undo step) ──
+
+    /// Set a view's viewpoint (`""` = none).
+    #[wasm_bindgen(js_name = setViewpoint)]
+    pub fn set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), JsError> {
+        self.editor.set_viewpoint(view, viewpoint).map_err(edit_err)
+    }
 
     /// `{ undo: label | null, redo: label | null, dirty }`
     pub fn history(&self) -> Result<JsValue, JsError> {

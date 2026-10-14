@@ -330,6 +330,27 @@ compared with the same view without a viewpoint in `specializations-main-view.pn
   object text. draw2d's disabled `Shape` painting adds a `buttonLightest` (white) copy offset by 1,1; it is invisible on a white background.
 - For Beam: a ghosted figure = fill alpha `min(100, a)`, line alpha 100, icon `#c0c0c0`, text and connection
   colour `#a0a0a0` (system colours; Windows values).
+- Connection ends are checked **recursively** (`isAllowedDiagramModelComponent` calls itself on source and
+  target), so a connection attached to a ghosted connection is ghosted too.
+
+**Outside the canvas** (source-only, `com.archimatetool.editor`):
+- **Palette** (`ArchimateDiagramEditorPalette.isAllowedConceptForViewpoint`, pref `viewpointsHidePaletteElements`,
+  default true): element entries whose type is not allowed are left out, and a layer group with no entry left is
+  not added at all. Relationships (always allowed), Junction, Note, Group, Legend and the plain connection stay.
+  Element specializations are filtered by their concept class. `updateViewpoint()` rebuilds the palette when
+  the viewpoint changes.
+- **Model tree** (`TreeViewpointFilterProvider.getTextColor`, pref `viewpointsFilterModelTree`, default true):
+  while a diagram editor is active, concepts of the same model are drawn in grey `RGB(128,128,128)`:
+  elements whose type the active view's viewpoint does not allow, and relationships whose **source or target**
+  type is not allowed (the relationship's own type is not checked). No active editor = no greying.
+- The magic connector's element menu (pref `viewpointsHideMagicConnectorElements`), `NewElementHandler` and the
+  nested-relation dialogs also offer only allowed types.
+- **Viewpoint select** (`ViewpointSection`): a read-only combo with all 26 viewpoints by name, for ArchiMate
+  views only (not on a view reference). One `EObjectFeatureCommand` per selected view, label "Viewpoint".
+
+> **Beam (2026-10-14):** ghosting (`view.rs`, recursive ends), palette filter (`palette.ts filterPalette`),
+> tree greying (`viewpoints::greyed_in_tree`), inspector select. Tests: `viewpoints_oracle.rs`,
+> `web/e2e/viewpoints.spec.ts`.
 
 - `SketchModel.background` (int, default 1) selects the sketch background
   (pref `SKETCH_DEFAULT_BACKGROUND = 1`). I didn't check what the values look like.

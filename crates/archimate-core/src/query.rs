@@ -84,6 +84,8 @@ pub struct Inspection {
     pub relations: Vec<Relation>,
     /// Concepts: views that show it ("Analysis" tab, `DiagramModelUtils.findReferencedDiagramsForArchimateConcept`).
     pub views: Vec<Ref>,
+    /// Views only: the viewpoint id as stored (`""` = none).
+    pub viewpoint: Option<String>,
 }
 
 fn concept_ref(model: &Model, id: &str) -> Ref {
@@ -123,6 +125,7 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         target: None,
         relations: Vec::new(),
         views: Vec::new(),
+        viewpoint: None,
     };
     let concept_extras = |mut i: Inspection| {
         i.relations = model
@@ -169,8 +172,10 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         i.target = Some(concept_ref(model, &r.target));
         return Some(i);
     }
-    if model.diagrams().any(|d| d.common.id == id) {
-        return Some(base("view".into(), "view"));
+    if let Some(d) = model.diagrams().find(|d| d.common.id == id) {
+        let mut i = base("view".into(), "view");
+        i.viewpoint = Some(d.viewpoint.clone().unwrap_or_default());
+        return Some(i);
     }
     // A diagram object or connection that is not an ArchiMate concept (note, group, plain line).
     let kind = crate::arm::find_object(model, id).map_or_else(|| "DiagramModelConnection".into(), |(_, o)| o.kind.clone());

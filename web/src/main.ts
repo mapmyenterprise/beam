@@ -1,14 +1,14 @@
 import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
-import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
+import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, registerExchange, type FileCommand } from "./exchange";
 import { exportView, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
-import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
+import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
 interface TreeNode {
   id: string;
@@ -177,7 +177,28 @@ function draw() {
   selection = new Set([...selection].filter((id) => ids.has(id)));
   canvas.replaceChildren(svgFor(view));
   treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === viewId));
+  applyViewpoint(view.viewpoint);
   updateButtons();
+}
+
+/** Concept ids greyed in the tree for the open view's viewpoint. */
+let greyed = new Set<string>();
+
+/**
+ * What the open view's viewpoint changes outside the canvas, as in Archi: the palette offers only
+ * allowed types, and the model tree greys disallowed concepts (`TreeViewpointFilterProvider`).
+ */
+function applyViewpoint(viewpoint: string) {
+  const allowed = (kind: string) => kind === "Note" || kind === "Group" || ArchiModel.isAllowedInViewpoint(viewpoint, kind);
+  filterPalette(paletteEl, allowed);
+  if (tool.mode === "create" && !allowed(tool.kind)) setTool({ mode: "select" });
+  greyed = new Set(model && viewpoint ? model.greyedInTree(viewpoint) : []);
+  markGreyed(treeEl);
+  markGreyed(resultsEl);
+}
+
+function markGreyed(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>(".item[data-id]").forEach((e) => e.classList.toggle("vp-greyed", greyed.has(e.dataset.id!)));
 }
 
 function updateButtons() {
@@ -308,7 +329,10 @@ function refresh() {
   treeEl.parentElement!.scrollTop = scroll;
   viewId ??= firstView.id ?? null;
   if (viewId) draw();
-  else canvas.replaceChildren();
+  else {
+    canvas.replaceChildren();
+    applyViewpoint("");
+  }
   updatePropertyKeys();
   runSearch();
   showInspector();
@@ -348,6 +372,7 @@ function showInspector() {
     setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
     setValue: (i, value) => edit((m) => m.setPropertyValue(info!.id, i, value)),
     moveProperty: (from, to) => edit((m) => m.moveProperty(info!.id, from, to)),
+    viewpoint: (id) => edit((m) => m.setViewpoint(info!.id, id)),
     open: (ref: Ref) => {
       if (ref.kind === "view") openView(ref.id);
       else selectOnView(ref.id);
@@ -504,6 +529,7 @@ function runSearch() {
     resultsEl.appendChild(row);
   }
   fitIcons(resultsEl);
+  markGreyed(resultsEl);
   markInspectedInTree();
 }
 
@@ -1522,6 +1548,7 @@ function openModel(next: ArchiModel, name: string) {
 
 async function main() {
   await init();
+  setViewpoints(ArchiModel.viewpoints() as Viewpoint[]);
   buildPalette(paletteEl, [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])], {
     pick: (kind) => {
       if (!model || !viewId) {

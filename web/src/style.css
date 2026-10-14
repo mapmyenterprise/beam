@@ -73,6 +73,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #sidebar .item.view.active { font-weight: 600; }
 #sidebar .item.model { margin-left: 0; font-weight: 600; }
 #sidebar .item.invalid { color: #dc2626; }
+/* Not allowed by the open view's viewpoint: grey like Archi's TreeViewpointFilterProvider (128,128,128). */
+#sidebar .item.vp-greyed:not(.invalid) { color: #808080; }
 #sidebar .item[draggable="true"] { cursor: grab; }
 #sidebar details.problems > summary { color: #dc2626; font-weight: 600; }
 #sidebar .problem { margin: 2px 0 6px 22px; font-size: 12px; color: var(--text); cursor: pointer; }
@@ -87,6 +89,7 @@ svg.icon { flex: none; }
 .palette-item { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; padding: 2px 4px; text-align: left; font-size: 13px; cursor: grab; }
 .palette-item:hover { background: var(--bg); border-color: var(--border); }
 .palette-item.active { background: var(--accent-soft); border-color: var(--accent); }
+.palette-item[hidden], .palette-group[hidden] { display: none; }
 
 /* ── view ── */
 svg text { font-family: "Segoe UI", system-ui, sans-serif; font-size: 12px; pointer-events: none; }
@@ -124,7 +127,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 .insp-title { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .insp-col label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .insp-col label.grow { flex: 1; }
-.insp-col input[type="text"], .insp-col input:not([type]), .insp-col textarea {
+.insp-col input[type="text"], .insp-col input:not([type]), .insp-col textarea, .insp-main label > select {
   border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; background: var(--bg); color: var(--text); font-size: 13px;
 }
 .insp-col textarea { flex: 1; min-height: 60px; resize: none; }
