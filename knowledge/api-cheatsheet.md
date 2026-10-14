@@ -173,8 +173,8 @@ m.save("C:\\pfad\\modell.archimate");        // (in tests/.. via __DIR__ + "/mod
 
 ### jArchi-Dateisystem (`$.fs`) — bestätigt vorhanden
 ```js
-$.fs.writeFile(path, stringContent)
-$.fs.deleteFile(path)
+$.fs.writeFile(path, stringContent[, encoding])   // dom/jarchi/FS.java l.26/37
+// Es gibt KEIN $.fs.deleteFile in jArchi 1.12.0 (frühere Notiz war falsch).
 ```
 
 ### Style-/Appearance-Properties auf Diagramm-Objekten — ALLE persistieren (1.11.0 / GraalJS, 2026-06-19)

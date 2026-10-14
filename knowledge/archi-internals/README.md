@@ -18,6 +18,9 @@ Facts marked *verified* were confirmed by running the real Archi through `tools/
 | [rendering.md](rendering.md) | Figures, default colours and sizes, alternate figures, icons, fonts, text layout, connection decorations |
 | [commands-and-editing.md](commands-and-editing.md) | GEF command stack, create/move/delete with referential cleanup, undo/redo, **Rust command design** |
 | [jarchi-bridge.md](jarchi-bridge.md) | How jArchi's JS API maps to EMF, the CLI, and **what oracle scripts actually exercise** |
+| [csv-format.md](csv-format.md) | CSV export (3 files, quoting, BOM, sort order, special properties) and import (delimiter sniffing, ID matching, validation messages) |
+| [open-exchange-format.md](open-exchange-format.md) | Open Group exchange XML: byte-level JDOM output, type and viewpoint mapping, property definitions, organizations, views and styles, import rules and losses |
+| [model-importer.md](model-importer.md) | "Import Model" merge: ID and profile matching, update/updateAll, folder placement, view replacement, reconnection pass, status messages |
 
 ## How Archi is built (one screen)
 

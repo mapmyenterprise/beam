@@ -231,6 +231,7 @@ schemas in `xsd/archimate3_{Model,View,Diagram}.xsd`). It is written with JDOM, 
 - Properties go through `propertyDefinitions`. Folders become `organizations/item`.
 - IDs that start with a digit get the prefix `id-` (`XMLModelExporter.checkID`).
 - The CLI wrapper is `org.opengroup.archimate.xmlexchange.commandline`.
+- The full byte-level spec is in [open-exchange-format.md](open-exchange-format.md).
 This is a good **second oracle**: it is standardised and the layout is absolute. It is lossy for
 Archi-specific styling, though.
 

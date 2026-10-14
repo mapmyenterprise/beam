@@ -894,3 +894,62 @@
   `prop(k, v, true)` hängt Duplikate korrekt an, `prop("", "x", true)` funktioniert (nur `null` wird ignoriert).
 - **Verlinkt nach:** api-cheatsheet ✔, archi-internals/metamodel ✔
 - **Tags:** #selectors #diagram-objects #dedupe #properties #empty-string #file-format
+
+## 2026-10-14: Wissensbasis nannte `console.warn` und `$.fs.deleteFile`, die es in jArchi 1.12.0 nicht gibt
+- **Fund:** Beim Entwurf von `knowledge/jarchi-in-beam.md` gegen den Quellcode geprüft:
+  `dom/ui/Console.java` hat `log/print/println/error/clear/setText/setTextColor/show/hide`, aber
+  kein `warn`; `dom/jarchi/FS.java` hat nur `writeFile`.
+- **Fix:** `jarchi-vs-javascript.md` und `api-cheatsheet.md` korrigiert.
+- **Regel:** API-Behauptungen nur mit Datei-/Zeilenzitat aus `sources/jarchi` aufnehmen.
+
+### 2026-10-14 — CLI-Provider: Fehler brechen den Lauf nicht ab, `--saveModel` speichert trotzdem
+- **Engine:** — (reine Archi-CLI-Provider, kein Skript) | **Archi:** 5.10.0 | **Kontext:** Headless
+- **Fehlermeldung** (stderr, Exit-Code `null`, danach trotzdem `[Core] Saved model to …`):
+  ```
+  com.archimatetool.csv.CSVParseException: Type should be of ArchiMate element type
+  com.archimatetool.csv.CSVParseException: Invalid relationship: id-csv-bad-rel
+  [CSV] tests\fixtures\exchange$d.csv does not exist.
+  ```
+- **Auslöser:** `--loadModel basic --csv.import <kaputte CSV> --saveModel out.archimate`.
+- **Ursache:** `CentralScrutinizer.runProviders` fängt jede Provider-Exception, druckt den Stacktrace und macht mit dem
+  nächsten Provider weiter (`sources/archi/com.archimatetool.commandline/.../CentralScrutinizer.java:150-180`). Ein fehlender
+  Pfad wird nur geloggt. Der CSV-Import ist atomar (arbeitet auf einer Kopie), daher ist `out.archimate` byte-identisch zur Eingabe.
+- **Lösung / Regel:** Erfolg an der stdout-Marke prüfen (`CSV Imported!`, `XML Imported!`, `Model Imported!`, `Validated!`)
+  oder `--abortOnException` setzen. Providers laufen nach **Priorität** (load 10 → import 20 → script 30 → export 40 → save 50),
+  nicht in Kommandozeilen-Reihenfolge.
+- **Verlinkt nach:** headless-cli ✔ (Abschnitt Import/Export-Provider), archi-internals/csv-format ✔
+- **Tags:** #headless #cli #csv #false-success #exitcode #provider-order
+
+### 2026-10-14 — Bash → `powershell -File … -CliArgs "…\$n…"`: Variable kam als `$n` bei Archi an
+- **Kontext:** Werkzeugkette (Git-Bash ruft PowerShell-Skript, das Archi startet), Schleife über Fixture-Namen
+- **Symptom:** Archi schrieb `tests\fixtures\exchange$n.xml` (Datei **neben** dem Zielordner, wörtliches `$n` im Namen),
+  bzw. meldete `[CSV] tests\fixtures\exchange$d.csv does not exist.` Kein Fehler im Bash-Teil.
+- **Ursache:** In Bash-Doppelquotes wird `\$n` zu `\$n` und dann `$n` wörtlich (der Backslash maskiert das `$`). Pfadtrenner
+  `\` vor einer Variablen ist in Bash immer eine Falle.
+- **Lösung / Regel:** Archi-Aufrufe mit Windows-Pfaden nicht in Bash-Schleifen zusammenbauen, sondern ein kleines `.ps1`
+  schreiben (Single-Quote-Strings + `+`-Verkettung) und das per `powershell -File` starten. Danach `git status`/`ls` auf
+  verirrte Dateien prüfen.
+- **Tags:** #tooling #bash #powershell #escape #paths
+
+### 2026-10-14 — Model-Import mit `update`: Verbindungs-Reihenfolge ist zwischen identischen Läufen verschieden
+- **Kontext:** Orakel `--importModel … --importModel.update` (Archi 5.10.0, headless), Fixture `merge-into-basic-update.archimate`
+- **Symptom:** Drei identische Läufe, zwei verschiedene Ausgaben: Reihenfolge der `<sourceConnection>`-Kinder und der IDs in
+  `targetConnections` der neu aufgebauten View vertauscht. Alles andere byte-gleich.
+- **Ursache:** `ViewImporter.createConnections` sammelt die geklonten Verbindungen in einer `java.util.Hashtable` mit
+  Identity-Hash-Keys und verbindet sie in deren Iterationsreihenfolge
+  (`sources/archi/com.archimatetool.modelimporter/.../ViewImporter.java`, `createConnections`).
+- **Lösung / Regel:** Tests gegen diese Fixtures vergleichen `sourceConnections`/`targetConnections` je Objekt als **Menge**.
+  Beam darf eine beliebige stabile Reihenfolge wählen (z. B. Quellmodell-Reihenfolge). Gilt nicht für Läufe ohne `update`
+  (neue Views werden dort ebenfalls über den Hashtable verbunden, in den Fixtures hatte jede neue View aber nur eine Verbindung).
+- **Verlinkt nach:** archi-internals/model-importer ✔ (§9), tests/fixtures/exchange/README ✔
+- **Tags:** #oracle #nondeterminism #model-import #connections #ordering
+
+### 2026-10-14 — Fixture-Unterordner sind nicht `-text`: autocrlf normalisiert `tests/fixtures/expected/*`
+- **Kontext:** Git, `core.autocrlf=true`, `.gitattributes` mit `tests/fixtures/*.archimate -text`
+- **Symptom:** `git ls-files --eol` zeigt `i/lf w/crlf attr/` für alle Dateien in `tests/fixtures/expected/`: im Repo LF,
+  im Arbeitsbaum CRLF. Byte-genau sind sie nur, solange jede Zeile CRLF hat.
+- **Ursache:** In `.gitattributes` matcht `*` keinen `/`. Das Muster deckt nur Dateien direkt in `tests/fixtures/` ab.
+- **Lösung / Regel:** Für Unterordner `tests/fixtures/<dir>/** -text`. Für `tests/fixtures/exchange/` ist das jetzt eingetragen
+  (die CSVs mischen CRLF-Satzenden mit LF in Feldern; autocrlf würde daraus CRLF machen). `expected/` bewusst **nicht**
+  geändert: die Blobs liegen schon mit LF im Index, eine Regeländerung macht sie „modified“ (`git add --renormalize` nötig).
+- **Tags:** #git #gitattributes #crlf #fixture

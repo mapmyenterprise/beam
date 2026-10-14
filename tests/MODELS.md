@@ -23,6 +23,7 @@ erzeugt und von den Rust-Tests per `include_str!` gelesen:
 | `basic.archimate` | `build-fixture-basic.ajs` | Round-Trip, View-Geometrie (`tests/roundtrip.rs`); auch read-only Ziel für Style-/View-Probes |
 | `relationship-matrix.csv` | `build-fixture-relationship-matrix.ajs` | kompilierte Relationship-Matrix, Zelle für Zelle (`tests/rules_oracle.rs`) |
 | `junctions.archimate` + `junctions-candidates.csv` | `build-fixture-junctions.ajs` | Junction-/Endpoint-Regeln gegen `createRelationship`-Urteile (`tests/rules_oracle.rs`) |
+| `exchange/` (CSV, Open Exchange XML, Model-Import-Merge) | Archi-CLI-Provider, Kommandos in `exchange/README.md`; `exchange/merge-source.archimate` von `build-fixture-merge-source.ajs` | Import/Export-Features (noch keine Rust-Tests) |
 
 Fixtures nur bewusst neu erzeugen (IDs ändern sich bei jedem Lauf).
 

@@ -94,3 +94,33 @@ korrekt, wenn das Skript **mit** `-Model` läuft.
 Zusatz: `$(m).find("element")` liefert auch die **Diagramm-Objekte** mit (Doppelzählung bei Views),
 `m.find("element")` nicht — siehe [api-cheatsheet.md](api-cheatsheet.md) und
 [error-log.md](error-log.md).
+
+## Import/Export-Provider der Archi-CLI (ohne jArchi) — verifiziert 2026-10-14, Archi 5.10.0
+Quelle der Optionsnamen: `sources/archi/*commandline*/src/**/*Provider.java`. Beispiele und alle
+Kommandos: [../tests/fixtures/exchange/README.md](../tests/fixtures/exchange/README.md).
+
+| Option | Provider (Priorität) | Zweck |
+|---|---|---|
+| `--createEmptyModel [template]` | Core (8) | leeres Modell als aktuelles Modell |
+| `--loadModel <file>` | Core (10) | Modell laden |
+| `--csv.import <x-elements.csv>` | CSV (20) | CSV in das aktuelle Modell; Geschwisterdateien per Suffix |
+| `--xmlexchange.import <file.xml>` | XML Exchange (20) | OEF-Datei → **neues** aktuelles Modell (vorher XSD-Validierung) |
+| `--importModel <file>` `[--importModel.update]` `[--importModel.updateAll]` | Model Import (20) | Merge in das aktuelle Modell |
+| `--script.runScript <ajs>` | jArchi (30) | Skript |
+| `--csv.export <dir>` `[--csv.exportDelimiter ","\|";"\|"\t"]` `[--csv.exportEncoding "UTF-8"\|"UTF-8 BOM"\|"ANSI"]` `[--csv.exportFilenamePrefix p]` `[--csv.exportExcelCompatible]` `[--csv.exportStripNewLines]` | CSV (40) | CSV-Export |
+| `--xmlexchange.export <file.xml>` `[--xmlexchange.exportFolders]` `[--xmlexchange.exportLang en]` | XML Exchange (40) | OEF-Export + XSD-Validierung |
+| `--saveModel <file>` | Core (50) | aktuelles Modell speichern |
+| `--abortOnException` | Core | nach der ersten Provider-Exception abbrechen (Exit -1) |
+
+Eigenheiten:
+1. **Reihenfolge = Priorität, nicht Kommandozeile** (`CentralScrutinizer.runProviders` sortiert). Import → Skript → Export →
+   Save läuft also immer in dieser Reihenfolge, egal wie die Optionen notiert sind. Jeder Provider läuft höchstens einmal.
+2. **Fehler brechen nicht ab:** Eine Provider-Exception wird nur als Stacktrace nach stderr geschrieben, die
+   folgenden Provider laufen weiter. `--saveModel` speichert dann das unveränderte Modell, der Exit-Code bleibt `null`/0.
+   Ein fehlender Eingabepfad wird sogar nur als `[CSV] <pfad> does not exist.` geloggt. Erfolg also an der stdout-Zeile
+   (`CSV Imported!`, `XML Imported!`, `Model Imported!`, `Validated!`) prüfen, oder `--abortOnException` setzen.
+3. Relative Pfade gelten relativ zum Arbeitsverzeichnis des gestarteten Prozesses (bei `Start-Process` = aktuelles
+   PowerShell-Verzeichnis). In jedem Fall alle Pfade in `"..."` setzen.
+4. `--importModel` gibt **keine** Statusmeldungen (added/synchronized) aus, nur `[Model Import] Model Imported!`.
+5. `tools/run-jarchi.ps1` kennt nur `-Script`/`-Model`. Für reine Provider-Läufe Archi direkt per `Start-Process` mit EINEM
+   Argument-String starten (Muster in Quirk 5 oben).

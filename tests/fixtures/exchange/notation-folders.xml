@@ -1,0 +1,2033 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="id-10a8fd2ba8ff45d98c77af516c37f27f">
+  <name>Fixture Notation</name>
+  <elements>
+    <element identifier="id-75ca938d01e046e88f67023292ff95cf" xsi:type="Resource">
+      <name>Resource</name>
+    </element>
+    <element identifier="id-d69d5c23c1ce49c08f0361ae7d6c1124" xsi:type="Capability">
+      <name>Capability</name>
+    </element>
+    <element identifier="id-95cbd3da5cb1481885011aa1cf8f4459" xsi:type="ValueStream">
+      <name>Value Stream</name>
+    </element>
+    <element identifier="id-4e72e7ec61dc4d30b9fcec12e57257b0" xsi:type="CourseOfAction">
+      <name>Course Of Action</name>
+    </element>
+    <element identifier="id-1c2b0bd3d4a2478eae8238578bc23f2a" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-d86957aa50af4482831dc646bea5be39" xsi:type="BusinessRole">
+      <name>Business Role</name>
+    </element>
+    <element identifier="id-f3d83f80ed9a4193aa01ed094f9a9f77" xsi:type="BusinessCollaboration">
+      <name>Business Collaboration</name>
+    </element>
+    <element identifier="id-6d12899b033b46908e500c0325394f63" xsi:type="BusinessInterface">
+      <name>Business Interface</name>
+    </element>
+    <element identifier="id-b4157c992f2c452ab6e22327c145cc70" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-240bed3f0363455ca79e6e3c1b3c6f99" xsi:type="BusinessFunction">
+      <name>Business Function</name>
+    </element>
+    <element identifier="id-0d2d4b86d8cc4065b1bf8013ae40449e" xsi:type="BusinessInteraction">
+      <name>Business Interaction</name>
+    </element>
+    <element identifier="id-ebdb7bebf65c47d980a8f17d8752711b" xsi:type="BusinessEvent">
+      <name>Business Event</name>
+    </element>
+    <element identifier="id-9fda1ff49c294d68bce7bdfe605d5577" xsi:type="BusinessService">
+      <name>Business Service</name>
+    </element>
+    <element identifier="id-d487d76b46e6404e8467cae4be48edbe" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-2eecde5a930e4cfb9aa4baf628d8c947" xsi:type="Contract">
+      <name>Contract</name>
+    </element>
+    <element identifier="id-613044dccae94c6d932ffded5cfd91ab" xsi:type="Representation">
+      <name>Representation</name>
+    </element>
+    <element identifier="id-25269bf1e16b4f7b81c273ce3933f9cb" xsi:type="Product">
+      <name>Product</name>
+    </element>
+    <element identifier="id-6fca895ea8be4ce7930084960efa0f8c" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-0e0b174c94314d6a852fede77c716840" xsi:type="BusinessRole">
+      <name>Business Role</name>
+    </element>
+    <element identifier="id-c0f9eebec7ec45cfb48d399baf2c9bfb" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-6d2cd5e867d643b89dc8671101725d28" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-9462a6858be54ea1bde73994bde4ea31" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-c05e03bd6dcf4a10a13fb24b35c575bb" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-161053a333e84e83975599c56a22ec2e" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-8beeba99a1614adf847f92cffd74820a" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-b85b1934afe3493bbe964f48e17125ba" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-e1b23697c41b41dea81a487ea75ff39e" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-a0e4ec17ed7f4f73a7896c4d7df57840" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-9824532d0a1e49dd8585898ffb7e2ded" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-9464b156cd4346efb7e34cf37e7d822b" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-ae99783a04ae45e98014a865c5570346" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-e2397af82dfe4bac9c9b1e256a872e55" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-b86d70273d224fa9bdc6fb60866ba5fd" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-a5fc5ecdb3e941ffab6823b6b9415471" xsi:type="BusinessProcess">
+      <name>Business Process</name>
+    </element>
+    <element identifier="id-1b68bd1089e4441eaac453b57e18c498" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-afd130e66c654933b1b9caf3059243fd" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-2303e77683fc47c795bb54fe1f68c068" xsi:type="BusinessActor">
+      <name>Business Actor</name>
+    </element>
+    <element identifier="id-861c13e0a3c74679b22a07ce68cc9758" xsi:type="BusinessObject">
+      <name>Business Object</name>
+    </element>
+    <element identifier="id-1e3a4b28b9784af885627edb96c7a169" xsi:type="BusinessActor">
+      <name>Coloured fill</name>
+    </element>
+    <element identifier="id-379d29605268420f80c6eb3430303110" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-dc47f494116f48dab110907117edc142" xsi:type="ApplicationCollaboration">
+      <name>Application Collaboration</name>
+    </element>
+    <element identifier="id-821e14ea90ea4926ad99566935220b46" xsi:type="ApplicationInterface">
+      <name>Application Interface</name>
+    </element>
+    <element identifier="id-573e47bf20c34da5a943d5eb3680a84a" xsi:type="ApplicationFunction">
+      <name>Application Function</name>
+    </element>
+    <element identifier="id-19d3df2bc1a64431bbad0d85097a1a17" xsi:type="ApplicationInteraction">
+      <name>Application Interaction</name>
+    </element>
+    <element identifier="id-6415226fd2104ab89ea16950fa846d4a" xsi:type="ApplicationProcess">
+      <name>Application Process</name>
+    </element>
+    <element identifier="id-c1a960648e304af88d3d7f74fa4c7ad5" xsi:type="ApplicationEvent">
+      <name>Application Event</name>
+    </element>
+    <element identifier="id-f56f06b287fc4a918739328ab93a0699" xsi:type="ApplicationService">
+      <name>Application Service</name>
+    </element>
+    <element identifier="id-7677bcf5d820416ea855a74e5f9f9bab" xsi:type="DataObject">
+      <name>Data Object</name>
+    </element>
+    <element identifier="id-61f75f691625432088931f00d77d76d5" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-2253f36b23d540cc8a3d9dceb3e7c154" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-8c84ef12c5e64d87b9293d15271d4f24" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-b0898426b23c4503a98ac6ca9a2f3787" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-cdf2e608cb15440fa1326643bc78a96e" xsi:type="ApplicationComponent">
+      <name>Application Component</name>
+    </element>
+    <element identifier="id-0cefd2058b6b4a029bf3e2e1954424f6" xsi:type="ApplicationService">
+      <name>Application Service</name>
+    </element>
+    <element identifier="id-d2c0d32387594a45ade646c5ca9dc58f" xsi:type="ApplicationService">
+      <name>Application Service</name>
+    </element>
+    <element identifier="id-a651505b517240a8ba0aa4e5894fd0e9" xsi:type="ApplicationComponent">
+      <name>A much longer label that has to wrap over lines</name>
+    </element>
+    <element identifier="id-c68384b9436040efb8fd585bdf0f86bc" xsi:type="Node">
+      <name>Node</name>
+    </element>
+    <element identifier="id-76e9be1926e64e1290f33b39fe458fbf" xsi:type="Device">
+      <name>Device</name>
+    </element>
+    <element identifier="id-0ac3d87eec64474985c71f70dced70d0" xsi:type="SystemSoftware">
+      <name>System Software</name>
+    </element>
+    <element identifier="id-c9a594c8a85e409cb6d8d2e6928d9400" xsi:type="TechnologyCollaboration">
+      <name>Technology Collaboration</name>
+    </element>
+    <element identifier="id-4ef8c1b1378b4ea2916e2399226ecac5" xsi:type="TechnologyInterface">
+      <name>Technology Interface</name>
+    </element>
+    <element identifier="id-aa7fa65f1ce1453bae50028516f4a637" xsi:type="Path">
+      <name>Path</name>
+    </element>
+    <element identifier="id-1c66dd129dee4b629843d60053d3e416" xsi:type="CommunicationNetwork">
+      <name>Communication Network</name>
+    </element>
+    <element identifier="id-21e3937025ce49dda399f70372a0b809" xsi:type="TechnologyFunction">
+      <name>Technology Function</name>
+    </element>
+    <element identifier="id-7e440758d17c4276bc9a1a70daa0464a" xsi:type="TechnologyProcess">
+      <name>Technology Process</name>
+    </element>
+    <element identifier="id-827c3c4ab16e48d3a108baa2ce818efc" xsi:type="TechnologyInteraction">
+      <name>Technology Interaction</name>
+    </element>
+    <element identifier="id-f9d50571499f443ebb098d01374d4ef3" xsi:type="TechnologyEvent">
+      <name>Technology Event</name>
+    </element>
+    <element identifier="id-509b5e79fbf14d0482b332fb1fb8e444" xsi:type="TechnologyService">
+      <name>Technology Service</name>
+    </element>
+    <element identifier="id-684334a51246484db86b39bd02f184a6" xsi:type="Artifact">
+      <name>Artifact</name>
+    </element>
+    <element identifier="id-9b10cc368a2f45c1b31b97287def2e68" xsi:type="Equipment">
+      <name>Equipment</name>
+    </element>
+    <element identifier="id-e4d6d86e3d62408f80d9cc5aec427c18" xsi:type="Facility">
+      <name>Facility</name>
+    </element>
+    <element identifier="id-f9b7b6f7542f4550b66026595ee19b37" xsi:type="DistributionNetwork">
+      <name>Distribution Network</name>
+    </element>
+    <element identifier="id-709d5f41c4c1421896422e1a86dd1840" xsi:type="Material">
+      <name>Material</name>
+    </element>
+    <element identifier="id-a9567cb09f784fdf9b0de4e4c5c17c92" xsi:type="Node">
+      <name>Server with nested</name>
+    </element>
+    <element identifier="id-0d37364ba4444e59aa019f27e8b4530d" xsi:type="SystemSoftware">
+      <name>OS</name>
+    </element>
+    <element identifier="id-5d0e24a816ed4a79bbac10ff2eb54c35" xsi:type="Stakeholder">
+      <name>Stakeholder</name>
+    </element>
+    <element identifier="id-92ad60efa50f47559ddc043f79fd202e" xsi:type="Driver">
+      <name>Driver</name>
+    </element>
+    <element identifier="id-a6abbcae9ecd45fda19f28097d42b13f" xsi:type="Assessment">
+      <name>Assessment</name>
+    </element>
+    <element identifier="id-6b910cf8ed8840bf8e8d3a06da385cf2" xsi:type="Goal">
+      <name>Goal</name>
+    </element>
+    <element identifier="id-7a44254a90234bf2aa2d79b9108f9403" xsi:type="Outcome">
+      <name>Outcome</name>
+    </element>
+    <element identifier="id-1e42267a32f24ef3899ca8c40b4a38e4" xsi:type="Principle">
+      <name>Principle</name>
+    </element>
+    <element identifier="id-d270c0bd40644c679dff0e641f4fdcdc" xsi:type="Requirement">
+      <name>Requirement</name>
+    </element>
+    <element identifier="id-b412d4e4b0ca40879e6fedd70de755de" xsi:type="Constraint">
+      <name>Constraint</name>
+    </element>
+    <element identifier="id-f6dae4a9d1b4433f85d492c0c9d888f9" xsi:type="Meaning">
+      <name>Meaning</name>
+    </element>
+    <element identifier="id-8729e5dcac364752b21ca75fed0cdb88" xsi:type="Value">
+      <name>Value</name>
+    </element>
+    <element identifier="id-9d36c95dff9e49cfae193c56c4e2c73f" xsi:type="Goal">
+      <name>Goal</name>
+    </element>
+    <element identifier="id-b6c0f68ad4d14d51ab901cb96127012b" xsi:type="Goal">
+      <name>Goal</name>
+    </element>
+    <element identifier="id-cc779efd219b4180a90cd2ba0ead2e14" xsi:type="WorkPackage">
+      <name>Work Package</name>
+    </element>
+    <element identifier="id-4de7e1a94ad741db8b7dd3d818a8ae01" xsi:type="Deliverable">
+      <name>Deliverable</name>
+    </element>
+    <element identifier="id-7fc8586998f14b04b58336f14d9cb710" xsi:type="ImplementationEvent">
+      <name>Implementation Event</name>
+    </element>
+    <element identifier="id-0d5e2ce9cf6f4ec8a9a852c96c7dd19a" xsi:type="Plateau">
+      <name>Plateau</name>
+    </element>
+    <element identifier="id-8fa137c83fad4e10a746ad0d523fd4dd" xsi:type="Gap">
+      <name>Gap</name>
+    </element>
+    <element identifier="id-af32462896174a89aa8c054d70ba1487" xsi:type="Grouping">
+      <name>Grouping</name>
+    </element>
+    <element identifier="id-49cabd99c8844a7c84dd5b03b96635b6" xsi:type="Location">
+      <name>Location</name>
+    </element>
+    <element identifier="id-6c026719341b486da28a59181a75a54d" xsi:type="AndJunction">
+      <name />
+    </element>
+  </elements>
+  <relationships>
+    <relationship identifier="id-48a7027ac2664da98115f4e8d09b4b26" source="id-61f75f691625432088931f00d77d76d5" target="id-2253f36b23d540cc8a3d9dceb3e7c154" xsi:type="Composition">
+      <name>Composition</name>
+    </relationship>
+    <relationship identifier="id-b5bc67286d954ea2beeafcf777dbe5ca" source="id-8c84ef12c5e64d87b9293d15271d4f24" target="id-b0898426b23c4503a98ac6ca9a2f3787" xsi:type="Aggregation">
+      <name>Aggregation</name>
+    </relationship>
+    <relationship identifier="id-511201860d8948ad8fdf077bb31d7b65" source="id-6fca895ea8be4ce7930084960efa0f8c" target="id-0e0b174c94314d6a852fede77c716840" xsi:type="Assignment">
+      <name>Assignment</name>
+    </relationship>
+    <relationship identifier="id-9c2804e108b7408aa8bf97592cbea32c" source="id-cdf2e608cb15440fa1326643bc78a96e" target="id-0cefd2058b6b4a029bf3e2e1954424f6" xsi:type="Realization">
+      <name>Realization</name>
+    </relationship>
+    <relationship identifier="id-639f248b471d4e9397474848d3740351" source="id-c0f9eebec7ec45cfb48d399baf2c9bfb" target="id-6d2cd5e867d643b89dc8671101725d28" xsi:type="Specialization">
+      <name>Specialization</name>
+    </relationship>
+    <relationship identifier="id-8fa68e5afc16427fb89c56c8731762da" source="id-d2c0d32387594a45ade646c5ca9dc58f" target="id-9462a6858be54ea1bde73994bde4ea31" xsi:type="Serving">
+      <name>Serving</name>
+    </relationship>
+    <relationship identifier="id-52d9756317324391a8d99c4e880adf08" source="id-c05e03bd6dcf4a10a13fb24b35c575bb" target="id-161053a333e84e83975599c56a22ec2e" xsi:type="Access" accessType="Write">
+      <name>Access write</name>
+    </relationship>
+    <relationship identifier="id-700b7b25e59c4fbd969bd88d22662d57" source="id-8beeba99a1614adf847f92cffd74820a" target="id-b85b1934afe3493bbe964f48e17125ba" xsi:type="Access" accessType="Read">
+      <name>Access read</name>
+    </relationship>
+    <relationship identifier="id-3c8d24ed50804ac0a10c34fd90d45112" source="id-e1b23697c41b41dea81a487ea75ff39e" target="id-a0e4ec17ed7f4f73a7896c4d7df57840" xsi:type="Access" accessType="ReadWrite">
+      <name>Access readwrite</name>
+    </relationship>
+    <relationship identifier="id-aa1f68ffeb824d0dac54b47419e605b3" source="id-9824532d0a1e49dd8585898ffb7e2ded" target="id-9464b156cd4346efb7e34cf37e7d822b" xsi:type="Access" accessType="Access">
+      <name>Access unspecified</name>
+    </relationship>
+    <relationship identifier="id-f199c5aeb43846979306e0e5bdcff0f3" source="id-9d36c95dff9e49cfae193c56c4e2c73f" target="id-b6c0f68ad4d14d51ab901cb96127012b" xsi:type="Influence" modifier="++">
+      <name>Influence</name>
+    </relationship>
+    <relationship identifier="id-a02e6c3ada5148f9a7e9e86952f3a814" source="id-ae99783a04ae45e98014a865c5570346" target="id-e2397af82dfe4bac9c9b1e256a872e55" xsi:type="Triggering">
+      <name>Triggering</name>
+    </relationship>
+    <relationship identifier="id-1e7c02dd685744e89852a30fa8238a12" source="id-b86d70273d224fa9bdc6fb60866ba5fd" target="id-a5fc5ecdb3e941ffab6823b6b9415471" xsi:type="Flow">
+      <name>Flow</name>
+    </relationship>
+    <relationship identifier="id-66dc2bcbdca545039aaab3d72cacfb81" source="id-1b68bd1089e4441eaac453b57e18c498" target="id-afd130e66c654933b1b9caf3059243fd" xsi:type="Association">
+      <name>Association</name>
+    </relationship>
+    <relationship identifier="id-2c1a2a91d49e44178184e84f4760c3fd" source="id-2303e77683fc47c795bb54fe1f68c068" target="id-861c13e0a3c74679b22a07ce68cc9758" xsi:type="Association" isDirected="true">
+      <name>Association directed</name>
+    </relationship>
+  </relationships>
+  <organizations>
+    <item>
+      <label>Strategy</label>
+      <item identifierRef="id-75ca938d01e046e88f67023292ff95cf" />
+      <item identifierRef="id-d69d5c23c1ce49c08f0361ae7d6c1124" />
+      <item identifierRef="id-95cbd3da5cb1481885011aa1cf8f4459" />
+      <item identifierRef="id-4e72e7ec61dc4d30b9fcec12e57257b0" />
+    </item>
+    <item>
+      <label>Business</label>
+      <item identifierRef="id-1c2b0bd3d4a2478eae8238578bc23f2a" />
+      <item identifierRef="id-d86957aa50af4482831dc646bea5be39" />
+      <item identifierRef="id-f3d83f80ed9a4193aa01ed094f9a9f77" />
+      <item identifierRef="id-6d12899b033b46908e500c0325394f63" />
+      <item identifierRef="id-b4157c992f2c452ab6e22327c145cc70" />
+      <item identifierRef="id-240bed3f0363455ca79e6e3c1b3c6f99" />
+      <item identifierRef="id-0d2d4b86d8cc4065b1bf8013ae40449e" />
+      <item identifierRef="id-ebdb7bebf65c47d980a8f17d8752711b" />
+      <item identifierRef="id-9fda1ff49c294d68bce7bdfe605d5577" />
+      <item identifierRef="id-d487d76b46e6404e8467cae4be48edbe" />
+      <item identifierRef="id-2eecde5a930e4cfb9aa4baf628d8c947" />
+      <item identifierRef="id-613044dccae94c6d932ffded5cfd91ab" />
+      <item identifierRef="id-25269bf1e16b4f7b81c273ce3933f9cb" />
+      <item identifierRef="id-6fca895ea8be4ce7930084960efa0f8c" />
+      <item identifierRef="id-0e0b174c94314d6a852fede77c716840" />
+      <item identifierRef="id-c0f9eebec7ec45cfb48d399baf2c9bfb" />
+      <item identifierRef="id-6d2cd5e867d643b89dc8671101725d28" />
+      <item identifierRef="id-9462a6858be54ea1bde73994bde4ea31" />
+      <item identifierRef="id-c05e03bd6dcf4a10a13fb24b35c575bb" />
+      <item identifierRef="id-161053a333e84e83975599c56a22ec2e" />
+      <item identifierRef="id-8beeba99a1614adf847f92cffd74820a" />
+      <item identifierRef="id-b85b1934afe3493bbe964f48e17125ba" />
+      <item identifierRef="id-e1b23697c41b41dea81a487ea75ff39e" />
+      <item identifierRef="id-a0e4ec17ed7f4f73a7896c4d7df57840" />
+      <item identifierRef="id-9824532d0a1e49dd8585898ffb7e2ded" />
+      <item identifierRef="id-9464b156cd4346efb7e34cf37e7d822b" />
+      <item identifierRef="id-ae99783a04ae45e98014a865c5570346" />
+      <item identifierRef="id-e2397af82dfe4bac9c9b1e256a872e55" />
+      <item identifierRef="id-b86d70273d224fa9bdc6fb60866ba5fd" />
+      <item identifierRef="id-a5fc5ecdb3e941ffab6823b6b9415471" />
+      <item identifierRef="id-1b68bd1089e4441eaac453b57e18c498" />
+      <item identifierRef="id-afd130e66c654933b1b9caf3059243fd" />
+      <item identifierRef="id-2303e77683fc47c795bb54fe1f68c068" />
+      <item identifierRef="id-861c13e0a3c74679b22a07ce68cc9758" />
+      <item identifierRef="id-1e3a4b28b9784af885627edb96c7a169" />
+    </item>
+    <item>
+      <label>Application</label>
+      <item identifierRef="id-379d29605268420f80c6eb3430303110" />
+      <item identifierRef="id-dc47f494116f48dab110907117edc142" />
+      <item identifierRef="id-821e14ea90ea4926ad99566935220b46" />
+      <item identifierRef="id-573e47bf20c34da5a943d5eb3680a84a" />
+      <item identifierRef="id-19d3df2bc1a64431bbad0d85097a1a17" />
+      <item identifierRef="id-6415226fd2104ab89ea16950fa846d4a" />
+      <item identifierRef="id-c1a960648e304af88d3d7f74fa4c7ad5" />
+      <item identifierRef="id-f56f06b287fc4a918739328ab93a0699" />
+      <item identifierRef="id-7677bcf5d820416ea855a74e5f9f9bab" />
+      <item identifierRef="id-61f75f691625432088931f00d77d76d5" />
+      <item identifierRef="id-2253f36b23d540cc8a3d9dceb3e7c154" />
+      <item identifierRef="id-8c84ef12c5e64d87b9293d15271d4f24" />
+      <item identifierRef="id-b0898426b23c4503a98ac6ca9a2f3787" />
+      <item identifierRef="id-cdf2e608cb15440fa1326643bc78a96e" />
+      <item identifierRef="id-0cefd2058b6b4a029bf3e2e1954424f6" />
+      <item identifierRef="id-d2c0d32387594a45ade646c5ca9dc58f" />
+      <item identifierRef="id-a651505b517240a8ba0aa4e5894fd0e9" />
+    </item>
+    <item>
+      <label>Technology &amp; Physical</label>
+      <item identifierRef="id-c68384b9436040efb8fd585bdf0f86bc" />
+      <item identifierRef="id-76e9be1926e64e1290f33b39fe458fbf" />
+      <item identifierRef="id-0ac3d87eec64474985c71f70dced70d0" />
+      <item identifierRef="id-c9a594c8a85e409cb6d8d2e6928d9400" />
+      <item identifierRef="id-4ef8c1b1378b4ea2916e2399226ecac5" />
+      <item identifierRef="id-aa7fa65f1ce1453bae50028516f4a637" />
+      <item identifierRef="id-1c66dd129dee4b629843d60053d3e416" />
+      <item identifierRef="id-21e3937025ce49dda399f70372a0b809" />
+      <item identifierRef="id-7e440758d17c4276bc9a1a70daa0464a" />
+      <item identifierRef="id-827c3c4ab16e48d3a108baa2ce818efc" />
+      <item identifierRef="id-f9d50571499f443ebb098d01374d4ef3" />
+      <item identifierRef="id-509b5e79fbf14d0482b332fb1fb8e444" />
+      <item identifierRef="id-684334a51246484db86b39bd02f184a6" />
+      <item identifierRef="id-9b10cc368a2f45c1b31b97287def2e68" />
+      <item identifierRef="id-e4d6d86e3d62408f80d9cc5aec427c18" />
+      <item identifierRef="id-f9b7b6f7542f4550b66026595ee19b37" />
+      <item identifierRef="id-709d5f41c4c1421896422e1a86dd1840" />
+      <item identifierRef="id-a9567cb09f784fdf9b0de4e4c5c17c92" />
+      <item identifierRef="id-0d37364ba4444e59aa019f27e8b4530d" />
+    </item>
+    <item>
+      <label>Motivation</label>
+      <item identifierRef="id-5d0e24a816ed4a79bbac10ff2eb54c35" />
+      <item identifierRef="id-92ad60efa50f47559ddc043f79fd202e" />
+      <item identifierRef="id-a6abbcae9ecd45fda19f28097d42b13f" />
+      <item identifierRef="id-6b910cf8ed8840bf8e8d3a06da385cf2" />
+      <item identifierRef="id-7a44254a90234bf2aa2d79b9108f9403" />
+      <item identifierRef="id-1e42267a32f24ef3899ca8c40b4a38e4" />
+      <item identifierRef="id-d270c0bd40644c679dff0e641f4fdcdc" />
+      <item identifierRef="id-b412d4e4b0ca40879e6fedd70de755de" />
+      <item identifierRef="id-f6dae4a9d1b4433f85d492c0c9d888f9" />
+      <item identifierRef="id-8729e5dcac364752b21ca75fed0cdb88" />
+      <item identifierRef="id-9d36c95dff9e49cfae193c56c4e2c73f" />
+      <item identifierRef="id-b6c0f68ad4d14d51ab901cb96127012b" />
+    </item>
+    <item>
+      <label>Implementation &amp; Migration</label>
+      <item identifierRef="id-cc779efd219b4180a90cd2ba0ead2e14" />
+      <item identifierRef="id-4de7e1a94ad741db8b7dd3d818a8ae01" />
+      <item identifierRef="id-7fc8586998f14b04b58336f14d9cb710" />
+      <item identifierRef="id-0d5e2ce9cf6f4ec8a9a852c96c7dd19a" />
+      <item identifierRef="id-8fa137c83fad4e10a746ad0d523fd4dd" />
+    </item>
+    <item>
+      <label>Other</label>
+      <item identifierRef="id-af32462896174a89aa8c054d70ba1487" />
+      <item identifierRef="id-49cabd99c8844a7c84dd5b03b96635b6" />
+      <item identifierRef="id-6c026719341b486da28a59181a75a54d" />
+    </item>
+    <item>
+      <label>Relations</label>
+      <item identifierRef="id-48a7027ac2664da98115f4e8d09b4b26" />
+      <item identifierRef="id-b5bc67286d954ea2beeafcf777dbe5ca" />
+      <item identifierRef="id-511201860d8948ad8fdf077bb31d7b65" />
+      <item identifierRef="id-9c2804e108b7408aa8bf97592cbea32c" />
+      <item identifierRef="id-639f248b471d4e9397474848d3740351" />
+      <item identifierRef="id-8fa68e5afc16427fb89c56c8731762da" />
+      <item identifierRef="id-52d9756317324391a8d99c4e880adf08" />
+      <item identifierRef="id-700b7b25e59c4fbd969bd88d22662d57" />
+      <item identifierRef="id-3c8d24ed50804ac0a10c34fd90d45112" />
+      <item identifierRef="id-aa1f68ffeb824d0dac54b47419e605b3" />
+      <item identifierRef="id-f199c5aeb43846979306e0e5bdcff0f3" />
+      <item identifierRef="id-a02e6c3ada5148f9a7e9e86952f3a814" />
+      <item identifierRef="id-1e7c02dd685744e89852a30fa8238a12" />
+      <item identifierRef="id-66dc2bcbdca545039aaab3d72cacfb81" />
+      <item identifierRef="id-2c1a2a91d49e44178184e84f4760c3fd" />
+    </item>
+    <item>
+      <label>Views</label>
+      <item identifierRef="id-59ee3c241b0740a08f0c527578f78ce2" />
+      <item identifierRef="id-a2f227da0edc4c0e8ee38b0c7516fe5c" />
+      <item identifierRef="id-412e8c9aa88b4731bc6e58baed223e47" />
+      <item identifierRef="id-6b4f8b8376cf41ce8a18cb27b638e6bb" />
+    </item>
+  </organizations>
+  <views>
+    <diagrams>
+      <view identifier="id-59ee3c241b0740a08f0c527578f78ce2" xsi:type="Diagram">
+        <name>Elements type 0</name>
+        <node identifier="id-71afe6cf45b4459e8714a93b3ccf6ad5" elementRef="id-75ca938d01e046e88f67023292ff95cf" xsi:type="Element" x="20" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-afa75dad4d7845e5ad167d568d2b5315" elementRef="id-d69d5c23c1ce49c08f0361ae7d6c1124" xsi:type="Element" x="170" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f2376121bb0c411fa8020057683a1ef8" elementRef="id-95cbd3da5cb1481885011aa1cf8f4459" xsi:type="Element" x="320" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-35093cb0ceb74240aa724babceb65e9c" elementRef="id-4e72e7ec61dc4d30b9fcec12e57257b0" xsi:type="Element" x="470" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c0565ac7c79d46a8ab33a880345c20a8" elementRef="id-1c2b0bd3d4a2478eae8238578bc23f2a" xsi:type="Element" x="620" y="20" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e2a5a1a61d55477f9383acbcf48cc8b7" elementRef="id-d86957aa50af4482831dc646bea5be39" xsi:type="Element" x="770" y="20" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6b9df736de334646a8e4d6d66c3a24ef" elementRef="id-f3d83f80ed9a4193aa01ed094f9a9f77" xsi:type="Element" x="20" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-623aab84250045838de3a1e4ccc013dc" elementRef="id-6d12899b033b46908e500c0325394f63" xsi:type="Element" x="170" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-78446bc4641e4bfbb1a6d41d737129c5" elementRef="id-b4157c992f2c452ab6e22327c145cc70" xsi:type="Element" x="320" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-055dd611585e4acdb4218f2254651652" elementRef="id-240bed3f0363455ca79e6e3c1b3c6f99" xsi:type="Element" x="470" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-7977bc82f1064c3f84408c1237afa21c" elementRef="id-0d2d4b86d8cc4065b1bf8013ae40449e" xsi:type="Element" x="620" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5eafe2654e5e446cbcc685f9adc26ef6" elementRef="id-ebdb7bebf65c47d980a8f17d8752711b" xsi:type="Element" x="770" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-a7246901114a423b85f3be04f685e9c4" elementRef="id-9fda1ff49c294d68bce7bdfe605d5577" xsi:type="Element" x="20" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f1feed26dd324a5287fabcc541ca0998" elementRef="id-d487d76b46e6404e8467cae4be48edbe" xsi:type="Element" x="170" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-90e2aad7ba5b460fa82ccdb27d69bc4d" elementRef="id-2eecde5a930e4cfb9aa4baf628d8c947" xsi:type="Element" x="320" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-3e37e59e0fcd42a5a686e36f727cfd9c" elementRef="id-613044dccae94c6d932ffded5cfd91ab" xsi:type="Element" x="470" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5849152f9ecd4bf485fa413c8bb88601" elementRef="id-25269bf1e16b4f7b81c273ce3933f9cb" xsi:type="Element" x="620" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-089ccfaacce84551b4ebff7fac5dfe85" elementRef="id-379d29605268420f80c6eb3430303110" xsi:type="Element" x="770" y="180" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c7a77da41ac9400c966b78814c1db7d5" elementRef="id-dc47f494116f48dab110907117edc142" xsi:type="Element" x="20" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-45124d625ada4ce4aac5ba865edbe76e" elementRef="id-821e14ea90ea4926ad99566935220b46" xsi:type="Element" x="170" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-d449748d5ea046f988070159436b9aa9" elementRef="id-573e47bf20c34da5a943d5eb3680a84a" xsi:type="Element" x="320" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-dc8fe5420ed5489eae9a92231ce178f3" elementRef="id-19d3df2bc1a64431bbad0d85097a1a17" xsi:type="Element" x="470" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-337777080f914d459be0b211a5bd0cf0" elementRef="id-6415226fd2104ab89ea16950fa846d4a" xsi:type="Element" x="620" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c41cb106b2db4a558da8e7b17462c284" elementRef="id-c1a960648e304af88d3d7f74fa4c7ad5" xsi:type="Element" x="770" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f6bcab64e72c4c97ad96ecf6030f8860" elementRef="id-f56f06b287fc4a918739328ab93a0699" xsi:type="Element" x="20" y="340" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4174910ad09a4b8989d890ce42aa6403" elementRef="id-7677bcf5d820416ea855a74e5f9f9bab" xsi:type="Element" x="170" y="340" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e7a070dc89224fab95b50889cf3d656e" elementRef="id-c68384b9436040efb8fd585bdf0f86bc" xsi:type="Element" x="320" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-728f8e685984494c84358ad9e4f2ffb7" elementRef="id-76e9be1926e64e1290f33b39fe458fbf" xsi:type="Element" x="470" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f075473c93e5403e80e7230562e63d46" elementRef="id-0ac3d87eec64474985c71f70dced70d0" xsi:type="Element" x="620" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-0144dc6df60f4024a41a680033d70630" elementRef="id-c9a594c8a85e409cb6d8d2e6928d9400" xsi:type="Element" x="770" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-0576d9d588c34836ba22e9e4d6139781" elementRef="id-4ef8c1b1378b4ea2916e2399226ecac5" xsi:type="Element" x="20" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2bb8ad19302b434c9ca2efbcdc74e832" elementRef="id-aa7fa65f1ce1453bae50028516f4a637" xsi:type="Element" x="170" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-821562a4ccde4f4996a50041898d0dd6" elementRef="id-1c66dd129dee4b629843d60053d3e416" xsi:type="Element" x="320" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c41e132c536d43e48f47b17dfe0040c5" elementRef="id-21e3937025ce49dda399f70372a0b809" xsi:type="Element" x="470" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e76f4ae99a5b4d4bab5cd338638e63b3" elementRef="id-7e440758d17c4276bc9a1a70daa0464a" xsi:type="Element" x="620" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5f54d477382540f7b72c899250c6326a" elementRef="id-827c3c4ab16e48d3a108baa2ce818efc" xsi:type="Element" x="770" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-391c2a3a1a67498980e800088ef45e98" elementRef="id-f9d50571499f443ebb098d01374d4ef3" xsi:type="Element" x="20" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c8fe861889ae4ac88446581706711df3" elementRef="id-509b5e79fbf14d0482b332fb1fb8e444" xsi:type="Element" x="170" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e92f38c78fb5472294f8049874fe6b55" elementRef="id-684334a51246484db86b39bd02f184a6" xsi:type="Element" x="320" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6d45afb0299c4daaa2e1bfb149c4a171" elementRef="id-9b10cc368a2f45c1b31b97287def2e68" xsi:type="Element" x="470" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-799cb856bfc944618a878af55f7ac154" elementRef="id-e4d6d86e3d62408f80d9cc5aec427c18" xsi:type="Element" x="620" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-8650eeaca96c468086aed5c97ff50e46" elementRef="id-f9b7b6f7542f4550b66026595ee19b37" xsi:type="Element" x="770" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-a6571ad47d544afe96eea2df5ea7bb63" elementRef="id-709d5f41c4c1421896422e1a86dd1840" xsi:type="Element" x="20" y="580" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6a60305efb1a446baf68676a829245ca" elementRef="id-5d0e24a816ed4a79bbac10ff2eb54c35" xsi:type="Element" x="170" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e44850208040449c867da72a58852493" elementRef="id-92ad60efa50f47559ddc043f79fd202e" xsi:type="Element" x="320" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-28c3224d0b0248ca86e8bae211973fa1" elementRef="id-a6abbcae9ecd45fda19f28097d42b13f" xsi:type="Element" x="470" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c9e4a51aa4334428be8b88fde8fcf66c" elementRef="id-6b910cf8ed8840bf8e8d3a06da385cf2" xsi:type="Element" x="620" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6939218f89574671ad6fd7a0f7d91fb2" elementRef="id-7a44254a90234bf2aa2d79b9108f9403" xsi:type="Element" x="770" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-d998930a3e224a9fa8213d03997e3638" elementRef="id-1e42267a32f24ef3899ca8c40b4a38e4" xsi:type="Element" x="20" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-40dea396c80047e5a933379287a88a52" elementRef="id-d270c0bd40644c679dff0e641f4fdcdc" xsi:type="Element" x="170" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ef704340958f4635955ea33d78b3b341" elementRef="id-b412d4e4b0ca40879e6fedd70de755de" xsi:type="Element" x="320" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6a20167f60294913b51f7dffcdf65756" elementRef="id-f6dae4a9d1b4433f85d492c0c9d888f9" xsi:type="Element" x="470" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f562cb31505d429da19da89c9e8aba19" elementRef="id-8729e5dcac364752b21ca75fed0cdb88" xsi:type="Element" x="620" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-68c571ad23474d65aa16906473314cbe" elementRef="id-cc779efd219b4180a90cd2ba0ead2e14" xsi:type="Element" x="770" y="660" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-3f4bd98625c146a793bd8fb885acccee" elementRef="id-4de7e1a94ad741db8b7dd3d818a8ae01" xsi:type="Element" x="20" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-de7412eb86944681a2b26d2af08ca8d9" elementRef="id-7fc8586998f14b04b58336f14d9cb710" xsi:type="Element" x="170" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6f1aaac5cbc647a8a35effb5955256d5" elementRef="id-0d5e2ce9cf6f4ec8a9a852c96c7dd19a" xsi:type="Element" x="320" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-99b03cc54acb4dd5a1dcf5ed450a0bd1" elementRef="id-8fa137c83fad4e10a746ad0d523fd4dd" xsi:type="Element" x="470" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2735dde1b0744e17b5d784e966bdd843" elementRef="id-af32462896174a89aa8c054d70ba1487" xsi:type="Element" x="620" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-25de7b6a1124453fbb57537b1ec3ada9" elementRef="id-49cabd99c8844a7c84dd5b03b96635b6" xsi:type="Element" x="770" y="740" w="120" h="55">
+          <style>
+            <fillColor r="237" g="207" b="226" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4f440e02fddf44a493c25c78abfacf98" elementRef="id-6c026719341b486da28a59181a75a54d" xsi:type="Element" x="20" y="820" w="15" h="15">
+          <style>
+            <fillColor r="0" g="0" b="0" a="100" />
+            <lineColor r="0" g="0" b="0" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+      </view>
+      <view identifier="id-a2f227da0edc4c0e8ee38b0c7516fe5c" xsi:type="Diagram">
+        <name>Elements type 1</name>
+        <node identifier="id-0650e1aa6ee24cc48668f6f53c08ba39" elementRef="id-75ca938d01e046e88f67023292ff95cf" xsi:type="Element" x="20" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-eaf984ae26a74f08ba6ee129c5f08d0d" elementRef="id-d69d5c23c1ce49c08f0361ae7d6c1124" xsi:type="Element" x="170" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-0937d24bda2c4eb496b8e9b53ab2bca3" elementRef="id-95cbd3da5cb1481885011aa1cf8f4459" xsi:type="Element" x="320" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-978cc4a830284607be1af9bec4e4c2ee" elementRef="id-4e72e7ec61dc4d30b9fcec12e57257b0" xsi:type="Element" x="470" y="20" w="120" h="55">
+          <style>
+            <fillColor r="245" g="222" b="170" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-dbc7e9e602ee435f8146368c854d579e" elementRef="id-1c2b0bd3d4a2478eae8238578bc23f2a" xsi:type="Element" x="620" y="20" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-044e90d186524838a2ec42606308bddf" elementRef="id-d86957aa50af4482831dc646bea5be39" xsi:type="Element" x="770" y="20" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-1b7a5ae0d03a48ffab7e0cfa88b50981" elementRef="id-f3d83f80ed9a4193aa01ed094f9a9f77" xsi:type="Element" x="20" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-aeea5de658474bcd8b8462a6b23fe7df" elementRef="id-6d12899b033b46908e500c0325394f63" xsi:type="Element" x="170" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-fd099b53a5e8420c96450aa221d8e24c" elementRef="id-b4157c992f2c452ab6e22327c145cc70" xsi:type="Element" x="320" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ba873d42e5914ef2a87c947809aea875" elementRef="id-240bed3f0363455ca79e6e3c1b3c6f99" xsi:type="Element" x="470" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-31bed728d037430496b7177d5418490a" elementRef="id-0d2d4b86d8cc4065b1bf8013ae40449e" xsi:type="Element" x="620" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5dc2e77d975d409b9332a7faa8e8859b" elementRef="id-ebdb7bebf65c47d980a8f17d8752711b" xsi:type="Element" x="770" y="100" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e7a90b71682643f2b701496423a43b7d" elementRef="id-9fda1ff49c294d68bce7bdfe605d5577" xsi:type="Element" x="20" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-55933688b2d044b3ae41bfee12f64b9f" elementRef="id-d487d76b46e6404e8467cae4be48edbe" xsi:type="Element" x="170" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-97d04d29b69849cab66b7cda20874d4b" elementRef="id-2eecde5a930e4cfb9aa4baf628d8c947" xsi:type="Element" x="320" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c50dd0691180453e8de4339e87dfec65" elementRef="id-613044dccae94c6d932ffded5cfd91ab" xsi:type="Element" x="470" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-eb52630be90a4b78993c4b06ff9b41a8" elementRef="id-25269bf1e16b4f7b81c273ce3933f9cb" xsi:type="Element" x="620" y="180" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-456a030af0c54ee2bdc8491eb806a8cc" elementRef="id-379d29605268420f80c6eb3430303110" xsi:type="Element" x="770" y="180" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-24e8426726b74ead973a8bd7c7529833" elementRef="id-dc47f494116f48dab110907117edc142" xsi:type="Element" x="20" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-7c27e8160fbf4017a9fd64042afa0d78" elementRef="id-821e14ea90ea4926ad99566935220b46" xsi:type="Element" x="170" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4395dfb4850c4e9786a69c5275f785c2" elementRef="id-573e47bf20c34da5a943d5eb3680a84a" xsi:type="Element" x="320" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-cef35b67d68f4d8db380c97040614763" elementRef="id-19d3df2bc1a64431bbad0d85097a1a17" xsi:type="Element" x="470" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-97f19c309bed411ab79f798a54b7313a" elementRef="id-6415226fd2104ab89ea16950fa846d4a" xsi:type="Element" x="620" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-8d8bc333c6744037bc4ae4e8e52bf468" elementRef="id-c1a960648e304af88d3d7f74fa4c7ad5" xsi:type="Element" x="770" y="260" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-b050452d27f04c288eb9a9076a9c0954" elementRef="id-f56f06b287fc4a918739328ab93a0699" xsi:type="Element" x="20" y="340" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-8e37440dec0045429f613cd074d55c76" elementRef="id-7677bcf5d820416ea855a74e5f9f9bab" xsi:type="Element" x="170" y="340" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-0eda2e367fd641febd255298f7209d31" elementRef="id-c68384b9436040efb8fd585bdf0f86bc" xsi:type="Element" x="320" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6a8c2473786541b3a62b3ae9b82fd07d" elementRef="id-76e9be1926e64e1290f33b39fe458fbf" xsi:type="Element" x="470" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6fde59150d634314b7b3315df4e6d1ff" elementRef="id-0ac3d87eec64474985c71f70dced70d0" xsi:type="Element" x="620" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-9ceee904135449c0bbea9cf03ac120f4" elementRef="id-c9a594c8a85e409cb6d8d2e6928d9400" xsi:type="Element" x="770" y="340" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6d4376b41f8540149cc93cf0437dc97c" elementRef="id-4ef8c1b1378b4ea2916e2399226ecac5" xsi:type="Element" x="20" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-a9b4637828de43fd909596e50ad1cbad" elementRef="id-aa7fa65f1ce1453bae50028516f4a637" xsi:type="Element" x="170" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-790476c1872e43969524348a8a29a2eb" elementRef="id-1c66dd129dee4b629843d60053d3e416" xsi:type="Element" x="320" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6a5bd75de89240abbb94af04dc9491e9" elementRef="id-21e3937025ce49dda399f70372a0b809" xsi:type="Element" x="470" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-81b4ba9786a548fab9d79389d44b3d41" elementRef="id-7e440758d17c4276bc9a1a70daa0464a" xsi:type="Element" x="620" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-78c0314335594b07965f10f26b33a5ec" elementRef="id-827c3c4ab16e48d3a108baa2ce818efc" xsi:type="Element" x="770" y="420" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-54c1d1b5387741a19de30690c4f2640d" elementRef="id-f9d50571499f443ebb098d01374d4ef3" xsi:type="Element" x="20" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-1ec17b94322e4198b9678857ebf77abe" elementRef="id-509b5e79fbf14d0482b332fb1fb8e444" xsi:type="Element" x="170" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-83484c566bfc460abbf9b4909dddd7e9" elementRef="id-684334a51246484db86b39bd02f184a6" xsi:type="Element" x="320" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-11efc3dbd87a4af38b17fa3499a5fb63" elementRef="id-9b10cc368a2f45c1b31b97287def2e68" xsi:type="Element" x="470" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-88c24aefa986441993e78fd8e600b25c" elementRef="id-e4d6d86e3d62408f80d9cc5aec427c18" xsi:type="Element" x="620" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-3bde261806c547ee9c91081280dec456" elementRef="id-f9b7b6f7542f4550b66026595ee19b37" xsi:type="Element" x="770" y="500" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-1ce37964e73e4431ab2415403784f668" elementRef="id-709d5f41c4c1421896422e1a86dd1840" xsi:type="Element" x="20" y="580" w="120" h="55">
+          <style>
+            <fillColor r="201" g="231" b="183" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ee858d181e0a45b89ad1180e0ae3e529" elementRef="id-5d0e24a816ed4a79bbac10ff2eb54c35" xsi:type="Element" x="170" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-bbdf9e29056b4beab49f1ed2f8156201" elementRef="id-92ad60efa50f47559ddc043f79fd202e" xsi:type="Element" x="320" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-15fccd530e1f47be8dd2b5f65c726855" elementRef="id-a6abbcae9ecd45fda19f28097d42b13f" xsi:type="Element" x="470" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-e630754c859f492abd27832fcb5500c1" elementRef="id-6b910cf8ed8840bf8e8d3a06da385cf2" xsi:type="Element" x="620" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ef9710b692a141c9840ef99244343392" elementRef="id-7a44254a90234bf2aa2d79b9108f9403" xsi:type="Element" x="770" y="580" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-b23c0fb8509c4828b7e7b2e76123f32d" elementRef="id-1e42267a32f24ef3899ca8c40b4a38e4" xsi:type="Element" x="20" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2ad3228b520a4bb8af82e5b96a0d7c4b" elementRef="id-d270c0bd40644c679dff0e641f4fdcdc" xsi:type="Element" x="170" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-afa66ffbfc2f47838ade769afff3389e" elementRef="id-b412d4e4b0ca40879e6fedd70de755de" xsi:type="Element" x="320" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-881cff7b171149aa9b00a216eafead54" elementRef="id-f6dae4a9d1b4433f85d492c0c9d888f9" xsi:type="Element" x="470" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-607ec8ef073345feab67569bc7a2e6f2" elementRef="id-8729e5dcac364752b21ca75fed0cdb88" xsi:type="Element" x="620" y="660" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-8e071396dfe247939ebbd433799db7bd" elementRef="id-cc779efd219b4180a90cd2ba0ead2e14" xsi:type="Element" x="770" y="660" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6a436e44406f4e248ea2b7713fc3c833" elementRef="id-4de7e1a94ad741db8b7dd3d818a8ae01" xsi:type="Element" x="20" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5ae38f2af486436299460e1e9fe1275d" elementRef="id-7fc8586998f14b04b58336f14d9cb710" xsi:type="Element" x="170" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-6422e24dc49f4d2ead45ad7c234c5340" elementRef="id-0d5e2ce9cf6f4ec8a9a852c96c7dd19a" xsi:type="Element" x="320" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2dd1a6bda80f4b9aad909fec52b1c031" elementRef="id-8fa137c83fad4e10a746ad0d523fd4dd" xsi:type="Element" x="470" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="224" b="224" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-79cc3ca301cb45b199ca1d598cddbf3d" elementRef="id-af32462896174a89aa8c054d70ba1487" xsi:type="Element" x="620" y="740" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ca8263cf852f4cff9e70c7eef2a728e8" elementRef="id-49cabd99c8844a7c84dd5b03b96635b6" xsi:type="Element" x="770" y="740" w="120" h="55">
+          <style>
+            <fillColor r="237" g="207" b="226" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+      </view>
+      <view identifier="id-412e8c9aa88b4731bc6e58baed223e47" xsi:type="Diagram">
+        <name>Relationships</name>
+        <node identifier="id-cca1dfffe08a4eb5a8a4632266ece3ed" elementRef="id-61f75f691625432088931f00d77d76d5" xsi:type="Element" x="20" y="20" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-44e5021355e54738964e4eb031789716" elementRef="id-2253f36b23d540cc8a3d9dceb3e7c154" xsi:type="Element" x="360" y="20" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-822286a32f344631b6d2346ef8e75dce" elementRef="id-8c84ef12c5e64d87b9293d15271d4f24" xsi:type="Element" x="20" y="95" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-1a1170b70fe442b690d0f00826de8ba5" elementRef="id-b0898426b23c4503a98ac6ca9a2f3787" xsi:type="Element" x="360" y="95" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4192ced63d9f431093020464ca02ee0a" elementRef="id-6fca895ea8be4ce7930084960efa0f8c" xsi:type="Element" x="20" y="170" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-01152d6ed88a4f69922ca883ef8f9fa1" elementRef="id-0e0b174c94314d6a852fede77c716840" xsi:type="Element" x="360" y="170" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c36380fa12624050948cb42e0d37e127" elementRef="id-cdf2e608cb15440fa1326643bc78a96e" xsi:type="Element" x="20" y="245" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4e68df78ed6e4535a2b9b84c27a2b14f" elementRef="id-0cefd2058b6b4a029bf3e2e1954424f6" xsi:type="Element" x="360" y="245" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-050a86793f294f6d90e6a6f9c871caa9" elementRef="id-c0f9eebec7ec45cfb48d399baf2c9bfb" xsi:type="Element" x="20" y="320" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-bf7c25caff624feda9e1e38de51689da" elementRef="id-6d2cd5e867d643b89dc8671101725d28" xsi:type="Element" x="360" y="320" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-76df2c9e52584120be3fb459f7b7a3ff" elementRef="id-d2c0d32387594a45ade646c5ca9dc58f" xsi:type="Element" x="20" y="395" w="120" h="55">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2b0b1c59d0d64a9eb572bdbdf2f69ec1" elementRef="id-9462a6858be54ea1bde73994bde4ea31" xsi:type="Element" x="360" y="395" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f62ba35e046c4552847b3d84fcad5c68" elementRef="id-c05e03bd6dcf4a10a13fb24b35c575bb" xsi:type="Element" x="20" y="470" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-4a717094bdd64ef19820a0f506fa17b3" elementRef="id-161053a333e84e83975599c56a22ec2e" xsi:type="Element" x="360" y="470" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-fb4aa58f964f493d9b913f7a26532256" elementRef="id-8beeba99a1614adf847f92cffd74820a" xsi:type="Element" x="20" y="545" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5f7ecda4d04e4f22839e69d2a2a0a319" elementRef="id-b85b1934afe3493bbe964f48e17125ba" xsi:type="Element" x="360" y="545" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-7556c58ba77f4dc89b34eba4a080c41f" elementRef="id-e1b23697c41b41dea81a487ea75ff39e" xsi:type="Element" x="20" y="620" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-9351a771f8e94eb89e0e7f2e17723819" elementRef="id-a0e4ec17ed7f4f73a7896c4d7df57840" xsi:type="Element" x="360" y="620" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-c6a5e8e7ea9d411a84dcda4402a04902" elementRef="id-9824532d0a1e49dd8585898ffb7e2ded" xsi:type="Element" x="20" y="695" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-9b6cf3c1c4df4cee90979cb96dcccf15" elementRef="id-9464b156cd4346efb7e34cf37e7d822b" xsi:type="Element" x="360" y="695" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-ea337cbbedfc43808d7eb4f7e4596489" elementRef="id-9d36c95dff9e49cfae193c56c4e2c73f" xsi:type="Element" x="20" y="770" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-f6075683b2f84400ba40a794d925d19f" elementRef="id-b6c0f68ad4d14d51ab901cb96127012b" xsi:type="Element" x="360" y="770" w="120" h="55">
+          <style>
+            <fillColor r="204" g="204" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-5fa3cb97df614748a9ebe887585f6b1b" elementRef="id-ae99783a04ae45e98014a865c5570346" xsi:type="Element" x="20" y="845" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-08b63656b279482db9e600628abf9281" elementRef="id-e2397af82dfe4bac9c9b1e256a872e55" xsi:type="Element" x="360" y="845" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-a261b2a1187d4cddab0f508e73a97ea2" elementRef="id-b86d70273d224fa9bdc6fb60866ba5fd" xsi:type="Element" x="20" y="920" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-738b608992b542ceb2e8fa17cdbdbe53" elementRef="id-a5fc5ecdb3e941ffab6823b6b9415471" xsi:type="Element" x="360" y="920" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-fa1b28464d264ab38581b395d19be137" elementRef="id-1b68bd1089e4441eaac453b57e18c498" xsi:type="Element" x="20" y="995" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-10b2138f2f9f4849ae7dc9a79c52f2b5" elementRef="id-afd130e66c654933b1b9caf3059243fd" xsi:type="Element" x="360" y="995" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-88297d56ae2c48749d7c389c8220d461" elementRef="id-2303e77683fc47c795bb54fe1f68c068" xsi:type="Element" x="20" y="1070" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-63bcfcfffbe74848a48f7d7155d9eaf3" elementRef="id-861c13e0a3c74679b22a07ce68cc9758" xsi:type="Element" x="360" y="1070" w="120" h="55">
+          <style>
+            <fillColor r="255" g="255" b="181" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <connection identifier="id-5fecb35e7b974a1e91ecab4b7153ce33" relationshipRef="id-48a7027ac2664da98115f4e8d09b4b26" xsi:type="Relationship" source="id-cca1dfffe08a4eb5a8a4632266ece3ed" target="id-44e5021355e54738964e4eb031789716">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-d59fdc9ad1384634a250851595d66d8a" relationshipRef="id-b5bc67286d954ea2beeafcf777dbe5ca" xsi:type="Relationship" source="id-822286a32f344631b6d2346ef8e75dce" target="id-1a1170b70fe442b690d0f00826de8ba5">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-f4bd5304cf8a4832b58e6be5d951d57e" relationshipRef="id-511201860d8948ad8fdf077bb31d7b65" xsi:type="Relationship" source="id-4192ced63d9f431093020464ca02ee0a" target="id-01152d6ed88a4f69922ca883ef8f9fa1">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-c496920e1570444b8515b8cf565702a8" relationshipRef="id-9c2804e108b7408aa8bf97592cbea32c" xsi:type="Relationship" source="id-c36380fa12624050948cb42e0d37e127" target="id-4e68df78ed6e4535a2b9b84c27a2b14f">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-103a3c58f4c24a939c64739720e13bad" relationshipRef="id-639f248b471d4e9397474848d3740351" xsi:type="Relationship" source="id-050a86793f294f6d90e6a6f9c871caa9" target="id-bf7c25caff624feda9e1e38de51689da">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-620f0a2fe551443a8918d3bc452b1396" relationshipRef="id-8fa68e5afc16427fb89c56c8731762da" xsi:type="Relationship" source="id-76df2c9e52584120be3fb459f7b7a3ff" target="id-2b0b1c59d0d64a9eb572bdbdf2f69ec1">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-7eb5e02bc12b4210a69249c32e1066bf" relationshipRef="id-52d9756317324391a8d99c4e880adf08" xsi:type="Relationship" source="id-f62ba35e046c4552847b3d84fcad5c68" target="id-4a717094bdd64ef19820a0f506fa17b3">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-554d327babe046a89d917e481d08089a" relationshipRef="id-700b7b25e59c4fbd969bd88d22662d57" xsi:type="Relationship" source="id-fb4aa58f964f493d9b913f7a26532256" target="id-5f7ecda4d04e4f22839e69d2a2a0a319">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-4610b013bc124577802607e240aeb8c6" relationshipRef="id-3c8d24ed50804ac0a10c34fd90d45112" xsi:type="Relationship" source="id-7556c58ba77f4dc89b34eba4a080c41f" target="id-9351a771f8e94eb89e0e7f2e17723819">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-aaffeb8c1c1941379e7795794127f0a1" relationshipRef="id-aa1f68ffeb824d0dac54b47419e605b3" xsi:type="Relationship" source="id-c6a5e8e7ea9d411a84dcda4402a04902" target="id-9b6cf3c1c4df4cee90979cb96dcccf15">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-44ea915d6cbe4ea696133fd4774a4ef4" relationshipRef="id-f199c5aeb43846979306e0e5bdcff0f3" xsi:type="Relationship" source="id-ea337cbbedfc43808d7eb4f7e4596489" target="id-f6075683b2f84400ba40a794d925d19f">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-56ea938fd38f4bf5a69efe670cc94fd5" relationshipRef="id-a02e6c3ada5148f9a7e9e86952f3a814" xsi:type="Relationship" source="id-5fa3cb97df614748a9ebe887585f6b1b" target="id-08b63656b279482db9e600628abf9281">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-af6d6a3429b24e79851975a9da3ed857" relationshipRef="id-1e7c02dd685744e89852a30fa8238a12" xsi:type="Relationship" source="id-a261b2a1187d4cddab0f508e73a97ea2" target="id-738b608992b542ceb2e8fa17cdbdbe53">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-0b4807ffe2064d43bae0ca0640b9999f" relationshipRef="id-66dc2bcbdca545039aaab3d72cacfb81" xsi:type="Relationship" source="id-fa1b28464d264ab38581b395d19be137" target="id-10b2138f2f9f4849ae7dc9a79c52f2b5">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+        <connection identifier="id-4d2f8482b46b4181adca39d13152216b" relationshipRef="id-2c1a2a91d49e44178184e84f4760c3fd" xsi:type="Relationship" source="id-88297d56ae2c48749d7c389c8220d461" target="id-63bcfcfffbe74848a48f7d7155d9eaf3">
+          <style>
+            <lineColor r="0" g="0" b="0" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </connection>
+      </view>
+      <view identifier="id-6b4f8b8376cf41ce8a18cb27b638e6bb" xsi:type="Diagram">
+        <name>Misc</name>
+        <node identifier="id-45cf92b4073d4e9d8bd0caa96f29c348" x="20" y="20" w="400" h="200" xsi:type="Container">
+          <label>A Group</label>
+          <style>
+            <fillColor r="210" g="215" b="215" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+          <node identifier="id-6eba2f8a142e48bb83bf9c700874635c" elementRef="id-a9567cb09f784fdf9b0de4e4c5c17c92" xsi:type="Element" x="40" y="60" w="300" h="140">
+            <style>
+              <fillColor r="201" g="231" b="183" a="100" />
+              <lineColor r="92" g="92" b="92" a="100" />
+              <font name="Segoe UI" size="9">
+                <color r="0" g="0" b="0" />
+              </font>
+            </style>
+            <node identifier="id-feb92f9afbb34c96b3594e723b20957f" elementRef="id-0d37364ba4444e59aa019f27e8b4530d" xsi:type="Element" x="60" y="100" w="120" h="55">
+              <style>
+                <fillColor r="201" g="231" b="183" a="100" />
+                <lineColor r="92" g="92" b="92" a="100" />
+                <font name="Segoe UI" size="9">
+                  <color r="0" g="0" b="0" />
+                </font>
+              </style>
+            </node>
+          </node>
+        </node>
+        <node identifier="id-f0dee35e7af64d4893c8e626eb2d186c" xsi:type="Label" x="460" y="20" w="185" h="80">
+          <label>A note with
+two lines</label>
+          <style>
+            <fillColor r="255" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-255272ad347f4a14902bf5f983d55f89" elementRef="id-1e3a4b28b9784af885627edb96c7a169" xsi:type="Element" x="460" y="130" w="120" h="55">
+          <style>
+            <fillColor r="255" g="153" b="153" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+        <node identifier="id-2c51ff3dfde540009ce38cc94211983e" elementRef="id-a651505b517240a8ba0aa4e5894fd0e9" xsi:type="Element" x="460" y="210" w="120" h="70">
+          <style>
+            <fillColor r="181" g="255" b="255" a="100" />
+            <lineColor r="92" g="92" b="92" a="100" />
+            <font name="Segoe UI" size="9">
+              <color r="0" g="0" b="0" />
+            </font>
+          </style>
+        </node>
+      </view>
+    </diagrams>
+  </views>
+</model>

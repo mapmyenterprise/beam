@@ -450,6 +450,35 @@ impl IdGen {
     }
 }
 
+/// A new empty model as Archi creates it (`IArchimateModel.setDefaults`): the nine top-level
+/// folders, no views. Oracle: tests/fixtures/exchange/csv-import-new.archimate.
+pub fn empty_model(ids: &mut IdGen, name: Option<&str>) -> Model {
+    const FOLDERS: [(&str, &str); 9] = [
+        ("Strategy", "strategy"),
+        ("Business", "business"),
+        ("Application", "application"),
+        ("Technology & Physical", "technology"),
+        ("Motivation", "motivation"),
+        ("Implementation & Migration", "implementation_migration"),
+        ("Other", "other"),
+        ("Relations", "relations"),
+        ("Views", "diagrams"),
+    ];
+    Model {
+        common: Common { id: ids.next_id(), name: name.map(str::to_string), ..Default::default() },
+        version: Some("5.0.0".into()),
+        purpose: None,
+        folders: FOLDERS
+            .iter()
+            .map(|(name, kind)| Folder {
+                common: Common { id: ids.next_id(), name: Some(name.to_string()), ..Default::default() },
+                kind: Some(kind.to_string()),
+                ..Default::default()
+            })
+            .collect(),
+    }
+}
+
 // ───────────────────────── editor ─────────────────────────
 
 #[derive(Debug, Clone)]

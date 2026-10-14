@@ -17,10 +17,10 @@
 | `$` bzw. `jArchi` | jQuery-artiger Selektor; gibt eine Collection zurück. `$("element")`, `$(".Name")`, `$("#id")` |
 | `model` | aktuelles Modell. **GUI:** das gewählte Modell — **wirft beim Zugriff, wenn im Model-Tree nichts markiert ist** (nicht `null`!); Guard via `try { hasModel = !!model } catch(e){}`. **Headless:** nur gesetzt, wenn `--loadModel` übergeben wurde |
 | `selection` | aktuell selektierte Objekte. **Headless immer leer** → siehe [headless-cli.md](headless-cli.md) |
-| `console` | `console.log/error/warn/clear`; `console.show()/hide()` (GUI). Headless: `log` → stdout |
+| `console` | `console.log/print/println/error/clear`, `setText`, `setTextColor/setDefaultTextColor`, `show()/hide()` (GUI). **Kein `console.warn`** (`dom/ui/Console.java`, 1.12.0). Headless: `log` → stdout |
 | `window` | jArchi-Dialoge: `window.alert/prompt/confirm`, `window.promptOpenFile()` u. a. — **GUI-only, blockieren headless** |
 | `shell` | SWT-Shell (GUI) |
-| `$.fs` | Datei-Helfer — **bestätigt:** `$.fs.writeFile(path, str)`, `$.fs.deleteFile(path)` |
+| `$.fs` | Datei-Helfer: nur `$.fs.writeFile(path, str[, encoding])` (`dom/jarchi/FS.java`). **Kein `deleteFile`** in 1.12.0 |
 | `exit()` | Skript **sauber** beenden — IMMER statt `throw` (throw crasht die Engine!) |
 
 ## 3. Spezielle Datei-Variablen / Funktionen

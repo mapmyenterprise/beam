@@ -1,0 +1,91 @@
+/*
+ * Oracle input for Beam's "Import model (merge)" feature: a COPY of tests/fixtures/basic.archimate
+ * (same ids) with edits, saved as tests/fixtures/exchange/merge-source.archimate. Archi's own
+ * model importer (--importModel, com.archimatetool.modelimporter) then merges it into basic.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-merge-source.ajs
+ *
+ * Edits relative to basic (existing ids kept; new objects get Archi-generated ids):
+ *  1. Rename ApplicationService "Order Service" -> "Order API".
+ *  2. BusinessActor "Customer": documentation -> "Changed in merge source."
+ *  3. ApplicationComponent "Shop App": property owner "Team A" -> "Team C" (cost unchanged).
+ *  4. NEW user folder "Payments" in Application; NEW ApplicationComponent "Payment Gateway" in it,
+ *     specialization "External" (new profile), property (pci, yes).
+ *  5. MOVE existing DataObject "Order Record" into "Payments".
+ *  6. NEW ServingRelationship "pays" Payment Gateway -> Place Order.
+ *  7. NEW view "Payments View" (in NEW user folder "Merge Views" under Views) with
+ *     Payment Gateway, Place Order and the "pays" connection.
+ *  8. EXISTING view "Main View": add a diagram object for Payment Gateway (new id) at 640,180.
+ *  9. DELETE WorkPackage "Shop Rollout" (no relations, not on a view) -> import never deletes.
+ * 10. Model purpose -> "Merge source purpose." (only applied by --importModel.updateAll).
+ *
+ * Output: tests/fixtures/exchange/merge-source.archimate (committed; ids of new objects are random,
+ * so re-running changes them -- regenerate the merge-* outputs afterwards).
+ */
+console.log("=== build-fixture-merge-source ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+var target = dir + "/fixtures/exchange/merge-source.archimate";
+
+// $(m).find("<type>") also returns diagram objects of that concept type: map to .concept, dedupe.
+function byName(m, selector, name) {
+  var found = {}, ids = [];
+  $(m).find(selector).each(function (o) {
+    if (o.name !== name) return;
+    var c = (selector === "archimate-diagram-model" || selector === "folder") ? o : o.concept;
+    if (!found[c.id]) { found[c.id] = c; ids.push(c.id); }
+  });
+  if (ids.length !== 1) {
+    console.error("expected exactly one " + selector + " named '" + name + "', got " + ids.length);
+    exit();
+  }
+  return found[ids[0]];
+}
+
+var m = $.model.load(source);
+
+// 1-3. Updates of existing concepts
+byName(m, "application-service", "Order Service").name = "Order API";
+byName(m, "business-actor", "Customer").documentation = "Changed in merge source.";
+byName(m, "application-component", "Shop App").prop("owner", "Team C");
+
+// 4. New folder + element with specialization
+var appFolder = byName(m, "folder", "Application");
+var payments = appFolder.createFolder("Payments");
+try { m.createSpecialization("External", "application-component"); } catch (e) { /* exists */ }
+var gateway = m.createElement("application-component", "Payment Gateway");
+gateway.specialization = "External";
+gateway.prop("pci", "yes");
+payments.add(gateway);
+
+// 5. Move an existing element into the new folder
+payments.add(byName(m, "data-object", "Order Record"));
+
+// 6. New relationship
+var placeOrder = byName(m, "business-process", "Place Order");
+var pays = m.createRelationship("serving-relationship", "pays", gateway, placeOrder);
+
+// 7. New view in a new Views sub-folder
+var viewsFolder = byName(m, "folder", "Views");
+var mergeViews = viewsFolder.createFolder("Merge Views");
+var pv = m.createArchimateView("Payments View");
+var dGw = pv.add(gateway, 40, 40, 140, 60);
+var dPo = pv.add(placeOrder, 300, 40, 140, 60);
+pv.add(pays, dGw, dPo);
+mergeViews.add(pv);
+
+// 8. Existing view gets one more object
+byName(m, "archimate-diagram-model", "Main View").add(gateway, 640, 180, 120, 55);
+
+// 9. Delete an element
+byName(m, "work-package", "Shop Rollout").delete();
+
+// 10. Model purpose
+m.purpose = "Merge source purpose.";
+
+console.log("gateway=" + gateway.id + " pays=" + pays.id + " view=" + pv.id
+  + " payments=" + payments.id + " mergeViews=" + mergeViews.id);
+m.save(target);
+console.log("saved " + target);
+console.log("=== done ===");

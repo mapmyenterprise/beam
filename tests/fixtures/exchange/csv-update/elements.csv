@@ -1,0 +1,3 @@
+"ID","Type","Name","Documentation","Specialization"
+"id-50a15649314e4be7a303cc1c540020ab","BusinessActor","Customer (updated)","Updated by CSV import.",""
+"id-csv-billing-app","ApplicationComponent","Billing App","Added by CSV import.","Internal App"
