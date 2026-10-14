@@ -187,16 +187,26 @@ impl<'a> Index<'a> {
         }
     }
 
+    /// The view an object is drawn in. A view is a diagram component itself
+    /// (`IDiagramModelComponent.getDiagramModel` returns the view), so `$view`, `$vfolder` and
+    /// `${viewpoint}` work on it too.
+    fn view_containing(&self, object: Obj<'a>) -> Option<&'a Diagram> {
+        match object {
+            Obj::View(d) => Some(d),
+            Obj::Figure(_) | Obj::Connection(_) => self.view_of.get(Self::id(object)).copied(),
+            _ => None,
+        }
+    }
+
     /// `AbstractTextRenderer.getObjectFromPrefix`.
     fn from_prefix(&self, object: Obj<'a>, prefix: Option<&str>) -> Option<Obj<'a>> {
         let actual = self.actual(object);
         let Some(prefix) = prefix else { return Some(actual) };
-        let in_view = matches!(object, Obj::Figure(_) | Obj::Connection(_));
         match prefix {
             "model" => return Some(Obj::Model(self.model)),
-            "view" if in_view => return self.view_of.get(Self::id(object)).map(|d| Obj::View(d)),
+            "view" => return self.view_containing(object).map(Obj::View),
             "mfolder" => return self.folder_of.get(Self::id(actual)).map(|f| Obj::Folder(f)),
-            "vfolder" if in_view => return self.view_of.get(Self::id(object)).and_then(|d| self.folder_of.get(d.common.id.as_str())).map(|f| Obj::Folder(f)),
+            "vfolder" => return self.view_containing(object).and_then(|d| self.folder_of.get(d.common.id.as_str())).map(|f| Obj::Folder(f)),
             "parent" => {
                 let parent = match object {
                     Obj::Figure(f) => self.parent_of.get(f.common.id.as_str()).map(|p| Obj::Figure(p)).or_else(|| self.view_of.get(f.common.id.as_str()).map(|d| Obj::View(d))),
@@ -215,7 +225,8 @@ impl<'a> Index<'a> {
             }
             _ => {}
         }
-        if !in_view {
+        // `$<type>:source/target` needs a connectable diagram component (figure or connection).
+        if !matches!(object, Obj::Figure(_) | Obj::Connection(_)) {
             return None;
         }
         let me = Self::id(object);
@@ -465,17 +476,13 @@ impl Renderer {
             }
         }
         // ViewpointRenderer
-        let vp = match object {
-            Obj::Figure(_) | Obj::Connection(_) => ix
-                .view_of
-                .get(Index::id(object))
-                .map(|d| {
-                    let id = d.viewpoint.as_deref().unwrap_or("");
-                    crate::viewpoints::all().into_iter().find(|v| v.id == id).map_or("None", |v| v.name).to_string()
-                })
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
+        let vp = ix
+            .view_containing(object)
+            .map(|d| {
+                let id = d.viewpoint.as_deref().unwrap_or("");
+                crate::viewpoints::all().into_iter().find(|v| v.id == id).map_or("None", |v| v.name).to_string()
+            })
+            .unwrap_or_default();
         let mut text = text.replace("${viewpoint}", &vp);
         // IfRenderer
         let blank = |s: &str| s.trim().is_empty();
@@ -525,57 +532,9 @@ fn wrap_line(line: &str, limit: usize) -> String {
     all
 }
 
-/// Archi shows documentation through `MarkdownConverter.toText` (commonmark-java, separate
-/// blocks). This covers the common inline and block syntax; plain text passes unchanged.
+/// Archi shows documentation through `MarkdownConverter.toText` (see `crate::markdown`).
 pub fn markdown_to_text(md: &str) -> String {
-    if md.trim().is_empty() {
-        return md.to_string();
-    }
-    static INLINE: std::sync::OnceLock<Vec<(Regex, &'static str)>> = std::sync::OnceLock::new();
-    let rules = INLINE.get_or_init(|| {
-        [
-            // Links and images: the destination (Archi's custom link renderer).
-            (r"!?\[([^\]]*)\]\(([^)\s]*)[^)]*\)", "$2"),
-            (r"\*\*(.+?)\*\*", "$1"),
-            (r"__(.+?)__", "$1"),
-            (r"~~(.+?)~~", "$1"),
-            (r"\+\+(.+?)\+\+", "$1"),
-            (r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*", "$1"),
-            (r"(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?!\w)", "$1"),
-            (r"`([^`]*)`", "$1"),
-        ]
-        .into_iter()
-        .map(|(p, r)| (Regex::new(p).expect("markdown pattern"), r))
-        .collect()
-    });
-    let inline = |s: &str| -> String {
-        let mut t = s.to_string();
-        for (re, rep) in rules {
-            t = re.replace_all(&t, *rep).into_owned();
-        }
-        t
-    };
-    let mut blocks: Vec<String> = Vec::new();
-    let mut para: Vec<String> = Vec::new();
-    let flush = |para: &mut Vec<String>, blocks: &mut Vec<String>| {
-        if !para.is_empty() {
-            blocks.push(inline(&para.join("\n")));
-            para.clear();
-        }
-    };
-    for line in md.replace("\r\n", "\n").lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            flush(&mut para, &mut blocks);
-        } else if let Some(h) = trimmed.strip_prefix('#').map(|h| h.trim_start_matches('#')).filter(|h| h.is_empty() || h.starts_with(' ')) {
-            flush(&mut para, &mut blocks);
-            blocks.push(inline(h.trim()));
-        } else {
-            para.push(trimmed.to_string());
-        }
-    }
-    flush(&mut para, &mut blocks);
-    blocks.join("\n")
+    crate::markdown::to_text(md)
 }
 
 /// Label of a figure as Archi draws it (`AbstractTextControlContainerFigure.setText`): the

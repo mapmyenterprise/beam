@@ -1287,3 +1287,50 @@
   4. Count CR bytes with `tr`, not `grep -c`.
 - **Linked to:** archi-internals/validator.md ✔, api-cheatsheet.md (Typkonvertierung) ✔, patterns.md ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #validator #osgi #java-interop #settype #junction #relationship-rules #git-bash
+
+### 2026-10-15 — Label oracle: `prop(k, v)` on a note overwrote the duplicate; null property values do not exist after reload; `${if:}` splits on colons in rendered values
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-labels.ajs`)
+- **Findings (verbatim output, first run):**
+  ```
+  OUT|label|...|DiagramModelNote|${properties} / ${property:Topic}|Topic: Again / Again        <- meant two "Topic" properties
+  OUT|label|...|BusinessObject|${property:Before} ${property:NullValue}|set                     <- expected "*** Error in Label Expression ***"
+  OUT|label|...|BusinessObject|${if:${name}:has name}| 3                                        <- element "Ratio: 3"
+  OUT|label|...|BusinessObject|${nvl:${name}:no name}|${nvl:Ratio: 3:no name}
+  INFO|concept labelExpression refused: com.archimatetool.script.ArchiScriptException: Label expressions are not supported for business-actor: Customer
+  ```
+- **Triggering code:**
+  ```js
+  n.prop("Topic", "Labels"); n.prop("Topic", "Again");      // second call updates the first
+  var p = Factory.createProperty(); p.setKey("NullValue"); getEO(el).getProperties().add(p);   // value never set
+  customer.labelExpression = "${name}";                      // concept, not a diagram object
+  ```
+- **Causes:**
+  1. `prop(key, value)` = add-or-update; duplicates need `prop(key, value, true)` (known for elements, applies to notes too).
+  2. `Property.value` has the ecore default `""`: an unset value is saved as `<property key="NullValue"/>` and is `""`
+     in memory, so `String.replace(token, null)` never happens. Beam must read a missing `value` as `""`.
+  3. `IfRenderer` runs after Name/Properties in the same pass and its parts may not contain `:`; a rendered name
+     with a colon turns `${if:c:t}` into `${if:c:t:e}` or into no match (literal).
+  4. `TextRenderer.isSupportedObject` excludes concepts, views and Junction figures; jArchi throws.
+- **Fix / rule:** use `prop(k, v, true)` for duplicate keys on any object; treat missing property values as `""`;
+  label expressions go on diagram objects, connections and folders only (concepts get labels through their folder in
+  the model tree). Port the if/nvl colon behaviour as is.
+- **Linked to:** archi-internals/labels.md ✔, tests/MODELS.md ✔, api-cheatsheet.md ✔
+- **Tags:** #oracle #labels #properties #textrenderer #markdown
+
+### 2026-10-15 — Beam vs. label oracle: regex Markdown approximation wrong in 20 of 161 cases; a view's own `$view`/`${viewpoint}` empty
+- **Context:** `labels_oracle` in `crates/archimate-core/tests/labels.rs` against `tests/fixtures/expected/labels.txt`
+  (first run: 22 of 161 lines differed).
+- **Findings:** Archi separates blocks by a blank line (`SEPARATE_BLOCKS`), writes inline code as `"x"`,
+  strikethrough as `/x/`, block quotes as `«x»`, `---` as `***`, tables as `A| B`, keeps nested list indentation and
+  drops HTML; the line-based regex approximation did none of that. In the model tree, a view label
+  `${viewpoint} [$view{name}] [$vfolder{name}]` gave `"" [] []` in Beam but the view's own values in Archi.
+- **Causes:** (1) Markdown was approximated instead of porting `MarkdownConverter.toText` (commonmark-java
+  `TextContentRenderer`). (2) Beam treated only figures and connections as "in a view"; in Archi a view is an
+  `IDiagramModelComponent` whose `getDiagramModel()` is itself.
+- **Fix / rule:** `crates/archimate-core/src/markdown.rs` ports the text renderer on top of pulldown-cmark (writer
+  with lazy block separators and a tight-list stack, Archi's link/HTML rules); `Index::view_containing` returns the
+  view itself for a view. All 161 oracle lines match. Port renderers from the source, never approximate output that
+  an oracle can check.
+- **Linked to:** archi-internals/labels.md ✔
+- **Tags:** #oracle #labels #markdown #commonmark

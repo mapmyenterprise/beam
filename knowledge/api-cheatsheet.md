@@ -210,7 +210,11 @@ ref.fontStyle      = "normal"|"bold"|"italic"|"bold italic";
 ref.fontColor      = "#rrggbb";   // Font Colour
 ref.gradient       = -1|0|1|2|3;  // None | Richtungen
 ref.figureType     = 0|1;         // Figure-Tab: alternative Notation
-ref.labelExpression= "${name}";   // Label-Tab
+ref.labelExpression= "${name}";   // Label-Tab; also on notes, groups, view refs, connections, folders.
+                                  // Concepts and Junction figures throw "Label expressions are not supported for ...";
+                                  // "" removes the feature; ref.labelValue = Archi's rendered text
+                                  // (knowledge/archi-internals/labels.md, error-log 2026-10-15)
+conn.labelVisible  = false;       // connection label hidden (feature nameVisible=false); labelValue still rendered
 ref.imagePosition  = 0..;         // Image-Tab (imageSource = Bild im Image-Store, separat)
 ```
 

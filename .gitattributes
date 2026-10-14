@@ -19,3 +19,5 @@ tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary
 # Archi model templates (ZIP): byte-identical.
 tests/fixtures/templates/** binary
+# Label expression oracle output (OUT| lines written by tests/build-fixture-labels.ajs, UTF-8): LF on purpose, same reason.
+tests/fixtures/expected/labels.txt -text

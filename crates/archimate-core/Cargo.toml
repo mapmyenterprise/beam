@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 fancy-regex = "0.14"
+pulldown-cmark = { version = "0.12", default-features = false }
 quick-xml = "0.36"
 serde = { workspace = true }
 thiserror = "1"

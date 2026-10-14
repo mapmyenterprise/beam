@@ -31,7 +31,8 @@ starts with one or two sentences saying what it is about.
 - Validator like Archi's: errors, warnings and advice from the same eight checks, with explanations and "Reveal Object".
 - Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):
   on figures, connections and folders (model tree), editable in the inspector and from jArchi scripts; connection names
-  can be hidden.
+  can be hidden. Checked against 161 labels rendered by real Archi, including how Archi turns Markdown documentation
+  into text.
 - German user interface with a language picker in the header (English stays the default; the browser language decides
   on the first visit). ArchiMate terms stay English, as in Archi.
 
