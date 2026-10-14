@@ -69,9 +69,15 @@ export interface RenderOptions {
   connectSource?: string | null;
   /** URL for an image archive path (blob URL), if loaded. */
   imageUrl?: (path: string) => string | undefined;
-  /** Minimum drawing size, e.g. the visible canvas area. */
+  /** Minimum drawing size in model units, e.g. the visible canvas area. */
   minWidth?: number;
   minHeight?: number;
+  /** Zoom factor: the SVG is `scale` times the model size (viewBox stays in model units). */
+  scale?: number;
+  /** Grid spacing to draw behind the figures (`null`/absent = no grid). */
+  grid?: number | null;
+  /** Alignment guides the dragged figure snapped to (absolute model coordinates). */
+  guides?: { vertical: boolean; at: number }[];
 }
 
 export const HANDLE = 8;
@@ -370,13 +376,41 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   }
 }
 
+/**
+ * GEF's HierarchicalGridLayer as Archi uses it: a dot at every grid point (minor grid, alpha 70,
+ * left out below 70 % zoom) and solid lines every 10 grid cells (major grid, alpha 30), in the
+ * default foreground colour (black).
+ */
+function gridLayer(size: number, width: number, height: number, scale: number): SVGGElement {
+  const g = el("g", { class: "grid", "pointer-events": "none" });
+  const defs = el("defs", {});
+  const major = size * 10;
+  if (scale >= 0.7) {
+    const minor = el("pattern", { id: "grid-minor", width: size, height: size, patternUnits: "userSpaceOnUse" });
+    minor.appendChild(el("rect", { x: 0, y: 0, width: 1, height: 1, fill: "#000", "fill-opacity": fmt(70 / 255) }));
+    defs.appendChild(minor);
+    g.appendChild(el("rect", { x: 0, y: 0, width, height, fill: "url(#grid-minor)" }));
+  }
+  if (major * scale > 5) {
+    const lines = el("pattern", { id: "grid-major", width: major, height: major, patternUnits: "userSpaceOnUse" });
+    lines.appendChild(el("path", { d: `M0.5,0 V${major} M0,0.5 H${major}`, stroke: "#000", "stroke-opacity": fmt(30 / 255), "stroke-width": 1, fill: "none" }));
+    defs.appendChild(lines);
+    g.appendChild(el("rect", { x: 0, y: 0, width, height, fill: "url(#grid-major)" }));
+  }
+  g.prepend(defs);
+  return g;
+}
+
 /** Draws a view. Hit-testing relies on `data-id` (nodes, connections) and `data-handle` (resize). */
 export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGElement {
   const invalid = opts.invalid ?? new Set<string>();
   const selected = opts.selected ?? new Set<string>();
-  const maxX = Math.max(opts.minWidth ?? 400, ...view.nodes.map((n) => n.x + n.width + 200));
-  const maxY = Math.max(opts.minHeight ?? 300, ...view.nodes.map((n) => n.y + n.height + 200));
-  const svg = el("svg", { width: maxX, height: maxY, viewBox: `0 0 ${maxX} ${maxY}` });
+  const scale = opts.scale ?? 1;
+  const maxX = Math.ceil(Math.max(opts.minWidth ?? 400, ...view.nodes.map((n) => n.x + n.width + 200)));
+  const maxY = Math.ceil(Math.max(opts.minHeight ?? 300, ...view.nodes.map((n) => n.y + n.height + 200)));
+  const svg = el("svg", { width: fmt(maxX * scale), height: fmt(maxY * scale), viewBox: `0 0 ${maxX} ${maxY}` });
+  if (scale !== 1) svg.style.setProperty("--zoom", String(scale));
+  if (opts.grid) svg.appendChild(gridLayer(opts.grid, maxX, maxY, scale));
 
   const nodes = [...view.nodes].sort((a, b) => a.depth - b.depth);
   const hasChildren = new Set(nodes.map((n) => n.parent_id).filter((p): p is string => p !== null));
@@ -389,19 +423,28 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     drawConnection(svg, c, c.relationship_id !== null && invalid.has(c.relationship_id), selected.has(c.id));
   }
 
+  // GEF SnapFeedbackPolicy: a blue line across the view at each guide the figure snapped to.
+  for (const g of opts.guides ?? []) {
+    const at = fmt(g.at + 0.5);
+    svg.appendChild(el("line", g.vertical ? { class: "guide", x1: at, y1: 0, x2: at, y2: maxY } : { class: "guide", x1: 0, y1: at, x2: maxX, y2: at }));
+  }
+
   const source = nodes.find((n) => n.id === opts.connectSource);
   if (source) {
-    svg.appendChild(el("rect", { class: "connect-outline", x: source.x - 2, y: source.y - 2, width: source.width + 4, height: source.height + 4 }));
+    const o = 2 / scale;
+    svg.appendChild(el("rect", { class: "connect-outline", x: fmt(source.x - o), y: fmt(source.y - o), width: fmt(source.width + 2 * o), height: fmt(source.height + 2 * o) }));
   }
 
   // Selection outlines on top; a resize handle when exactly one object is selected.
   const sel = nodes.filter((n) => selected.has(n.id));
   for (const n of sel) {
-    svg.appendChild(el("rect", { class: "selection", x: n.x - 2, y: n.y - 2, width: n.width + 4, height: n.height + 4, "data-id": n.id }));
+    const o = 2 / scale;
+    svg.appendChild(el("rect", { class: "selection", x: fmt(n.x - o), y: fmt(n.y - o), width: fmt(n.width + 2 * o), height: fmt(n.height + 2 * o), "data-id": n.id }));
   }
   if (sel.length === 1) {
     const n = sel[0];
-    svg.appendChild(el("rect", { class: "handle", x: n.x + n.width - HANDLE / 2, y: n.y + n.height - HANDLE / 2, width: HANDLE, height: HANDLE, "data-handle": n.id }));
+    const h = HANDLE / scale;
+    svg.appendChild(el("rect", { class: "handle", x: fmt(n.x + n.width - h / 2), y: fmt(n.y + n.height - h / 2), width: fmt(h), height: fmt(h), "data-handle": n.id }));
   }
 
   // Bendpoint handles on a single selected connection (GEF ManualBendpointEditPolicy): squares on
@@ -413,15 +456,15 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     for (let i = 0; i + 1 < pts.length; i++) {
       const [x1, y1] = pts[i];
       const [x2, y2] = pts[i + 1];
-      if (Math.hypot(x2 - x1, y2 - y1) < 16) continue;
-      svg.appendChild(el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: 3.5, "data-bend-new": c.id, "data-index": i }));
+      if (Math.hypot(x2 - x1, y2 - y1) * scale < 16) continue;
+      svg.appendChild(el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": i }));
     }
     for (let i = 1; i < pts.length - 1; i++) {
-      svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5), y: fmt(pts[i][1] - 3.5), width: 7, height: 7, "data-bend": c.id, "data-index": i - 1 }));
+      svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5 / scale), y: fmt(pts[i][1] - 3.5 / scale), width: fmt(7 / scale), height: fmt(7 / scale), "data-bend": c.id, "data-index": i - 1 }));
     }
     // End handles: drag onto another object to reconnect.
     for (const [end, p] of [["source", pts[0]], ["target", pts[pts.length - 1]]] as const) {
-      svg.appendChild(el("circle", { class: "conn-end", cx: fmt(p[0]), cy: fmt(p[1]), r: 5, "data-end": end, "data-conn": c.id }));
+      svg.appendChild(el("circle", { class: "conn-end", cx: fmt(p[0]), cy: fmt(p[1]), r: fmt(5 / scale), "data-end": end, "data-conn": c.id }));
     }
   }
   return svg;

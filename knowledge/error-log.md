@@ -1132,3 +1132,30 @@
      Tests that read the `.archimate` must normalise line endings (entry 2026-10-13 "Archi schreibt CRLF").
 - **Linked to:** archi-internals/diagram-model.md §9.1 ✔, archi-internals/rendering.md §3.3 ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #viewpoint #jarchi-api #silent-fallback #git #crlf #fixture
+
+### 2026-10-14 — GEF tag names are not bundle versions; a shell's cwd locks a folder on Windows; snapping in UI tests
+- **Context:** Item 16 (zoom, pan, grid, snap). Cloning GEF Classic as a reference source; Playwright canvas tests.
+- **Findings (verbatim):**
+  ```
+  R_3_26_1: org.eclipse.gef Bundle-Version: 3.24.0.qualifier   (Archi 5.10 ships gef_3.26.100)
+  R_3_29:   Bundle-Version: 3.26.100.qualifier / draw2d 3.23.100.qualifier
+  rm: cannot remove 'sources/gef': Device or resource busy
+  Expected: 100  Received: 104      (drag tests after snap-to-grid became the default)
+  ```
+- **Causes:**
+  1. gef-classic tags name the Eclipse release train, not the bundle version.
+  2. The Bash tool keeps its working directory between calls; a folder that is some shell's cwd cannot be deleted
+     on Windows (the contents go, the folder stays).
+  3. Archi snaps to the 12 px grid by default (`gridSnap` true) and to alignment guides; tests that assert exact
+     positions after a drag broke, and one test's figure snapped to a Junction edge 3 px away instead of the grid.
+  4. Two more test-only traps: a press on the same figure within 400 ms of a click is a double click (rename), and a
+     connection drawn across a figure's centre catches the pointer (connections lie on top of figures).
+- **Fix / rule:**
+  1. Match the source tag by `META-INF/MANIFEST.MF` `Bundle-Version` against the jars in `C:\Program Files\Archi\plugins`.
+  2. `cd` out of a folder (or use absolute paths from another cwd) before deleting it.
+  3. Position-exact drag tests switch snapping off via `localStorage["beam.canvas"]` in `beforeEach`; snapping has
+     its own tests (`canvas.spec.ts`). When choosing drag targets, check every sibling's edges and centres within 5 px.
+  4. Wait past the double-click time after a click, and grab figures away from lines that cross them.
+  Also fixed in the app: a drag now resets the double-click detection.
+- **Linked to:** archi-internals/canvas.md ✔, tools/clone-sources.ps1 ✔
+- **Tags:** #sources #gef #windows #playwright #snapping

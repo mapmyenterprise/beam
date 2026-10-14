@@ -11,6 +11,7 @@ use archimate_core::rules::{self, Rules};
 use std::collections::HashMap;
 
 use archimate_core::query;
+use archimate_core::snap;
 use archimate_core::view::{render_view, render_view_preview, Preview};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Item};
 
@@ -18,6 +19,10 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     // Plain objects instead of ES Maps, so the TS side can use normal property access.
     let ser = serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true);
     value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
+}
+
+fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, JsError> {
+    serde_wasm_bindgen::from_value(value).map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// Edit errors reach JS as `Error` objects whose message is JSON, e.g.
@@ -466,6 +471,22 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = greyedInTree)]
     pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {
         archimate_core::viewpoints::greyed_in_tree(self.editor.model(), viewpoint)
+    }
+
+    /// Snap a move (GEF `SnapToGeometry` then `SnapToGrid`): rectangles `{x, y, width, height}`
+    /// in the target container's coordinates, settings `{grid: number | null, geometry: bool}`.
+    /// Returns `{correction: {x, y, width, height}, guides: [{vertical, at}]}`.
+    #[wasm_bindgen(js_name = snapMove)]
+    pub fn snap_move(primary: JsValue, joint: JsValue, siblings: JsValue, settings: JsValue) -> Result<JsValue, JsError> {
+        let siblings: Vec<snap::Rect> = from_js(siblings)?;
+        to_js(&snap::snap_move(from_js(primary)?, from_js(joint)?, &siblings, &from_js(settings)?))
+    }
+
+    /// Snap a resize; `direction` = draw2d `PositionConstants` of the dragged edges.
+    #[wasm_bindgen(js_name = snapResize)]
+    pub fn snap_resize(rect: JsValue, direction: u32, siblings: JsValue, settings: JsValue) -> Result<JsValue, JsError> {
+        let siblings: Vec<snap::Rect> = from_js(siblings)?;
+        to_js(&snap::snap_resize(from_js(rect)?, direction, &siblings, &from_js(settings)?))
     }
 
     // ── editing (each call = one undo step) ──

@@ -85,14 +85,19 @@ interface NestOption {
   kinds: string[];
 }
 
-type Drag =
-  /** `moving`: the dragged objects and everything nested in them (never a drop target). */
-  | { type: "move"; ids: string[]; moving: Set<string>; x0: number; y0: number; dx: number; dy: number }
-  | { type: "resize"; id: string; x0: number; y0: number; dx: number; dy: number }
+/**
+ * A pointer drag on the canvas. `x0`/`y0` = start (model units), `dx`/`dy` = the delta applied
+ * (snapped for move and resize). `started` once the pointer passed GEF's drag threshold (3 px).
+ */
+type Drag = { x0: number; y0: number; dx: number; dy: number; started?: boolean } & (
+  /** `primary`: the figure grabbed (GEF snaps it first); `moving`: the dragged objects and everything nested in them (never a drop target). */
+  | { type: "move"; ids: string[]; primary: string; moving: Set<string> }
+  | { type: "resize"; id: string }
   /** One end of `conn` dragged to another object (reconnect). */
-  | { type: "end"; conn: string; source: boolean; x0: number; y0: number; dx: number; dy: number }
+  | { type: "end"; conn: string; source: boolean }
   /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
-  | { type: "bend"; conn: string; index: number; insert: boolean; x0: number; y0: number; dx: number; dy: number };
+  | { type: "bend"; conn: string; index: number; insert: boolean }
+);
 
 
 
@@ -110,6 +115,7 @@ const searchEl = $<HTMLInputElement>("search");
 const saveBtn = $<HTMLButtonElement>("save");
 const undoBtn = $<HTMLButtonElement>("undo");
 const redoBtn = $<HTMLButtonElement>("redo");
+const zoomLevelBtn = $<HTMLButtonElement>("zoom-level");
 const deleteViewBtn = $<HTMLButtonElement>("delete-view");
 const deleteModelBtn = $<HTMLButtonElement>("delete-model");
 
@@ -164,8 +170,11 @@ function svgFor(v: RenderView) {
     invalid,
     selected: selection,
     connectSource: tool.mode === "connect" ? tool.source : null,
-    minWidth: canvas.clientWidth,
-    minHeight: canvas.clientHeight,
+    minWidth: canvas.clientWidth / zoom,
+    minHeight: canvas.clientHeight / zoom,
+    scale: zoom,
+    grid: canvasSettings.gridVisible ? canvasSettings.gridSize : null,
+    guides: dragGuides,
   });
 }
 
@@ -473,6 +482,8 @@ function openView(id: string) {
   if (viewId !== id) {
     viewId = id;
     selection.clear();
+    zoom = zoomByView.get(id) ?? 1;
+    zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
   }
   draw();
 }
@@ -711,11 +722,124 @@ function pasteClip(at?: { x: number; y: number }) {
 
 // ───────────────────────── canvas interaction ─────────────────────────
 
-function svgPoint(ev: MouseEvent): { x: number; y: number } {
+/** Pointer position in model units (the SVG is drawn at `zoom`). */
+function svgPoint(ev: { clientX: number; clientY: number }): { x: number; y: number } {
   const svg = canvas.querySelector("svg")!;
   const r = svg.getBoundingClientRect();
-  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  return { x: (ev.clientX - r.left) / zoom, y: (ev.clientY - r.top) / zoom };
 }
+
+// ───────────────────────── zoom, pan, grid ─────────────────────────
+
+/** Archi's zoom levels (AbstractDiagramEditor.createActions); fit levels can lie in between. */
+const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+let zoom = 1;
+/** Zoom per view for this session (Archi keeps it per open editor). */
+const zoomByView = new Map<string, number>();
+
+interface CanvasSettings {
+  gridSize: number;
+  gridVisible: boolean;
+  snapToGrid: boolean;
+  /** Snap to alignment guides (GEF SnapToGeometry). */
+  guides: boolean;
+}
+const CANVAS_KEY = "beam.canvas";
+/** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
+const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true };
+let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
+try {
+  canvasSettings = { ...CANVAS_DEFAULTS, ...JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") };
+} catch {
+  // Unreadable or blocked storage: Archi's defaults.
+}
+
+function setCanvasSettings(change: Partial<CanvasSettings>) {
+  canvasSettings = { ...canvasSettings, ...change };
+  try {
+    localStorage.setItem(CANVAS_KEY, JSON.stringify(canvasSettings));
+  } catch {
+    // Not remembered; still applies now.
+  }
+  draw();
+}
+
+/**
+ * Set the zoom, keeping the model point under `anchor` (screen position, default the canvas
+ * centre) where it is, like Draw2d's MouseLocationZoomScrollPolicy.
+ */
+function setZoom(z: number, anchor?: { clientX: number; clientY: number }) {
+  const svg = canvas.querySelector("svg");
+  const next = Math.min(ZOOM_LEVELS[ZOOM_LEVELS.length - 1], Math.max(ZOOM_LEVELS[0], z));
+  const c = canvas.getBoundingClientRect();
+  const a = anchor ?? { clientX: c.left + canvas.clientWidth / 2, clientY: c.top + canvas.clientHeight / 2 };
+  const before = svg ? svgPoint(a) : null;
+  const s = svg?.getBoundingClientRect();
+  // Where the SVG sits in the scrolled content (stays the same at any zoom).
+  const offset = s ? { x: s.left - c.left + canvas.scrollLeft, y: s.top - c.top + canvas.scrollTop } : { x: 0, y: 0 };
+  zoom = next;
+  if (viewId) zoomByView.set(viewId, zoom);
+  zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
+  draw();
+  if (before) {
+    canvas.scrollLeft = offset.x + before.x * zoom - (a.clientX - c.left);
+    canvas.scrollTop = offset.y + before.y * zoom - (a.clientY - c.top);
+  }
+}
+
+/** GEF ZoomManager: the next level above / below the current zoom. */
+const zoomIn = (anchor?: { clientX: number; clientY: number }) => setZoom(ZOOM_LEVELS.find((l) => l > zoom + 1e-9) ?? zoom, anchor);
+const zoomOut = (anchor?: { clientX: number; clientY: number }) => setZoom([...ZOOM_LEVELS].reverse().find((l) => l < zoom - 1e-9) ?? zoom, anchor);
+
+/** Draw2d AbstractZoomManager.getFitXZoomLevel: the drawing from 0,0 to its far corner fills the canvas. */
+function fitZoom(which: "page" | "width" | "height") {
+  if (!view || view.nodes.length === 0) return;
+  const w = Math.max(...view.nodes.map((n) => n.x + n.width));
+  const h = Math.max(...view.nodes.map((n) => n.y + n.height));
+  const sx = canvas.clientWidth / w;
+  const sy = canvas.clientHeight / h;
+  setZoom(which === "width" ? sx : which === "height" ? sy : Math.min(sx, sy));
+  canvas.scrollLeft = 0;
+  canvas.scrollTop = 0;
+}
+
+function zoomEntries(): MenuEntry[] {
+  return [
+    ...ZOOM_LEVELS.map((l) => ({ label: `${l * 100}%`, checked: Math.abs(l - zoom) < 1e-9, action: () => setZoom(l) })),
+    "-",
+    { label: "Fit Page", action: () => fitZoom("page") },
+    { label: "Fit Width", action: () => fitZoom("width") },
+    { label: "Fit Height", action: () => fitZoom("height") },
+  ];
+}
+
+function gridEntries(): MenuEntry[] {
+  return [
+    { label: "Show Grid", checked: canvasSettings.gridVisible, action: () => setCanvasSettings({ gridVisible: !canvasSettings.gridVisible }) },
+    { label: "Snap to Grid", checked: canvasSettings.snapToGrid, action: () => setCanvasSettings({ snapToGrid: !canvasSettings.snapToGrid }) },
+    { label: "Snap to Alignment Guides", checked: canvasSettings.guides, action: () => setCanvasSettings({ guides: !canvasSettings.guides }) },
+    {
+      label: "Grid Size",
+      submenu: [4, 6, 8, 10, 12, 16, 20, 24, 32].map((g) => ({ label: `${g}`, checked: canvasSettings.gridSize === g, action: () => setCanvasSettings({ gridSize: g }) })),
+    },
+  ];
+}
+
+/** Canvas "View" submenu: zoom and grid. */
+function viewEntries(anchor?: { clientX: number; clientY: number }): MenuEntry[] {
+  return [
+    { label: "Zoom In", action: () => zoomIn(anchor), hint: "Ctrl+=" },
+    { label: "Zoom Out", action: () => zoomOut(anchor), hint: "Ctrl+-" },
+    { label: "Actual Size", action: () => setZoom(1, anchor), hint: "Ctrl+0" },
+    { label: "Fit Page", action: () => fitZoom("page") },
+    "-",
+    ...gridEntries(),
+  ];
+}
+
+// Panning: drag with the middle mouse button, or with Space held (GEF PanningSelectionTool).
+let pan: { x: number; y: number; left: number; top: number } | null = null;
+let spaceDown = false;
 
 /** What Archi lets you drop into: a Group or an ArchiMate element figure other than a Junction. */
 const isContainer = (n: RenderNode) => n.kind === "Group" || (n.kind === "DiagramObject" && n.element_kind !== "Junction");
@@ -976,6 +1100,7 @@ canvas.addEventListener("contextmenu", (ev) => {
       { label: "Paste Here", action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
       { label: "Select All", action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: "View Properties", action: () => (inspect(viewId), focusInspector()) },
+      { label: "Zoom and Grid", submenu: viewEntries(ev) },
       { label: "Export View as Image…", action: () => void exportViewDialog() },
       "-",
       ...commonEntries(),
@@ -1077,6 +1202,13 @@ function deleteFolder(id: string, name: string) {
 }
 
 canvas.addEventListener("pointerdown", (ev) => {
+  if (ev.button === 1 || (ev.button === 0 && spaceDown)) {
+    ev.preventDefault(); // no autoscroll with the middle button
+    pan = { x: ev.clientX, y: ev.clientY, left: canvas.scrollLeft, top: canvas.scrollTop };
+    canvas.classList.add("panning");
+    canvas.setPointerCapture(ev.pointerId);
+    return;
+  }
   if (!model || !viewId || !view || ev.button !== 0) return;
   closeMenu();
   const target = ev.target as Element;
@@ -1131,7 +1263,10 @@ canvas.addEventListener("pointerdown", (ev) => {
       inspectSelection();
     }
     const ids = topSelected();
-    drag = { type: "move", ids, moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
+    // The grabbed figure, or its selected ancestor that actually moves.
+    let primary = nodeById(nodeId);
+    while (primary && !ids.includes(primary.id)) primary = nodeById(primary.parent_id);
+    drag = { type: "move", ids, primary: primary?.id ?? ids[0], moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (connId) {
     select(ev.shiftKey ? [...selection, connId] : [connId]);
   } else {
@@ -1186,12 +1321,87 @@ function drawPreview(p: { x: number; y: number }) {
 }
 
 canvas.addEventListener("pointermove", (ev) => {
+  if (pan) {
+    canvas.scrollLeft = pan.left - (ev.clientX - pan.x);
+    canvas.scrollTop = pan.top - (ev.clientY - pan.y);
+    return;
+  }
   if (!drag) return;
   const p = svgPoint(ev);
-  drag.dx = Math.round(p.x - drag.x0);
-  drag.dy = Math.round(p.y - drag.y0);
+  const raw = { dx: Math.round(p.x - drag.x0), dy: Math.round(p.y - drag.y0) };
+  // GEF's drag threshold is in screen pixels.
+  if (!drag.started && Math.abs(raw.dx * zoom) < 3 && Math.abs(raw.dy * zoom) < 3) return;
+  drag.started = true;
+  const snapped = snapDrag(drag, p, raw, snapSettings(ev));
+  drag.dx = snapped.dx;
+  drag.dy = snapped.dy;
+  dragGuides = snapped.guides;
   if (!previewFrame) previewFrame = requestAnimationFrame(() => drawPreview(p));
 });
+
+// ───────────────────────── snapping (GEF via core snap.rs) ─────────────────────────
+
+interface Guide {
+  vertical: boolean;
+  at: number;
+}
+interface Snapped {
+  correction: { x: number; y: number; width: number; height: number };
+  guides: Guide[];
+}
+type SnapSettings = { grid: number | null; geometry: boolean };
+
+/** Guides the current drag snapped to (absolute), drawn by the preview. */
+let dragGuides: Guide[] = [];
+
+/** What snaps now: Archi's preferences; Alt held = no snapping (GEF `MODIFIER_NO_SNAPPING`). */
+function snapSettings(ev: { altKey: boolean }): SnapSettings | null {
+  if (ev.altKey) return null;
+  const s = { grid: canvasSettings.snapToGrid ? canvasSettings.gridSize : null, geometry: canvasSettings.guides };
+  return s.grid || s.geometry ? s : null;
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const relBox = (n: Box, o: { x: number; y: number }, dw = 0, dh = 0): Box => ({ x: n.x - o.x, y: n.y - o.y, width: n.width + dw, height: n.height + dh });
+
+/** Other figures in a container (GEF snaps to siblings only), relative to it. */
+function siblingBoxes(container: RenderNode | undefined, exclude: Set<string>): Box[] {
+  const origin = container ?? { x: 0, y: 0 };
+  return (view?.nodes ?? []).filter((n) => (n.parent_id ?? undefined) === container?.id && !exclude.has(n.id)).map((n) => relBox(n, origin));
+}
+
+/**
+ * Snap a move or resize delta like Archi: in the coordinates of the container the figure goes
+ * into (GEF asks the target edit part for its snap helper), alignment guides first, then the grid.
+ */
+function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[] } {
+  if (!s || (d.type !== "move" && d.type !== "resize")) return { ...raw, guides: [] };
+  let container: RenderNode | undefined;
+  let r: Snapped;
+  if (d.type === "move") {
+    container = containerAt(p, d.moving);
+    const origin = container ?? { x: 0, y: 0 };
+    const moved = d.ids.map((id) => nodeById(id)!).filter(Boolean);
+    const primary = nodeById(d.primary) ?? moved[0];
+    const x1 = Math.min(...moved.map((n) => n.x));
+    const y1 = Math.min(...moved.map((n) => n.y));
+    const joint = { x: x1, y: y1, width: Math.max(...moved.map((n) => n.x + n.width)) - x1, height: Math.max(...moved.map((n) => n.y + n.height)) - y1 };
+    const shift = (b: Box) => ({ ...relBox(b, origin), x: b.x - origin.x + raw.dx, y: b.y - origin.y + raw.dy });
+    r = ArchiModel.snapMove(shift(primary), shift(joint), siblingBoxes(container, d.moving), s) as Snapped;
+  } else {
+    const n = nodeById(d.id)!;
+    container = nodeById(n.parent_id);
+    // The bottom-right handle: south and east edges (draw2d PositionConstants.SOUTH_EAST).
+    r = ArchiModel.snapResize(relBox(n, container ?? { x: 0, y: 0 }, raw.dx, raw.dy), 4 | 16, siblingBoxes(container, new Set([n.id])), s) as Snapped;
+  }
+  const origin = container ?? { x: 0, y: 0 };
+  const c = r.correction;
+  return {
+    dx: Math.round(raw.dx + (d.type === "move" ? c.x : c.width)),
+    dy: Math.round(raw.dy + (d.type === "move" ? c.y : c.height)),
+    guides: r.guides.map((g) => ({ vertical: g.vertical, at: g.at + (g.vertical ? origin.x : origin.y) })),
+  };
+}
 
 /** Deepest object (any kind) under a point. */
 function nodeAt(p: { x: number; y: number }): RenderNode | undefined {
@@ -1251,7 +1461,9 @@ function showNestTarget(svg: SVGSVGElement, t: { target: RenderNode | undefined 
   r.setAttribute("class", "nest-target");
   const n = t.target;
   // Onto the view: outline the visible canvas area.
-  const box = n ? { x: n.x, y: n.y, w: n.width, h: n.height } : { x: canvas.scrollLeft + 3, y: canvas.scrollTop + 3, w: canvas.clientWidth - 6, h: canvas.clientHeight - 6 };
+  const box = n
+    ? { x: n.x, y: n.y, w: n.width, h: n.height }
+    : { x: (canvas.scrollLeft + 3) / zoom, y: (canvas.scrollTop + 3) / zoom, w: (canvas.clientWidth - 6) / zoom, h: (canvas.clientHeight - 6) / zoom };
   r.setAttribute("x", String(box.x - 3));
   r.setAttribute("y", String(box.y - 3));
   r.setAttribute("width", String(box.w + 6));
@@ -1260,11 +1472,19 @@ function showNestTarget(svg: SVGSVGElement, t: { target: RenderNode | undefined 
 }
 
 canvas.addEventListener("pointerup", (ev) => {
+  if (pan) {
+    pan = null;
+    canvas.classList.remove("panning");
+    return;
+  }
   const d = drag;
   drag = null;
+  dragGuides = [];
   if (previewFrame) cancelAnimationFrame(previewFrame);
   previewFrame = 0;
-  if (!d || (Math.abs(d.dx) < 3 && Math.abs(d.dy) < 3)) {
+  // A drag is not the first half of a double click.
+  if (d?.started) lastClick = { id: "", time: 0 };
+  if (!d || !d.started || (d.dx === 0 && d.dy === 0)) {
     if (d) draw();
     return;
   }
@@ -1355,6 +1575,28 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  // Zoom keys (GEF: M1+= / M1++ in, M1+- out; Archi: M1+0 actual size); the browser's own zoom stays off.
+  if (mod && (ev.key === "=" || ev.key === "+")) {
+    ev.preventDefault();
+    zoomIn();
+    return;
+  }
+  if (mod && ev.key === "-") {
+    ev.preventDefault();
+    zoomOut();
+    return;
+  }
+  if (mod && ev.key === "0") {
+    ev.preventDefault();
+    setZoom(1);
+    return;
+  }
+  if (ev.key === " " && !mod) {
+    ev.preventDefault();
+    spaceDown = true;
+    canvas.classList.add("pan-ready");
+    return;
+  }
   if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
     ev.preventDefault();
     undo();
@@ -1390,6 +1632,30 @@ document.addEventListener("keydown", (ev) => {
     inspectSelection();
   }
 });
+
+document.addEventListener("keyup", (ev) => {
+  if (ev.key === " ") {
+    spaceDown = false;
+    canvas.classList.remove("pan-ready");
+  }
+});
+
+// Ctrl + mouse wheel zooms around the pointer (GEF MouseWheelZoomHandler). Trackpad pinches come
+// as many small ctrl+wheel events, so steps are taken per 50 units of delta.
+let wheelDelta = 0;
+canvas.addEventListener(
+  "wheel",
+  (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || !view) return;
+    ev.preventDefault();
+    wheelDelta += ev.deltaY;
+    if (Math.abs(wheelDelta) < 50) return;
+    if (wheelDelta < 0) zoomIn(ev);
+    else zoomOut(ev);
+    wheelDelta = 0;
+  },
+  { passive: false },
+);
 
 document.addEventListener("pointerdown", (ev) => {
   // The canvas manages its own menus (the connect menu opens on a canvas pointerdown).
@@ -1538,6 +1804,9 @@ function openModel(next: ArchiModel, name: string) {
   loadImages();
   fileName = name;
   viewId = null;
+  zoomByView.clear();
+  zoom = 1;
+  zoomLevelBtn.textContent = "100%";
   inspected = null;
   selection.clear();
   treeEl.replaceChildren();
@@ -1617,6 +1886,10 @@ async function main() {
   deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
   $("tool-connect").addEventListener("click", () => setTool({ mode: "connect", source: null }));
+  $("zoom-in").addEventListener("click", () => zoomIn());
+  $("zoom-out").addEventListener("click", () => zoomOut());
+  zoomLevelBtn.addEventListener("click", () => showMenuBelow(zoomLevelBtn, zoomEntries()));
+  $("grid-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, gridEntries()));
 
   // Search & filter.
   let timer = 0;

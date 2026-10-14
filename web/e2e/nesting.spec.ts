@@ -4,6 +4,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
 
+// These tests check exact positions after dragging, so snapping (on by default, as in Archi) is
+// switched off here; canvas.spec.ts covers snapping.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("beam.canvas", JSON.stringify({ snapToGrid: false, guides: false })));
+});
+
 async function loadSample(page: Page) {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");

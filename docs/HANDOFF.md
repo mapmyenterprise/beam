@@ -8,12 +8,12 @@ Last updated 2026-10-14, end of a long session. Start a new session by reading t
 - Work is on branch **`workbench-inspector-palette-search`**, ~20 commits ahead of `main`, **not
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
-- All tests green at the viewpoint UI commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (63 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+- All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
+  (68 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
-Backlog items 1–15, 18, 26 are done. In short:
+Backlog items 1–16, 18, 26 are done. In short:
 
 - **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
   (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
@@ -27,17 +27,23 @@ Backlog items 1–15, 18, 26 are done. In short:
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
 
-## Just finished: viewpoints (backlog 15)
+## Session 2026-10-14 (evening): working autonomously
 
-Inspector "Viewpoint" select, ghosted figures/connections (matches Archi's render
-`tests/fixtures/expected/viewpoint-main-view.png`), palette restricted to allowed types, model
-tree greys disallowed concepts (Archi's `TreeViewpointFilterProvider`). Ghosting spreads over
-connection-to-connection ends like Archi (takes effect with backlog 38). Tests: `viewpoints_oracle.rs` (4), `web/e2e/viewpoints.spec.ts` (2).
-Left over: jArchi `view.viewpoint` in Beam's script runtime.
+The user said: do 16, then 17, then the further items, and will review everything the next day.
+Log of what was done in this run (newest last):
+
+1. **Viewpoints (15)** done: inspector select, ghosting (matches Archi's render
+   `tests/fixtures/expected/viewpoint-main-view.png`), palette filter, grey model tree. Left over:
+   jArchi `view.viewpoint` in Beam's script runtime.
+2. **Zoom, pan, grid, snap (16)** done. GEF Classic/Draw2d is now a reference source
+   (`sources/gef`, tag `R_3_29`); facts in `knowledge/archi-internals/canvas.md`. Snapping (grid +
+   alignment guides) is ported from GEF into `crates/archimate-core/src/snap.rs` and **on by default
+   like Archi**; Alt drags freely. Tests that check exact drag positions switch it off in
+   `beforeEach` (see `editing.spec.ts`).
 
 ## Agreed order
 
-1. **16** Zoom, pan, grid/snap, directly followed by **17** layout tools (align, distribute, match
+1. **17** layout tools (align, distribute, match
 size, smart guides like draw.io); the user called 17 "very important" on 2026-10-14. 2. **27 + 23 +
 28** as one "Analysis" area (navigator by depth N1/N2/N3 with filters that generate a graph query;
 graph query language; SQL over a shared relational view of the model). 3. **14b Property

@@ -11,7 +11,8 @@ jArchi is the **test oracle**.
 ## Sources of truth
 - `knowledge/archi-internals/`: how Archi works, with citations into `sources/`. Read the
   relevant file **before** implementing a model, file-format, rendering or editing feature.
-- `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`: read-only
+- `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`, `sources/gef` (GEF Classic
+  + Draw2d at tag R_3_29 = the bundles Archi 5.10 ships; zoom, snapping, anchors): read-only
   shallow clones (gitignored, `tools/clone-sources.ps1`). Never edit them.
 - When the source and the knowledge files disagree, the source wins: fix the knowledge file.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
