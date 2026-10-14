@@ -10,12 +10,12 @@ where Archi has the same feature, checked against real Archi (oracle). Status: `
 |---|---|---|---|---|
 | 1 | Resizable side panels (model tree, palette), sizes remembered | Playwright: drag the splitter, width changes, survives reload | – | [x] `workbench.spec.ts` |
 | 2 | Context menu everywhere in the app: right-click anywhere shows the main functions (open, import, export, save, undo/redo, search, new view…) plus what fits the spot | Playwright: right-click on header, tree, palette, inspector, canvas | – | [x] `workbench.spec.ts` (text fields keep the browser menu for copy/paste) |
-| 3 | CSV export (Archi format: `elements.csv`, `relations.csv`, `properties.csv`) | Rust: byte-compare with Archi's export of the same model | Archi CLI `--csv.export` | [ ] |
-| 4 | CSV import (new model and into an existing model, Archi's update rules) | Rust: import Archi's CSV, compare model with Archi's import result | Archi CLI `--csv.import` | [ ] |
+| 3 | CSV export (Archi format: `elements.csv`, `relations.csv`, `properties.csv`) | Rust: byte-compare with Archi's export of the same model | Archi CLI `--csv.export` | [x] `exchange_csv.rs` (4 cases byte-identical), UI download byte-identical (`exchange.spec.ts`) |
+| 4 | CSV import (new model and into an existing model, Archi's update rules) | Rust: import Archi's CSV, compare model with Archi's import result | Archi CLI `--csv.import` | [x] `exchange_csv_import.rs` (into model, new model, Archi's errors) |
 | 5 | Open Exchange Format export (`.xml`, ArchiMate 3.1 exchange) | Rust: compare with Archi's export; XML validates against the Open Group XSD | Archi CLI `--xmlexchange.export` | [ ] |
 | 6 | Open Exchange Format import | Rust: import Archi's export, compare with Archi's import of the same file | Archi CLI `--xmlexchange.import` | [ ] |
-| 7 | Import another model into the open one (merge, Archi's Model Importer: update by id, add new) | Rust: compare with Archi's import result | Archi CLI model importer | [ ] |
-| 8 | Import / export in the UI: file menu + context menu, download/upload, errors shown | Playwright: each format round trip through the UI | – | [ ] |
+| 7 | Import another model into the open one (merge, Archi's Model Importer: update by id, add new) | Rust: compare with Archi's import result | Archi CLI model importer | [x] `exchange_merge.rs` (default, update, updateAll, unrelated model) |
+| 8 | Import / export in the UI: file menu + context menu, download/upload, errors shown | Playwright: each format round trip through the UI | – | [~] CSV, merge, new model done (`exchange.spec.ts`); Open Exchange follows |
 | 9 | jArchi scripts in Beam: run `.ajs` scripts in the browser against the open model (jArchi API subset: `$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views) | Same script in real Archi and in Beam gives the same model | jArchi headless | [ ] |
 | 10 | Script console UI: open/paste a script, run, see console output, undo the whole run as one step | Playwright | – | [ ] |
 

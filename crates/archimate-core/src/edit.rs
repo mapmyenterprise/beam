@@ -69,6 +69,8 @@ pub enum Op {
     SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
     /// Set (or with `None` remove) a stored attribute kept in `extra_attrs`, e.g. `fillColor`.
     SetAttr { id: String, key: String, value: Option<String> },
+    /// Replace the whole model (imports and merges: one undo step, like Archi's "Import Model").
+    ReplaceModel { model: Box<Model> },
 }
 
 // ───────────────────────── model navigation (mutable) ─────────────────────────
@@ -390,6 +392,10 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             });
             let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
             Ok(Op::SetBendpoints { id, bendpoints: old })
+        }
+        Op::ReplaceModel { model: new } => {
+            let old = std::mem::replace(model, *new);
+            Ok(Op::ReplaceModel { model: Box::new(old) })
         }
         Op::SetAttr { id, key, value } => {
             let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
@@ -971,6 +977,30 @@ impl Editor {
     /// Appearance of diagram objects/connections (Archi's Fill/Line/Font colour, alignment,
     /// position, figure type sections), one undo step. `None` = back to the default, which Archi
     /// does not write (the attribute is removed).
+    /// Archi's "Import Model…": merge `imported` into this model, one undo step.
+    pub fn import_model(
+        &mut self,
+        imported: &Model,
+        opts: crate::importer::ImportOptions,
+    ) -> Result<Vec<crate::importer::Status>, crate::importer::ImportError> {
+        let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
+        self.replace_model("Import Model", merged);
+        Ok(status)
+    }
+
+    /// Archi's CSV import into this model, one undo step.
+    pub fn import_csv(&mut self, files: &crate::csv_import::CsvFiles) -> Result<Vec<crate::importer::Status>, crate::csv_import::CsvError> {
+        let (merged, status) = crate::csv_import::import_csv(&self.model, files, &mut self.ids)?;
+        self.replace_model("Import CSV", merged);
+        Ok(status)
+    }
+
+    fn replace_model(&mut self, label: &str, model: Model) {
+        if model != self.model {
+            self.commit(label, vec![Op::ReplaceModel { model: Box::new(model) }]).expect("replacing the model cannot fail");
+        }
+    }
+
     pub fn set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
         let label = match key {
             "fillColor" => "Fill Colour",

@@ -111,6 +111,64 @@ impl ArchiModel {
         Ok(ArchiModel { editor: Editor::new(model, seed) })
     }
 
+    /// A new empty model as Archi creates it (nine top-level folders, no views).
+    #[wasm_bindgen(js_name = newModel)]
+    pub fn new_model(name: &str, seed: u64) -> ArchiModel {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::edit::empty_model(&mut ids, Some(name).filter(|n| !n.is_empty()));
+        ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) }
+    }
+
+    // ── exchange formats ──
+
+    /// Archi's CSV export: `[{ name, content }]` for elements, relations, properties.
+    /// `opts`: `{ delimiter: "," | ";" | "\t", prefix, bom, strip_newlines, excel_compatible }`.
+    #[wasm_bindgen(js_name = exportCsv)]
+    pub fn export_csv(&self, opts: JsValue) -> Result<JsValue, JsError> {
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Opts {
+            delimiter: Option<String>,
+            prefix: String,
+            bom: bool,
+            strip_newlines: bool,
+            excel_compatible: bool,
+        }
+        let o: Opts = if opts.is_undefined() || opts.is_null() { Opts::default() } else { serde_wasm_bindgen::from_value(opts)? };
+        let options = archimate_core::csv::CsvOptions {
+            delimiter: o.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
+            prefix: o.prefix,
+            bom: o.bom,
+            strip_newlines: o.strip_newlines,
+            excel_compatible: o.excel_compatible,
+        };
+        #[derive(Serialize)]
+        struct File {
+            name: String,
+            content: String,
+        }
+        let files: Vec<File> = archimate_core::csv::export_csv(self.editor.model(), &options).into_iter().map(|(name, content)| File { name, content }).collect();
+        to_js(&files)
+    }
+
+    /// Archi's CSV import into this model (one undo step). Any file may be missing. Returns the
+    /// status messages; errors carry Archi's message text.
+    #[wasm_bindgen(js_name = importCsv)]
+    pub fn import_csv(&mut self, elements: Option<String>, relations: Option<String>, properties: Option<String>) -> Result<Vec<String>, JsError> {
+        let files = archimate_core::csv_import::CsvFiles { elements, relations, properties };
+        let status = self.editor.import_csv(&files).map_err(|e| JsError::new(&e.0))?;
+        Ok(status.iter().map(|s| s.message()).collect())
+    }
+
+    /// Archi's "Import Model…": merge another `.archimate` file into this model (one undo step).
+    #[wasm_bindgen(js_name = importModel)]
+    pub fn import_model(&mut self, xml: &str, update: bool, update_all: bool) -> Result<Vec<String>, JsError> {
+        let imported = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
+        let opts = archimate_core::importer::ImportOptions { update, update_all };
+        let status = self.editor.import_model(&imported, opts).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(status.iter().map(|s| s.message()).collect())
+    }
+
     #[wasm_bindgen(js_name = toXml)]
     pub fn to_xml(&self) -> String {
         to_archimate_xml(self.editor.model())

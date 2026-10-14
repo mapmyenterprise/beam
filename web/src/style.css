@@ -165,3 +165,20 @@ button.ref:hover { text-decoration: underline; }
 .nest-dialog select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; min-width: 160px; }
 .nest-dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .nest-dialog button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* import / export dialogs */
+.app-dialog { border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; min-width: 360px; max-width: 560px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+.app-dialog::backdrop { background: rgb(0 0 0 / 0.15); }
+.app-dialog h3 { margin: 0 0 8px; font-size: 15px; }
+.app-dialog p { margin: 0 0 10px; color: var(--muted); }
+.app-dialog p.error { color: #dc2626; white-space: pre-wrap; }
+.app-dialog label.opt { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.app-dialog label.opt.row { justify-content: space-between; }
+.app-dialog label.opt.row > span { color: var(--muted); }
+.app-dialog select, .app-dialog input:not([type]) { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; min-width: 160px; }
+.app-dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.app-dialog button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.status-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; font-size: 13px; }
+.status-list li { padding: 2px 0; }
+.status-list li.warn { color: #b45309; }

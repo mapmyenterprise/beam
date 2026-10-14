@@ -3,6 +3,7 @@ import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderInspector, type Appearance, type Inspection, type Ref } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
+import { registerExchange, type FileCommand } from "./exchange";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -707,14 +708,8 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
  * Import and export commands. Formats register themselves here (exchange.ts), so the header
  * drop-downs and every context menu offer the same list.
  */
-export interface FileCommand {
-  label: string;
-  run: () => void;
-  /** Needs an open model (exports, merge). */
-  needsModel?: boolean;
-}
-export const importCommands: FileCommand[] = [];
-export const exportCommands: FileCommand[] = [];
+const importCommands: FileCommand[] = [];
+const exportCommands: FileCommand[] = [];
 
 const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
   cmds.length ? cmds.map((c) => ({ label: c.label, action: c.run, disabled: c.needsModel && !model })) : [{ label: "(none yet)", disabled: true }];
@@ -727,6 +722,7 @@ function commonEntries(): MenuEntry[] {
     { label: h?.redo ? `Redo ${h.redo}` : "Redo", action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
     "-",
     { label: "Find…", action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
+    { label: "New Model", action: newModel },
     { label: "Open…", action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
     { label: "Save", action: save, disabled: !model, hint: "Ctrl+S" },
     { label: "Import", submenu: fileEntries(importCommands) },
@@ -1213,16 +1209,36 @@ function save() {
   updateButtons();
 }
 
+const randomSeed = () => crypto.getRandomValues(new BigUint64Array(1))[0];
+
+/** Unsaved changes in the open model may be thrown away? */
+function mayReplace(): boolean {
+  return !model || !(model.history() as History).dirty || confirm("The open model has unsaved changes. Discard them?");
+}
+
 function load(xml: string, name: string) {
+  if (!mayReplace()) return;
+  let next: ArchiModel;
   try {
-    const seed = crypto.getRandomValues(new BigUint64Array(1))[0];
-    const next = ArchiModel.fromXml(xml, seed);
-    model?.free();
-    model = next;
+    next = ArchiModel.fromXml(xml, randomSeed());
   } catch (e) {
     status.textContent = `Could not load ${name}: ${e}`;
     return;
   }
+  openModel(next, name);
+}
+
+function newModel() {
+  if (!mayReplace()) return;
+  const m = ArchiModel.newModel("(new model)", randomSeed());
+  m.markSaved();
+  openModel(m, "new model.archimate");
+}
+
+/** Make `next` the open model. */
+function openModel(next: ArchiModel, name: string) {
+  model?.free();
+  model = next;
   fileName = name;
   viewId = null;
   inspected = null;
@@ -1254,6 +1270,21 @@ async function main() {
   saveBtn.addEventListener("click", save);
   $("import-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(importCommands)));
   $("export-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(exportCommands)));
+  $("new-model").addEventListener("click", newModel);
+  registerExchange(
+    {
+      model: () => model,
+      open: (m, name) => (mayReplace() ? openModel(m, name) : m.free()),
+      refresh: () => {
+        refresh();
+        updateButtons();
+      },
+      download,
+      fileName: () => fileName,
+    },
+    importCommands,
+    exportCommands,
+  );
   undoBtn.addEventListener("click", undo);
   redoBtn.addEventListener("click", redo);
   deleteViewBtn.addEventListener("click", deleteFromView);
