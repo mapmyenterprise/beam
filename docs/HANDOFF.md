@@ -38,7 +38,8 @@ matrix). **Still to do:**
 2. Inspector: a "Viewpoint" select for views (Archi's ViewpointSection).
 3. Palette: hide types the open view's viewpoint does not allow (Archi does this).
 4. Renderer: draw `ghost` figures/connections faded. Archi: object alpha `min(100, alpha)` and
-   line alpha 100 (of 255), see `knowledge/archi-internals/rendering.md`; compare with
+   line alpha 100 (of 255), icon and text grey (#a0a0a0); measured colours in
+   `knowledge/archi-internals/diagram-model.md` §9.1 and `rendering.md`; compare with
    `tests/fixtures/expected/viewpoint-main-view.png` (Main View with "application_cooperation").
 5. Playwright test; mark backlog 15 done.
 

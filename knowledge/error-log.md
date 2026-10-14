@@ -1102,3 +1102,33 @@
 - **Cause:** not found; likely timing (the status line is asserted right after `setInputFiles`).
 - **Action:** watch it; if it repeats, wait for the model to be loaded (status text) before the next assertion.
 - **Tags:** #playwright #flaky
+
+### 2026-10-14 — Viewpoint oracle: unknown ids become "None" silently; no viewpoint restricts relationships; LF fixture vs autocrlf
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-viewpoints.ajs`)
+- **Findings (verbatim):**
+  ```
+  unknown id -> getter id='' name='None'
+  vp 10 id='layered' name='Layered' allowed=72/72
+  (every one of the 26 viewpoints: all 11 relationship types allowed)
+  i/lf    w/crlf  attr/-text   tests/fixtures/expected/viewpoint-main-view.archimate
+  ```
+- **Triggering code:**
+  ```js
+  view.viewpoint = "no_such_viewpoint";   // no exception
+  ```
+- **Causes:**
+  1. `ArchimateDiagramModelProxy.setViewpoint` stores `ViewpointManager.getViewpoint(id).getID()`, and `getViewpoint`
+     falls back to `NONE_VIEWPOINT`. A typo in a viewpoint id clears the viewpoint instead of failing.
+  2. `viewpoints.xml` lists no relationship concepts, and `Viewpoint.isAllowedConcept` allows everything for an empty
+     list. So connection ghosting depends only on the two ends. `Junction` and `Grouping` are always allowed; `Location` is not.
+  3. The CSV is written with LF on purpose, but `tests/fixtures/expected/` has no `-text` rule and `core.autocrlf=true`,
+     so a fresh checkout would give CRLF. A rule `viewpoint-* -text` also hit `viewpoint-main-view.archimate`, which had
+     already been committed LF-normalised (`i/lf w/crlf`); `-text` would make it show as modified.
+- **Fix / rule:**
+  1. After setting a viewpoint, read `view.viewpoint.id` back and compare it with the requested id.
+  2. Beam: viewpoint rules only filter elements; connections are ghosted when either end is ghosted.
+  3. `-text` only for `tests/fixtures/expected/viewpoint-matrix.csv` (LF in index and worktree, no renormalize).
+     Tests that read the `.archimate` must normalise line endings (entry 2026-10-13 "Archi schreibt CRLF").
+- **Linked to:** archi-internals/diagram-model.md §9.1 ✔, archi-internals/rendering.md §3.3 ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #viewpoint #jarchi-api #silent-fallback #git #crlf #fixture

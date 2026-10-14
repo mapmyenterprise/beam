@@ -7,9 +7,9 @@ tests/fixtures/exchange/** -text
 tests/fixtures/jarchi/** -text
 # Archi writes a model with images as a ZIP (model.xml + images/*); keep it byte-identical.
 tests/fixtures/expected/specializations.archimate binary
-# Viewpoint oracle: matrix CSV is LF (written by the script), saved model is CRLF (Archi); keep both byte-identical.
-# New files, so -text needs no renormalize (unlike the older files in expected/, error-log 2026-10-14).
-tests/fixtures/expected/viewpoint-* -text
+# Viewpoint matrix: LF on purpose (written by the script). Without -text, autocrlf would check it out as CRLF.
+# Index and worktree are both LF, so this rule needs no renormalize (error-log 2026-10-14, "Fixture-Unterordner").
+tests/fixtures/expected/viewpoint-matrix.csv -text
 # Test images and Archi view renders.
 tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary
