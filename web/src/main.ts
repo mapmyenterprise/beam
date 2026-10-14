@@ -6,6 +6,7 @@ import { defaultFill, figureFor } from "./notation";
 import { dialog, registerExchange, type FileCommand } from "./exchange";
 import { exportView, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
+import { hintFor, renderHint } from "./hints/hints";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -354,6 +355,14 @@ function showInspector() {
     },
   }, look);
   markInspectedInTree();
+  renderHint($("hints"), hintFor(hintKind(info)));
+}
+
+/** The type whose hint fits the inspected object (concept type, figure kind, view, folder, model). */
+function hintKind(info: Inspection | null): string | null {
+  if (!info) return null;
+  if (info.category === "diagram-object") return info.kind === "DiagramModelConnection" ? "" : info.kind;
+  return info.kind;
 }
 
 /**
@@ -1521,6 +1530,7 @@ async function main() {
       }
       setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
     },
+    hover: (kind) => renderHint($("hints"), hintFor(kind)),
   });
   $<HTMLInputElement>("file").addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;

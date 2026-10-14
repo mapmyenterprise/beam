@@ -200,3 +200,14 @@ button.ref:hover { text-decoration: underline; }
 
 svg .conn-end { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: crosshair; }
 svg .reconnect-preview { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+
+/* hints (Archi's Hints view and palette tooltips) */
+#hints { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 8px 16px; }
+#hints[hidden] { display: none; }
+#hints h3 { margin: 4px 0 6px; font-size: 15px; }
+#hints .hint-body { max-width: 75ch; line-height: 1.5; }
+#hints .hint-body h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 10px 0 2px; }
+#hints .hint-body p { margin: 0 0 6px; }
+#hints .credit { font-size: 11px; color: var(--muted); margin-top: 12px; }
+.hint-tooltip { position: fixed; z-index: 20; max-width: 280px; background: var(--text); color: var(--bg); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 18px rgb(0 0 0 / 0.2); pointer-events: none; }
+.hint-tooltip p { margin: 3px 0 0; }

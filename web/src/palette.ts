@@ -2,6 +2,7 @@
 // element's Archi icon; click it to arm the create tool, or drag it onto the view.
 
 import { darker, defaultFill, derivedLine, figureFor, type Colors } from "./notation";
+import { hideHintTooltip, hintFor, showHintTooltip } from "./hints/hints";
 
 export const PALETTE_MIME = "application/x-beam-new-element";
 
@@ -76,6 +77,8 @@ export function fitIcons(root: ParentNode) {
 export interface PaletteHandlers {
   /** Entry clicked: arm the create tool for this type. */
   pick(kind: string): void;
+  /** Pointer on an entry (Archi updates the Hints view on palette hover). */
+  hover?(kind: string): void;
 }
 
 export function buildPalette(host: HTMLElement, types: { kind: string; folder: string }[], h: PaletteHandlers) {
@@ -97,7 +100,13 @@ export function buildPalette(host: HTMLElement, types: { kind: string; folder: s
       const b = document.createElement("button");
       b.className = "palette-item";
       b.dataset.kind = t.kind;
-      b.title = `${label(t.kind)}: click, then click on the view; or drag onto the view`;
+      b.setAttribute("aria-description", hintFor(t.kind)?.summary ?? label(t.kind));
+      b.addEventListener("mouseenter", () => {
+        showHintTooltip(b, hintFor(t.kind));
+        h.hover?.(t.kind);
+      });
+      b.addEventListener("mouseleave", hideHintTooltip);
+      b.addEventListener("pointerdown", hideHintTooltip);
       b.draggable = true;
       const name = document.createElement("span");
       name.textContent = label(t.kind);

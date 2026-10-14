@@ -1,0 +1,422 @@
+{
+ "Junction": {
+  "title": "Junction",
+  "summary": "A Junction is used to connect relationships of the same type.",
+  "html": "<p>A <b>Junction</b> is used to connect relationships of the same type.</p><p>There are two types - <em>And</em> and <em>Or</em>.</p><h2>Category:</h2><p>Other.</p><h2>Examples:</h2><p>An \"assess application\" Business Process can lead to a choice Junction (split) to accept or reject the client application and route to alternative processes for each case.</p>"
+ },
+ "ApplicationCollaboration": {
+  "title": "Application Collaboration",
+  "summary": "An Application Collaboration represents an aggregate of two or more application internal active structure elements that work together to perform collective application behavior.",
+  "html": "<p>An <b>Application Collaboration</b> represents an aggregate of two or more application internal active structure elements that work together to perform collective application behavior.</p><h2>Category:</h2><p>Application. Active Structure.</p><h2>Examples:</h2><p>Two Application Components collaborate in transaction administration: an Accounting component and a Billing component. This collaboration performs the task \"Administrate transactions\".</p>"
+ },
+ "ApplicationComponent": {
+  "title": "Application Component",
+  "summary": "An Application Component represents an encapsulation of application functionality aligned to implementation structure, which is modular and replaceable.",
+  "html": "<p>An <b>Application Component</b> represents an encapsulation of application functionality aligned to implementation structure, which is modular and replaceable.</p><h2>Category:</h2><p>Application. Active Structure.</p><h2>Examples:</h2><p>CRM System, Web portal, Financial Application, Customer Data Access.</p>"
+ },
+ "ApplicationEvent": {
+  "title": "Application Event",
+  "summary": "An Application Event represents an application state change.",
+  "html": "<p>An <b>Application Event</b> represents an application state change.</p><h2>Category:</h2><p>Application. Behavioural.</p><h2>Examples:</h2><p>Claim received, Request for quotation.</p>"
+ },
+ "ApplicationFunction": {
+  "title": "Application Function",
+  "summary": "An Application Function represents automated behavior that can be performed by an application component.",
+  "html": "<p>An <b>Application Function</b> represents automated behavior that can be performed by an application component.</p><h2>Category:</h2><p>Application. Behavioural.</p><h2>Examples:</h2><p>Accounting, Billing, Policy Creation, Calculate Premium, Financial Administration.</p>"
+ },
+ "ApplicationInteraction": {
+  "title": "Application Interaction",
+  "summary": "An Application Interaction represents a unit of collective application behavior performed by (a collaboration of) two or more application components.",
+  "html": "<p>An <b>Application Interaction</b> represents a unit of collective application behavior performed by (a collaboration of) two or more application components.</p><h2>Category:</h2><p>Application. Behavioural.</p><h2>Examples:</h2><p>Administrate transactions, Client profile creation, Update customer records</p>"
+ },
+ "ApplicationInterface": {
+  "title": "Application Interface",
+  "summary": "An Application Interface represents a point of access where application services are made available to a user, another application component, or a node.",
+  "html": "<p>An <b>Application Interface</b> represents a point of access where application services are made available to a user, another application component, or a node.</p><h2>Category:</h2><p>Application. Active Structure.</p><h2>Examples:</h2><p>Transaction data exchange, Web services</p>"
+ },
+ "ApplicationProcess": {
+  "title": "Application Process",
+  "summary": "An Application Process represents a sequence of application behaviors that achieves a specific result.",
+  "html": "<p>An <b>Application Process</b> represents a sequence of application behaviors that achieves a specific result.</p><h2>Category:</h2><p>Application. Behavioural.</p><h2>Examples:</h2><p>Claims adjudication process, General ledger update job.</p>"
+ },
+ "ApplicationService": {
+  "title": "Application Service",
+  "summary": "An Application Service represents an explicitly defined exposed application behavior.",
+  "html": "<p>An <b>Application Service</b> represents an explicitly defined exposed application behavior.</p><h2>Category:</h2><p>Application. Behavioural.</p><h2>Examples:</h2><p>Transaction Processing, Payment Service, Customer Admin Service.</p>"
+ },
+ "Artifact": {
+  "title": "Artifact",
+  "summary": "An Artifact represents a piece of data that is used or produced in a software development process, or by deployment and operation of an IT system.",
+  "html": "<p>An <b>Artifact</b> represents a piece of data that is used or produced in a software development process, or by deployment and operation of an IT system.</p><h2>Category:</h2><p>Technology. Passive Structure.</p><h2>Examples:</h2><p>Risk Management EJB, Jar file, Widget, Plug-in.</p>"
+ },
+ "Assessment": {
+  "title": "Assessment",
+  "summary": "An Assessment represents the result of an analysis of the state of affairs of the enterprise with respect to some driver.",
+  "html": "<p>An <b>Assessment</b> represents the result of an analysis of the state of affairs of the enterprise with respect to some driver.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"Complaining customers\", \"Leaving customers\", \"Long waiting queues\", \"High service times\", \"Changing legislation\"</p>"
+ },
+ "BusinessActor": {
+  "title": "Business Actor",
+  "summary": "A Business Actor represents a business entity that is capable of performing behavior.",
+  "html": "<p>A <b>Business Actor</b> represents a business entity that is capable of performing behavior.</p><h2>Category:</h2><p>Business. Active Structure.</p><h2>Examples:</h2><p>A Customer, Marketing &amp; Communications department, Director of Finance, Secretary, Admissions Department, Product Development.</p>"
+ },
+ "BusinessCollaboration": {
+  "title": "Business Collaboration",
+  "summary": "A Business Collaboration represents an aggregate of two or more business internal active structure elements that work together to perform collective behavior.",
+  "html": "<p>A <b>Business Collaboration</b> represents an aggregate of two or more business internal active structure elements that work together to perform collective behavior.</p><h2>Category:</h2><p>Business. Active Structure.</p><h2>Examples:</h2><p>The Business Roles of Sales Department and Advertising may form a temporary Business Collaboration in order to push a product to market. The Business Roles of Home Insurance Seller and Travel Insurance Seller may form a temporary Business Collaboration in order to form combined Insurance Selling service.</p>"
+ },
+ "BusinessInterface": {
+  "title": "Business Interface",
+  "summary": "A Business Interface represents a point of access where business services are made available to the environment.",
+  "html": "<p>A <b>Business Interface</b> represents a point of access where business services are made available to the environment.</p><h2>Category:</h2><p>Business. Active Structure.</p><h2>Examples:</h2><p>Telephone, Email, Call centre, Web Chat, Help Desk.</p>"
+ },
+ "BusinessObject": {
+  "title": "Business Object",
+  "summary": "A Business Object represents a concept used within a particular business domain.",
+  "html": "<p>A <b>Business Object</b> represents a concept used within a particular business domain.</p><h2>Category:</h2><p>Business. Passive Structure.</p><h2>Examples:</h2><p>Invoice, Customer file, Student record, Attendance record, Ledger.</p>"
+ },
+ "BusinessProcess": {
+  "title": "Business Process",
+  "summary": "A Business Process represents a sequence of business behaviors that achieves a specific result such as a defined set of products or business services.",
+  "html": "<p>A <b>Business Process</b> represents a sequence of business behaviors that achieves a specific result such as a defined set of products or business services.</p><h2>Category:</h2><p>Business. Behavioural.</p><h2>Examples:</h2><p>Receive request, Register, Pay, Create contract, Sign agreement.</p>"
+ },
+ "BusinessRole": {
+  "title": "Business Role",
+  "summary": "A Business Role represents the responsibility for performing specific behavior, to which an actor can be assigned, or the part an actor plays in a particular action or event.",
+  "html": "<p>A <b>Business Role</b> represents the responsibility for performing specific behavior, to which an actor can be assigned, or the part an actor plays in a particular action or event.</p><h2>Category:</h2><p>Business. Active Structure.</p><h2>Examples:</h2><p>Customer, Insurer, Supplier, Lecturer, Administrator, Buyer.</p>"
+ },
+ "BusinessFunction": {
+  "title": "Business Function",
+  "summary": "A Business Function represents a collection of business behavior based on a chosen set of criteria such as required business resources and/or competencies, and is managed or performed as a whole.",
+  "html": "<p>A <b>Business Function</b> represents a collection of business behavior based on a chosen set of criteria such as required business resources and/or competencies, and is managed or performed as a whole.</p><h2>Category:</h2><p>Business. Behavioural.</p><h2>Examples:</h2><p>Customer Management, Member Services, Recycling, Payment Processing, Financial Handling, Claims Processing, Asset Management, Maintaining Customer Relations.</p>"
+ },
+ "BusinessInteraction": {
+  "title": "Business Interaction",
+  "summary": "A Business Interaction represents a unit of collective business behavior performed by (a collaboration of) two or more business actors, business roles, or business collaborations.",
+  "html": "<p>A <b>Business Interaction</b> represents a unit of collective business behavior performed by (a collaboration of) two or more business actors, business roles, or business collaborations.</p><h2>Category:</h2><p>Business. Behavioural.</p><h2>Examples:</h2><p>Formalise Request, Check and Sign Contract, Take out Combined Insurance.</p>"
+ },
+ "BusinessEvent": {
+  "title": "Business Event",
+  "summary": "A Business Event represents a business-related state change.",
+  "html": "<p>A <b>Business Event</b> represents a business-related state change.</p><h2>Category:</h2><p>Business. Behavioural.</p><h2>Examples:</h2><p>Request for Insurance, Claim Received, Application Form Received, Send Product Portfolio.</p>"
+ },
+ "BusinessService": {
+  "title": "Business Service",
+  "summary": "A Business Service represents explicitly defined behavior that a business role, business actor, or business collaboration exposes to its environment.",
+  "html": "<p>A <b>Business Service</b> represents explicitly defined behavior that a business role, business actor, or business collaboration exposes to its environment.</p><h2>Category:</h2><p>Business. Behavioural.</p><h2>Examples:</h2><p>Customer Information Service, Claims Payment Service, Enrolment Service.</p>"
+ },
+ "Capability": {
+  "title": "Capability",
+  "summary": "A Capability represents an ability that an active structure element, such as an organization, person, or system, possesses.",
+  "html": "<p>A <b>Capability</b> represents an ability that an active structure element, such as an organization, person, or system, possesses.</p><h2>Category:</h2><p>Strategy. Behaviour.</p><h2>Examples:</h2><p>Digital Customer Management, Data Analysis, Product Management, Productise Open Source Software.</p>"
+ },
+ "CommunicationNetwork": {
+  "title": "Communication Network",
+  "summary": "A Communication Network represents a set of structures that connects devices or system software for transmission, routing, and reception of data.",
+  "html": "<p>A <b>Communication Network</b> represents a set of structures that connects devices or system software for transmission, routing, and reception of data.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>LAN. Wireless. Wide Area Network.</p>"
+ },
+ "Constraint": {
+  "title": "Constraint",
+  "summary": "A Constraint represents a limitation on aspects of the architecture, its implementation process, or its realization.",
+  "html": "<p>A <b>Constraint</b> represents a limitation on aspects of the architecture, its implementation process, or its realization.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"Application should be realised in Java\", \"Cost should be below budget\", \"iPad only version\", \"Must use MIT license\"</p>"
+ },
+ "Contract": {
+  "title": "Contract",
+  "summary": "A Contract represents a formal or informal specification of an agreement between a provider and a consumer that specifies the rights and obligations associated with a product and establishes functional and non-functional parameters for interaction.",
+  "html": "<p>A <b>Contract</b> represents a formal or informal specification of an agreement between a provider and a consumer that specifies the rights and obligations associated with a product and establishes functional and non-functional parameters for interaction.</p><h2>Category:</h2><p>Business. Passive Structure.</p><h2>Examples:</h2><p>Travel Insurance Policy.</p>"
+ },
+ "CourseOfAction": {
+  "title": "Course of Action",
+  "summary": "A Course of Action represents an approach or plan for configuring some capabilities and resources of the enterprise, undertaken to achieve a goal.",
+  "html": "<p>A <b>Course of Action</b> represents an approach or plan for configuring some capabilities and resources of the enterprise, undertaken to achieve a goal.</p><h2>Category:</h2><p>Strategy. Behaviour.</p><h2>Examples:</h2><p>Acquire company, Merge organizations, Provide repository support.</p>"
+ },
+ "DataObject": {
+  "title": "Data Object",
+  "summary": "A Data Object represents data structured for automated processing.",
+  "html": "<p>A <b>Data Object</b> represents data structured for automated processing.</p><h2>Category:</h2><p>Application. Passive Structure.</p><h2>Examples:</h2><p>Customer File Data, Insurance Policy Data, Insurance Request Data, Client Database.</p>"
+ },
+ "Deliverable": {
+  "title": "Deliverable",
+  "summary": "A Deliverable represents a precisely-defined result of a work package.",
+  "html": "<p>A <b>Deliverable</b> represents a precisely-defined result of a work package.</p><h2>Category:</h2><p>Implementation and Migration</p><h2>Examples:</h2><p>Software, Hardware, CRM System, Report, Paper</p>"
+ },
+ "Device": {
+  "title": "Device",
+  "summary": "A Device represents a physical IT resource upon which system software and artifacts may be stored or deployed for execution.",
+  "html": "<p>A <b>Device</b> represents a physical IT resource upon which system software and artifacts may be stored or deployed for execution.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>File Server, Router, Mainframe, Desktop PC, IBM System Z.</p>"
+ },
+ "DistributionNetwork": {
+  "title": "Distribution Network",
+  "summary": "A Distribution Network represents a physical network used to transport materials or energy.",
+  "html": "<p>A <b>Distribution Network</b> represents a physical network used to transport materials or energy.</p><h2>Category:</h2><p>Physical. Active Structure.</p><h2>Examples:</h2><p>Local Trucking, Overseas Shipping.</p>"
+ },
+ "Driver": {
+  "title": "Driver",
+  "summary": "A Driver represents an external or internal condition that motivates an organization to define its goals and implement the changes necessary to achieve them.",
+  "html": "<p>A <b>Driver</b> represents an external or internal condition that motivates an organization to define its goals and implement the changes necessary to achieve them.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"Customer satisfaction\", \"Compliance to legislation\", \"Profitability\", \"Economic changes\", \"Changing legislation\"</p>"
+ },
+ "Equipment": {
+  "title": "Equipment",
+  "summary": "Equipment represents one or more physical machines, tools, or instruments that can create, use, store, move, or transform materials.",
+  "html": "<p><b>Equipment</b> represents one or more physical machines, tools, or instruments that can create, use, store, move, or transform materials.</p><h2>Category:</h2><p>Physical. Active Structure.</p><h2>Examples:</h2><p>MRI scanner, Assembly line.</p>"
+ },
+ "Facility": {
+  "title": "Facility",
+  "summary": "A Facility represents a physical structure or environment.",
+  "html": "<p>A <b>Facility</b> represents a physical structure or environment.</p><h2>Category:</h2><p>Physical. Active Structure.</p><h2>Examples:</h2><p>Oil refinery, Factory, Laboratory, Warehouse, Shopping Mall, Office.</p>"
+ },
+ "Gap": {
+  "title": "Gap",
+  "summary": "A Gap represents a statement of difference between two plateaus.",
+  "html": "<p>A <b>Gap</b> represents a statement of difference between two plateaus.</p><h2>Category:</h2><p>Implementation and Migration</p><h2>Examples:</h2><p>\"Gap between the Baseline and Target infrastructure\", \"Knowledge of how to address customer needs\".</p>"
+ },
+ "Goal": {
+  "title": "Goal",
+  "summary": "A Goal represents a high-level statement of intent, direction, or desired end state for an organization and its stakeholders.",
+  "html": "<p>A <b>Goal</b> represents a high-level statement of intent, direction, or desired end state for an organization and its stakeholders.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>Increase profit, reduce waiting times at the helpdesk, introduce on-line portfolio management, more sales</p>"
+ },
+ "Grouping": {
+  "title": "Grouping",
+  "summary": "The Grouping element aggregates or composes concepts that belong together based on some common characteristic.",
+  "html": "<p>The <b>Grouping</b> element aggregates or composes concepts that belong together based on some common characteristic.</p><h2>Category:</h2><p>Other. Composite.</p><h2>Examples:</h2><p>Aggregate two Processes and an Object that together Realize a Service</p>"
+ },
+ "ImplementationEvent": {
+  "title": "Implementation Event",
+  "summary": "An Implementation Event represents a state change related to implementation or migration.",
+  "html": "<p>An <b>Implementation Event</b> represents a state change related to implementation or migration.</p><h2>Category:</h2><p>Implementation and Migration</p><h2>Examples:</h2><p>\"Release to production\", \"Project initiation phase completed\".</p>"
+ },
+ "Location": {
+  "title": "Location",
+  "summary": "A Location represents a conceptual or physical place or position where concepts are located (e.g., structure elements) or performed (e.g., behavior elements).",
+  "html": "<p>A <b>Location</b> represents a conceptual or physical place or position where concepts are located (e.g., structure elements) or performed (e.g., behavior elements).</p><h2>Category:</h2><p>Other. Composite.</p><h2>Examples:</h2><p>Main Office, Local Office, Room.</p>"
+ },
+ "Material": {
+  "title": "Material",
+  "summary": "Material represents tangible physical matter or energy.",
+  "html": "<p><b>Material</b> represents tangible physical matter or energy.</p><h2>Category:</h2><p>Physical. Passive Structure.</p><h2>Examples:</h2><p>Plastic Case, Internal Antenna, Speedometer.</p>"
+ },
+ "Meaning": {
+  "title": "Meaning",
+  "summary": "Meaning represents the knowledge or expertise present in, or the interpretation given to, a concept in a particular context.",
+  "html": "<p><b>Meaning</b> represents the knowledge or expertise present in, or the interpretation given to, a concept in a particular context.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>Policy explanation, Insurance Policy notification.</p>"
+ },
+ "Node": {
+  "title": "Node",
+  "summary": "A Node represents a computational or physical resource that hosts, manipulates, or interacts with other computational or physical resources.",
+  "html": "<p>A <b>Node</b> represents a computational or physical resource that hosts, manipulates, or interacts with other computational or physical resources.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>Mainframe, Unix Server Farm, Application Server, Firewall.</p>"
+ },
+ "Outcome": {
+  "title": "Outcome",
+  "summary": "An Outcome represents an end result, effect, or consequence of a certain state of affairs.",
+  "html": "<p>An <b>Outcome</b> represents an end result, effect, or consequence of a certain state of affairs.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"First-place ranking achieved\", \"Key supplier partnerships in place\", \"2015 quarterly profits rose 10%\"</p>"
+ },
+ "Path": {
+  "title": "Path",
+  "summary": "A Path represents a link between two or more technology internal active structure elements, through which these elements can exchange data, energy, or material.",
+  "html": "<p>A <b>Path</b> represents a link between two or more technology internal active structure elements, through which these elements can exchange data, energy, or material.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>Message Queuing, Data Replication Path.</p>"
+ },
+ "Plateau": {
+  "title": "Plateau",
+  "summary": "",
+  "html": "<p></p><p>A <b>Plateau</b> represents a relatively stable state of the architecture that exists during a limited period of time.</p><h2>Category:</h2><p>Implementation and Migration</p><h2>Examples:</h2><p>Baseline, Transition 1, Strategic Plan complete, Services in place.</p>"
+ },
+ "Principle": {
+  "title": "Principle",
+  "summary": "A Principle represents a statement of intent defining a general property that applies to any system in a certain context in the architecture.",
+  "html": "<p>A <b>Principle</b> represents a statement of intent defining a general property that applies to any system in a certain context in the architecture.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"Systems should be customer facing\", \"Customers should have a great experience\", \"Colleagues should be informed\", \"Open Source Software should be used\"</p>"
+ },
+ "Product": {
+  "title": "Product",
+  "summary": "A Product represents a coherent collection of services and/or passive structure elements, accompanied by a contract, which is offered as a whole to (internal or external) customers.",
+  "html": "<p>A <b>Product</b> represents a coherent collection of services and/or passive structure elements, accompanied by a contract, which is offered as a whole to (internal or external) customers.</p><h2>Category:</h2><p>Business. Composite.</p><h2>Examples:</h2><p>A Travel Insurance Product consisting of Insurance Services and a Contract.</p>"
+ },
+ "Representation": {
+  "title": "Representation",
+  "summary": "A Representation represents a perceptible form of the information carried by a business object.",
+  "html": "<p>A <b>Representation</b> represents a perceptible form of the information carried by a business object.</p><h2>Category:</h2><p>Business. Passive Structure.</p><h2>Examples:</h2><p>Paper Bill, Request Form, Claim Form, Online Form.</p>"
+ },
+ "Requirement": {
+  "title": "Requirement",
+  "summary": "A Requirement represents a statement of need defining a property that applies to a specific system as described by the architecture.",
+  "html": "<p>A <b>Requirement</b> represents a statement of need defining a property that applies to a specific system as described by the architecture.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>\"Assign personal assistant\", \"Provide on-line portfolio service\", \"Provide on-line information service\", \"Use open source software\"</p>"
+ },
+ "Stakeholder": {
+  "title": "Stakeholder",
+  "summary": "A Stakeholder represents the role of an individual, team, or organization (or classes thereof) that represents their interests in the effects of the architecture.",
+  "html": "<p>A <b>Stakeholder</b> represents the role of an individual, team, or organization (or classes thereof) that represents their interests in the effects of the architecture.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>CEO, the board of directors, shareholders, customers, business, and application architects</p>"
+ },
+ "SystemSoftware": {
+  "title": "System Software",
+  "summary": "System Software represents software that provides or contributes to an environment for storing, executing, and using software or data deployed within it.",
+  "html": "<p><b>System Software</b> represents software that provides or contributes to an environment for storing, executing, and using software or data deployed within it.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>DBMS, DB2 System Software, Message Queuing, Operating System, J2EE Application Server</p>"
+ },
+ "TechnologyCollaboration": {
+  "title": "Technology Collaboration",
+  "summary": "A Technology Collaboration represents an aggregate of two or more technology internal active structure elements that work together to perform collective technology behavior.",
+  "html": "<p>A <b>Technology Collaboration</b> represents an aggregate of two or more technology internal active structure elements that work together to perform collective technology behavior.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>E-Commerce Hosting.</p>"
+ },
+ "TechnologyEvent": {
+  "title": "Technology Event",
+  "summary": "A Technology Event represents a technology state change.",
+  "html": "<p>A <b>Technology Event</b> represents a technology state change.</p><h2>Category:</h2><p>Technology. Behavioural.</p><h2>Examples:</h2><p>Message received, Database update.</p>"
+ },
+ "TechnologyFunction": {
+  "title": "Technology Function",
+  "summary": "A Technology Function represents a collection of technology behavior that can be performed by a technology internal active structure element.",
+  "html": "<p>A <b>Technology Function</b> represents a collection of technology behavior that can be performed by a technology internal active structure element.</p><h2>Category:</h2><p>Technology. Behavioural.</p><h2>Examples:</h2><p>Providing Data Access, Managing Data.</p>"
+ },
+ "TechnologyInteraction": {
+  "title": "Technology Interaction",
+  "summary": "A Technology Interaction represents a unit of collective technology behavior performed by (a collaboration of) two or more technology internal active structure elements.",
+  "html": "<p>A <b>Technology Interaction</b> represents a unit of collective technology behavior performed by (a collaboration of) two or more technology internal active structure elements.</p><h2>Category:</h2><p>Technology. Behavioural.</p><h2>Examples:</h2><p>Client profile creation, Update customer records.</p>"
+ },
+ "TechnologyInterface": {
+  "title": "Technology Interface",
+  "summary": "A Technology Interface represents a point of access where technology services offered by a technology internal active structure element can be accessed.",
+  "html": "<p>A <b>Technology Interface</b> represents a point of access where technology services offered by a technology internal active structure element can be accessed.</p><h2>Category:</h2><p>Technology. Active Structure.</p><h2>Examples:</h2><p>Client software, Management Interface.</p>"
+ },
+ "TechnologyProcess": {
+  "title": "Technology Process",
+  "summary": "A Technology Process represents a sequence of technology behaviors that achieves a specific result.",
+  "html": "<p>A <b>Technology Process</b> represents a sequence of technology behaviors that achieves a specific result.</p><h2>Category:</h2><p>Technology. Behavioural.</p><h2>Examples:</h2><p>Boot up system, Replicate database</p>"
+ },
+ "TechnologyService": {
+  "title": "Technology Service",
+  "summary": "A Technology Service represents an explicitly defined exposed technology behavior.",
+  "html": "<p>A <b>Technology Service</b> represents an explicitly defined exposed technology behavior.</p><h2>Category:</h2><p>Technology. Behavioural.</p><h2>Examples:</h2><p>Messaging Service, Customer File Service, Claim Files Service.</p>"
+ },
+ "Value": {
+  "title": "Value",
+  "summary": "Value represents the relative worth, utility, or importance of a concept.",
+  "html": "<p><b>Value</b> represents the relative worth, utility, or importance of a concept.</p><h2>Category:</h2><p>Motivation</p><h2>Examples:</h2><p>Be insured, Improve relationship, Improve knowledge, Experience benefit of a product.</p>"
+ },
+ "ValueStream": {
+  "title": "Value Stream",
+  "summary": "A Value Stream represents a sequence of activities that create an overall result for a customer, stakeholder, or end user.",
+  "html": "<p>A <b>Value Stream</b> represents a sequence of activities that create an overall result for a customer, stakeholder, or end user.</p><h2>Category:</h2><p>Strategy. Behaviour.</p><h2>Examples:</h2><p>Acquire Insurance Product, Acquire Data, Perform Analysis.</p>"
+ },
+ "WorkPackage": {
+  "title": "Work Package",
+  "summary": "A Work Package represents a series of actions identified and designed to achieve specific results within specified time and resource constraints.",
+  "html": "<p>A <b>Work Package</b> represents a series of actions identified and designed to achieve specific results within specified time and resource constraints.</p><h2>Category:</h2><p>Implementation and Migration</p><h2>Examples:</h2><p>\"Program to sustain implementation\", \"Project to secure funding\", \"Project for CRM system integration\"</p>"
+ },
+ "Resource": {
+  "title": "Resource",
+  "summary": "A Resource represents an asset owned or controlled by an individual or organization.",
+  "html": "<p>A <b>Resource</b> represents an asset owned or controlled by an individual or organization.</p><h2>Category:</h2><p>Strategy. Structure.</p><h2>Examples:</h2><p>Cash, Securities, Plant, Equipment, Land, Mineral Reserves, Patents, Copyrights, Reputation, Brand, Skills/know-how.</p>"
+ },
+ "AssignmentRelationship": {
+  "title": "Assignment relationship",
+  "summary": "The Assignment Relationship represents the allocation of responsibility, performance of behavior, storage, or execution.",
+  "html": "<p>The <b>Assignment Relationship</b> represents the allocation of responsibility, performance of behavior, storage, or execution.</p><h2>Category:</h2><p>Structural.</p><h2>Examples:</h2><p>A Business Actor assigned to a Business Role. A Business Role assigned to a Business Process or Function. An Application Component assigned to an Application Function.</p>"
+ },
+ "FlowRelationship": {
+  "title": "Flow relationship",
+  "summary": "The Flow Relationship represents transfer (e.g. of information, goods or money) from one element to another.",
+  "html": "<p>The <b>Flow Relationship</b> represents transfer (e.g. of information, goods or money) from one element to another.</p><h2>Category:</h2><p>Dynamic.</p><h2>Examples:</h2><p>A \"Claim assessment\" Business Function forwards decisions about the claim to the \"Claim settlement\" Business Function.</p>"
+ },
+ "InfluenceRelationship": {
+  "title": "Influence relationship",
+  "summary": "The Influence Relationship represents that an element affects the implementation or achievement of some motivation element.",
+  "html": "<p>The <b>Influence</b> Relationship represents that an element affects the implementation or achievement of some motivation element.</p><h2>Category:</h2><p>Dependency.</p><h2>Examples:</h2><p>The degree in which the goal to increase customer satisfaction is realized may be represented by the percentage of satisfied customers that participate in a market interview.</p>"
+ },
+ "RealizationRelationship": {
+  "title": "Realization relationship",
+  "summary": "The Realization Relationship represents that an element plays a critical role in the creation, achievement, sustenance, or operation of a more abstract element.",
+  "html": "<p>The Realization Relationship represents that an element plays a critical role in the creation, achievement, sustenance, or operation of a more abstract element.</p><h2>Category:</h2><p>Structural.</p><h2>Examples:</h2><p> An Application Component, \"Financial Application\", realizes a \"Billing\" Service. A \"Billing\" Data Object realizes the Business Object, \"Invoice\".</p>"
+ },
+ "ServingRelationship": {
+  "title": "Serving relationship",
+  "summary": "The Serving relationship represents that an element provides its functionality to another element.",
+  "html": "<p>The <b>Serving relationship</b> represents that an element provides its functionality to another element.</p><h2>Category:</h2><p>Dependency.</p><h2>Examples:</h2><p>A Payment Interface serves the Customer, while the Payment Service serves the Pay Invoices Process of that customer.</p>"
+ },
+ "SpecializationRelationship": {
+  "title": "Specialization relationship",
+  "summary": "The Specialization Relationship Represents that an element is a particular kind of another element.",
+  "html": "<p>The <b>Specialization Relationship</b> Represents that an element is a particular kind of another element.</p><h2>Category:</h2><p>Other.</p><h2>Examples:</h2><p>A \"Take out travel insurance\" and a \"Take out luggage insurance\" process are a specialization of a more generic \"Take out insurance\" process.</p>"
+ },
+ "AssociationRelationship": {
+  "title": "Association relationship",
+  "summary": "The Association Relationship represents an unspecified relationship, or one that is not represented by another ArchiMate relationship.",
+  "html": "<p>The <b>Association Relationship</b> represents an unspecified relationship, or one that is not represented by another ArchiMate relationship.</p><h2>Category:</h2><p>Dependency.</p><h2>Examples:</h2><p>Some Business Objects and a Business Contract are all associated with each other.</p>"
+ },
+ "CompositionRelationship": {
+  "title": "Composition relationship",
+  "summary": "The Composition relationship represents that an element consists of one or more other concepts.",
+  "html": "<p>The <b>Composition relationship</b> represents that an element consists of one or more other concepts.</p><h2>Category:</h2><p>Structural.</p><h2>Examples:</h2><p>An Application Component may be composed of two or more sub-components.</p>"
+ },
+ "TriggeringRelationship": {
+  "title": "Triggering relationship",
+  "summary": "The Triggering Relationship represents a temporal or causal relationship between elements.",
+  "html": "<p>The <b>Triggering Relationship</b> represents a temporal or causal relationship between elements.</p><h2>Category:</h2><p>Dynamic.</p><h2>Examples:</h2><p>A \"Request Insurance\" event triggers a series of Business Processes, \"Receive request\", and \"Process request\".</p>"
+ },
+ "AccessRelationship": {
+  "title": "Access relationship",
+  "summary": "The Access Relationship represents the ability of behavior and active structure elements to observe or act upon passive structure elements.",
+  "html": "<p>The <b>Access Relationship</b> represents the ability of behavior and active structure elements to observe or act upon passive structure elements.</p><h2>Category:</h2><p>Dependency.</p><h2>Examples:</h2><p>Create a new object, Read data from an object, Write or modify object data, Delete an object.<br> The “Create Invoice” sub-process writes/creates the “Invoice” business object; the “Send Invoice” sub-process reads that object </p>"
+ },
+ "AggregationRelationship": {
+  "title": "Aggregation relationship",
+  "summary": "The Aggregation Relationship represents that an element combines one or more other concepts.",
+  "html": "<p>The <b>Aggregation Relationship</b> represents that an element combines one or more other concepts.</p><h2>Category:</h2><p>Structural.</p><h2>Examples:</h2><p>A Car Insurance Business Product aggregates a Business Contract and some Business Services. \"Customer File\" aggregates an \"Insurance Policy\" and \"Insurance Claim\".</p>"
+ },
+ "DiagramModelGroup": {
+  "title": "Group",
+  "summary": "The Group box denotes a collection of objects that belong together but are not aggregated or composed as with the Grouping element.",
+  "html": "<p>The <b>Group</b> box denotes a collection of objects that belong together but are not aggregated or composed as with the Grouping element.</p><p>The Group provides a convenient visual collection of elements, without any semantic relationships.</p><h2>Examples:</h2><p>Group Roles and Actors, Business Layers, Application Layers.</p>"
+ },
+ "DiagramModelNote": {
+  "title": "Note",
+  "summary": "A Note is simply a place to add user annotations to a diagram.",
+  "html": "<p>A <b>Note</b> is simply a place to add user annotations to a diagram.</p><p>A Note has no semantic meaning in the ArchiMate language.</p>"
+ },
+ "DiagramModelLegend": {
+  "title": "Legend",
+  "summary": "A Legend can be included in an ArchiMate View to show all icons and names of the concepts within it.",
+  "html": "<p>A <b>Legend</b> can be included in an ArchiMate View to show all icons and names of the concepts within it.</p>"
+ },
+ "DiagramModelReference": {
+  "title": "View Reference",
+  "summary": "A View Reference is simply a shortcut to another View in the same model.",
+  "html": "<p>A <b>View Reference</b> is simply a shortcut to another View in the same model.</p><p>Add a View Reference to a View if you wish to create a link to another View of the model. Double-click on it to jump to the View it references.</p>"
+ },
+ "Folder": {
+  "title": "Folder",
+  "summary": "A folder to contain elements.",
+  "html": "<p>A folder to contain elements.</p><p>Note that the root folders cannot be deleted.</p>"
+ },
+ "ArchimateModel": {
+  "title": "Model",
+  "summary": "An Archimate Model.",
+  "html": "<p>An Archimate Model.</p>"
+ },
+ "DiagramModelConnection": {
+  "title": "Connection",
+  "summary": "A plain connection between two objects with no explicit semantic meaning.",
+  "html": "<p>A plain connection between two objects with no explicit semantic meaning.</p>"
+ },
+ "SketchModel": {
+  "title": "Sketch",
+  "summary": "A free Sketch area in which to map out your ideas.",
+  "html": "<p>A free <b>Sketch</b> area in which to map out your ideas.</p><p>You can add new \"Stickies\" to the View, an \"Actor\" figure and connections.</p><p>There are no rules as to what the relationships or stickies mean. All elements can be edited in the Properties Window.</p><p>You are free to capture a sketch of your model and then later convert it into a fully realized ArchiMate model and View.</p>"
+ },
+ "SketchModelActor": {
+  "title": "Sketch Actor",
+  "summary": "An \"Actor\" figure for your Sketch.",
+  "html": "<p>An \"Actor\" figure for your Sketch.</p>"
+ },
+ "SketchModelSticky": {
+  "title": "Sticky",
+  "summary": "A \"Sticky\" figure for your Sketch.",
+  "html": "<p>A \"Sticky\" figure for your Sketch.</p>"
+ },
+ "DiagramModelImage": {
+  "title": "Image",
+  "summary": "A diagram image.",
+  "html": "<p>A diagram image.</p>"
+ },
+ "ArchimateDiagramModel": {
+  "title": "View",
+  "summary": "A View is a part of an Architecture Description that addresses a set of related concerns and is tailored for specific stakeholders.",
+  "html": "<p>A <b>View</b> is a part of an Architecture Description that addresses a set of related concerns and is tailored for specific stakeholders.</p><p>A View is specified by means of a Viewpoint, which prescribes the concepts, models, analysis techniques, and visualizations that are provided by the View.</p><p>The same elements from the Model Tree can be re-used multiple times in the same or different View.</p>"
+ }
+}

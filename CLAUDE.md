@@ -71,3 +71,12 @@ powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
 When something fails (a jArchi script, an Archi quirk, a format surprise), fix it, then add an
 entry to `knowledge/error-log.md` and harden the matching knowledge file. Format and modelling
 findings go into `knowledge/archi-internals/`.
+
+## Language and openness
+- **English is the primary language** of Beam: UI texts, code, comments, commit messages, docs,
+  knowledge files and decision records. New entries in `knowledge/` are written in English (older
+  German parts are being translated, see `docs/BACKLOG.md`).
+- UI texts go through language files so other languages can be added by contributors; English is
+  the source, German the first translation.
+- Beam is meant to be published as open source on GitHub (MIT). Record decisions in
+  `docs/DECISIONS.md` with date, decision and reason, so others can follow them.

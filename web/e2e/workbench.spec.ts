@@ -287,3 +287,22 @@ test("right click anywhere in the app shows the main functions", async ({ page }
   await expect(page.locator(".menu").getByRole("menuitem", { name: /^Import/ })).toBeVisible();
   await page.screenshot({ path: `${SCREENS}/18-global-context-menu.png` });
 });
+
+test("hints: palette tooltip, Hints tab follows the selection and the palette (texts from Archi)", async ({ page }) => {
+  await loadSample(page);
+  await page.locator('#palette .palette-item[data-kind="BusinessActor"]').hover();
+  const tip = page.locator(".hint-tooltip");
+  await expect(tip).toContainText("A Business Actor represents a business entity that is capable of performing behavior.");
+  await page.screenshot({ path: `${SCREENS}/19-hint-tooltip.png` });
+
+  await page.click('#bottom-tabs [data-tab="hints"]');
+  const hints = page.locator("#hints");
+  await expect(hints.locator("h3")).toHaveText("Business Actor"); // last palette hover
+  await node(page, "Place Order").click();
+  await expect(hints.locator("h3")).toHaveText("Business Process");
+  await expect(hints).toContainText("Examples:");
+  await expect(hints.locator(".credit")).toContainText("MIT licence");
+  await clickConnectionOf(page, "Customer");
+  await expect(hints.locator("h3")).toHaveText(/Assignment relationship/i);
+  await page.screenshot({ path: `${SCREENS}/19-hints-tab.png` });
+});
