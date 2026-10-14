@@ -269,3 +269,24 @@ The open questions were answered by the product owner:
 | 4 | Login | **Username + password for the test phases; OIDC/SAML later** | P2 = local accounts (argon2 password hashes, session cookie, admin creates users); keep auth behind one interface so OIDC/SAML can be added without touching the sync code |
 | 5 | Comments | **Later** | Not in v1; own phase after presence |
 | 6 | Offline | **Short reconnect only** | Client queues unacknowledged transactions and resends after reconnect (rebased on the server's newer version); no long-running offline mode |
+
+## 9. Change history per object (requested 2026-10-14)
+
+Every element, relationship, view and folder gets its own history: who changed what, when, and
+the value before and after. Design:
+
+- **Source of truth is the op log.** Every undo step in Beam already is a transaction of
+  invertible ops (`crates/archimate-core/src/edit.rs`). With P0 (commands as data) each committed
+  transaction is recorded as `{ seq, time, author, command, ops: [...] }`; each op names the
+  object ids it touches, so a per-object history is an index over the log, not a second store.
+- **Storage:** JSON next to the model (`<model>.history.json`, one line per transaction, append
+  only), so the `.archimate` file stays exactly what Archi expects. Later the same records are
+  kept per object (`history/<id>.json`) to distribute them (server, git) without one big file.
+- **Use in the UI:** a "History" tab in the inspector per object (field-level before/after,
+  author, time, jump to the version), "show the view as it was", restore a value.
+- **Use for conflict resolution:** the history gives the common base for a three-way merge per
+  field: two clients changing different fields of one element both win; the same field changed
+  twice is a real conflict shown with both values and the base. The server's ordering (§3.5) stays
+  authoritative; history makes the outcome explainable and reversible.
+- **Import/merge:** the model importer and CSV/OEF imports write one history record per object
+  they add or change, so imported changes are traceable too.
