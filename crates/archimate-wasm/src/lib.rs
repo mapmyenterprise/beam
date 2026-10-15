@@ -603,6 +603,25 @@ impl ArchiModel {
         to_js(&archimate_core::analysis::neighbourhood(self.editor.model(), &from_js(query)?))
     }
 
+    /// Visualiser graph (core `visualiser::VisualQuery`): `{nodes: [{id, name, kind, depth, fixed}],
+    /// edges: [{id, kind, source, target}], view}`; `view` is drawn like any view.
+    pub fn visualise(&self, query: JsValue) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::visualiser::visualise(self.editor.model(), &from_js(query)?))
+    }
+
+    /// Names of the model's specializations, sorted.
+    #[wasm_bindgen(js_name = specializationNames)]
+    pub fn specialization_names(&self) -> Vec<String> {
+        archimate_core::visualiser::specialization_names(self.editor.model())
+    }
+
+    /// A new view with what the visualiser shows (one undo step). Returns its id.
+    #[wasm_bindgen(js_name = generateView)]
+    pub fn generate_view(&mut self, query: JsValue, name: &str, viewpoint: &str) -> Result<String, JsError> {
+        let query: archimate_core::visualiser::VisualQuery = from_js(query)?;
+        self.editor.generate_view(&query, name, viewpoint).map_err(edit_err)
+    }
+
     /// Concept ids the model tree shows greyed while a view with this viewpoint is active.
     #[wasm_bindgen(js_name = greyedInTree)]
     pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {

@@ -24,6 +24,7 @@ pub mod template;
 pub mod view;
 pub mod validator;
 pub mod viewpoints;
+pub mod visualiser;
 pub mod xlsx;
 pub mod xml;
 

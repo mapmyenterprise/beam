@@ -22,6 +22,7 @@ Facts marked *verified* were confirmed by running the real Archi through `tools/
 | [open-exchange-format.md](open-exchange-format.md) | Open Group exchange XML: byte-level JDOM output, type and viewpoint mapping, property definitions, organizations, views and styles, import rules and losses |
 | [model-importer.md](model-importer.md) | "Import Model" merge: ID and profile matching, update/updateAll, folder placement, view replacement, reconnection pass, status messages |
 | [analysis.md](analysis.md) | Archi's Navigator (Down/Up children rules) and Beam's depth neighbourhood |
+| [visualiser.md](visualiser.md) | Archi's Visualiser (depth-first walk, filters, drill down) and Generate View; Beam's visualiser and how it differs |
 | [validator.md](validator.md) | "Validate Model" (`com.archimatetool.hammer`): the eight checkers, their order, categories, exact texts and quirks (Archi-created relationships it calls illegal, nesting direction only checked for drawn connections) |
 | [labels.md](labels.md) | Label expressions (`TextRenderer`): render loop, recursion limit, escapes, every renderer and prefix, Markdown → text output per snippet, if/nvl colon trap, wordwrap, model tree labels (oracle: `labels.txt`) |
 | [templates.md](templates.md) | `.architemplate` format, Save As Template, New Model from Template, thumbnails, id regeneration |

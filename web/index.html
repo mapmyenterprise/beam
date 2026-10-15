@@ -61,7 +61,11 @@
       </aside>
       <div class="splitter" data-panel="sidebar" data-var="--sidebar-width" data-dir="1" title="Drag to resize"></div>
       <div id="workspace">
-        <div class="toolbar">
+        <div id="canvas-tabs" role="tablist">
+          <button role="tab" id="pane-view" data-pane="view" class="active" aria-selected="true" title="The open view">View</button>
+          <button role="tab" id="pane-visualiser" data-pane="visualiser" aria-selected="false" title="The model as a graph around the selection, with any depth and filters">Visualiser</button>
+        </div>
+        <div class="toolbar" id="view-toolbar">
           <button id="tool-select" class="active" title="Select, move, resize (Esc)">Select</button>
           <button id="tool-connect" title="Click a source, then a target: only relationships Archi allows are offered">Connect</button>
           <span class="sep"></span>
@@ -76,6 +80,7 @@
           <span id="hint" class="hint"></span>
         </div>
         <section id="canvas"><p class="hint">Open an Archi model to start.</p></section>
+        <section id="visualiser" hidden></section>
         <div id="inspector-resize" title="Drag to resize"></div>
         <div id="bottom-tabs" role="tablist">
           <button role="tab" data-tab="inspector" class="active" aria-selected="true">Properties</button>

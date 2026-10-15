@@ -12,6 +12,7 @@ import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
+import { initVisualiser, renderPresetEditor, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -210,6 +211,7 @@ function draw() {
   const ids = new Set([...view.nodes.map((n) => n.id), ...view.connections.map((c) => c.id)]);
   selection = new Set([...selection].filter((id) => ids.has(id)));
   canvas.replaceChildren(svgFor(view));
+  $("pane-view").textContent = view.name || t("(unnamed view)");
   treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === viewId));
   applyViewpoint(view.viewpoint);
   updateButtons();
@@ -365,8 +367,10 @@ function refresh() {
   if (viewId) draw();
   else {
     canvas.replaceChildren();
+    $("pane-view").textContent = t("View");
     applyViewpoint("");
   }
+  renderVisualiser();
   updatePropertyKeys();
   runSearch();
   showInspector();
@@ -420,6 +424,36 @@ function showInspector() {
   markInspectedInTree();
   renderHint($("hints"), hintFor(hintKind(info)));
   showAnalysis();
+  visualiserFollow(info?.id ?? null, info?.category === "element" || info?.category === "relationship");
+}
+
+// ───────────────────────── canvas panes: view, visualiser ─────────────────────────
+
+let pane: "view" | "visualiser" = "view";
+
+/** Show the open view or the visualiser in the canvas area. */
+function showPane(next: "view" | "visualiser") {
+  pane = next;
+  for (const b of document.querySelectorAll<HTMLElement>("#canvas-tabs [data-pane]")) {
+    const on = b.dataset.pane === next;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+  }
+  $("view-toolbar").hidden = next !== "view";
+  canvas.hidden = next !== "view";
+  $("visualiser").hidden = next !== "visualiser";
+  if (next === "visualiser") {
+    closeMenu();
+    setTool({ mode: "select" });
+    renderVisualiser();
+  } else draw();
+}
+
+/** Context menu "Show in Visualiser". */
+function showInVisualiser(id: string) {
+  inspect(id);
+  visualiseConcept(id);
+  showPane("visualiser");
 }
 
 
@@ -594,6 +628,7 @@ function selectOnView(conceptId: string) {
 }
 
 function openView(id: string) {
+  if (pane !== "view") showPane("view");
   if (viewId !== id) {
     viewId = id;
     selection.clear();
@@ -752,9 +787,12 @@ function imageDataUrl(path: string): string | undefined {
   return `data:${type};base64,${btoa(bin)}`;
 }
 
-/** Archi's "Export View As Image…": format, scale (bitmaps), file named after the view. */
-async function exportViewDialog() {
-  if (!model || !viewId || !view) return;
+/** The open view (a default that a parameter named `view` cannot refer to). */
+const currentView = () => view;
+
+/** Archi's "Export View As Image…": format, scale (bitmaps), file named after the view (or the visualiser's graph). */
+async function exportViewDialog(view: RenderView | null = currentView()) {
+  if (!model || !view) return;
   const format = document.createElement("select");
   format.id = "image-format";
   for (const [v, text] of [["png", "PNG"], ["jpeg", "JPEG"], ["svg", t("SVG (vector)")], ["pdf", t("PDF (vector)")]]) format.add(new Option(text, v));
@@ -1344,6 +1382,7 @@ function registerSettings() {
     },
   });
   addSettingsSection({ id: "export", label: t("Export"), render: renderProfileEditor });
+  addSettingsSection({ id: "visualiser", label: t("Visualiser"), render: renderPresetEditor });
 }
 
 /** Right-click anywhere else in the app: what fits the spot, then the main functions. */
@@ -1414,6 +1453,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
     { label: t("Analyse Relations"), action: () => (inspect(concept!), showTab("analysis")), disabled: many || !concept },
+    { label: t("Show in Visualiser"), action: () => showInVisualiser(concept!), disabled: many || !concept },
     "-",
     {
       label: t("Connect from Here…"),
@@ -1453,7 +1493,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     ...(isConcept && view ? [{ label: t("Select in View"), action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
     { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
     { label: t("Properties"), action: focusInspector },
-    ...(isConcept ? [{ label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) }] : []),
+    ...(isConcept ? [{ label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) }, { label: t("Show in Visualiser"), action: () => showInVisualiser(id) }] : []),
     ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
     "-",
     ...exportEntries(id, kind, name),
@@ -1970,6 +2010,11 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  // The visualiser has its own keys; undo, redo, save and search work everywhere.
+  if (pane === "visualiser" && !(mod && "zysf".includes(ev.key.toLowerCase()))) {
+    if (visualiserKey(ev)) ev.preventDefault();
+    return;
+  }
   // Zoom keys (GEF: M1+= / M1++ in, M1+- out; Archi: M1+0 actual size); the browser's own zoom stays off.
   if (mod && (ev.key === "=" || ev.key === "+")) {
     ev.preventDefault();
@@ -2282,6 +2327,7 @@ function newModel() {
 function openModel(next: ArchiModel, name: string) {
   model?.free();
   resetValidator();
+  resetVisualiser();
   model = next;
   loadImages();
   fileName = name;
@@ -2336,6 +2382,24 @@ async function main() {
     { label: t("Model to Excel…"), needsModel: true, run: () => void exportTablesDialog(tableHost, "xlsx") },
   );
   registerSettings();
+  initVisualiser($("visualiser"), {
+    model: () => model,
+    inspected: () => inspected,
+    inspect,
+    revealInTree,
+    analyse: (id) => (inspect(id), showTab("analysis")),
+    viewCreated: (id) => {
+      refresh();
+      openView(id);
+      revealInTree(id);
+    },
+    exportImage: (v) => void exportViewDialog(v),
+    imageUrl: (path) => imageUrls.get(path),
+    elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
+    relationshipTypes: ArchiModel.relationshipTypes(),
+    viewpoints: ArchiModel.viewpoints() as { id: string; name: string }[],
+  });
+  document.querySelectorAll<HTMLElement>("#canvas-tabs [data-pane]").forEach((b) => b.addEventListener("click", () => showPane(b.dataset.pane as "view" | "visualiser")));
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml) => {

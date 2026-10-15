@@ -191,7 +191,7 @@ fn collect<'a>(f: &'a Folder, out: &mut Vec<Concept<'a>>) {
 }
 
 /// Name of the primary (first) specialization: `profiles` IDREFs → the model's `<profile>` children.
-fn specialization(model: &Model, c: &Common) -> String {
+pub(crate) fn specialization(model: &Model, c: &Common) -> String {
     let Some(first) = attr(c, "profiles").and_then(|v| v.split_whitespace().next()) else {
         return String::new();
     };

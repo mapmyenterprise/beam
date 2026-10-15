@@ -1387,3 +1387,27 @@
   3. Every UI test waits for the status "Ready." after `goto` before it touches the page.
 - **Linked to:** docs/HANDOFF.md tooling lessons ✔
 - **Tags:** #ui #css #hidden #regex #tooling #playwright #flaky
+
+### 2026-10-15 — Visualiser: dblclick after a redraw, a layered layout that crossed its own chain, CRLF from Python
+- **Context:** Web UI (`web/src/visualiser.ts`), core layout (`crates/archimate-core/src/visualiser.rs`), editing
+  files with Python in Git Bash
+- **Findings:**
+  1. Double-clicking a node did nothing (Playwright `dblclick` timed out waiting for the result): the first click
+     selects the node and redraws the SVG, so the second click lands on a new element and the browser fires no
+     `dblclick` (it needs both clicks on the same element).
+  2. The screenshot of the layered layout showed Customer → Buyer drawn straight through Place Order: the barycentre
+     sweep swapped the ends of a chain inside one layer, and a force layout with fixed rows did too (nodes on one
+     line cannot pass each other). A test asserting the chain order caught both attempts.
+  Then moving Junctions into their neighbour's row (to shorten their lines) made Place Order → Junction run
+     through Buyer: a row node with three row neighbours cannot have all of them adjacent. The full Playwright run
+     caught it (a double-click on Buyer hit the line's click target instead).
+  3. A Python edit (`open(p, 'w')`) rewrote `visualiser.ts` with CRLF line ends: Python's text mode on Windows
+     writes `os.linesep`.
+- **Fix / rule:**
+  1. Double-click detection by hand (same node id within 450 ms) when the first click redraws; main.ts does the
+     same for the view canvas.
+  2. Rows are ordered by connected groups laid out from one end (Cuthill–McKee); groups follow the force layout's
+     left to right. Look at the screenshots of every layout, and test what a layout must guarantee.
+  3. Python file edits use `io.open(p, encoding='utf8', newline='')` to keep the line ends.
+- **Linked to:** archi-internals/visualiser.md ✔
+- **Tags:** #ui #dblclick #layout #python #crlf #tooling

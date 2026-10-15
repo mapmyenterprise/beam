@@ -56,6 +56,17 @@ impl Editor {
         Ok(id)
     }
 
+    /// A new view with what the visualiser shows for `query` (Archi's Generate View, laid out as
+    /// the visualiser does), in the Views folder; one undo step. Returns the view id.
+    pub fn generate_view(&mut self, query: &crate::visualiser::VisualQuery, name: &str, viewpoint: &str) -> Result<String, EditError> {
+        let folder = self.folder_for(None, catalog::FOLDER_DIAGRAMS)?;
+        let id = self.ids.next_id();
+        let ids = &mut self.ids;
+        let d = crate::visualiser::generate_diagram(&self.model, query, &id, name, viewpoint, |_| ids.next_id());
+        self.commit("Generate View", vec![Op::InsertItem { folder, index: None, item: Item::Diagram(d) }])?;
+        Ok(id)
+    }
+
     /// New user folder at the end of `parent`'s sub-folders.
     pub fn create_folder(&mut self, parent: &str, name: &str) -> Result<String, EditError> {
         let f = Folder { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, kind: None, ..Default::default() };

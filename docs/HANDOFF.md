@@ -9,7 +9,7 @@ Last updated 2026-10-15. Start a new session by reading this file, then
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (94 Playwright tests).
+  (99 Playwright tests).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -27,6 +27,8 @@ Backlog items 1–18, 26 are done. In short:
   Importer), view export PNG/JPEG/SVG/PDF.
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
+- **Visualiser** (tab next to the open view): graph around the selection with any depth or the whole
+  model, filters, three layouts, drill down, hide/pin, presets, Generate View.
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -100,6 +102,14 @@ Log of what was done in this run (newest last):
     folder via `showDirectoryPicker`), `web/src/settings.ts` (Settings dialog: General, Canvas,
     Export profile editor; profile files with `beamFormat` 1). Tree context menu "Export to CSV/Excel…".
     SQL (28) can build on `tables.rs`.
+16. **Visualiser (42, 2026-10-15, asked for by the user)**: Archi's Visualiser read from the source
+    (`knowledge/archi-internals/visualiser.md`), built beyond it with the user's choices: a tab in the
+    canvas area (`#canvas-tabs`: the open view | Visualiser), around the selection (follows it unless
+    pinned) or the whole model, any depth, viewpoint/type/text/property/specialization filters, force /
+    layered / radial layouts, Go Into / Back / Home, hide and pin nodes, presets (Settings ▸ Visualiser,
+    preset files `beamFormat` 1), export image, Generate View (one undo step; Archi loads the result with
+    the same bounds, probe `tests/probe-generated-view.ajs`). Core `visualiser.rs` (graph + deterministic
+    layouts, drawn as a `Diagram` outside the model), UI `web/src/visualiser.ts`.
 
 ## Agreed order
 
@@ -140,6 +150,7 @@ as Archi-compatible specializations with icons, shipped as a template.
   (JS replace patterns). For code with escapes or backticks, use the Edit tool.
 - Files are checked out with CRLF; Archi fixtures must stay byte-identical, so fixture folders
   are `-text`/`binary` in `.gitattributes`. "LF will be replaced by CRLF" warnings are harmless.
+- Python's text mode on Windows writes CRLF: edit files with `io.open(p, encoding='utf8', newline='')`.
 - Playwright needs `npm run build` first (it serves `web/dist`); the test window is 1400×1100.
 - Archi quirks that look like bugs but are Archi's own nondeterminism (compare as sets): merge
   connection order, ZIP image order, "first instance" of a concept in a view.
