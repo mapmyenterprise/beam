@@ -9,7 +9,7 @@ Last updated 2026-10-15. Start a new session by reading this file, then
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (100 Playwright tests).
+  (104 Playwright tests).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -27,6 +27,8 @@ Backlog items 1–18, 26 are done. In short:
   Importer), view export PNG/JPEG/SVG/PDF.
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
+- **Editor tabs**: several views and the Visualiser as tabs, close, reorder, split into two panes
+  (`web/src/editor-tabs.ts`); model tree Expand / Collapse.
 - **Visualiser** (tab next to the open view): graph around the selection with any depth or the whole
   model, filters, three layouts, drill down, hide/pin, presets, Generate View.
 

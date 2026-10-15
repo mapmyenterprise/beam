@@ -28,6 +28,8 @@
           <div class="search-row">
             <input id="search" type="search" placeholder="Search name, documentation, properties…" autocomplete="off" />
             <button id="filter-toggle" title="Filter options" aria-expanded="false">Filter</button>
+            <button id="tree-expand" class="icon" title="Expand All" aria-label="Expand All">⊞</button>
+            <button id="tree-collapse" class="icon" title="Collapse All" aria-label="Collapse All">⊟</button>
           </div>
           <div id="filter" class="filter" hidden>
             <label><input type="checkbox" id="f-name" checked /> Name</label>
@@ -61,10 +63,6 @@
       </aside>
       <div class="splitter" data-panel="sidebar" data-var="--sidebar-width" data-dir="1" title="Drag to resize"></div>
       <div id="workspace">
-        <div id="canvas-tabs" role="tablist">
-          <button role="tab" id="pane-view" data-pane="view" class="active" aria-selected="true" title="The open view">View</button>
-          <button role="tab" id="pane-visualiser" data-pane="visualiser" aria-selected="false" title="The model as a graph around the selection, with any depth and filters">Visualiser</button>
-        </div>
         <div class="toolbar" id="view-toolbar">
           <button id="tool-select" class="active" title="Select, move, resize (Esc)">Select</button>
           <button id="tool-connect" title="Click a source, then a target: only relationships Archi allows are offered">Connect</button>
@@ -79,8 +77,11 @@
           <button id="grid-menu" title="Grid and snapping" aria-haspopup="menu">Grid ▾</button>
           <span id="hint" class="hint"></span>
         </div>
-        <section id="canvas"><p class="hint">Open an Archi model to start.</p></section>
-        <section id="visualiser" hidden></section>
+        <div id="editor-area"></div>
+        <div id="editor-holder" hidden>
+          <section id="canvas"></section>
+          <section id="visualiser" hidden></section>
+        </div>
         <div id="inspector-resize" title="Drag to resize"></div>
         <div id="bottom-tabs" role="tablist">
           <button role="tab" data-tab="inspector" class="active" aria-selected="true">Properties</button>

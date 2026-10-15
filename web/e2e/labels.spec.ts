@@ -6,6 +6,7 @@ const SCREENS = "test-results/screens";
 
 async function loadSample(page: Page) {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#sample");
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
 }

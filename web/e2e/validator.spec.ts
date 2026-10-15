@@ -6,6 +6,7 @@ const SCREENS = "test-results/screens";
 
 test("validate the sample model, read an explanation, reveal the object", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#sample");
   await expect(page.locator("#status")).toContainText("Fixture Basic");
   await page.locator("header").click({ button: "right", position: { x: 640, y: 10 } });
@@ -28,6 +29,7 @@ test("validate the sample model, read an explanation, reveal the object", async 
 
 test("an empty new model is OK", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#new-model");
   await page.locator('#bottom-tabs [data-tab="validator"]').click();
   await page.locator('#validator [data-action="validate"]').click();

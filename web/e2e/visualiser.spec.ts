@@ -37,7 +37,7 @@ test("follows the selection, with any depth, direction and layout", async ({ pag
   await loadSample(page);
   await visualise(page, "Buyer");
   await expect(page.locator("#canvas")).toBeHidden();
-  await expect(page.locator("#view-toolbar")).toBeHidden();
+  await expect(page.locator("#view-toolbar")).toHaveClass(/inactive/);
   // Archi's default: depth 1.
   await expect(nodes(page)).toHaveCount(3);
   await expect(vis(page).locator(".vis-status")).toHaveText("Buyer · Elements: 3 · Relationships: 2");
@@ -71,9 +71,9 @@ test("follows the selection, with any depth, direction and layout", async ({ pag
   await expect(vis(page).locator(".vis-status")).toHaveText("Sales · Elements: 2 · Relationships: 1");
 
   // Back to the view.
-  await page.click("#pane-view");
+  await page.locator(".tab[data-kind=view]", { hasText: "Main View" }).click();
   await expect(page.locator("#canvas svg")).toBeVisible();
-  await expect(page.locator("#pane-view")).toHaveText("Main View");
+  await expect(page.locator(".tab.active")).toHaveText(/Main View/);
 });
 
 test("filters, and presets kept in Settings", async ({ page }) => {
@@ -175,7 +175,7 @@ test("whole model by layer, and Generate View as one undo step", async ({ page }
   await expect(dlg.locator("input[name=view-name]")).toHaveValue("Generated View for Buyer");
   await dlg.getByRole("button", { name: "Generate" }).click();
   await expect(page.locator("#canvas")).toBeVisible();
-  await expect(page.locator("#pane-view")).toHaveText("Generated View for Buyer");
+  await expect(page.locator(".tab.active")).toHaveText(/Generated View for Buyer/);
   await expect(page.locator("#canvas svg g.node")).toHaveCount(3);
   await expect(page.locator("#canvas svg g.conn")).toHaveCount(2);
   await expect(page.locator("#status")).toContainText("3 views");
@@ -183,6 +183,8 @@ test("whole model by layer, and Generate View as one undo step", async ({ page }
   await page.screenshot({ path: `${SCREENS}/81-generated-view.png` });
   await page.keyboard.press("Control+z");
   await expect(page.locator("#status")).toContainText("2 views");
+  // The tab of the view that is gone closes, as Archi closes the editor of a deleted diagram.
+  await expect(page.locator(".tab", { hasText: "Generated View for Buyer" })).toHaveCount(0);
 });
 
 test("Show in Visualiser from the model tree", async ({ page }) => {

@@ -311,6 +311,7 @@ test("hints: palette tooltip, Hints tab follows the selection and the palette (t
 test("the version from package.json shows in the header and in About Beam", async ({ page }) => {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await expect(page.locator("#beam-version")).toHaveText(version);
   await page.locator("header").click({ button: "right", position: { x: 600, y: 10 } });
   await page.getByRole("menuitem", { name: "About Beam" }).click();

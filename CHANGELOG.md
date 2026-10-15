@@ -15,11 +15,19 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Fixed
+- A fully collapsed model tree no longer reopens its small folders after every change.
 - Connection ends follow Archi's default anchor (OrthogonalAnchor: straight lines through the overlap of two figures,
   corner to corner otherwise, arcs on rounded figures; Junctions elliptic) instead of pointing at the figure centres.
   Checked against points computed by real Archi.
 
 ### Added
+- Editor tabs: several views open at once, each with its own zoom, scroll position and selection; the Visualiser is a
+  tab like the views. Close with ×, the middle mouse button or the tab menu (Close Others, Close Tabs to the Right,
+  Close All); drag tabs to reorder them. Split the area into two panes, side by side or stacked, to compare views (tab
+  menu, or drag a tab or a view from the model tree to a pane edge); the same view can be open in both. Tabs of deleted
+  views close, as in Archi.
+- Model tree: Expand All / Collapse All buttons; "Expand" and "Collapse" for a folder's whole branch or the whole model
+  in the context menu (Archi's), with Ctrl+Numpad* / Ctrl+Shift+Numpad/ and Alt+click on a folder.
 - Visualiser, a tab next to the open view: the model as a graph around the selection (Archi's Visualiser) with any
   depth, or the whole model; filters by viewpoint, element and relationship types, text, property and specialization;
   force-directed, layered and radial layouts; drill down (Go Into, Back, Home), hide and pin nodes, presets (Settings ▸

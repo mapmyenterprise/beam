@@ -1429,3 +1429,21 @@
      (`synthetic(n)` in `tests/visualiser.rs`) and a measured limit, not just the small fixture.
 - **Linked to:** archi-internals/visualiser.md ✔, docs/DECISIONS.md ✔
 - **Tags:** #performance #ui #layout #limits
+
+### 2026-10-15 — Editor tabs: a redraw under the pointer lost clicks; a model switch drew the old view; UI tests raced the start
+- **Context:** Web UI, `web/src/editor-tabs.ts`, `web/src/main.ts`, Playwright
+- **Symptoms:**
+  1. The ▾ menu of the inactive pane did not open: the pane's pointerdown (capture) made it active and redrew its tab
+     strip, so the button under the pointer was replaced before the click.
+  2. "New Model from Template" failed with "no view with id …": `openModel` called `setTool`, which draws, while
+     `viewId` still held the old model's view (the old code reset `viewId` first).
+  3. Three UI tests failed only under full parallel load: `#status` stayed "Ready."/empty because the test clicked
+     "Load sample" before `main()` had attached the handlers (the WASM module was still loading). This is the
+     intermittent `toContainText` failure seen once before.
+- **Fix / rule:**
+  1. Only a press in a pane *body* activates the pane; never rebuild DOM under a pointer between pointerdown and click
+     (see also the visualiser's dblclick entry above).
+  2. Reset every reference into the old model before anything can draw.
+  3. Every test waits for `#status` "Ready." after `page.goto` (added to the seven tests that did not).
+- **Linked to:** archi-internals/workbench.md ✔
+- **Tags:** #ui #tabs #playwright #flaky

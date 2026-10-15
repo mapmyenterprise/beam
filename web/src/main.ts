@@ -14,6 +14,8 @@ import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
 import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
+import * as tabs from "./editor-tabs";
+import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
 interface TreeNode {
@@ -211,7 +213,6 @@ function draw() {
   const ids = new Set([...view.nodes.map((n) => n.id), ...view.connections.map((c) => c.id)]);
   selection = new Set([...selection].filter((id) => ids.has(id)));
   canvas.replaceChildren(svgFor(view));
-  $("pane-view").textContent = view.name || t("(unnamed view)");
   treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === viewId));
   applyViewpoint(view.viewpoint);
   updateButtons();
@@ -291,16 +292,18 @@ function itemRow(id: string, name: string, kind: string): HTMLDivElement {
   div.addEventListener("dragstart", (e) => {
     e.dataTransfer?.setData(TREE_MIME, id);
     if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
+    if (kind === "view") e.dataTransfer?.setData(VIEW_MIME, id);
   });
   return div;
 }
 
-function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, firstView: { id?: string }) {
+/** Build the tree rows; `open` = the folders open before, null on the first build (small folders open). */
+function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | null, firstView: { id?: string }) {
   for (const n of nodes) {
     if (n.kind === "folder") {
       const d = document.createElement("details");
       d.dataset.id = n.id;
-      d.open = open.has(n.id) || (open.size === 0 && nodes.length < 12);
+      d.open = open ? open.has(n.id) : nodes.length < 12;
       const s = document.createElement("summary");
       s.textContent = `${n.name} (${n.children.length})`;
       s.dataset.id = n.id;
@@ -311,13 +314,23 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string>, fi
         s.draggable = true;
         s.addEventListener("dragstart", (e) => e.dataTransfer?.setData(TREE_MIME, n.id));
       }
-      s.addEventListener("click", () => inspect(n.id));
+      s.addEventListener("click", (ev) => {
+        // Alt+click opens or closes the whole branch (as in many tree views; Archi: Expand / Collapse).
+        if (ev.altKey) {
+          ev.preventDefault();
+          setBranchOpen(d, !d.open);
+        }
+        inspect(n.id);
+      });
       folderDropTarget(s, n.id);
       d.appendChild(s);
       buildTree(n.children, d, open, firstView);
       parent.appendChild(d);
     } else {
-      if (n.kind === "view") firstView.id ??= n.id;
+      if (n.kind === "view") {
+        firstView.id ??= n.id;
+        viewNames.set(n.id, n.name);
+      }
       parent.appendChild(itemRow(n.id, n.label ?? n.name, n.kind));
     }
   }
@@ -348,7 +361,8 @@ function refresh() {
   status.textContent =
     t("{name} — {elements} elements, {relationships} relationships, {views} views", { name: s.name, elements: s.elements, relationships: s.relationships, views: s.views }) +
     (issues.length === 1 ? " — ⚠ " + t("1 invalid relationship") : issues.length ? " — ⚠ " + t("{n} invalid relationships", { n: issues.length }) : "");
-  const open = new Set([...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")].filter((d) => d.open).map((d) => d.dataset.id!));
+  const folders = [...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")];
+  const open = folders.length ? new Set(folders.filter((d) => d.open).map((d) => d.dataset.id!)) : null;
   const scroll = treeEl.parentElement!.scrollTop;
   treeEl.replaceChildren();
   const root = document.createElement("div");
@@ -360,16 +374,15 @@ function refresh() {
   treeEl.appendChild(root);
   buildProblems();
   const firstView: { id?: string } = {};
+  viewNames = new Map();
   buildTree(model.tree() as TreeNode[], treeEl, open, firstView);
   fitIcons(treeEl);
   treeEl.parentElement!.scrollTop = scroll;
-  viewId ??= firstView.id ?? null;
-  if (viewId) draw();
-  else {
-    canvas.replaceChildren();
-    $("pane-view").textContent = t("View");
-    applyViewpoint("");
-  }
+  firstViewId = firstView.id ?? null;
+  // Tabs of deleted views close (Archi closes the editor of a deleted diagram).
+  tabs.closeMissingViews((id) => viewNames.has(id));
+  tabs.renderStrips();
+  showTabs();
   renderVisualiser();
   updatePropertyKeys();
   runSearch();
@@ -429,31 +442,178 @@ function showInspector() {
 
 // ───────────────────────── canvas panes: view, visualiser ─────────────────────────
 
-let pane: "view" | "visualiser" = "view";
+// Several views and the visualiser as tabs, optionally in two panes (editor-tabs.ts). The live,
+// editable canvas is one element that moves into the active pane; a view tab shown in the other
+// pane is a static picture of the view that becomes the live canvas on the first click.
 
-/** Show the open view or the visualiser in the canvas area. */
-function showPane(next: "view" | "visualiser") {
-  pane = next;
-  for (const b of document.querySelectorAll<HTMLElement>("#canvas-tabs [data-pane]")) {
-    const on = b.dataset.pane === next;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-selected", String(on));
+/** What has the focus in the canvas area. */
+let pane: "view" | "visualiser" | "none" = "none";
+/** The tab the live canvas shows. */
+let liveKey: number | null = null;
+/** View names for the tab labels (from the model tree). */
+let viewNames = new Map<string, string>();
+let firstViewId: string | null = null;
+/** The first model opens with the visualiser tab; later models keep the user's choice. */
+let tabsStarted = false;
+const visualiserEl = $("visualiser");
+const editorHolder = $("editor-holder");
+
+const tabsHost: tabs.TabsHost = {
+  label: (tab) => (tab.kind === "visualiser" ? t("Visualiser") : viewNames.get(tab.id) || t("(unnamed view)")),
+  tooltip: (tab) =>
+    tab.kind === "visualiser" ? t("The model as a graph around the selection, with any depth and filters") : t("View: {name}", { name: viewNames.get(tab.id) || t("(unnamed view)") }),
+  leave: (tab) => {
+    if (tab.kind !== "view" || tab.key !== liveKey) return;
+    tab.zoom = zoom;
+    tab.left = canvas.scrollLeft;
+    tab.top = canvas.scrollTop;
+    tab.selection = [...selection];
+  },
+  show: showTabs,
+  entries: (tab) =>
+    tab.kind === "view"
+      ? [
+          { label: t("Select in Model Tree"), action: () => revealInTree(tab.id) },
+          { label: t("Export View as Image…"), action: () => void exportViewDialog() },
+        ]
+      : [],
+  viewDragged: (ev) => ev.dataTransfer?.getData(VIEW_MIME) || null,
+};
+
+/** Fill the panes: the live canvas, pictures of views in the other pane, the visualiser. */
+function showTabs() {
+  let live: tabs.ViewTab | null = null;
+  let moved = false;
+  let visBody: HTMLElement | null = null;
+  for (const s of tabs.shown()) {
+    if (!s.tab) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = model ? t("Open a view from the model tree. The ▾ menu opens the Visualiser.") : t("Open an Archi model to start.");
+      s.body.replaceChildren(p);
+    } else if (s.tab.kind === "visualiser") visBody = s.body;
+    else if (s.active) {
+      live = s.tab;
+      if (canvas.parentElement !== s.body) {
+        s.body.replaceChildren(canvas);
+        moved = true;
+      }
+    } else drawMirror(s.tab, s.body);
   }
-  $("view-toolbar").hidden = next !== "view";
-  canvas.hidden = next !== "view";
-  $("visualiser").hidden = next !== "visualiser";
-  if (next === "visualiser") {
-    closeMenu();
-    setTool({ mode: "select" });
-    renderVisualiser();
-  } else draw();
+  if (visBody) {
+    const shownBefore = !visualiserEl.hidden && visualiserEl.parentElement === visBody;
+    if (visualiserEl.parentElement !== visBody) visBody.replaceChildren(visualiserEl);
+    visualiserEl.hidden = false;
+    // Only when it appears: redrawing on every click in its pane would break its double-click.
+    if (!shownBefore) renderVisualiser();
+  } else {
+    visualiserEl.hidden = true;
+    if (visualiserEl.parentElement !== editorHolder) editorHolder.append(visualiserEl);
+  }
+  pane = tabs.activeTab()?.kind ?? "none";
+  if (live) {
+    if (live.key !== liveKey) {
+      liveKey = live.key;
+      viewId = live.id;
+      zoom = live.zoom;
+      selection = new Set(live.selection);
+      zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
+      if (tool.mode === "connect") tool = { mode: "connect", source: null };
+      moved = true;
+      draw();
+      // The properties follow the active editor, as Archi's Properties view does.
+      inspectSelection();
+    } else draw();
+    if (moved) {
+      canvas.scrollLeft = live.left;
+      canvas.scrollTop = live.top;
+    }
+  } else {
+    if (canvas.parentElement !== editorHolder) editorHolder.append(canvas);
+    if (liveKey !== null || viewId !== null) {
+      liveKey = null;
+      viewId = null;
+      view = null;
+      selection.clear();
+      canvas.replaceChildren();
+      applyViewpoint("");
+      if (tool.mode !== "select") setTool({ mode: "select" });
+      treeEl.querySelectorAll(".view.active").forEach((e) => e.classList.remove("active"));
+    }
+  }
+  // The view toolbar keeps its place (the tabs below must not jump) but only works on a view.
+  const toolbar = $("view-toolbar");
+  toolbar.inert = !live;
+  toolbar.classList.toggle("inactive", !live);
+  updateButtons();
+}
+
+/** A view tab in the pane without focus: the view as a picture, scrolled as the tab was left. */
+function drawMirror(tab: tabs.ViewTab, body: HTMLElement) {
+  const box = document.createElement("div");
+  box.className = "canvas-mirror";
+  box.dataset.id = tab.id;
+  box.title = t("Click to edit this view");
+  body.replaceChildren(box);
+  if (!model) return;
+  let v: RenderView;
+  try {
+    v = model.renderView(tab.id) as RenderView;
+  } catch {
+    return;
+  }
+  box.append(
+    renderSvg(v, {
+      imageUrl: (path) => imageUrls.get(path),
+      invalid,
+      selected: new Set(tab.selection),
+      minWidth: box.clientWidth / tab.zoom,
+      minHeight: box.clientHeight / tab.zoom,
+      scale: tab.zoom,
+      grid: canvasSettings.gridVisible ? canvasSettings.gridSize : null,
+    }),
+  );
+  box.scrollLeft = tab.left;
+  box.scrollTop = tab.top;
+  box.addEventListener("scroll", () => {
+    tab.left = box.scrollLeft;
+    tab.top = box.scrollTop;
+  });
 }
 
 /** Context menu "Show in Visualiser". */
 function showInVisualiser(id: string) {
   inspect(id);
   visualiseConcept(id);
-  showPane("visualiser");
+  tabs.openVisualiser();
+  renderVisualiser();
+}
+
+// ───────────────────────── model tree: expand, collapse ─────────────────────────
+
+/** Open or close a folder and every folder below it (Archi: Expand / Collapse, all levels). */
+function setBranchOpen(d: HTMLDetailsElement | null, open: boolean) {
+  const all = [...(d ?? treeEl).querySelectorAll<HTMLDetailsElement>("details[data-id]")];
+  if (d) all.unshift(d);
+  for (const x of all) x.open = open;
+}
+
+/** Archi shows "Expand" while something below is closed, "Collapse" while the folder is open. */
+function branchEntries(d: HTMLDetailsElement | null): MenuEntry[] {
+  const all = [...(d ?? treeEl).querySelectorAll<HTMLDetailsElement>("details[data-id]")];
+  if (d) all.unshift(d);
+  const expandable = all.filter((x) => x.childElementCount > 1);
+  return [
+    { label: t("Expand"), action: () => setBranchOpen(d, true), disabled: !expandable.some((x) => !x.open), hint: "Ctrl+Num *" },
+    { label: t("Collapse"), action: () => setBranchOpen(d, false), disabled: d ? !d.open : !all.some((x) => x.open), hint: "Ctrl+Shift+Num /" },
+  ];
+}
+
+/** The folder the tree selection stands for: the inspected folder, or the whole tree (model, nothing). */
+function selectedBranch(): HTMLDetailsElement | null | undefined {
+  if (!inspected || inspected === modelId) return null;
+  const d = treeEl.querySelector<HTMLDetailsElement>(`details[data-id="${inspected}"]`);
+  return d ?? undefined;
 }
 
 
@@ -627,15 +787,9 @@ function selectOnView(conceptId: string) {
   first?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
+/** Open a view as a tab, or go to its open tab. */
 function openView(id: string) {
-  if (pane !== "view") showPane("view");
-  if (viewId !== id) {
-    viewId = id;
-    selection.clear();
-    zoom = zoomByView.get(id) ?? 1;
-    zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
-  }
-  draw();
+  tabs.openView(id);
 }
 
 // ───────────────────────── search & filter ─────────────────────────
@@ -887,8 +1041,6 @@ function svgPoint(ev: { clientX: number; clientY: number }): { x: number; y: num
 /** Archi's zoom levels (AbstractDiagramEditor.createActions); fit levels can lie in between. */
 const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 let zoom = 1;
-/** Zoom per view for this session (Archi keeps it per open editor). */
-const zoomByView = new Map<string, number>();
 
 interface CanvasSettings {
   gridSize: number;
@@ -916,7 +1068,7 @@ function setCanvasSettings(change: Partial<CanvasSettings>) {
   } catch {
     // Not remembered; still applies now.
   }
-  draw();
+  showTabs();
 }
 
 /**
@@ -933,7 +1085,6 @@ function setZoom(z: number, anchor?: { clientX: number; clientY: number }) {
   // Where the SVG sits in the scrolled content (stays the same at any zoom).
   const offset = s ? { x: s.left - c.left + canvas.scrollLeft, y: s.top - c.top + canvas.scrollTop } : { x: 0, y: 0 };
   zoom = next;
-  if (viewId) zoomByView.set(viewId, zoom);
   zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
   draw();
   if (before) {
@@ -1485,10 +1636,12 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
   if (kind === "folder") {
     const folderName = name.replace(/ \(\d+\)$/, "");
-    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName), "-", ...exportEntries(id, kind, folderName), "-", ...commonEntries()]);
+    const branch = branchEntries(row.closest("details"));
+    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName), "-", ...branch, "-", ...exportEntries(id, kind, folderName), "-", ...commonEntries()]);
     return;
   }
   showMenu(ev.clientX, ev.clientY, null, [
+    ...(kind === "model" ? ([...branchEntries(null), "-"] as MenuEntry[]) : []),
     ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const] : []),
     ...(isConcept && view ? [{ label: t("Select in View"), action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
     { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
@@ -1532,11 +1685,6 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
 function deleteView(id: string) {
   if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
   edit((m) => m.deleteView(id));
-  if (viewId === id) {
-    viewId = null;
-    selection.clear();
-    refresh();
-  }
 }
 
 function deleteFolder(id: string, name: string) {
@@ -2010,6 +2158,16 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  // Model tree: Expand / Collapse the selected folder, or everything when the model is selected
+  // (Eclipse's Expand All M1+Numpad*, Collapse All M1+M2+Numpad/, which Archi's tree binds).
+  if (mod && (ev.code === "NumpadMultiply" || (ev.shiftKey && ev.code === "NumpadDivide"))) {
+    const branch = selectedBranch();
+    if (branch !== undefined) {
+      ev.preventDefault();
+      setBranchOpen(branch, ev.code === "NumpadMultiply");
+      return;
+    }
+  }
   // The visualiser has its own keys; undo, redo, save and search work everywhere.
   if (pane === "visualiser" && !(mod && "zysf".includes(ev.key.toLowerCase()))) {
     if (visualiserKey(ev)) ev.preventDefault();
@@ -2331,8 +2489,10 @@ function openModel(next: ArchiModel, name: string) {
   model = next;
   loadImages();
   fileName = name;
+  // The old model's view is gone: nothing may draw it before the tabs are reset.
   viewId = null;
-  zoomByView.clear();
+  view = null;
+  liveKey = null;
   zoom = 1;
   zoomLevelBtn.textContent = "100%";
   inspected = null;
@@ -2340,6 +2500,9 @@ function openModel(next: ArchiModel, name: string) {
   treeEl.replaceChildren();
   setTool({ mode: "select" });
   refresh();
+  // Like Beam always did: the first view opens; the visualiser tab stays as the user left it.
+  tabs.resetTabs(firstViewId ? [firstViewId] : [], tabsStarted ? tabs.visualiserOpen() : true);
+  tabsStarted = true;
   saveBtn.disabled = false;
   showValidator();
 }
@@ -2382,6 +2545,9 @@ async function main() {
     { label: t("Model to Excel…"), needsModel: true, run: () => void exportTablesDialog(tableHost, "xlsx") },
   );
   registerSettings();
+  tabs.initTabs($("editor-area"), tabsHost);
+  $("tree-expand").addEventListener("click", () => setBranchOpen(null, true));
+  $("tree-collapse").addEventListener("click", () => setBranchOpen(null, false));
   initVisualiser($("visualiser"), {
     model: () => model,
     inspected: () => inspected,
@@ -2400,7 +2566,6 @@ async function main() {
     relationshipTypes: ArchiModel.relationshipTypes(),
     viewpoints: ArchiModel.viewpoints() as { id: string; name: string }[],
   });
-  document.querySelectorAll<HTMLElement>("#canvas-tabs [data-pane]").forEach((b) => b.addEventListener("click", () => showPane(b.dataset.pane as "view" | "visualiser")));
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml) => {

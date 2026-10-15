@@ -35,6 +35,7 @@ test("new model from Archi's own template", async ({ page }) => {
 
 test("save as template, then create a model from it", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#sample");
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
   await common(page, "Save As Template…");

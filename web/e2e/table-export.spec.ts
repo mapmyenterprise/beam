@@ -159,6 +159,7 @@ test("Settings: an export profile with chosen tables, columns and header texts",
 
 test("export profiles are shared as a file with a format version", async ({ page }, info) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#settings");
   const settings = page.locator("dialog.settings-dialog");
   await settings.locator("nav").getByRole("button", { name: "Export" }).click();

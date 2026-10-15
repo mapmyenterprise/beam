@@ -98,6 +98,7 @@ test("merge with update overwrites existing objects", async ({ page }) => {
 
 test("new empty model; import and export are in every context menu", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.click("#new-model");
   await expect(page.locator("#status")).toContainText("(new model) — 0 elements, 0 relationships, 0 views");
   await page.locator("header").click({ button: "right", position: { x: 900, y: 20 } });
