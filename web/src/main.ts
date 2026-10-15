@@ -12,7 +12,7 @@ import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
-import { initVisualiser, renderPresetEditor, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
+import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -1382,7 +1382,7 @@ function registerSettings() {
     },
   });
   addSettingsSection({ id: "export", label: t("Export"), render: renderProfileEditor });
-  addSettingsSection({ id: "visualiser", label: t("Visualiser"), render: renderPresetEditor });
+  addSettingsSection({ id: "visualiser", label: t("Visualiser"), render: renderVisualiserSettings });
 }
 
 /** Right-click anywhere else in the app: what fits the spot, then the main functions. */
@@ -2394,6 +2394,7 @@ async function main() {
       revealInTree(id);
     },
     exportImage: (v) => void exportViewDialog(v),
+    openSettings: (section) => void openSettings(section),
     imageUrl: (path) => imageUrls.get(path),
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),

@@ -192,3 +192,42 @@ test("Show in Visualiser from the model tree", async ({ page }) => {
   await expect(vis(page)).toBeVisible();
   await expect(vis(page).locator(".vis-status")).toHaveText("Shop App · Elements: 2 · Relationships: 1");
 });
+
+test("a size limit: too large graphs are counted, not drawn; draw anyway, change limits, reset", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("beam.visualiserLimits", JSON.stringify({ maxNodes: 10, maxEdges: 3000 })));
+  await loadSample(page);
+  await page.click("#pane-visualiser");
+  await vis(page).locator("select[name=mode]").selectOption("model");
+  await expect(vis(page).locator(".vis-too-large")).toContainText("Too large to draw: 13 elements and 9 relationships.");
+  await expect(vis(page).locator(".vis-too-large")).toContainText("The limit is 10 elements and 3,000 relationships");
+  await expect(nodes(page)).toHaveCount(0);
+  await page.screenshot({ path: `${SCREENS}/82-visualiser-too-large.png` });
+  await vis(page).getByRole("button", { name: "Draw Anyway" }).click();
+  await expect(nodes(page)).toHaveCount(13);
+  // Only for that graph: another layout is checked against the limit again.
+  await vis(page).locator("select[name=layout]").selectOption("radial");
+  await expect(vis(page).locator(".vis-too-large")).toBeVisible();
+
+  // The limit in Settings ▸ Visualiser.
+  await vis(page).getByRole("button", { name: "Change Limits…" }).click();
+  const settings = page.locator("dialog.settings-dialog");
+  await expect(settings.locator("input[name=maxNodes]")).toHaveValue("10");
+  await settings.locator("input[name=maxNodes]").fill("20");
+  await settings.locator("input[name=maxNodes]").press("Tab");
+  await settings.getByRole("button", { name: "Close" }).click();
+  await vis(page).locator("select[name=layout]").selectOption("force");
+  await expect(nodes(page)).toHaveCount(13);
+
+  // Reset: around the selection, depth 1, no filters.
+  await vis(page).locator("input[name=text]").fill("order");
+  await expect(vis(page).getByRole("button", { name: "Filter (1)" })).toBeVisible();
+  await vis(page).locator(".vis-canvas").click({ button: "right", position: { x: 5, y: 5 } });
+  await page.locator(".menu").getByRole("menuitem", { name: "Reset Visualiser" }).click();
+  await expect(vis(page).locator("select[name=mode]")).toHaveValue("selection");
+  await expect(vis(page).locator("input[name=depth]")).toHaveValue("1");
+  await expect(vis(page).getByRole("button", { name: "Filter", exact: true })).toBeVisible();
+  // Kept after a reload: the reset settings, and the limit.
+  await page.reload();
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("beam.visualiser")))!).mode).toBe("selection");
+});

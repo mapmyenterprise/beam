@@ -1411,3 +1411,21 @@
   3. Python file edits use `io.open(p, encoding='utf8', newline='')` to keep the line ends.
 - **Linked to:** archi-internals/visualiser.md ✔
 - **Tags:** #ui #dblclick #layout #python #crlf #tooling
+
+### 2026-10-15 — Visualiser froze the browser on a big whole-model graph
+- **Context:** Web UI, `crates/archimate-core/src/visualiser.rs`; reported by the user ("der Browser arbeitet und
+  reagiert nicht mehr")
+- **Symptom:** "Whole Model" (or depth "All") on a big model: the page stopped responding. Reopening the tab after a
+  reload hung again, because the settings (whole model) are remembered.
+- **Cause:** the force layout and the overlap removal compared every node with every other (O(n²) per step, up to 300
+  steps and 60 passes), the tests used the 13-element fixture only, and nothing bounded the size. Measured with a
+  synthetic model: 3,200 elements took 3.8 s native for the layout alone; WebAssembly (and above all a dev build)
+  and drawing thousands of SVG figures add a lot to that.
+- **Fix / rule:**
+  1. Layouts compare only nodes in neighbouring grid cells and run on a counted work budget (deterministic).
+  2. A size limit before layout (user setting, default 1,000 elements / 3,000 relationships) with Draw Anyway,
+     Change Limits… and Reset Visualiser; the counted size is shown.
+  3. Every feature whose cost grows with the model gets a test on a synthetic model of thousands of elements
+     (`synthetic(n)` in `tests/visualiser.rs`) and a measured limit, not just the small fixture.
+- **Linked to:** archi-internals/visualiser.md ✔, docs/DECISIONS.md ✔
+- **Tags:** #performance #ui #layout #limits

@@ -24,6 +24,8 @@ starts with one or two sentences saying what it is about.
   depth, or the whole model; filters by viewpoint, element and relationship types, text, property and specialization;
   force-directed, layered and radial layouts; drill down (Go Into, Back, Home), hide and pin nodes, presets (Settings ▸
   Visualiser, shareable as a file), export as image, and "Generate View" that stores the graph as a new view.
+  A size limit (Settings ▸ Visualiser, default 1,000 elements / 3,000 relationships) keeps the page responsive: bigger
+  graphs are counted, not drawn, with "Draw Anyway", "Change Limits…" and "Reset Visualiser".
 - jArchi scripts: `view.viewpoint` (read, set by id, `attr("viewpoint")`) and `view.isAllowedConceptForViewpoint()`,
   same results as real Archi.
 - Analysis tab: Archi's Navigator (Down/Up, pin) and a depth analysis (neighbours N1–N5 by direction, relationship

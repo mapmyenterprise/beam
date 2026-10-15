@@ -443,5 +443,17 @@
   "Value contains": "Wert enthält",
   "Visualiser": "Visualiser",
   "Walk through hidden elements": "Durch ausgeblendete Elemente hindurch",
-  "Whole Model": "Ganzes Modell"
+  "Whole Model": "Ganzes Modell",
+  "Back to the defaults: around the selection, depth 1, no filters": "Zurück zu den Standardwerten: um die Auswahl, Tiefe 1, keine Filter",
+  "Bigger graphs are counted but not drawn, so that the page stays responsive (in Chrome about one second per 1,000 elements). The visualiser then offers to draw anyway.": "Größere Graphen werden gezählt, aber nicht gezeichnet, damit die Seite bedienbar bleibt (in Chrome etwa eine Sekunde pro 1.000 Elemente). Der Visualiser bietet dann an, trotzdem zu zeichnen.",
+  "Change Limits…": "Grenzen ändern…",
+  "Draw Anyway": "Trotzdem zeichnen",
+  "Drawing {nodes} elements…": "Zeichne {nodes} Elemente…",
+  "Maximum elements": "Höchstens Elemente",
+  "Maximum relationships": "Höchstens Beziehungen",
+  "Reset Visualiser": "Visualiser zurücksetzen",
+  "Size limit": "Größengrenze",
+  "The limit is {nodes} elements and {edges} relationships, so that the page stays responsive. Choose a smaller depth, fewer element or relationship types, a viewpoint or a text filter, or start from one element.": "Die Grenze liegt bei {nodes} Elementen und {edges} Beziehungen, damit die Seite bedienbar bleibt. Wähle eine kleinere Tiefe, weniger Element- oder Beziehungstypen, einen Viewpoint oder einen Textfilter, oder starte von einem Element aus.",
+  "This can take a while and use a lot of memory": "Das kann eine Weile dauern und viel Speicher brauchen",
+  "Too large to draw: {nodes} elements and {edges} relationships.": "Zu groß zum Zeichnen: {nodes} Elemente und {edges} Beziehungen."
 }

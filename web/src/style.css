@@ -358,3 +358,6 @@ header #settings { padding: 2px 8px; }
 .vis-preset-list li { display: flex; gap: 6px; }
 .vis-preset-list li input { flex: 1; }
 .buttons-row { display: flex; gap: 6px; }
+.vis-too-large { max-width: 560px; padding: 24px; }
+.vis-too-large p { color: var(--muted); }
+.vis-too-large p strong { color: var(--text); }

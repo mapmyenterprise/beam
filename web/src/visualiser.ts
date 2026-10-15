@@ -61,6 +61,8 @@ interface Visual {
   nodes: VisNode[];
   edges: { id: string; kind: string; source: string; target: string }[];
   view: RenderView;
+  /** Over the size limit: nothing laid out or drawn. */
+  too_large: { nodes: number; edges: number } | null;
 }
 
 export interface VisualiserModel {
@@ -82,6 +84,7 @@ export interface VisualiserHost {
   /** A view was generated: refresh and open it. */
   viewCreated(id: string): void;
   exportImage(view: RenderView): void;
+  openSettings(section: string): void;
   imageUrl(path: string): string | undefined;
   elementTypes: { kind: string; folder: string }[];
   relationshipTypes: string[];
@@ -111,6 +114,20 @@ function write(key: string, value: unknown) {
 }
 
 const cleanSettings = (s: Partial<VisSettings>): VisSettings => ({ ...VIS_DEFAULTS, ...s });
+
+/**
+ * Size limit: above it the graph is counted but not laid out or drawn. Measured in Chromium
+ * (release build): about 1 s for 800 elements, 3 s for 3,200; drawing the SVG takes most of it.
+ */
+export interface VisLimits {
+  maxNodes: number;
+  maxEdges: number;
+}
+export const LIMIT_DEFAULTS: VisLimits = { maxNodes: 1000, maxEdges: 3000 };
+const LIMITS_KEY = "beam.visualiserLimits";
+let limits: VisLimits = { ...LIMIT_DEFAULTS, ...read<Partial<VisLimits>>(LIMITS_KEY, {}) };
+/** The query the user chose to draw although it is over the limit. */
+let drawAnyway: string | null = null;
 
 let s: VisSettings = cleanSettings(read<Partial<VisSettings>>(SETTINGS_KEY, {}));
 let presetMemory: VisPreset[] | null = null;
@@ -182,7 +199,31 @@ function query() {
     hidden: [...hidden],
     layout: s.layout,
     fixed: [...fixed].map(([id, p]) => ({ id, x: p.x, y: p.y })),
+    max_nodes: limits.maxNodes,
+    max_edges: limits.maxEdges,
   };
+}
+
+/** The query as sent: without limits if the user chose "Draw Anyway" for exactly this one. */
+function limitedQuery() {
+  const q = query();
+  const key = JSON.stringify({ ...q, max_nodes: 0, max_edges: 0 });
+  return key === drawAnyway ? { ...q, max_nodes: 0, max_edges: 0 } : q;
+}
+
+/** Back to the defaults: settings, hidden and pinned nodes, the way back (presets stay). */
+export function resetVisualiserSettings() {
+  s = { ...VIS_DEFAULTS };
+  saveSettings();
+  hidden.clear();
+  fixed.clear();
+  back.length = 0;
+  drawAnyway = null;
+  selected = null;
+  zoom = 1;
+  focus = home = host?.inspected() ?? null;
+  if (root) root.replaceChildren();
+  renderVisualiser();
 }
 
 /** How many filters narrow the graph (shown on the Filter button). */
@@ -564,7 +605,8 @@ function drawGraph() {
     statusLine.replaceChildren();
     return;
   }
-  result = model.visualise(query()) as Visual;
+  result = model.visualise(limitedQuery()) as Visual;
+  if (result.too_large) return tooLarge(canvas, statusLine, result.too_large);
   if (s.mode === "selection" && result.nodes.length === 0) {
     canvas.replaceChildren(el("p", { className: "hint" }, t("Nothing to show: the selected concept is not an element, or the filters hide it.")));
     statusLine.replaceChildren();
@@ -572,8 +614,8 @@ function drawGraph() {
   }
   // Pinned positions follow what the core placed (it keeps them inside the drawing).
   for (const v of result.view.nodes) if (fixed.has(v.id)) fixed.set(v.id, { x: v.x, y: v.y });
-  const ids = new Set(result.nodes.map((v) => v.id));
-  if (selected && !ids.has(selected) && !result.edges.some((e) => e.id === selected)) selected = null;
+  const ids = new Set([...result.nodes.map((v) => v.id), ...result.edges.map((e) => e.id)]);
+  if (selected && !ids.has(selected)) selected = null;
   const svg = renderSvg(result.view, {
     imageUrl: host.imageUrl,
     selected: new Set(selected ? [selected] : []),
@@ -584,9 +626,11 @@ function drawGraph() {
   svg.querySelectorAll(".handle, .bend, .bend-new, .conn-end").forEach((e) => e.remove());
   // Centre and pinned nodes are marked.
   const NS = "http://www.w3.org/2000/svg";
+  const drawn = new Map(result.view.nodes.map((r) => [r.id, r]));
+  const figures = new Map([...svg.querySelectorAll<SVGGElement>("g.node[data-id]")].map((g) => [g.dataset.id!, g]));
   for (const v of result.nodes) {
-    const n = result.view.nodes.find((r) => r.id === v.id)!;
-    const g = svg.querySelector<SVGGElement>(`g.node[data-id="${CSS.escape(v.id)}"]`);
+    const n = drawn.get(v.id)!;
+    const g = figures.get(v.id);
     g?.classList.toggle("vis-start", v.depth === 0 && s.mode === "selection");
     if (v.depth === 0 && s.mode === "selection") {
       const o = 4 / zoom;
@@ -630,6 +674,33 @@ function drawGraph() {
     parts.push(" · ", b);
   }
   statusLine.replaceChildren(...parts);
+}
+
+/** Over the limit: say how big, and offer the ways out. */
+function tooLarge(canvas: HTMLElement, statusLine: HTMLElement, size: { nodes: number; edges: number }) {
+  result = null;
+  const anyway = button(t("Draw Anyway"), t("This can take a while and use a lot of memory"), "draw-anyway");
+  anyway.addEventListener("click", () => {
+    drawAnyway = JSON.stringify({ ...query(), max_nodes: 0, max_edges: 0 });
+    canvas.replaceChildren(el("p", { className: "hint" }, t("Drawing {nodes} elements…", { nodes: size.nodes.toLocaleString() })));
+    // Let the message show before the page is busy.
+    setTimeout(drawGraph, 30);
+  });
+  const limitsBtn = button(t("Change Limits…"), "", "change-limits");
+  limitsBtn.addEventListener("click", () => host!.openSettings("visualiser"));
+  const reset = button(t("Reset Visualiser"), t("Back to the defaults: around the selection, depth 1, no filters"), "reset");
+  reset.addEventListener("click", resetVisualiserSettings);
+  const what = t("Too large to draw: {nodes} elements and {edges} relationships.", { nodes: size.nodes.toLocaleString(), edges: size.edges.toLocaleString() });
+  canvas.replaceChildren(
+    el(
+      "div",
+      { className: "vis-too-large" },
+      el("p", {}, el("strong", {}, what)),
+      para(t("The limit is {nodes} elements and {edges} relationships, so that the page stays responsive. Choose a smaller depth, fewer element or relationship types, a viewpoint or a text filter, or start from one element.", { nodes: limits.maxNodes.toLocaleString(), edges: limits.maxEdges.toLocaleString() })),
+      el("div", { className: "buttons-row" }, reset, limitsBtn, anyway),
+    ),
+  );
+  statusLine.replaceChildren(what);
 }
 
 function setZoom(z: number) {
@@ -712,6 +783,8 @@ function backgroundMenu(ev: MouseEvent) {
     "-",
     { label: t("Generate View…"), action: () => void generateView(), disabled: !result?.nodes.length },
     { label: t("Export Image…"), action: () => result && host!.exportImage(result.view), disabled: !result?.nodes.length },
+    "-",
+    { label: t("Reset Visualiser"), action: resetVisualiserSettings },
   ]);
 }
 
@@ -807,7 +880,7 @@ async function generateView() {
   ], "vis-generate-dialog");
   if (ok !== "ok") return;
   try {
-    const id = model.generateView(query(), name.value.trim(), vp.value);
+    const id = model.generateView(limitedQuery(), name.value.trim(), vp.value);
     host.viewCreated(id);
   } catch (e) {
     await showError(t("Generate View"), e);
@@ -816,10 +889,36 @@ async function generateView() {
 
 // ── Settings ▸ Visualiser ──
 
-export function renderPresetEditor(rootEl: HTMLElement) {
+export function renderVisualiserSettings(rootEl: HTMLElement) {
   const draw = () => {
     const presets = loadPresets();
-    rootEl.replaceChildren(para(t("A preset keeps the visualiser's depth, direction, layout and filters under a name. Save one from the visualiser's filter panel. Presets are kept in this browser.")));
+    const limit = (name: keyof VisLimits, text: string) => {
+      const input = el("input", { type: "number", name, min: "10", step: "100", value: String(limits[name]) });
+      input.addEventListener("change", () => {
+        const v = Math.floor(Number(input.value));
+        limits = { ...limits, [name]: Number.isFinite(v) && v >= 10 ? v : LIMIT_DEFAULTS[name] };
+        input.value = String(limits[name]);
+        write(LIMITS_KEY, limits);
+        drawAnyway = null;
+      });
+      return field(text, input);
+    };
+    const reset = button(t("Reset Visualiser"), t("Back to the defaults: around the selection, depth 1, no filters"), "reset-visualiser");
+    reset.addEventListener("click", () => {
+      resetVisualiserSettings();
+      limits = { ...LIMIT_DEFAULTS };
+      write(LIMITS_KEY, limits);
+      draw();
+    });
+    rootEl.replaceChildren(
+      el("h4", {}, t("Size limit")),
+      para(t("Bigger graphs are counted but not drawn, so that the page stays responsive (in Chrome about one second per 1,000 elements). The visualiser then offers to draw anyway.")),
+      limit("maxNodes", t("Maximum elements")),
+      limit("maxEdges", t("Maximum relationships")),
+      el("div", { className: "buttons-row" }, reset),
+      el("h4", {}, t("Presets")),
+    );
+    rootEl.append(para(t("A preset keeps the visualiser's depth, direction, layout and filters under a name. Save one from the visualiser's filter panel. Presets are kept in this browser.")));
     const list = el("ul", { className: "vis-preset-list" });
     presets.forEach((p, i) => {
       const name = el("input", { value: p.name, name: `preset-${i}` });

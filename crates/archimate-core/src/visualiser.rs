@@ -74,6 +74,11 @@ pub struct VisualQuery {
     pub hidden: Vec<String>,
     pub layout: Layout,
     pub fixed: Vec<Fixed>,
+    /// Above this many elements or relationships nothing is laid out or drawn (0 = no limit):
+    /// layout and drawing grow with the size, and a browser page that draws tens of thousands of
+    /// figures stops responding.
+    pub max_nodes: usize,
+    pub max_edges: usize,
 }
 
 impl Default for VisualQuery {
@@ -93,6 +98,8 @@ impl Default for VisualQuery {
             hidden: Vec::new(),
             layout: Layout::Force,
             fixed: Vec::new(),
+            max_nodes: 0,
+            max_edges: 0,
         }
     }
 }
@@ -124,6 +131,19 @@ pub struct Visual {
     /// The graph as a view: diagram object ids are the element ids, connection ids the
     /// relationship ids.
     pub view: RenderView,
+    /// Set when the graph is over the limit: its size; `nodes`, `edges` and `view` are then empty.
+    pub too_large: Option<Size>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Size {
+    pub nodes: usize,
+    pub edges: usize,
+}
+
+fn over_limit(g: &Graph, q: &VisualQuery) -> Option<Size> {
+    let size = Size { nodes: g.nodes.len(), edges: g.edges.len() };
+    ((q.max_nodes > 0 && size.nodes > q.max_nodes) || (q.max_edges > 0 && size.edges > q.max_edges)).then_some(size)
 }
 
 struct Graph {
@@ -257,6 +277,10 @@ const GAP_X: f64 = 70.0;
 const GAP_Y: f64 = 60.0;
 const MARGIN: f64 = 24.0;
 const GRID: f64 = 12.0;
+/// Work budget of the force layout: node pairs looked at over all iterations.
+const FORCE_WORK: f64 = 8.0e6;
+/// Work budget of pushing overlapping boxes apart: node pairs looked at over all passes.
+const SEPARATE_WORK: usize = 6_000_000;
 
 /// Band order of the layered layout (Archi `FolderType` literals), top to bottom.
 const BANDS: [&str; 7] = ["motivation", "strategy", "business", "application", "technology", "implementation_migration", "other"];
@@ -465,14 +489,27 @@ fn force(g: &Graph, adj: &[Vec<usize>], whole_model: bool, pinned: &[Option<(f64
         return pos;
     }
     let k = 190.0f64;
-    let iterations = ((3.0e7 / (n * n) as f64) as usize).clamp(40, 300);
-    let mut temp = k;
-    let cool = temp / iterations as f64;
     let edges: Vec<(usize, usize)> = adj.iter().enumerate().flat_map(|(a, js)| js.iter().filter(move |&&b| a < b).map(move |&b| (a, b))).collect();
-    for _ in 0..iterations {
+    // Gravity weakens for big graphs: they need more room, and a dense blob costs more pairs.
+    let gravity = 0.02 * (200.0 / n as f64).min(1.0).sqrt();
+    // At most 300 steps and a fixed amount of work, counted (not timed, so the result stays
+    // deterministic): the temperature falls with whichever is further used up, so big graphs get
+    // fewer, larger steps.
+    let mut work = 0.0f64;
+    for it in 0..300 {
+        let progress = (it as f64 / 300.0).max(work / FORCE_WORK);
+        if progress >= 1.0 {
+            break;
+        }
+        let temp = k * (1.0 - progress).max(0.01);
         let mut disp = vec![(0.0f64, 0.0f64); n];
-        for a in 0..n {
-            for b in (a + 1)..n {
+        // Repulsion only between nodes closer than 2k (grid cells): linear instead of quadratic
+        // in the number of nodes; further apart it is weak anyway, and gravity holds parts together.
+        let near = near_pairs(&pos, 2.0 * k);
+        // Building the grid costs about ten lookups per node.
+        work += (near.len() + edges.len() + 10 * n) as f64;
+        for (a, b) in near {
+            {
                 let (mut dx, mut dy) = (pos[a].0 - pos[b].0, pos[a].1 - pos[b].1);
                 if dx == 0.0 && dy == 0.0 {
                     // Same spot: separate in a fixed direction (deterministic).
@@ -501,8 +538,8 @@ fn force(g: &Graph, adj: &[Vec<usize>], whole_model: bool, pinned: &[Option<(f64
                 continue;
             }
             // A little gravity keeps unconnected parts near.
-            disp[i].0 -= pos[i].0 * 0.02;
-            disp[i].1 -= pos[i].1 * 0.02;
+            disp[i].0 -= pos[i].0 * gravity;
+            disp[i].1 -= pos[i].1 * gravity;
             if lines.is_some() {
                 disp[i].1 = 0.0;
             }
@@ -513,22 +550,53 @@ fn force(g: &Graph, adj: &[Vec<usize>], whole_model: bool, pinned: &[Option<(f64
                 pos[i].1 += disp[i].1 * m;
             }
         }
-        temp = (temp - cool).max(1.0);
     }
     pos
 }
 
+/// Pairs `(a, b)`, `a < b`, of points in the same or a neighbouring grid cell of size `cell`
+/// (every pair closer than `cell` on both axes is among them). In index order, so layouts stay
+/// deterministic.
+fn near_pairs(pos: &[(f64, f64)], cell: f64) -> Vec<(usize, usize)> {
+    let key = |p: &(f64, f64)| ((p.0 / cell).floor() as i64, (p.1 / cell).floor() as i64);
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, p) in pos.iter().enumerate() {
+        grid.entry(key(p)).or_default().push(i);
+    }
+    let mut pairs = Vec::new();
+    for (a, p) in pos.iter().enumerate() {
+        let (cx, cy) = key(p);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(cell) = grid.get(&(cx + dx, cy + dy)) {
+                    pairs.extend(cell.iter().filter(|&&b| b > a).map(|&b| (a, b)));
+                }
+            }
+        }
+    }
+    pairs
+}
+
 /// Push overlapping boxes apart (pinned ones stay), along the axis that needs less movement.
 fn separate(g: &Graph, pos: &mut Centres, pinned: &[Option<(f64, f64)>]) {
-    let n = g.nodes.len();
     let half: Vec<(f64, f64)> = g.nodes.iter().map(|v| {
         let (w, h) = size_of(&v.kind);
         ((w + GAP_X / 2.0) / 2.0, (h + GAP_Y / 2.0) / 2.0)
     }).collect();
+    // Boxes can only overlap within one grid cell of each other.
+    let cell = half.iter().fold(1.0f64, |m, h| m.max(2.0 * h.0).max(2.0 * h.1));
+    // Also on a work budget: in a very dense graph some overlap may remain rather than the page
+    // hanging.
+    let mut work = 0usize;
     for _ in 0..60 {
         let mut moved = false;
-        for a in 0..n {
-            for b in (a + 1)..n {
+        let near = near_pairs(pos, cell);
+        work += near.len();
+        if work > SEPARATE_WORK {
+            break;
+        }
+        for (a, b) in near {
+            {
                 let ox = half[a].0 + half[b].0 - (pos[a].0 - pos[b].0).abs();
                 let oy = half[a].1 + half[b].1 - (pos[a].1 - pos[b].1).abs();
                 if ox <= 0.0 || oy <= 0.0 {
@@ -665,10 +733,14 @@ fn diagram(model: &Model, g: &Graph, at: &[(i32, i32)], id: &str, name: &str, vi
 /// The graph for a query, laid out and drawn.
 pub fn visualise(model: &Model, q: &VisualQuery) -> Visual {
     let mut g = build_graph(model, q);
+    if let Some(size) = over_limit(&g, q) {
+        let view = render_view(model, &Diagram { common: Common { id: "visualiser".into(), ..Default::default() }, viewpoint: None, children: Vec::new() });
+        return Visual { nodes: Vec::new(), edges: Vec::new(), view, too_large: Some(size) };
+    }
     let at = place(&mut g, q);
     let d = diagram(model, &g, &at, "visualiser", "Visualiser", &q.viewpoint, |id| id.to_string());
     let view = render_view(model, &d);
-    Visual { nodes: g.nodes, edges: g.edges, view }
+    Visual { nodes: g.nodes, edges: g.edges, view, too_large: None }
 }
 
 /// A new view showing what the visualiser shows (Archi's Generate View, with the visualiser's

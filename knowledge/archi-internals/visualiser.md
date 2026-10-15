@@ -86,4 +86,16 @@ selected element. Then connections to connections. One command ("Generate View")
   Migration, Other; a Junction stays in Other, its Archi folder) and orders a row by connected
   groups laid out from one end (Cuthill–McKee), so a chain inside a layer never has a line through
   a figure. Pinned nodes keep their place in every layout.
-- Tests: `crates/archimate-core/tests/visualiser.rs`, `web/e2e/visualiser.spec.ts`.
+- **Size and time.** Building the graph is linear (cheap even for big models). Layout and
+  drawing are not: the first version compared every node with every other (force layout and
+  overlap removal) and froze the browser on a big whole-model graph. Now both look only at
+  nodes in neighbouring grid cells, and the force layout and overlap removal run on a fixed
+  *work* budget (node pairs counted, not time measured, so the result stays deterministic).
+  Measured: core about 0.5 s for 3,200 elements (native release); in Chromium about 1 s for
+  800 elements and 3 s for 3,200, mostly drawing the SVG. A **size limit** (Settings ▸
+  Visualiser, default 1,000 elements and 3,000 relationships; `max_nodes`/`max_edges` in the
+  query) stops before layout: the result only carries the size (`too_large`), and the tab offers
+  "Reset Visualiser", "Change Limits…" and "Draw Anyway" (for exactly that graph).
+- Tests: `crates/archimate-core/tests/visualiser.rs` (with a synthetic model of any size and an
+  ignored `timing` test: `cargo test --release --test visualiser timing -- --ignored --nocapture`),
+  `web/e2e/visualiser.spec.ts`.

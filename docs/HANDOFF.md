@@ -9,7 +9,7 @@ Last updated 2026-10-15. Start a new session by reading this file, then
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (99 Playwright tests).
+  (100 Playwright tests).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -109,7 +109,9 @@ Log of what was done in this run (newest last):
     layered / radial layouts, Go Into / Back / Home, hide and pin nodes, presets (Settings ▸ Visualiser,
     preset files `beamFormat` 1), export image, Generate View (one undo step; Archi loads the result with
     the same bounds, probe `tests/probe-generated-view.ajs`). Core `visualiser.rs` (graph + deterministic
-    layouts, drawn as a `Diagram` outside the model), UI `web/src/visualiser.ts`.
+    layouts, drawn as a `Diagram` outside the model), UI `web/src/visualiser.ts`. After the user froze
+    the browser with a big whole-model graph: grid-based layouts on a work budget and a size limit
+    (default 1,000 elements / 3,000 relationships) with Draw Anyway / Change Limits / Reset Visualiser.
 
 ## Agreed order
 

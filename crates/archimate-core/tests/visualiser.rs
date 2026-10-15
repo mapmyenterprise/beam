@@ -287,3 +287,83 @@ fn layers_keep_a_chain_in_order_in_the_whole_model() {
         }
     }
 }
+
+/// A synthetic model: `n` elements of all types, about two relationships per element, mostly
+/// between near neighbours (a model has structure) plus some long links.
+fn synthetic(n: usize) -> Model {
+    use archimate_core::edit::{empty_model, IdGen};
+    use archimate_core::{Common, Element, Item, Relationship};
+    let mut ids = IdGen::new(1);
+    let mut m = empty_model(&mut ids, Some("Synthetic"));
+    let kinds: Vec<_> = archimate_core::catalog::element_types().filter(|t| t.kind != "Junction").collect();
+    let mut seed = 12345u64;
+    let mut rnd = move |k: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 33) as usize) % k
+    };
+    let mut elems = Vec::new();
+    for i in 0..n {
+        let t = kinds[i % kinds.len()];
+        let id = format!("e{i}");
+        let folder = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some(t.folder)).unwrap();
+        folder.items.push(Item::Element(Element { common: Common { id: id.clone(), name: Some(format!("Element {i}")), ..Default::default() }, kind: t.kind.to_string() }));
+        elems.push(id);
+    }
+    let rels = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some("relations")).unwrap();
+    for i in 0..n * 2 {
+        let a = rnd(n);
+        let b = if i % 5 == 0 { rnd(n) } else { (a + 1 + rnd(8)) % n };
+        rels.items.push(Item::Relationship(Relationship {
+            common: Common { id: format!("r{i}"), ..Default::default() },
+            kind: "AssociationRelationship".into(),
+            source: elems[a].clone(),
+            target: elems[b].clone(),
+        }));
+    }
+    m
+}
+
+#[test]
+fn over_the_limit_nothing_is_laid_out() {
+    let m = synthetic(3000);
+    let t = std::time::Instant::now();
+    let v = visualise(&m, &VisualQuery { max_nodes: 1000, max_edges: 3000, ..Default::default() });
+    let size = v.too_large.expect("over the limit");
+    assert_eq!((size.nodes, size.edges), (3000, 6000));
+    assert!(v.nodes.is_empty() && v.view.nodes.is_empty());
+    // Counting is linear: fast even in a debug build.
+    assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
+    // The relationship limit alone.
+    assert!(visualise(&m, &VisualQuery { max_edges: 100, ..from(&m, "Element 7", 6) }).too_large.is_some());
+    // Within the limit as usual.
+    let small = visualise(&m, &VisualQuery { max_nodes: 1000, max_edges: 3000, ..from(&m, "Element 7", 1) });
+    assert!(small.too_large.is_none() && !small.nodes.is_empty());
+}
+
+/// Big graphs are laid out on a work budget, so the time stays bounded (and the result
+/// deterministic).
+#[test]
+fn big_graphs_stay_deterministic() {
+    let m = synthetic(1500);
+    for layout in [Layout::Force, Layout::Layers] {
+        let q = VisualQuery { layout, ..Default::default() };
+        assert_eq!(boxes(&visualise(&m, &q)), boxes(&visualise(&m, &q)), "{layout:?}");
+    }
+}
+
+/// Timings for the size limit (run with `cargo test --release --test visualiser timing -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn timing() {
+    for n in [100, 200, 400, 800, 1600, 3200] {
+        let m = synthetic(n);
+        if let Ok(dir) = std::env::var("VISUALISER_DUMP") {
+            std::fs::write(format!("{dir}/synthetic-{n}.archimate"), to_archimate_xml(&m)).unwrap();
+        }
+        for layout in [Layout::Force, Layout::Layers, Layout::Radial] {
+            let t = std::time::Instant::now();
+            let v = visualise(&m, &VisualQuery { layout, ..Default::default() });
+            println!("n={n:5} edges={:5} {layout:?}: {:?}", v.edges.len(), t.elapsed());
+        }
+    }
+}
