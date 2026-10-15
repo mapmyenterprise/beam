@@ -28,6 +28,13 @@ starts with one or two sentences saying what it is about.
   with view thumbnails; new ids like Archi.
 - Connections that end on or start from other connections (associations to and from relationships, notes attached to
   relationships) are drawn exactly as Archi computes them, and can be created and reconnected on the canvas.
+- CSV and Excel export with export profiles: Archi's three CSV files (still byte-identical) or Beam's extra tables
+  (views, view objects, view connections, folders, more columns), as one ZIP, separate files, into a folder, or as an
+  Excel workbook; the whole model or a folder, view, concept or the selection on a view. Settings ▸ Export chooses
+  tables, columns, their order and header texts; profiles can be shared as a file. CSV encoding also as real
+  Windows-1252 (ANSI).
+- Settings dialog (⚙ in the header, "Settings…" in every context menu): language, canvas grid and snapping, export
+  profiles.
 - Several straight connections between the same two figures fan out like in Archi (Draw2d FanRouter).
 - Validator like Archi's: errors, warnings and advice from the same eight checks, with explanations and "Reveal Object".
 - Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):

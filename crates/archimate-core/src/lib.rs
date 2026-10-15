@@ -19,10 +19,12 @@ pub mod query;
 pub mod rules;
 pub mod script;
 pub mod snap;
+pub mod tables;
 pub mod template;
 pub mod view;
 pub mod validator;
 pub mod viewpoints;
+pub mod xlsx;
 pub mod xml;
 
 mod io;

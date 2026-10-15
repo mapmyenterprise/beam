@@ -294,3 +294,36 @@ header button, header .button, .toolbar button, #bottom-tabs button { white-spac
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The tool hint shortens rather than wrapping the toolbar, so the canvas never jumps. */
 .toolbar #hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Table export (CSV, Excel) and Settings. */
+.app-dialog [hidden] { display: none !important; }
+.app-dialog p.note { font-size: 12px; margin: 6px 0; }
+.app-dialog fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 10px 0; padding: 4px 10px 6px; }
+.app-dialog legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
+.table-export-dialog p.summary { font-size: 12px; max-width: 52ch; }
+.table-export-dialog label.opt.row button.link { min-width: 0; margin-left: 4px; }
+.settings-dialog { width: min(820px, calc(100vw - 32px)); max-width: none; }
+.settings-main { display: flex; gap: 16px; min-height: 360px; max-height: calc(100vh - 160px); }
+.settings-main nav { display: flex; flex-direction: column; gap: 2px; min-width: 120px; border-right: 1px solid var(--border); padding-right: 12px; }
+.settings-main nav button { border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 4px; }
+.settings-main nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.settings-body { flex: 1; min-width: 0; overflow: auto; padding-right: 4px; }
+.settings-body .profile-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.settings-body h4 { margin: 12px 0 4px; font-size: 13px; }
+.table-choice { border: 1px solid var(--border); border-radius: 6px; margin: 4px 0; }
+.table-choice > summary { display: flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: pointer; }
+.table-choice > summary code { color: var(--muted); font-size: 11px; }
+.table-choice > summary button { margin-left: 0; padding: 0 6px; }
+.table-choice > summary button:first-of-type { margin-left: auto; }
+.table-choice .columns { padding: 2px 8px 8px 28px; }
+.table-choice .column { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.table-choice .column .col-name { width: 150px; }
+.table-choice .column .col-name small { color: var(--accent); font-size: 10px; }
+.table-choice .column input:not([type]) { flex: 1; min-width: 0; }
+.table-choice .column button { padding: 0 6px; }
+header #settings { padding: 2px 8px; }
+@media (max-width: 640px) {
+  .settings-main { flex-direction: column; }
+  .settings-main nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 6px; }
+  .table-choice .column .col-name { width: 110px; }
+}

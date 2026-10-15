@@ -10,6 +10,8 @@ import { dialog, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
+import { addSettingsSection, openSettings } from "./settings";
+import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 
@@ -1244,6 +1246,7 @@ function commonEntries(): MenuEntry[] {
     { label: t("Import"), submenu: fileEntries(importCommands) },
     { label: t("Export"), submenu: fileEntries(exportCommands) },
     "-",
+    { label: t("Settings…"), action: () => void openSettings() },
     { label: t("About Beam"), action: () => void showAbout() },
   ];
 }
@@ -1261,6 +1264,86 @@ function showAbout() {
     [{ label: t("Close"), value: "close", primary: true }],
     "about",
   );
+}
+
+// ── table export (CSV, Excel) and Settings ──
+
+const tableHost: TableExportHost = {
+  model: () => model,
+  open: (m, name) => (mayReplace() ? openModel(m, name) : m.free()),
+  refresh: () => {
+    refresh();
+    updateButtons();
+  },
+  download,
+  fileName: () => fileName,
+  scopes: tableScopes,
+  openSettings,
+  status: (text) => (status.textContent = text),
+};
+
+/** Export scopes from the canvas: the open view, and the concepts selected on it. */
+function tableScopes(): ScopeChoice[] {
+  if (!model || !viewId || !view) return [];
+  const out: ScopeChoice[] = [{ label: t("Current view: {name}", { name: view.name || viewId }), items: [viewId] }];
+  const concepts = new Set<string>();
+  for (const id of selection) {
+    const n = view.nodes.find((x) => x.id === id);
+    if (n?.element_id) concepts.add(n.element_id);
+    const c = view.connections.find((x) => x.id === id);
+    if (c?.relationship_id) concepts.add(c.relationship_id);
+  }
+  if (concepts.size) out.push({ label: t("Selected on the view ({count})", { count: concepts.size }), items: [...concepts] });
+  return out;
+}
+
+/** "Export to CSV / Excel" for a model tree item (the model itself: the whole model). */
+function exportEntries(id: string, kind: string, name: string): MenuEntry[] {
+  const scope = kind === "model" ? undefined : { label: t("Only '{name}' ({kind})", { name, kind: kind === "folder" ? t("folder") : kind === "view" ? t("view") : t("concept") }), items: [id] };
+  return [
+    { label: t("Export to CSV…"), action: () => void exportTablesDialog(tableHost, "csv", scope) },
+    { label: t("Export to Excel…"), action: () => void exportTablesDialog(tableHost, "xlsx", scope) },
+  ];
+}
+
+function registerSettings() {
+  addSettingsSection({
+    id: "general",
+    label: t("General"),
+    render: (root) => {
+      const picker = document.createElement("select");
+      picker.name = "language";
+      for (const [code, name] of Object.entries(LANGUAGES)) picker.add(new Option(name, code, false, code === lang));
+      picker.addEventListener("change", () => setLanguage(picker.value));
+      const row = document.createElement("label");
+      row.className = "opt row";
+      row.append(Object.assign(document.createElement("span"), { textContent: t("Language") }), picker);
+      root.append(row, Object.assign(document.createElement("p"), { className: "note", textContent: t("Changing the language reloads the page; the open model stays only if it is saved.") }));
+    },
+  });
+  addSettingsSection({
+    id: "canvas",
+    label: t("Canvas"),
+    render: (root) => {
+      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing") => {
+        const l = document.createElement("label");
+        l.className = "opt";
+        const i = Object.assign(document.createElement("input"), { type: "checkbox", name: key, checked: canvasSettings[key] });
+        i.addEventListener("change", () => setCanvasSettings({ [key]: i.checked }));
+        l.append(i, ` ${text}`);
+        return l;
+      };
+      const size = document.createElement("select");
+      size.name = "gridSize";
+      for (const g of [4, 6, 8, 10, 12, 16, 20, 24, 32]) size.add(new Option(String(g), String(g), false, g === canvasSettings.gridSize));
+      size.addEventListener("change", () => setCanvasSettings({ gridSize: Number(size.value) }));
+      const row = document.createElement("label");
+      row.className = "opt row";
+      row.append(Object.assign(document.createElement("span"), { textContent: t("Grid Size") }), size);
+      root.append(box(t("Show Grid"), "gridVisible"), box(t("Snap to Grid"), "snapToGrid"), box(t("Snap to Alignment Guides"), "guides"), box(t("Snap to Equal Spacing"), "spacing"), row);
+    },
+  });
+  addSettingsSection({ id: "export", label: t("Export"), render: renderProfileEditor });
 }
 
 /** Right-click anywhere else in the app: what fits the spot, then the main functions. */
@@ -1361,7 +1444,8 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   inspect(id);
   const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
   if (kind === "folder") {
-    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, name.replace(/ (d+)$/, "")), "-", ...commonEntries()]);
+    const folderName = name.replace(/ \(\d+\)$/, "");
+    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName), "-", ...exportEntries(id, kind, folderName), "-", ...commonEntries()]);
     return;
   }
   showMenu(ev.clientX, ev.clientY, null, [
@@ -1371,6 +1455,8 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     { label: t("Properties"), action: focusInspector },
     ...(isConcept ? [{ label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) }] : []),
     ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    "-",
+    ...exportEntries(id, kind, name),
     "-",
     ...commonEntries(),
   ]);
@@ -2243,20 +2329,13 @@ async function main() {
   $("import-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(importCommands)));
   $("export-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(exportCommands)));
   $("new-model").addEventListener("click", newModel);
-  registerExchange(
-    {
-      model: () => model,
-      open: (m, name) => (mayReplace() ? openModel(m, name) : m.free()),
-      refresh: () => {
-        refresh();
-        updateButtons();
-      },
-      download,
-      fileName: () => fileName,
-    },
-    importCommands,
-    exportCommands,
+  $("settings").addEventListener("click", () => void openSettings());
+  registerExchange(tableHost, importCommands, exportCommands);
+  exportCommands.unshift(
+    { label: t("Model to CSV…"), needsModel: true, run: () => void exportTablesDialog(tableHost, "csv") },
+    { label: t("Model to Excel…"), needsModel: true, run: () => void exportTablesDialog(tableHost, "xlsx") },
   );
+  registerSettings();
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml) => {

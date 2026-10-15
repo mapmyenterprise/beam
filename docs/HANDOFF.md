@@ -1,6 +1,6 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-14, end of a long session. Start a new session by reading this file, then
+Last updated 2026-10-15. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` and `docs/DECISIONS.md`.
 
 ## State of the repository
@@ -9,7 +9,7 @@ Last updated 2026-10-14, end of a long session. Start a new session by reading t
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (78 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+  (94 Playwright tests).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -22,7 +22,8 @@ Backlog items 1–18, 26 are done. In short:
   connections, folders and views from the tree ("New ▸"), drag to move in the tree, delete
   view/folder, properties, documentation, appearance, specialization images, undo/redo.
 - **Files**: `.archimate` plain XML and Archi's ZIP archive with images; CSV export/import
-  (byte-identical), Open Exchange export/import (byte-identical), model merge (Archi's Model
+  (byte-identical) plus a configurable table export (CSV, ZIP, folder, Excel; export profiles in
+  Settings), Open Exchange export/import (byte-identical), model merge (Archi's Model
   Importer), view export PNG/JPEG/SVG/PDF.
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
@@ -91,6 +92,14 @@ Log of what was done in this run (newest last):
     connection. Archi nests connections that start on connections; Beam keeps them flat in the owning
     figure's list (`io.rs`, `connection_owner` in `edit.rs`). Oracle `conn-from-conn.archimate`; all
     edits reproduce Archi's XML. Copy/paste of such connections is still skipped.
+15. **Table export (41, 2026-10-15, asked for by the user)**: `tables.rs` is the relational view of
+    the model (Archi's three tables + views, view_objects, view_connections, folders, extra columns);
+    `csv::export_csv` now runs on it and is still byte-identical to Archi. `xlsx.rs` writes Excel
+    without a library (checked with openpyxl). UI: `web/src/table-export.ts` (export dialog: profile,
+    scope = whole model / tree item / current view / selection on the view, ZIP / separate files /
+    folder via `showDirectoryPicker`), `web/src/settings.ts` (Settings dialog: General, Canvas,
+    Export profile editor; profile files with `beamFormat` 1). Tree context menu "Export to CSV/Excel…".
+    SQL (28) can build on `tables.rs`.
 
 ## Agreed order
 

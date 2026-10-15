@@ -308,34 +308,70 @@ impl ArchiModel {
         Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(29)) })
     }
 
-    /// Archi's CSV export: `[{ name, content }]` for elements, relations, properties.
-    /// `opts`: `{ delimiter: "," | ";" | "\t", prefix, bom, strip_newlines, excel_compatible }`.
-    #[wasm_bindgen(js_name = exportCsv)]
-    pub fn export_csv(&self, opts: JsValue) -> Result<JsValue, JsError> {
+    /// Table export (Archi's CSV and Beam's tables, CSV or Excel): `[{ name, data: Uint8Array }]`.
+    /// `request`: `{ tables: [{ table, columns?, headers? }], scope: { items, related },
+    /// format: "csv" | "csv-zip" | "xlsx", csv: { delimiter, prefix, encoding: "UTF-8" |
+    /// "UTF-8 BOM" | "Windows-1252", strip_newlines, excel_compatible } }`. "csv" gives one file
+    /// per table; "csv-zip" and "xlsx" one file (`tables.zip`, `tables.xlsx`).
+    #[wasm_bindgen(js_name = exportTables)]
+    pub fn export_tables(&self, request: JsValue) -> Result<JsValue, JsError> {
+        use archimate_core::tables::{self, Scope, TableSpec};
         #[derive(Deserialize, Default)]
         #[serde(default)]
-        struct Opts {
+        struct Csv {
             delimiter: Option<String>,
             prefix: String,
-            bom: bool,
+            encoding: String,
             strip_newlines: bool,
             excel_compatible: bool,
         }
-        let o: Opts = if opts.is_undefined() || opts.is_null() { Opts::default() } else { serde_wasm_bindgen::from_value(opts)? };
-        let options = archimate_core::csv::CsvOptions {
-            delimiter: o.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
-            prefix: o.prefix,
-            bom: o.bom,
-            strip_newlines: o.strip_newlines,
-            excel_compatible: o.excel_compatible,
-        };
+        #[derive(Deserialize)]
+        struct Request {
+            tables: Vec<TableSpec>,
+            #[serde(default)]
+            scope: Scope,
+            format: String,
+            #[serde(default)]
+            csv: Csv,
+        }
+        struct Bytes(Vec<u8>);
+        impl Serialize for Bytes {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_bytes(&self.0) // a Uint8Array on the JS side
+            }
+        }
         #[derive(Serialize)]
         struct File {
             name: String,
-            content: String,
+            data: Bytes,
         }
-        let files: Vec<File> = archimate_core::csv::export_csv(self.editor.model(), &options).into_iter().map(|(name, content)| File { name, content }).collect();
-        to_js(&files)
+        let r: Request = from_js(request)?;
+        let built = tables::build(self.editor.model(), &r.scope, &r.tables).map_err(|e| JsError::new(&e))?;
+        if r.format == "xlsx" {
+            return to_js(&[File { name: "tables.xlsx".into(), data: Bytes(archimate_core::xlsx::write_xlsx(&built)) }]);
+        }
+        let options = archimate_core::csv::CsvOptions {
+            delimiter: r.csv.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
+            prefix: r.csv.prefix,
+            bom: r.csv.encoding == "UTF-8 BOM",
+            strip_newlines: r.csv.strip_newlines,
+            excel_compatible: r.csv.excel_compatible,
+        };
+        let ansi = r.csv.encoding == "Windows-1252";
+        let files: Vec<(String, Vec<u8>)> = archimate_core::csv::tables_to_csv(&built, &options)
+            .into_iter()
+            .map(|(name, text)| (name, if ansi { archimate_core::csv::encode_windows_1252(&text) } else { text.into_bytes() }))
+            .collect();
+        if r.format == "csv-zip" {
+            return to_js(&[File { name: "tables.zip".into(), data: Bytes(tables::zip_files(&files)) }]);
+        }
+        to_js(&files.into_iter().map(|(name, data)| File { name, data: Bytes(data) }).collect::<Vec<_>>())
+    }
+
+    /// The exportable tables `{ name, columns, archi }` (the first `archi` columns are Archi's).
+    #[wasm_bindgen(js_name = tableCatalogue)]
+    pub fn table_catalogue() -> Result<JsValue, JsError> {
+        to_js(&archimate_core::tables::TABLES)
     }
 
     /// Archi's CSV import into this model (one undo step). Any file may be missing. Returns the

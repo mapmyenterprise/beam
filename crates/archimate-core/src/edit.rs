@@ -1400,7 +1400,7 @@ fn spaced(kind: &str) -> String {
     out
 }
 
-fn walk_objects<'a>(objects: &'a [DiagramObject], f: &mut dyn FnMut(&'a DiagramObject)) {
+pub(crate) fn walk_objects<'a>(objects: &'a [DiagramObject], f: &mut dyn FnMut(&'a DiagramObject)) {
     for o in objects {
         f(o);
         walk_objects(&o.children, f);

@@ -1,6 +1,6 @@
 // Import and export through the UI. The formats are oracle-tested against real Archi in Rust
-// (crates/archimate-core/tests/exchange_*.rs); here the menus, dialogs and files are exercised,
-// and the CSV download is compared with Archi's own export byte for byte.
+// (crates/archimate-core/tests/exchange_*.rs); here the menus, dialogs and files are exercised.
+// The CSV and Excel export: table-export.spec.ts.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,24 +32,6 @@ async function withFiles(page: Page, files: string[], action: () => Promise<void
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), action()]);
   await chooser.setFiles(files);
 }
-
-test("export to CSV downloads Archi's three files, byte-identical", async ({ page }) => {
-  await loadSample(page);
-  await menuCommand(page, "export", "Model to CSV…");
-  const dlg = page.locator("dialog.csv-export-dialog");
-  await expect(dlg).toBeVisible();
-  await page.screenshot({ path: `${SCREENS}/20-csv-export-dialog.png` });
-  const downloads: Promise<import("@playwright/test").Download>[] = [];
-  page.on("download", (d) => downloads.push(Promise.resolve(d)));
-  await dlg.getByRole("button", { name: "Export" }).click();
-  await expect.poll(() => downloads.length).toBe(3);
-  for (const d of await Promise.all(downloads)) {
-    const name = d.suggestedFilename();
-    const got = await fs.readFile((await d.path())!, "utf8");
-    const want = await fs.readFile(path.join(EXCHANGE, "basic-csv", name), "utf8");
-    expect(got, name).toBe(want);
-  }
-});
 
 test("import CSV into the open model: one undo step, status shown", async ({ page }) => {
   await loadSample(page);

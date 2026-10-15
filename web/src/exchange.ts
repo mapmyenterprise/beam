@@ -1,6 +1,7 @@
-// Import and export: CSV (Archi's format), merging another model ("Import Model…"), and new
-// models. The formats themselves live in the Rust core and are checked against real Archi;
-// this module only adds the dialogs and file handling.
+// Import and export: CSV import (Archi's format; CSV and Excel export: table-export.ts),
+// Open Exchange Format, merging another model ("Import Model…"), and new models. The formats
+// themselves live in the Rust core and are checked against real Archi; this module only adds the
+// dialogs and file handling.
 
 import { t } from "./i18n";
 import { ArchiModel } from "./pkg/archimate";
@@ -74,14 +75,14 @@ export function dialog(title: string, body: (HTMLElement | string)[], buttons: {
   });
 }
 
-function para(text: string, className = ""): HTMLParagraphElement {
+export function para(text: string, className = ""): HTMLParagraphElement {
   const p = document.createElement("p");
   p.textContent = text;
   if (className) p.className = className;
   return p;
 }
 
-function check(label: string, name: string, checked = false): HTMLLabelElement {
+export function check(label: string, name: string, checked = false): HTMLLabelElement {
   const l = document.createElement("label");
   l.className = "opt";
   const i = document.createElement("input");
@@ -92,7 +93,7 @@ function check(label: string, name: string, checked = false): HTMLLabelElement {
   return l;
 }
 
-function field(label: string, control: HTMLElement): HTMLLabelElement {
+export function field(label: string, control: HTMLElement): HTMLLabelElement {
   const l = document.createElement("label");
   l.className = "opt row";
   const s = document.createElement("span");
@@ -114,7 +115,7 @@ async function showStatus(title: string, messages: string[]) {
   await dialog(title, [list], [{ label: t("OK"), value: "ok", primary: true }], "status-dialog");
 }
 
-async function showError(title: string, e: unknown) {
+export async function showError(title: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   await dialog(title, [para(msg, "error")], [{ label: t("OK"), value: "ok", primary: true }], "error-dialog");
 }
@@ -143,52 +144,6 @@ function seed(): bigint {
 }
 
 export function registerExchange(host: ExchangeHost, imports: FileCommand[], exports: FileCommand[]) {
-  // ── CSV export ──
-  exports.push({
-    label: t("Model to CSV…"),
-    needsModel: true,
-    run: async () => {
-      const model = host.model();
-      if (!model) return;
-      const delimiter = document.createElement("select");
-      delimiter.name = "delimiter";
-      for (const [v, text] of [[",", t("Comma (,)")], [";", t("Semicolon (;)")], ["\t", t("Tab")]]) delimiter.add(new Option(text, v));
-      const encoding = document.createElement("select");
-      encoding.name = "encoding";
-      for (const v of ["UTF-8", "UTF-8 BOM"]) encoding.add(new Option(v, v));
-      const prefix = document.createElement("input");
-      prefix.name = "prefix";
-      prefix.placeholder = "(none)";
-      const strip = check(t("Strip newlines"), "strip");
-      const excel = check(t("Excel compatible"), "excel");
-      const ok = await dialog(
-        t("Export Model to CSV"),
-        [
-          para(t("Writes elements.csv, relations.csv and properties.csv in Archi's CSV format.")),
-          field(t("Delimiter"), delimiter),
-          field(t("Encoding"), encoding),
-          field(t("File prefix"), prefix),
-          strip,
-          excel,
-        ],
-        [
-          { label: t("Cancel"), value: "" },
-          { label: t("Export"), value: "ok", primary: true },
-        ],
-        "csv-export-dialog",
-      );
-      if (ok !== "ok") return;
-      const files = model.exportCsv({
-        delimiter: delimiter.value,
-        prefix: prefix.value.trim(),
-        bom: encoding.value === "UTF-8 BOM",
-        strip_newlines: strip.querySelector("input")!.checked,
-        excel_compatible: excel.querySelector("input")!.checked,
-      }) as { name: string; content: string }[];
-      for (const f of files) host.download(f.name, f.content, "text/csv;charset=utf-8");
-    },
-  });
-
   // ── Open Exchange Format ──
   exports.push({
     label: t("Model to Open Exchange File…"),

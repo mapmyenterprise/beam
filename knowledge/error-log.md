@@ -1366,3 +1366,24 @@
      `relationship-rules.md` §3.
 - **Linked to:** archi-internals/diagram-model.md §5.1a ✔, archi-internals/relationship-rules.md ✔, tests/MODELS.md ✔
 - **Tags:** #tooling #bash #python #oracle #gui-policy #connections
+
+### 2026-10-15 — Table export UI: a CSS `display` rule beat `hidden`; a tree regex had lost its backslashes
+- **Context:** Web UI (`web/src/table-export.ts`, `web/src/main.ts`), Playwright `table-export.spec.ts`
+- **Findings:**
+  1. `toBeHidden()` failed for the "Files" row of the export dialog with an Excel profile: the row had `hidden`,
+     but `.app-dialog label.opt { display: flex }` wins over the browser's `[hidden] { display: none }`
+     (author style beats the user-agent rule).
+  2. While wiring the tree's folder menu: `name.replace(/ (d+)$/, "")` was meant to strip the count from
+     "Business (4)", but the backslashes were lost when an earlier edit went through a shell heredoc, so it
+     matched nothing and folder names kept their count (Rename… in the same menu had the correct `/ \(\d+\)$/`).
+  3. In the full Playwright run (94 tests in parallel) `editing.spec.ts` "invalid relationships … drawn red" failed
+     once and passed alone: it called `setInputFiles("#file")` right after `goto`, before `main()` had attached the
+     input's `change` listener (after the WASM load), so under load the file went into a deaf input.
+- **Fix / rule:**
+  1. `.app-dialog [hidden] { display: none !important; }`. When a component sets `display`, add a `[hidden]`
+     rule next to it (as `#analysis[hidden]` already does).
+  2. Fixed the regex. Code with backslashes goes through the Edit/Write tools, never a heredoc or `sed`
+     (already a tooling lesson in docs/HANDOFF.md); grep for `(d+)` / `\bd+\b` patterns after such edits.
+  3. Every UI test waits for the status "Ready." after `goto` before it touches the page.
+- **Linked to:** docs/HANDOFF.md tooling lessons ✔
+- **Tags:** #ui #css #hidden #regex #tooling #playwright #flaky

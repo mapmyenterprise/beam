@@ -207,6 +207,7 @@ test("drag an element from the tree onto a view", async ({ page }) => {
 
 test("invalid relationships in a loaded file are listed and drawn red", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready."); // the file input listens only from then on
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Forged" id="m" version="5.0.0">
   <folder name="Business" id="f1" type="business">
