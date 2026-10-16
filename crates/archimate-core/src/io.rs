@@ -26,11 +26,7 @@ fn local_type(node: &Node) -> String {
 
 /// Read the shared fields; `known_attrs` / `known_children` are handled by the caller.
 fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Common {
-    let mut c = Common {
-        id: node.attr("id").unwrap_or_default().to_string(),
-        name: node.attr("name").map(str::to_string),
-        ..Default::default()
-    };
+    let mut c = Common { id: node.attr("id").unwrap_or_default().to_string(), name: node.attr("name").map(str::to_string), ..Default::default() };
     for (k, v) in &node.attrs {
         if !matches!(k.as_str(), "id" | "name" | "xsi:type") && !known_attrs.contains(&k.as_str()) {
             c.extra_attrs.push((k.clone(), v.clone()));
@@ -39,10 +35,7 @@ fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Co
     for child in &node.children {
         match child.name.as_str() {
             "documentation" => c.documentation = Some(child.text.clone()),
-            "property" => c.properties.push(Property {
-                key: child.attr("key").map(str::to_string),
-                value: child.attr("value").map(str::to_string),
-            }),
+            "property" => c.properties.push(Property { key: child.attr("key").map(str::to_string), value: child.attr("value").map(str::to_string) }),
             n if known_children.contains(&n) => {}
             _ => c.extra_children.push(child.clone()),
         }
@@ -51,11 +44,7 @@ fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Co
 }
 
 fn read_folder(node: &Node) -> Folder {
-    let mut folder = Folder {
-        common: read_common(node, &["type"], &["folder", "element"]),
-        kind: node.attr("type").map(str::to_string),
-        ..Default::default()
-    };
+    let mut folder = Folder { common: read_common(node, &["type"], &["folder", "element"]), kind: node.attr("type").map(str::to_string), ..Default::default() };
     for child in &node.children {
         match child.name.as_str() {
             "folder" => folder.folders.push(read_folder(child)),
@@ -73,11 +62,8 @@ fn read_item(node: &Node) -> Item {
         return Item::Other(Box::new(node.clone()));
     }
     if kind == "ArchimateDiagramModel" {
-        let mut d = Diagram {
-            common: read_common(node, &["viewpoint"], &["child"]),
-            viewpoint: node.attr("viewpoint").map(str::to_string),
-            ..Default::default()
-        };
+        let mut d =
+            Diagram { common: read_common(node, &["viewpoint"], &["child"]), viewpoint: node.attr("viewpoint").map(str::to_string), ..Default::default() };
         d.children = node.children.iter().filter(|c| c.name == "child").map(read_object).collect();
         Item::Diagram(Box::new(d))
     } else if kind == "SketchModel" {
@@ -210,9 +196,7 @@ fn write_common_children(node: &mut Node, c: &Common) {
         node.children.push(d);
     }
     for p in &c.properties {
-        node.children.push(
-            Node::new("property").with_attr("key", p.key.as_deref()).with_attr("value", p.value.as_deref()),
-        );
+        node.children.push(Node::new("property").with_attr("key", p.key.as_deref()).with_attr("value", p.value.as_deref()));
     }
     node.children.extend(rest.into_iter().cloned());
 }

@@ -138,10 +138,8 @@ fn offered_types_match_archi() {
     for line in CHOICES.lines().filter(|l| !l.trim().is_empty()) {
         let parts: Vec<&str> = line.trim_end().split('|').collect();
         let (p, c) = (element_id(&m, parts[0]), element_id(&m, parts[1]));
-        let archi: Vec<String> =
-            parts[2].split(',').filter(|s| !s.is_empty()).map(|s| format!("{}{}Relationship", &s[..1].to_uppercase(), &s[1..])).collect();
-        let valid: Vec<String> =
-            NEW_RELATION_KINDS.iter().filter(|k| rules.check(&p, &c, k).is_ok()).map(|k| k.to_string()).collect();
+        let archi: Vec<String> = parts[2].split(',').filter(|s| !s.is_empty()).map(|s| format!("{}{}Relationship", s[..1].to_uppercase(), &s[1..])).collect();
+        let valid: Vec<String> = NEW_RELATION_KINDS.iter().filter(|k| rules.check(&p, &c, k).is_ok()).map(|k| k.to_string()).collect();
         assert_eq!(valid, archi, "{line}");
 
         // The dialog only opens if no relationship of an offered type exists yet.

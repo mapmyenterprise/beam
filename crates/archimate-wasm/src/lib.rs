@@ -270,7 +270,8 @@ impl ArchiModel {
             value: Option<String>,
         }
         let list: Vec<P> = serde_wasm_bindgen::from_value(properties)?;
-        let props = list.into_iter().map(|p| archimate_core::Property { key: p.key.filter(|k| !k.is_empty()), value: p.value.filter(|v| !v.is_empty()) }).collect();
+        let props =
+            list.into_iter().map(|p| archimate_core::Property { key: p.key.filter(|k| !k.is_empty()), value: p.value.filter(|v| !v.is_empty()) }).collect();
         match self.editor.set_properties(id, props) {
             Err(archimate_core::edit::EditError::Empty) => Ok(()),
             r => r.map_err(edit_err),
@@ -491,10 +492,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = renderView)]
     pub fn render_view(&self, view_id: &str) -> Result<JsValue, JsError> {
         let m = self.editor.model();
-        let diagram = m
-            .diagrams()
-            .find(|d| d.common.id == view_id)
-            .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view(m, diagram))
     }
 
@@ -504,10 +502,7 @@ impl ArchiModel {
     pub fn render_view_preview(&self, view_id: &str, preview: JsValue) -> Result<JsValue, JsError> {
         let preview: HashMap<String, Preview> = serde_wasm_bindgen::from_value(preview)?;
         let m = self.editor.model();
-        let diagram = m
-            .diagrams()
-            .find(|d| d.common.id == view_id)
-            .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view_preview(m, diagram, &preview))
     }
 
@@ -696,28 +691,13 @@ impl ArchiModel {
     /// `relation`: relationship type picked in the nesting dialog (parent -> new element), or null.
     /// Returns `{ concept, diagram }` ids.
     #[wasm_bindgen(js_name = createElement)]
-    pub fn create_element(
-        &mut self,
-        parent: &str,
-        kind: &str,
-        name: &str,
-        x: i32,
-        y: i32,
-        relation: Option<String>,
-    ) -> Result<JsValue, JsError> {
+    pub fn create_element(&mut self, parent: &str, kind: &str, name: &str, x: i32, y: i32, relation: Option<String>) -> Result<JsValue, JsError> {
         let created = self.editor.create_element(parent, kind, name, x, y, None, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
     }
 
     #[wasm_bindgen(js_name = addToView)]
-    pub fn add_to_view(
-        &mut self,
-        parent: &str,
-        element_id: &str,
-        x: i32,
-        y: i32,
-        relation: Option<String>,
-    ) -> Result<JsValue, JsError> {
+    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32, relation: Option<String>) -> Result<JsValue, JsError> {
         let created = self.editor.add_to_view(parent, element_id, x, y, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
     }
@@ -737,12 +717,8 @@ impl ArchiModel {
     /// offers when nesting these elements (ids) into diagram object `parent`. Elements without options are left out.
     #[wasm_bindgen(js_name = nestingOptions)]
     pub fn nesting_options(&self, parent: &str, child_elements: Vec<String>) -> Result<JsValue, JsError> {
-        let options: Vec<NestOption> = self
-            .editor
-            .nesting_options(parent, &child_elements)
-            .into_iter()
-            .map(|(element, kinds)| NestOption { element, kinds })
-            .collect();
+        let options: Vec<NestOption> =
+            self.editor.nesting_options(parent, &child_elements).into_iter().map(|(element, kinds)| NestOption { element, kinds }).collect();
         to_js(&options)
     }
 
@@ -763,10 +739,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = setBounds)]
     pub fn set_bounds(&mut self, changes: JsValue) -> Result<(), JsError> {
         let changes: Vec<BoundsChange> = serde_wasm_bindgen::from_value(changes)?;
-        let changes: Vec<(String, Bounds)> = changes
-            .into_iter()
-            .map(|c| (c.id, Bounds { x: c.x, y: c.y, width: c.width, height: c.height }))
-            .collect();
+        let changes: Vec<(String, Bounds)> = changes.into_iter().map(|c| (c.id, Bounds { x: c.x, y: c.y, width: c.width, height: c.height })).collect();
         self.editor.set_bounds(&changes).map_err(edit_err)
     }
 

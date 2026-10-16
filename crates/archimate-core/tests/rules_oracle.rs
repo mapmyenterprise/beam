@@ -7,7 +7,11 @@ const ORACLE: &str = include_str!("../../../tests/fixtures/relationship-matrix.c
 
 /// A concrete relationship type stands in for the `Relationship` pseudo concept.
 fn as_kind(concept: &str) -> &str {
-    if concept == "Relationship" { "AssociationRelationship" } else { concept }
+    if concept == "Relationship" {
+        "AssociationRelationship"
+    } else {
+        concept
+    }
 }
 
 #[test]

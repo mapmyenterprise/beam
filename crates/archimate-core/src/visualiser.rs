@@ -169,7 +169,7 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
     let allowed = |e: &Element| viewpoints::is_allowed(&q.viewpoint, &e.kind) && !hidden.contains(e.common.id.as_str());
     let visible = |e: &Element| {
         let c = &e.common;
-        (q.element_kinds.is_empty() || q.element_kinds.iter().any(|k| *k == e.kind))
+        (q.element_kinds.is_empty() || q.element_kinds.contains(&e.kind))
             && (text.is_empty()
                 || c.name.as_deref().is_some_and(|n| contains_ci(n, &text))
                 || c.documentation.as_deref().is_some_and(|d| contains_ci(d, &text))
@@ -184,10 +184,16 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
     let rels: Vec<&Relationship> = relationships
         .iter()
         .copied()
-        .filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.iter().any(|k| *k == r.kind))
+        .filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.contains(&r.kind))
         .filter(|r| elements.contains_key(r.source.as_str()) && elements.contains_key(r.target.as_str()))
         .collect();
-    let node = |e: &Element, depth: u32| VisualNode { id: e.common.id.clone(), name: e.common.name.clone().unwrap_or_default(), kind: e.kind.clone(), depth, fixed: false };
+    let node = |e: &Element, depth: u32| VisualNode {
+        id: e.common.id.clone(),
+        name: e.common.name.clone().unwrap_or_default(),
+        kind: e.kind.clone(),
+        depth,
+        fixed: false,
+    };
 
     // Start elements: a relationship starts from both its ends.
     let mut start: Vec<&str> = Vec::new();
@@ -350,8 +356,8 @@ fn radial(g: &Graph, adj: &[Vec<usize>], whole_model: bool) -> Centres {
     let n = g.nodes.len();
     let (depth, parent) = ring_depths(g, adj, whole_model);
     let mut rings: Vec<Vec<usize>> = Vec::new();
-    for i in 0..n {
-        let d = depth[i] as usize;
+    for (i, &d) in depth.iter().enumerate().take(n) {
+        let d = d as usize;
         if rings.len() <= d {
             rings.resize(d + 1, Vec::new());
         }
@@ -579,10 +585,14 @@ fn near_pairs(pos: &[(f64, f64)], cell: f64) -> Vec<(usize, usize)> {
 
 /// Push overlapping boxes apart (pinned ones stay), along the axis that needs less movement.
 fn separate(g: &Graph, pos: &mut Centres, pinned: &[Option<(f64, f64)>]) {
-    let half: Vec<(f64, f64)> = g.nodes.iter().map(|v| {
-        let (w, h) = size_of(&v.kind);
-        ((w + GAP_X / 2.0) / 2.0, (h + GAP_Y / 2.0) / 2.0)
-    }).collect();
+    let half: Vec<(f64, f64)> = g
+        .nodes
+        .iter()
+        .map(|v| {
+            let (w, h) = size_of(&v.kind);
+            ((w + GAP_X / 2.0) / 2.0, (h + GAP_Y / 2.0) / 2.0)
+        })
+        .collect();
     // Boxes can only overlap within one grid cell of each other.
     let cell = half.iter().fold(1.0f64, |m, h| m.max(2.0 * h.0).max(2.0 * h.1));
     // Also on a work budget: in a very dense graph some overlap may remain rather than the page
@@ -671,16 +681,30 @@ fn place(g: &mut Graph, q: &VisualQuery) -> Vec<(i32, i32)> {
         })
         .collect();
     // Shift into view: by the free nodes only when some are pinned (pinned ones keep their place).
-    let (min_x, min_y) = corners.iter().enumerate().filter(|(i, _)| !any_pinned || pinned[*i].is_none()).fold((f64::MAX, f64::MAX), |(mx, my), (_, c)| (mx.min(c.0), my.min(c.1)));
-    let (dx, dy) = if min_x == f64::MAX { (0.0, 0.0) } else if any_pinned { ((MARGIN - min_x).max(0.0), (MARGIN - min_y).max(0.0)) } else { (MARGIN - min_x, MARGIN - min_y) };
+    let (min_x, min_y) = corners
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !any_pinned || pinned[*i].is_none())
+        .fold((f64::MAX, f64::MAX), |(mx, my), (_, c)| (mx.min(c.0), my.min(c.1)));
+    let (dx, dy) = if min_x == f64::MAX {
+        (0.0, 0.0)
+    } else if any_pinned {
+        ((MARGIN - min_x).max(0.0), (MARGIN - min_y).max(0.0))
+    } else {
+        (MARGIN - min_x, MARGIN - min_y)
+    };
     let snap = |v: f64| ((v / GRID).round() * GRID) as i32;
-    g.nodes.iter_mut().enumerate().map(|(i, v)| {
-        if let Some(&(x, y)) = fixed.get(v.id.as_str()) {
-            v.fixed = true;
-            return (x.max(0), y.max(0));
-        }
-        (snap(corners[i].0 + dx).max(0), snap(corners[i].1 + dy).max(0))
-    }).collect()
+    g.nodes
+        .iter_mut()
+        .enumerate()
+        .map(|(i, v)| {
+            if let Some(&(x, y)) = fixed.get(v.id.as_str()) {
+                v.fixed = true;
+                return (x.max(0), y.max(0));
+            }
+            (snap(corners[i].0 + dx).max(0), snap(corners[i].1 + dy).max(0))
+        })
+        .collect()
 }
 
 /// The graph as a diagram: one object per node, connections in the order Archi's Generate View
@@ -703,10 +727,11 @@ fn diagram(model: &Model, g: &Graph, at: &[(i32, i32)], id: &str, name: &str, vi
         .collect();
     let object_of: HashMap<String, usize> = g.nodes.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect();
     let edges: HashMap<&str, &VisualEdge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
-    let by_source: HashMap<&str, Vec<&Relationship>> = model.relationships().filter(|r| edges.contains_key(r.common.id.as_str())).fold(HashMap::new(), |mut m, r| {
-        m.entry(r.source.as_str()).or_default().push(r);
-        m
-    });
+    let by_source: HashMap<&str, Vec<&Relationship>> =
+        model.relationships().filter(|r| edges.contains_key(r.common.id.as_str())).fold(HashMap::new(), |mut m, r| {
+            m.entry(r.source.as_str()).or_default().push(r);
+            m
+        });
     for i in 0..children.len() {
         let element = g.nodes[i].id.clone();
         for r in by_source.get(element.as_str()).into_iter().flatten() {
@@ -753,7 +778,8 @@ pub fn generate_diagram(model: &Model, q: &VisualQuery, id: &str, name: &str, vi
 
 /// Names of the model's specializations (Archi `profile`s), for the filter.
 pub fn specialization_names(model: &Model) -> Vec<String> {
-    let mut names: Vec<String> = model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| n.attr("name")).map(str::to_string).collect();
+    let mut names: Vec<String> =
+        model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| n.attr("name")).map(str::to_string).collect();
     names.sort();
     names.dedup();
     names

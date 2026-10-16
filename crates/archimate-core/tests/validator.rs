@@ -86,7 +86,9 @@ fn viewpoint_and_nesting() {
     }
     // Role is nested with an assignment (a nesting type) from the parent: fine. Obj only has an association.
     assert!(!l.iter().any(|x| x.contains("'Role' is nested")), "{l:?}");
-    assert!(l.contains(&"Advice|Visual Nesting|'Obj' is nested inside of 'Actor' but there is a non-nesting relationship between them or no relationship.".to_string()));
+    assert!(l.contains(
+        &"Advice|Visual Nesting|'Obj' is nested inside of 'Actor' but there is a non-nesting relationship between them or no relationship.".to_string()
+    ));
     let issues = validate(&from_archimate_xml(&xml).unwrap());
     assert!(issues.iter().all(|i| i.severity != Severity::Error));
 }

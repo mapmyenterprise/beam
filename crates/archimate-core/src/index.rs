@@ -399,9 +399,20 @@ impl ModelIndex {
             }
         }
         out.extend(other.entries.keys().filter(|id| !self.entries.contains_key(*id)).map(|id| format!("{id}: missing")));
-        for (name, mine, theirs) in [("outgoing", &self.outgoing, &other.outgoing), ("incoming", &self.incoming, &other.incoming), ("shown by", &self.shown_by, &other.shown_by)] {
+        for (name, mine, theirs) in
+            [("outgoing", &self.outgoing, &other.outgoing), ("incoming", &self.incoming, &other.incoming), ("shown by", &self.shown_by, &other.shown_by)]
+        {
             let sorted = |m: &HashMap<Arc<str>, Vec<Arc<str>>>| {
-                let mut v: Vec<(Arc<str>, Vec<Arc<str>>)> = m.iter().map(|(k, l)| (k.clone(), { let mut l = l.clone(); l.sort(); l })).collect();
+                let mut v: Vec<(Arc<str>, Vec<Arc<str>>)> = m
+                    .iter()
+                    .map(|(k, l)| {
+                        (k.clone(), {
+                            let mut l = l.clone();
+                            l.sort();
+                            l
+                        })
+                    })
+                    .collect();
                 v.sort();
                 v
             };

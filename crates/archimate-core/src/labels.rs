@@ -199,7 +199,7 @@ impl<'a> Index<'a> {
     }
 
     /// `AbstractTextRenderer.getObjectFromPrefix`.
-    fn from_prefix(&self, object: Obj<'a>, prefix: Option<&str>) -> Option<Obj<'a>> {
+    fn object_for_prefix(&self, object: Obj<'a>, prefix: Option<&str>) -> Option<Obj<'a>> {
         let actual = self.actual(object);
         let Some(prefix) = prefix else { return Some(actual) };
         match prefix {
@@ -209,7 +209,11 @@ impl<'a> Index<'a> {
             "vfolder" => return self.view_containing(object).and_then(|d| self.folder_of.get(d.common.id.as_str())).map(|f| Obj::Folder(f)),
             "parent" => {
                 let parent = match object {
-                    Obj::Figure(f) => self.parent_of.get(f.common.id.as_str()).map(|p| Obj::Figure(p)).or_else(|| self.view_of.get(f.common.id.as_str()).map(|d| Obj::View(d))),
+                    Obj::Figure(f) => self
+                        .parent_of
+                        .get(f.common.id.as_str())
+                        .map(|p| Obj::Figure(p))
+                        .or_else(|| self.view_of.get(f.common.id.as_str()).map(|d| Obj::View(d))),
                     Obj::Connection(c) => self.owner_of.get(c.common.id.as_str()).map(|o| Obj::Figure(o)),
                     Obj::Model(_) => None,
                     other => self.folder_of.get(Self::id(other)).map(|f| Obj::Folder(f)),
@@ -412,14 +416,16 @@ impl Renderer {
 
     fn pass(&self, ix: &Index, object: Obj, text: &str) -> Option<String> {
         let prefix = |c: &fancy_regex::Captures| c.get(1).map(|m| m.as_str().to_string());
-        let target = |c: &fancy_regex::Captures| ix.from_prefix(object, prefix(c).as_deref());
+        let target = |c: &fancy_regex::Captures| ix.object_for_prefix(object, prefix(c).as_deref());
         // NameRenderer
         let text = Self::each(&self.name, text.to_string(), |c| Some(target(c).map(|o| common(o).name.clone().unwrap_or_default()).unwrap_or_default()))?;
         // DocumentationRenderer (Markdown shown as text)
         let text = Self::each(&self.documentation, text, |c| {
             let doc = match target(c) {
                 Some(Obj::Model(m)) => m.purpose.clone().unwrap_or_default(),
-                Some(o @ (Obj::Element(_) | Obj::Relationship(_) | Obj::View(_) | Obj::Folder(_) | Obj::Connection(_))) => common(o).documentation.clone().unwrap_or_default(),
+                Some(o @ (Obj::Element(_) | Obj::Relationship(_) | Obj::View(_) | Obj::Folder(_) | Obj::Connection(_))) => {
+                    common(o).documentation.clone().unwrap_or_default()
+                }
                 Some(Obj::Figure(f)) if f.kind == "Group" || f.kind == "DiagramModelImage" => f.common.documentation.clone().unwrap_or_default(),
                 _ => String::new(),
             };
@@ -448,20 +454,37 @@ impl Renderer {
         };
         let text = Self::each(&self.property, text, |c| {
             let key = c.get(2).map_or("", |m| m.as_str());
-            Some(target(c).and_then(props).and_then(|p| p.into_iter().find(|p| p.key.as_deref().unwrap_or("") == key)).and_then(|p| p.value).unwrap_or_default())
+            Some(
+                target(c).and_then(props).and_then(|p| p.into_iter().find(|p| p.key.as_deref().unwrap_or("") == key)).and_then(|p| p.value).unwrap_or_default(),
+            )
         })?;
-        let all = |p: Vec<Property>, full: bool| p.iter().map(|p| if full { format!("{}: {}", p.key.as_deref().unwrap_or(""), p.value.as_deref().unwrap_or("")) } else { p.value.clone().unwrap_or_default() }).collect::<Vec<_>>().join("\n");
+        let all = |p: Vec<Property>, full: bool| {
+            p.iter()
+                .map(|p| {
+                    if full {
+                        format!("{}: {}", p.key.as_deref().unwrap_or(""), p.value.as_deref().unwrap_or(""))
+                    } else {
+                        p.value.clone().unwrap_or_default()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         let text = Self::each(&self.properties, text, |c| target(c).and_then(props).map(|p| all(p, true)))?;
         let text = Self::each(&self.properties_values, text, |c| target(c).and_then(props).map(|p| all(p, false)))?;
         let text = Self::each(&self.properties_filtered, text, |c| {
             let sep = c.get(2).map_or("", |m| m.as_str());
             let key = c.get(3).map_or("", |m| m.as_str());
-            target(c).and_then(props).map(|p| p.iter().filter(|p| p.key.as_deref().unwrap_or("") == key).map(|p| p.value.clone().unwrap_or_default()).collect::<Vec<_>>().join(sep))
+            target(c)
+                .and_then(props)
+                .map(|p| p.iter().filter(|p| p.key.as_deref().unwrap_or("") == key).map(|p| p.value.clone().unwrap_or_default()).collect::<Vec<_>>().join(sep))
         })?;
         // TextContentRenderer (notes)
         let text = Self::each(&self.content, text, |c| {
             Some(match target(c) {
-                Some(Obj::Figure(f)) if f.kind == "Note" => f.common.extra_children.iter().find(|n| n.name == "content").map(|n| n.text.clone()).unwrap_or_default(),
+                Some(Obj::Figure(f)) if f.kind == "Note" => {
+                    f.common.extra_children.iter().find(|n| n.name == "content").map(|n| n.text.clone()).unwrap_or_default()
+                }
                 _ => String::new(),
             })
         })?;

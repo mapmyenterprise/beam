@@ -40,13 +40,7 @@ fn apply_fixture_edits(ed: &mut Editor) -> usize {
     let m = ed.model().clone();
     let customer = element_id(&m, "Customer");
     let app = element_id(&m, "Shop App");
-    let realization = m
-        .relationships()
-        .find(|r| r.kind == "RealizationRelationship" && r.source == app)
-        .unwrap()
-        .common
-        .id
-        .clone();
+    let realization = m.relationships().find(|r| r.kind == "RealizationRelationship" && r.source == app).unwrap().common.id.clone();
     let main_view = view_id(&m, "Main View");
     let (order, buyer, sales) = (element_id(&m, "Order"), element_id(&m, "Buyer"), element_id(&m, "Sales"));
 
@@ -103,14 +97,7 @@ fn property_key_value_and_move() {
     ed.set_property_value(&id, 2, "two").unwrap();
     ed.move_property(&id, 2, 0).unwrap();
     let keys: Vec<_> = ed.properties(&id).unwrap().into_iter().map(|p| (p.key, p.value)).collect();
-    assert_eq!(
-        keys,
-        vec![
-            (Some("b".into()), Some("two".into())),
-            (Some("first".into()), None),
-            (Some("A".into()), Some("1".into())),
-        ]
-    );
+    assert_eq!(keys, vec![(Some("b".into()), Some("two".into())), (Some("first".into()), None), (Some("A".into()), Some("1".into())),]);
     assert_eq!(ed.history().undo.as_deref(), Some("Move Property"));
     // No-op edits are not undo steps.
     assert!(ed.set_property_value(&id, 0, "two").is_err());
@@ -192,11 +179,11 @@ fn appearance_sets_and_resets_attributes() {
         let d = ed.model().diagrams().find(|d| d.common.id == view).unwrap();
         render_view(ed.model(), d).nodes.into_iter().find(|n| n.name == "Customer").unwrap().id
     };
-    ed.set_appearance(&[node.clone()], "fillColor", Some("#ff0000")).unwrap();
-    ed.set_appearance(&[node.clone()], "type", Some("1")).unwrap();
+    ed.set_appearance(std::slice::from_ref(&node), "fillColor", Some("#ff0000")).unwrap();
+    ed.set_appearance(std::slice::from_ref(&node), "type", Some("1")).unwrap();
     let xml = to_archimate_xml(ed.model());
     assert!(xml.contains(r##"fillColor="#ff0000""##) && xml.contains(r#"type="1""#), "{xml}");
-    ed.set_appearance(&[node.clone()], "fillColor", None).unwrap();
+    ed.set_appearance(std::slice::from_ref(&node), "fillColor", None).unwrap();
     assert!(!to_archimate_xml(ed.model()).contains("#ff0000"));
     assert!(ed.set_appearance(&[node], "bogus", Some("1")).is_err());
     for _ in 0..3 {

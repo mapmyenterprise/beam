@@ -75,8 +75,7 @@ pub fn parse(input: &str) -> Result<Node, Error> {
                 }
             }
             Event::End(_) => {
-                let mut node =
-                    stack.pop().ok_or_else(|| Error::Xml("unbalanced end tag".into()))?;
+                let mut node = stack.pop().ok_or_else(|| Error::Xml("unbalanced end tag".into()))?;
                 // Drop pretty-printing whitespace between child elements.
                 if node.text.trim().is_empty() && (!node.children.is_empty() || node.text.contains('\n')) {
                     node.text.clear();

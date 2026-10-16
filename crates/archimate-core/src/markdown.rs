@@ -196,7 +196,11 @@ pub fn to_text(md: &str) -> String {
                 }
                 TagEnd::Strikethrough => w.text("/"),
                 TagEnd::Image => {
-                    let Some((Event::Start(Tag::Image { dest_url, title, .. }), _)) = events[..i].iter().rev().find(|(e, _)| matches!(e, Event::Start(Tag::Image { .. }))) else { unreachable!() };
+                    let Some((Event::Start(Tag::Image { dest_url, title, .. }), _)) =
+                        events[..i].iter().rev().find(|(e, _)| matches!(e, Event::Start(Tag::Image { .. })))
+                    else {
+                        unreachable!()
+                    };
                     let has_child = !matches!(events.get(i - 1), Some((Event::Start(Tag::Image { .. }), _)));
                     let has_title = !title.is_empty() && title != dest_url;
                     let has_dest = !dest_url.is_empty();

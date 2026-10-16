@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-
 use crate::model::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -142,7 +141,8 @@ fn shows(d: &Diagram, out: &mut HashSet<String>) {
 /// Archi's `Validator.validate()` with all checkers on (the default preferences).
 pub fn validate(model: &Model) -> Vec<ValidationIssue> {
     let (elements, relationships, views) = contents(model);
-    let kind_of: HashMap<&str, &str> = elements.iter().map(|e| (e.common.id.as_str(), e.kind.as_str())).chain(relationships.iter().map(|r| (r.common.id.as_str(), r.kind.as_str()))).collect();
+    let kind_of: HashMap<&str, &str> =
+        elements.iter().map(|e| (e.common.id.as_str(), e.kind.as_str())).chain(relationships.iter().map(|r| (r.common.id.as_str(), r.kind.as_str()))).collect();
     let concept_label = |id: &str| -> String {
         if let Some(e) = model.element(id) {
             return label(&e.common.name, &e.kind);
@@ -168,7 +168,14 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         }
         concept_label(element.as_deref().unwrap_or(id))
     };
-    let issue = |severity, name: &str, description: String, explanation: String, object: &str| ValidationIssue { severity, name: name.into(), description, explanation, object: object.into(), object_label: object_label(object) };
+    let issue = |severity, name: &str, description: String, explanation: String, object: &str| ValidationIssue {
+        severity,
+        name: name.into(),
+        description,
+        explanation,
+        object: object.into(),
+        object_label: object_label(object),
+    };
     let (mut errors, mut warnings, mut advice) = (Vec::new(), Vec::new(), Vec::new());
 
     // InvalidRelationsChecker (ArchimateModelUtils.isValidRelationship, junction rules included).
@@ -232,18 +239,18 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         // Archi visits each element figure in order, then its direct children.
         for p in order.iter().filter(|o| o.archimate_element.is_some()) {
             for c in &p.children {
-            let (Some(pe), Some(ce)) = (p.archimate_element.as_deref(), c.archimate_element.as_deref()) else { continue };
-            if nested_without_valid_relation(model, d, p, c, pe, ce) {
-                advice.push(issue(
+                let (Some(pe), Some(ce)) = (p.archimate_element.as_deref(), c.archimate_element.as_deref()) else { continue };
+                if nested_without_valid_relation(model, d, p, c, pe, ce) {
+                    advice.push(issue(
                     Severity::Advice,
                     "Visual Nesting",
                     bind("''{0}'' is nested inside of ''{1}'' but there is a non-nesting relationship between them or no relationship.", &[model.element(ce).and_then(|e| e.common.name.as_deref()).unwrap_or(""), model.element(pe).and_then(|e| e.common.name.as_deref()).unwrap_or("")]),
                     "<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>".into(),
                     &c.common.id,
                 ));
+                }
             }
         }
-    }
     }
     // DuplicateElementChecker: same type and same name (blank names count), Junctions excepted.
     let mut dupes: Vec<&Element> = Vec::new();
@@ -272,7 +279,16 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         let kinds: Vec<&str> = relationships_for(model, &e.common.id).iter().map(|r| r.kind.as_str()).collect();
         if kinds.windows(2).any(|w| w[0] != w[1]) {
             let n = label(&e.common.name, &e.kind);
-            errors.push(issue(Severity::Error, "Junction relationships", bind("''{0}'' has different relationship types", &[&n]), bind_html("<p>The Junction ''<b>{0}</b>'' has different relationship types. Incoming and outgoing relationships should all be of the same type.</p>", &[&n]), &e.common.id));
+            errors.push(issue(
+                Severity::Error,
+                "Junction relationships",
+                bind("''{0}'' has different relationship types", &[&n]),
+                bind_html(
+                    "<p>The Junction ''<b>{0}</b>'' has different relationship types. Incoming and outgoing relationships should all be of the same type.</p>",
+                    &[&n],
+                ),
+                &e.common.id,
+            ));
         }
     }
 
@@ -286,7 +302,14 @@ fn relationships_for<'a>(model: &'a Model, id: &str) -> Vec<&'a Relationship> {
     v
 }
 
-const NESTING: &[&str] = &["CompositionRelationship", "SpecializationRelationship", "AggregationRelationship", "AssignmentRelationship", "RealizationRelationship", "AccessRelationship"];
+const NESTING: &[&str] = &[
+    "CompositionRelationship",
+    "SpecializationRelationship",
+    "AggregationRelationship",
+    "AssignmentRelationship",
+    "RealizationRelationship",
+    "AccessRelationship",
+];
 
 /// `NestedElementsChecker.isNestedWithoutValidRelation`.
 fn nested_without_valid_relation(model: &Model, d: &Diagram, parent: &DiagramObject, child: &DiagramObject, pe: &str, ce: &str) -> bool {

@@ -28,7 +28,11 @@ impl Rng {
     }
 
     fn pick(&mut self, v: &[String]) -> String {
-        if v.is_empty() { "missing".into() } else { v[self.below(v.len())].clone() }
+        if v.is_empty() {
+            "missing".into()
+        } else {
+            v[self.below(v.len())].clone()
+        }
     }
 }
 
@@ -96,7 +100,9 @@ fn check_lookups(ed: &Editor, context: &str) {
         assert_eq!(at.common(&id).map(|c| c.id.as_str()), Some(id.as_str()), "{context}: common of {id}");
         match kind {
             Kind::Object => assert_eq!(at.object(&id).map(|(d, o)| (d.common.id.clone(), o.common.id.clone())), Some((view.unwrap(), id.clone())), "{context}"),
-            Kind::Connection => assert_eq!(at.connection(&id).map(|(d, _, c)| (d.common.id.clone(), c.common.id.clone())), Some((view.unwrap(), id.clone())), "{context}"),
+            Kind::Connection => {
+                assert_eq!(at.connection(&id).map(|(d, _, c)| (d.common.id.clone(), c.common.id.clone())), Some((view.unwrap(), id.clone())), "{context}")
+            }
             Kind::Element => assert!(at.element(&id).is_some(), "{context}: element {id}"),
             Kind::Relationship => {
                 let r = at.relationship(&id).unwrap();
@@ -125,10 +131,16 @@ fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         1 => format!("create_relationship {:?}", ed.create_relationship("AssociationRelationship", "", &rng.pick(&concepts), &rng.pick(&concepts), None).err()),
         2 => format!("create_view {:?}", ed.create_view("v", None).err()),
         3 => format!("create_folder {:?}", ed.create_folder(&rng.pick(&p.folders), "f").err()),
-        4 => format!("move_to_folder {:?}", ed.move_to_folder(&rng.pick(&p.folders.iter().chain(&concepts).chain(&p.views).cloned().collect::<Vec<_>>()), &rng.pick(&p.folders)).err()),
+        4 => format!(
+            "move_to_folder {:?}",
+            ed.move_to_folder(&rng.pick(&p.folders.iter().chain(&concepts).chain(&p.views).cloned().collect::<Vec<_>>()), &rng.pick(&p.folders)).err()
+        ),
         5 => format!("create_element {:?}", ed.create_element(&rng.pick(&containers), kind, "e", x, y, None, None).err()),
         6 => format!("add_to_view {:?}", ed.add_to_view(&rng.pick(&containers), &rng.pick(&p.elements), x, y, None).err()),
-        7 => format!("add_element_to_view {:?}", ed.add_element_to_view(&rng.pick(&containers), &rng.pick(&p.elements), Bounds { x, y, width: -1, height: -1 }).err()),
+        7 => format!(
+            "add_element_to_view {:?}",
+            ed.add_element_to_view(&rng.pick(&containers), &rng.pick(&p.elements), Bounds { x, y, width: -1, height: -1 }).err()
+        ),
         8 => {
             let (v, a, b) = (rng.pick(&p.views), rng.pick(&p.objects), rng.pick(&p.objects));
             format!("create_connection {:?}", ed.create_connection(&v, &a, &b, "AssociationRelationship").err())
@@ -172,7 +184,10 @@ fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         19 => format!("delete_from_model {:?}", ed.delete_from_model(&[rng.pick(&concepts)]).err()),
         20 => format!("delete_view {:?}", ed.delete_view(&rng.pick(&p.views)).err()),
         21 => format!("delete_folder {:?}", ed.delete_folder(&rng.pick(&p.user_folders)).err()),
-        22 => format!("delete_diagram_component {:?}", ed.delete_diagram_component(&rng.pick(&p.objects.iter().chain(&p.connections).cloned().collect::<Vec<_>>())).err()),
+        22 => format!(
+            "delete_diagram_component {:?}",
+            ed.delete_diagram_component(&rng.pick(&p.objects.iter().chain(&p.connections).cloned().collect::<Vec<_>>())).err()
+        ),
         23 => {
             let pasted = ed.copy(&[rng.pick(&p.objects), rng.pick(&p.objects)]).and_then(|clip| ed.paste(&rng.pick(&p.views), &clip, 20, 20));
             format!("copy/paste {:?}", pasted.err())

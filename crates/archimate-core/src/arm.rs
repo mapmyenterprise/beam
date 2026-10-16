@@ -103,20 +103,14 @@ pub fn missing_connections(at: Indexed, parent: &str, children: &[String], ids: 
     let Some(pe) = parent_obj.archimate_element.as_deref() else { return Vec::new() };
     let mut existing = Vec::new();
     connections(&diagram.children, &mut existing);
-    let has = |src: &str, tgt: &str, rel: &str| {
-        existing.iter().any(|(_, c)| c.source == src && c.target == tgt && c.archimate_relationship.as_deref() == Some(rel))
-    };
+    let has =
+        |src: &str, tgt: &str, rel: &str| existing.iter().any(|(_, c)| c.source == src && c.target == tgt && c.archimate_relationship.as_deref() == Some(rel));
     // Relationships from one concept to another, in Archi's order (`getSourceRelationships`).
     let between = |from: &str, to: &str| -> Vec<&str> { at.outgoing(from).filter(|r| at.relationship_ends(r).is_some_and(|(_, _, t)| t == to)).collect() };
 
     let mut ops = Vec::new();
     let mut add = |ops: &mut Vec<Op>, owner: &str, target: &str, rel: &str| {
-        ops.push(Op::InsertConnection {
-            owner: owner.to_string(),
-            index: None,
-            target_index: None,
-            connection: new_connection(ids, owner, target, rel),
-        });
+        ops.push(Op::InsertConnection { owner: owner.to_string(), index: None, target_index: None, connection: new_connection(ids, owner, target, rel) });
     };
 
     for child in children {

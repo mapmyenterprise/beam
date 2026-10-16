@@ -67,10 +67,28 @@ fn neighbourhood_filters_and_terminates() {
     let m = model();
     let start = vec![id(&m, "Buyer")];
     // Only assignments: the triggering/access chain beyond Place Order is not followed.
-    let only = neighbourhood(&m, &NeighbourQuery { start: start.clone(), depth: 5, direction: Direction::Both, relationship_kinds: vec!["AssignmentRelationship".into()], ..Default::default() });
+    let only = neighbourhood(
+        &m,
+        &NeighbourQuery {
+            start: start.clone(),
+            depth: 5,
+            direction: Direction::Both,
+            relationship_kinds: vec!["AssignmentRelationship".into()],
+            ..Default::default()
+        },
+    );
     assert!(only.concepts.iter().all(|c| ["Buyer", "Customer", "Place Order"].contains(&c.name.as_str())));
     // Excluding Business Processes: Place Order is neither reached nor passed.
-    let ex = neighbourhood(&m, &NeighbourQuery { start: start.clone(), depth: 5, direction: Direction::Both, exclude_element_kinds: vec!["BusinessProcess".into()], ..Default::default() });
+    let ex = neighbourhood(
+        &m,
+        &NeighbourQuery {
+            start: start.clone(),
+            depth: 5,
+            direction: Direction::Both,
+            exclude_element_kinds: vec!["BusinessProcess".into()],
+            ..Default::default()
+        },
+    );
     assert!(!ex.concepts.iter().any(|c| c.kind == "BusinessProcess"));
     // Large depth over the whole model ends (each concept once).
     let all = neighbourhood(&m, &NeighbourQuery { start, depth: 50, direction: Direction::Both, ..Default::default() });

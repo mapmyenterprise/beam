@@ -18,11 +18,7 @@ pub fn common<'a>(model: &'a Model, id: &str) -> Option<&'a Common> {
             if o.common.id == id {
                 return Some(&o.common);
             }
-            o.source_connections
-                .iter()
-                .find(|c| c.common.id == id)
-                .map(|c| &c.common)
-                .or_else(|| in_objects(&o.children, id))
+            o.source_connections.iter().find(|c| c.common.id == id).map(|c| &c.common).or_else(|| in_objects(&o.children, id))
         })
     }
     if model.common.id == id {
@@ -237,13 +233,7 @@ pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
             if q.property_key.is_some() && props.is_empty() {
                 return None;
             }
-            let hit = |matched, detail: String| Hit {
-                id: c.id.clone(),
-                name: c.name.clone().unwrap_or_default(),
-                kind: kind.clone(),
-                matched,
-                detail,
-            };
+            let hit = |matched, detail: String| Hit { id: c.id.clone(), name: c.name.clone().unwrap_or_default(), kind: kind.clone(), matched, detail };
             if needle.is_empty() {
                 let detail = props.first().map(|p| prop_text(p)).filter(|_| q.property_key.is_some()).unwrap_or_default();
                 return Some(hit("", detail));
@@ -257,7 +247,9 @@ pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
                 }
             }
             if q.in_properties || q.property_key.is_some() {
-                if let Some(p) = props.iter().find(|p| contains(p.value.as_deref().unwrap_or("")) || (q.property_key.is_none() && contains(p.key.as_deref().unwrap_or("")))) {
+                if let Some(p) =
+                    props.iter().find(|p| contains(p.value.as_deref().unwrap_or("")) || (q.property_key.is_none() && contains(p.key.as_deref().unwrap_or(""))))
+                {
                     return Some(hit("property", prop_text(p)));
                 }
             }

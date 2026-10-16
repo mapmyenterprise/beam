@@ -108,11 +108,8 @@ pub struct Neighbourhood {
 /// (ArchiMate allows relationships to relationships), so it is a concept that can be reached too.
 /// Each concept is visited once (cycles and self-loops end there).
 pub fn neighbourhood(model: &Model, q: &NeighbourQuery) -> Neighbourhood {
-    let rels: Vec<&Relationship> = model
-        .relationships()
-        .filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.iter().any(|k| *k == r.kind))
-        .collect();
-    let excluded = |id: &str| model.element(id).is_some_and(|e| q.exclude_element_kinds.iter().any(|k| *k == e.kind));
+    let rels: Vec<&Relationship> = model.relationships().filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.contains(&r.kind)).collect();
+    let excluded = |id: &str| model.element(id).is_some_and(|e| q.exclude_element_kinds.contains(&e.kind));
     let describe = |id: &str| -> Option<(String, String)> {
         if let Some(e) = model.element(id) {
             return Some((e.common.name.clone().unwrap_or_default(), e.kind.clone()));

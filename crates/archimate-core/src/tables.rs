@@ -52,7 +52,22 @@ pub const TABLES: &[TableInfo] = &[
     TableInfo {
         name: "relations",
         columns: &[
-            "ID", "Type", "Name", "Documentation", "Source", "Target", "Specialization", "Source Name", "Source Type", "Target Name", "Target Type", "Access Type", "Directed", "Strength", "Folder", "Views",
+            "ID",
+            "Type",
+            "Name",
+            "Documentation",
+            "Source",
+            "Target",
+            "Specialization",
+            "Source Name",
+            "Source Type",
+            "Target Name",
+            "Target Type",
+            "Access Type",
+            "Directed",
+            "Strength",
+            "Folder",
+            "Views",
         ],
         archi: 7,
     },
@@ -238,7 +253,8 @@ impl<'a> Builder<'a> {
             with_folders: wanted.contains("folders"),
         };
         fn walk<'a>(f: &'a Folder, parent: Option<&'a str>, prefix: &str, b: &mut Builder<'a>) {
-            let path = if prefix.is_empty() { f.common.name.clone().unwrap_or_default() } else { format!("{prefix}/{}", f.common.name.as_deref().unwrap_or("")) };
+            let path =
+                if prefix.is_empty() { f.common.name.clone().unwrap_or_default() } else { format!("{prefix}/{}", f.common.name.as_deref().unwrap_or("")) };
             if let Some(p) = parent {
                 b.parents.insert(&f.common.id, p);
             }
@@ -460,7 +476,8 @@ impl<'a> Builder<'a> {
         if self.selected.is_none() {
             props(&m.common.id, &m.common, "ArchimateModel", &mut rows);
         }
-        fn walk<'a>(b: &Builder<'a>, f: &'a Folder, rows: &mut Vec<Vec<Cell>>, props: &dyn Fn(&str, &Common, &str, &mut Vec<Vec<Cell>>)) {
+        type Props<'p> = dyn Fn(&str, &Common, &str, &mut Vec<Vec<Cell>>) + 'p;
+        fn walk<'a>(b: &Builder<'a>, f: &'a Folder, rows: &mut Vec<Vec<Cell>>, props: &Props) {
             if b.with_folders && b.has_folder(&f.common.id) {
                 props(&f.common.id, &f.common, "Folder", rows);
             }
@@ -614,7 +631,16 @@ impl<'a> Builder<'a> {
                     let rel = c.archimate_relationship.as_deref();
                     let (rel_name, rel_kind) = rel.and_then(|id| self.names.get(id).copied()).unwrap_or(("", ""));
                     let name = c.common.name.as_deref().or(rel.map(|_| rel_name)).unwrap_or("");
-                    rows.push(vec![text(&d.common.id), text(&c.common.id), text(&c.kind), text(name), opt(rel), text(rel_kind), text(&c.source), text(&c.target)]);
+                    rows.push(vec![
+                        text(&d.common.id),
+                        text(&c.common.id),
+                        text(&c.kind),
+                        text(name),
+                        opt(rel),
+                        text(rel_kind),
+                        text(&c.source),
+                        text(&c.target),
+                    ]);
                 }
             });
         }

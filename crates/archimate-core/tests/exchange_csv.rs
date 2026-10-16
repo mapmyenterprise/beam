@@ -15,9 +15,7 @@ fn check(model_file: &str, dir: &str, opts: &CsvOptions) {
         let expected = fixture(&format!("exchange/{dir}/{name}"));
         if content != expected {
             let line = content.lines().zip(expected.lines()).position(|(a, b)| a != b);
-            panic!(
-                "{dir}/{name} differs (first differing line {line:?})\n--- beam ---\n{content}\n--- archi ---\n{expected}"
-            );
+            panic!("{dir}/{name} differs (first differing line {line:?})\n--- beam ---\n{content}\n--- archi ---\n{expected}");
         }
     }
 }

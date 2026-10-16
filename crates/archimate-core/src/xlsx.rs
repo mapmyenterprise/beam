@@ -69,7 +69,8 @@ fn sheet(t: &Table) -> String {
     let widths: Vec<usize> = (0..cols)
         .map(|i| {
             let header = t.headers.get(i).map_or(0, |h| h.chars().count() + 2);
-            let cells = t.rows.iter().take(1000).filter_map(|r| r.get(i)).map(|c| c.as_text().lines().map(|l| l.chars().count()).max().unwrap_or(0)).max().unwrap_or(0);
+            let cells =
+                t.rows.iter().take(1000).filter_map(|r| r.get(i)).map(|c| c.as_text().lines().map(|l| l.chars().count()).max().unwrap_or(0)).max().unwrap_or(0);
             header.max(cells + 1).clamp(8, 60)
         })
         .collect();
@@ -117,17 +118,24 @@ pub fn write_xlsx(tables: &[Table]) -> Vec<u8> {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
 xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>",
     );
-    let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+    let mut rels = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+    );
     let mut defined = String::new();
     let mut files = Vec::new();
     for (i, (t, name)) in tables.iter().zip(&names).enumerate() {
         let n = i + 1;
-        content_types.push_str(&format!("<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"));
+        content_types.push_str(&format!(
+            "<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        ));
         workbook.push_str(&format!("<sheet name=\"{}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>", esc(name)));
         rels.push_str(&format!("<Relationship Id=\"rId{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>"));
         // The auto filter's range, as Excel itself stores it.
         let last = format!("${}${}", column(t.headers.len().max(1) - 1), t.rows.len() + 1);
-        defined.push_str(&format!("<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{i}\" hidden=\"1\">'{}'!$A$1:{last}</definedName>", esc(&name.replace('\'', "''"))));
+        defined.push_str(&format!(
+            "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{i}\" hidden=\"1\">'{}'!$A$1:{last}</definedName>",
+            esc(&name.replace('\'', "''"))
+        ));
         files.push((format!("xl/worksheets/sheet{n}.xml"), sheet(t).into_bytes()));
     }
     content_types.push_str("</Types>");

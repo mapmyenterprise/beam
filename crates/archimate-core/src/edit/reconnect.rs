@@ -9,6 +9,7 @@
 //!   connection moves;
 //! - other views (and all views for `set_relationship_end`): each connection moves to the first
 //!   object showing the new concept, or is deleted with connections attached to it.
+//!
 //! `DiagramModelConnection.connect()` is disconnect + reconnect: the connection is taken out at
 //! BOTH ends and appended again at both, even at the end that stays (list order changes).
 //! A connection that ends up on one object at both ends gets Archi's three "circular" bendpoints.
@@ -80,7 +81,9 @@ impl Editor {
         let mut ops = Vec::new();
         for (_, d) in views {
             let mut matching = Vec::new();
-            walk_objects(&d.children, &mut |o| matching.extend(o.source_connections.iter().filter(|c| c.archimate_relationship.as_deref() == Some(rel_id)).cloned()));
+            walk_objects(&d.children, &mut |o| {
+                matching.extend(o.source_connections.iter().filter(|c| c.archimate_relationship.as_deref() == Some(rel_id)).cloned())
+            });
             for m in matching {
                 let end = if source_end { &m.source } else { &m.target };
                 match edited {
@@ -98,7 +101,8 @@ impl Editor {
                                 first = Some(o.common.id.clone());
                             }
                             if first.is_none() {
-                                first = o.source_connections.iter().find(|c| c.archimate_relationship.as_deref() == Some(new_concept)).map(|c| c.common.id.clone());
+                                first =
+                                    o.source_connections.iter().find(|c| c.archimate_relationship.as_deref() == Some(new_concept)).map(|c| c.common.id.clone());
                             }
                         });
                         match first {
@@ -176,5 +180,9 @@ impl Editor {
 }
 
 fn label(source_end: bool) -> &'static str {
-    if source_end { "Change Source Connection" } else { "Change Target Connection" }
+    if source_end {
+        "Change Source Connection"
+    } else {
+        "Change Target Connection"
+    }
 }

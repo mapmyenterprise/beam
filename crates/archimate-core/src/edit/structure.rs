@@ -43,7 +43,10 @@ impl Editor {
             target: target.to_string(),
         };
         let id = r.common.id.clone();
-        self.commit(&format!("New {}", spaced(kind.trim_end_matches("Relationship"))), vec![Op::InsertItem { folder, index: None, item: Item::Relationship(Box::new(r)) }])?;
+        self.commit(
+            &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
+            vec![Op::InsertItem { folder, index: None, item: Item::Relationship(Box::new(r)) }],
+        )?;
         Ok(id)
     }
 
@@ -232,7 +235,12 @@ impl Editor {
     pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
         self.container_view(parent)?;
         let object = DiagramObject {
-            common: Common { id: self.ids.next_id(), name: Some("Group".into()), extra_attrs: vec![("textAlignment".into(), "1".into())], ..Default::default() },
+            common: Common {
+                id: self.ids.next_id(),
+                name: Some("Group".into()),
+                extra_attrs: vec![("textAlignment".into(), "1".into())],
+                ..Default::default()
+            },
             kind: "Group".into(),
             bounds: Some(Bounds { x, y, width: if width < 0 { 400 } else { width }, height: if height < 0 { 140 } else { height } }),
             ..Default::default()

@@ -297,7 +297,10 @@ impl CsvImport<'_> {
                 }
                 Some(_) => return Err(CsvError(format!("Found concept with same id but different class: {id}"))),
                 None => {
-                    let e = Element { common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() }, kind: kind.clone() };
+                    let e = Element {
+                        common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() },
+                        kind: kind.clone(),
+                    };
                     self.top_folder_mut(t.folder)?.items.push(Item::Element(Box::new(e)));
                 }
             }
@@ -391,7 +394,9 @@ impl CsvImport<'_> {
             check_id(id)?;
             let model_id = self.model.common.id.clone();
             let target = if *id == model_id || self.model_aliases.contains(id) { model_id.clone() } else { id.clone() };
-            let kind = if target == model_id { "ArchimateModel".to_string() } else {
+            let kind = if target == model_id {
+                "ArchimateModel".to_string()
+            } else {
                 self.class_of(&target).ok_or_else(|| CsvError(format!("Could not locate concept from Property id: {id}")))?
             };
             let common = self.common_mut(&target, &kind);

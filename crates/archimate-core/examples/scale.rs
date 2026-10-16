@@ -63,9 +63,10 @@ fn main() {
     let mut ids = IdGen::new(7);
     let mut ed = Editor::new(empty_model(&mut ids, Some("Scale benchmark")), 11);
 
-    let elements = timed(&mut phases, "create element", n, |i| ed.create_concept(ELEMENT_TYPES[i % ELEMENT_TYPES.len()], &format!("Element {i}"), None).unwrap());
+    let elements =
+        timed(&mut phases, "create element", n, |i| ed.create_concept(ELEMENT_TYPES[i % ELEMENT_TYPES.len()], &format!("Element {i}"), None).unwrap());
     // Even relationships link neighbours (shown together on a view), odd ones jump across the model.
-    let target = |i: usize| if i % 2 == 0 { (i + 1) % n } else { (i * 7919 + 13) % n };
+    let target = |i: usize| if i.is_multiple_of(2) { (i + 1) % n } else { (i * 7919 + 13) % n };
     let relationships = timed(&mut phases, "create relationship", n, |i| {
         ed.create_relationship("AssociationRelationship", "", &elements[i], &elements[target(i)], None).unwrap()
     });
@@ -75,7 +76,8 @@ fn main() {
         let b = Bounds { x: 20 + (j as i32 % 10) * 150, y: 20 + (j as i32 / 10) * 90, width: -1, height: -1 };
         ed.add_element_to_view(&view_ids[v], &elements[k % n], b).unwrap()
     });
-    let pairs: Vec<(usize, usize)> = (0..objects.len()).filter(|k| (k % n) % 2 == 0 && k % PER_VIEW < PER_VIEW - 1 && k % n + 1 < n).map(|k| (k, k + 1)).collect();
+    let pairs: Vec<(usize, usize)> =
+        (0..objects.len()).filter(|k| (k % n).is_multiple_of(2) && k % PER_VIEW < PER_VIEW - 1 && k % n + 1 < n).map(|k| (k, k + 1)).collect();
     timed(&mut phases, "add relationship to view", pairs.len(), |p| {
         let (a, b) = pairs[p];
         ed.add_relationship_to_view(&relationships[a % n], &objects[a], &objects[b]).unwrap()
@@ -85,7 +87,9 @@ fn main() {
     timed(&mut phases, "set properties", 1000, |i| {
         ed.set_properties(&elements[(i * 53) % n], vec![Property { key: Some("owner".into()), value: Some(format!("team {i}")) }]).unwrap()
     });
-    timed(&mut phases, "move figure", 1000, |i| ed.set_bounds(&[(objects[(i * 29) % objects.len()].clone(), Bounds { x: 5, y: 5, width: 120, height: 55 })]).unwrap());
+    timed(&mut phases, "move figure", 1000, |i| {
+        ed.set_bounds(&[(objects[(i * 29) % objects.len()].clone(), Bounds { x: 5, y: 5, width: 120, height: 55 })]).unwrap()
+    });
     timed(&mut phases, "delete element (cascade)", 100, |i| ed.delete_from_model(&[elements[(i * 499) % n].clone()]).unwrap());
     timed(&mut phases, "undo", 100, |_| ed.undo().unwrap());
     timed(&mut phases, "redo", 100, |_| ed.redo().unwrap());
@@ -111,7 +115,16 @@ fn main() {
         // PERF-1: a command < 1 ms (average and 99th percentile).
         let within = avg < Duration::from_millis(1) && p99 < Duration::from_millis(1);
         ok &= within;
-        println!("{:<32} {:>8} {:>11.1} {:>10.1} {:>10.1} {:>10.1}{}", p.name, p.count, p.total.as_secs_f64() * 1e3, us(avg), us(p99), us(max), if within { "" } else { "  ✗ PERF-1" });
+        println!(
+            "{:<32} {:>8} {:>11.1} {:>10.1} {:>10.1} {:>10.1}{}",
+            p.name,
+            p.count,
+            p.total.as_secs_f64() * 1e3,
+            us(avg),
+            us(p99),
+            us(max),
+            if within { "" } else { "  ✗ PERF-1" }
+        );
     }
     // PERF-2: 50k elements + 50k relationships one command at a time in < 2 s (scaled to `n`).
     let bulk: Duration = phases.iter().take(2).map(|p| p.total).sum();

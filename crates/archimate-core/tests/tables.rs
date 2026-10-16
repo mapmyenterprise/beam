@@ -35,7 +35,10 @@ fn column(t: &Table, header: &str) -> Vec<String> {
 fn whole_model_has_every_table_with_every_row() {
     let model = from_archimate_xml(BASIC).unwrap();
     let tables = build(&model, &Scope::default(), &all()).unwrap();
-    assert_eq!(tables.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["elements", "relations", "properties", "views", "view_objects", "view_connections", "folders"]);
+    assert_eq!(
+        tables.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        ["elements", "relations", "properties", "views", "view_objects", "view_connections", "folders"]
+    );
     // The model row, then every element.
     assert_eq!(table(&tables, "elements").rows.len(), 1 + model.elements().count());
     assert_eq!(table(&tables, "relations").rows.len(), model.relationships().count());
@@ -51,7 +54,10 @@ fn whole_model_has_every_table_with_every_row() {
     assert_eq!(customer[6], Cell::Number(1));
     let relations = table(&tables, "relations");
     let performs = relations.rows.iter().find(|r| r[2] == Cell::Text("performs".into())).unwrap();
-    assert_eq!(&performs[7..11], &[Cell::Text("Buyer".into()), Cell::Text("BusinessRole".into()), Cell::Text("Place Order".into()), Cell::Text("BusinessProcess".into())]);
+    assert_eq!(
+        &performs[7..11],
+        &[Cell::Text("Buyer".into()), Cell::Text("BusinessRole".into()), Cell::Text("Place Order".into()), Cell::Text("BusinessProcess".into())]
+    );
     let access = relations.rows.iter().find(|r| r[1] == Cell::Text("AccessRelationship".into())).unwrap();
     assert_eq!(access[11], Cell::Text("Write".into()));
 
@@ -128,7 +134,10 @@ fn csv_files_of_any_table_follow_archis_format() {
     let files = tables_to_csv(&tables, &CsvOptions { delimiter: ';', prefix: "p-".into(), excel_compatible: true, ..Default::default() });
     assert_eq!(files[0].0, "p-view_objects.csv");
     // Numbers are not turned into Excel text formulas, even with "Excel compatible".
-    assert_eq!(files[0].1, "\"ID\";\"X\";\"Width\"\r\n\"id-315b4b4b5f38459e84bfafdb5a9bd56a\";\"20\";\"120\"\r\n\"id-3ced803b3e0a4fc99d261370156bf6d2\";\"220\";\"120\"");
+    assert_eq!(
+        files[0].1,
+        "\"ID\";\"X\";\"Width\"\r\n\"id-315b4b4b5f38459e84bfafdb5a9bd56a\";\"20\";\"120\"\r\n\"id-3ced803b3e0a4fc99d261370156bf6d2\";\"220\";\"120\""
+    );
 }
 
 #[test]

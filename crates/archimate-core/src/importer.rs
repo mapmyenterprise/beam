@@ -98,12 +98,20 @@ fn item_common_mut(item: &mut Item) -> Option<&mut Common> {
 
 fn folder_at<'a>(folders: &'a [Folder], path: &[usize]) -> &'a Folder {
     let f = &folders[path[0]];
-    if path.len() == 1 { f } else { folder_at(&f.folders, &path[1..]) }
+    if path.len() == 1 {
+        f
+    } else {
+        folder_at(&f.folders, &path[1..])
+    }
 }
 
 fn folder_at_mut<'a>(folders: &'a mut [Folder], path: &[usize]) -> &'a mut Folder {
     let f = &mut folders[path[0]];
-    if path.len() == 1 { f } else { folder_at_mut(&mut f.folders, &path[1..]) }
+    if path.len() == 1 {
+        f
+    } else {
+        folder_at_mut(&mut f.folders, &path[1..])
+    }
 }
 
 /// Path of the folder with `id`.
@@ -571,7 +579,12 @@ impl Importer<'_> {
             let Some((ip, ia)) = find_item(&self.imported.folders, &id) else { continue };
             let wanted: Vec<String> = item_common(&folder_at(&self.imported.folders, &ip).items[ia])
                 .and_then(|c| c.extra_attrs.iter().find(|(k, _)| k == "profiles"))
-                .map(|(_, v)| v.split_whitespace().filter_map(|p| imported_profiles.get(p)).filter_map(|key| target_profiles.iter().find(|(_, k)| k == key).map(|(id, _)| id.clone())).collect())
+                .map(|(_, v)| {
+                    v.split_whitespace()
+                        .filter_map(|p| imported_profiles.get(p))
+                        .filter_map(|key| target_profiles.iter().find(|(_, k)| k == key).map(|(id, _)| id.clone()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let Some((path, at)) = find_item(&self.target.folders, &id) else { continue };
             let c = item_common_mut(&mut folder_at_mut(&mut self.target.folders, &path).items[at]).unwrap();
@@ -585,7 +598,8 @@ impl Importer<'_> {
     /// `SetArchimateReconnectionCommand`: connections whose node no longer shows the
     /// relationship's end move to the first object in the view that does, or are removed.
     fn reconnect_pass(&mut self) {
-        let rels: HashMap<String, (String, String)> = self.target.relationships().map(|r| (r.common.id.clone(), (r.source.clone(), r.target.clone()))).collect();
+        let rels: HashMap<String, (String, String)> =
+            self.target.relationships().map(|r| (r.common.id.clone(), (r.source.clone(), r.target.clone()))).collect();
         let mut removals: Vec<(String, String, String)> = Vec::new(); // (connection, name, view)
         let mut moves: Vec<(String, bool, String)> = Vec::new(); // (connection, is_source, new object)
         for d in self.target.diagrams() {

@@ -306,7 +306,10 @@ fn synthetic(n: usize) -> Model {
         let t = kinds[i % kinds.len()];
         let id = format!("e{i}");
         let folder = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some(t.folder)).unwrap();
-        folder.items.push(Item::Element(Box::new(Element { common: Common { id: id.clone(), name: Some(format!("Element {i}")), ..Default::default() }, kind: t.kind.to_string() })));
+        folder.items.push(Item::Element(Box::new(Element {
+            common: Common { id: id.clone(), name: Some(format!("Element {i}")), ..Default::default() },
+            kind: t.kind.to_string(),
+        })));
         elems.push(id);
     }
     let rels = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some("relations")).unwrap();

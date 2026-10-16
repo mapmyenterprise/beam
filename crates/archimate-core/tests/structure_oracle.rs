@@ -84,7 +84,10 @@ fn structure_edits_match_archi() {
 
     // Every step undoes back to the original file.
     while ed.undo().is_some() {}
-    assert_eq!(normalize(xml::parse(&to_archimate_xml(ed.model())).unwrap(), &known, &mut HashMap::new()), normalize(xml::parse(BASIC).unwrap(), &known, &mut HashMap::new()));
+    assert_eq!(
+        normalize(xml::parse(&to_archimate_xml(ed.model())).unwrap(), &known, &mut HashMap::new()),
+        normalize(xml::parse(BASIC).unwrap(), &known, &mut HashMap::new())
+    );
 }
 
 #[test]

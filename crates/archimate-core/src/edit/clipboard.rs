@@ -105,10 +105,7 @@ impl Editor {
             walk_objects(std::slice::from_ref(o), &mut |x| wanted.extend(x.archimate_element.clone()));
         }
         wanted.extend(connections.iter().filter_map(|c| c.archimate_relationship.clone()));
-        let concepts: Vec<Item> = wanted
-            .iter()
-            .filter_map(|id| at.item(id).cloned())
-            .collect();
+        let concepts: Vec<Item> = wanted.iter().filter_map(|id| at.item(id).cloned()).collect();
         let profile_ids: HashSet<String> = concepts
             .iter()
             .filter_map(|i| match i {
@@ -118,7 +115,14 @@ impl Editor {
             })
             .flat_map(|c| c.extra_attrs.iter().filter(|(k, _)| k == "profiles").flat_map(|(_, v)| v.split_whitespace().map(str::to_string)))
             .collect();
-        let profiles = self.model.common.extra_children.iter().filter(|n| n.name == "profile" && n.attr("id").is_some_and(|id| profile_ids.contains(id))).cloned().collect();
+        let profiles = self
+            .model
+            .common
+            .extra_children
+            .iter()
+            .filter(|n| n.name == "profile" && n.attr("id").is_some_and(|id| profile_ids.contains(id)))
+            .cloned()
+            .collect();
 
         Ok(Clip { model: self.model.common.id.clone(), objects, connections, concepts, profiles })
     }
@@ -161,7 +165,12 @@ impl Editor {
             if !same_model {
                 for p in &clip.profiles {
                     let key = (p.attr("conceptType"), p.attr("name").map(str::to_lowercase));
-                    let existing = self.model.common.extra_children.iter().find(|n| n.name == "profile" && (n.attr("conceptType"), n.attr("name").map(str::to_lowercase)) == key);
+                    let existing = self
+                        .model
+                        .common
+                        .extra_children
+                        .iter()
+                        .find(|n| n.name == "profile" && (n.attr("conceptType"), n.attr("name").map(str::to_lowercase)) == key);
                     let id = match existing {
                         Some(n) => n.attr("id").unwrap_or("").to_string(),
                         None => {

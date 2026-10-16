@@ -46,7 +46,10 @@ fn new_model_from_template_like_archi() {
     assert_eq!(m.common.name.as_deref(), Some(format!("(new) {}", original.common.name.clone().unwrap_or_default()).as_str()));
     assert_eq!(m.version.as_deref(), Some("5.0.0"));
     // Same content, every id new, every reference points at a new id.
-    assert_eq!((m.elements().count(), m.relationships().count(), m.diagrams().count()), (original.elements().count(), original.relationships().count(), original.diagrams().count()));
+    assert_eq!(
+        (m.elements().count(), m.relationships().count(), m.diagrams().count()),
+        (original.elements().count(), original.relationships().count(), original.diagrams().count())
+    );
     let (old_ids, _) = ids_and_refs(&to_archimate_xml(&original));
     let (ids, refs) = ids_and_refs(&to_archimate_xml(&m));
     assert_eq!(ids.len(), old_ids.len());
@@ -63,7 +66,7 @@ fn new_model_from_template_like_archi() {
 fn save_as_template_and_read_back() {
     let model = from_archimate_xml(BASIC).unwrap();
     let png = vec![0x89, b'P', b'N', b'G'];
-    let bytes = template::write(&model, "Beam & Co", "Line one\r\nLine two", &[png.clone()], 1_760_000_000_000, &mut IdGen::new(9));
+    let bytes = template::write(&model, "Beam & Co", "Line one\r\nLine two", std::slice::from_ref(&png), 1_760_000_000_000, &mut IdGen::new(9));
     let t = template::read(&bytes).unwrap();
     assert_eq!(t.info.name, "Beam & Co");
     assert_eq!(t.info.description, "Line one\r\nLine two");

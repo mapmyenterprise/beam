@@ -55,10 +55,8 @@ pub enum OefError {
 // ───────────────────────────── shared tables ─────────────────────────────
 
 /// OEF relationship type names (`XMLTypeMapper`); EClass = name + `Relationship`.
-const RELATIONSHIPS: [&str; 11] = [
-    "Assignment", "Access", "Association", "Composition", "Aggregation", "Serving", "Triggering", "Flow",
-    "Realization", "Specialization", "Influence",
-];
+const RELATIONSHIPS: [&str; 11] =
+    ["Assignment", "Access", "Association", "Composition", "Aggregation", "Serving", "Triggering", "Flow", "Realization", "Specialization", "Influence"];
 
 /// Archi viewpoint id ↔ exchange name (`XMLTypeMapper.ViewPointsMapping`).
 const VIEWPOINTS: [(&str, &str); 25] = [
@@ -281,12 +279,7 @@ fn parse_font(s: &str) -> Option<FontInfo> {
     }
     let height: f32 = parts[2].trim().parse().ok()?;
     let style: i32 = parts[3].parse().ok()?;
-    let mut info = FontInfo {
-        name: parts[1].to_string(),
-        height: (0.5f32 + height) as i32,
-        bold: style & 1 != 0,
-        italic: style & 2 != 0,
-    };
+    let mut info = FontInfo { name: parts[1].to_string(), height: (0.5f32 + height) as i32, bold: style & 1 != 0, italic: style & 2 != 0 };
     // WINDOWS|1|lfHeight|…|lfPitchAndFamily|faceName: the LOGFONT replaces name and style.
     if parts.len() >= 20 && parts[4] == "WINDOWS" && parts[5] == "1" {
         let ints: Option<Vec<i32>> = parts[6..19].iter().map(|p| p.parse::<i32>().ok()).collect();
@@ -503,10 +496,8 @@ impl<'a> Exporter<'a> {
                 };
                 el.set("accessType", v);
             }
-            "AssociationRelationship" => {
-                if attr(&r.common, "directed") == Some("true") {
-                    el.set("isDirected", "true");
-                }
+            "AssociationRelationship" if attr(&r.common, "directed") == Some("true") => {
+                el.set("isDirected", "true");
             }
             _ => {}
         }
@@ -559,9 +550,7 @@ impl<'a> Exporter<'a> {
             Self::folder_items(f, &mut items);
             for item in items {
                 if let Item::Element(e) = item {
-                    let mut el = El::new("element")
-                        .attr("identifier", check_id(&e.common.id))
-                        .attr("xsi:type", element_type_name(e));
+                    let mut el = El::new("element").attr("identifier", check_id(&e.common.id)).attr("xsi:type", element_type_name(e));
                     self.text_el(&mut el, "name", e.common.name.as_deref(), true);
                     self.text_el(&mut el, "documentation", e.common.documentation.as_deref(), false);
                     self.properties(&mut el, &e.common, true);
@@ -724,10 +713,7 @@ impl<'a> Exporter<'a> {
             if archimate {
                 let (s, t) = (info.get(c.source.as_str()), info.get(c.target.as_str()));
                 if let (Some(s), Some(t)) = (s, t) {
-                    if s.kind == "DiagramObject"
-                        && t.kind == "DiagramObject"
-                        && (s.parent == Some(c.target.as_str()) || t.parent == Some(c.source.as_str()))
-                    {
+                    if s.kind == "DiagramObject" && t.kind == "DiagramObject" && (s.parent == Some(c.target.as_str()) || t.parent == Some(c.source.as_str())) {
                         continue; // nested connection
                     }
                 }
@@ -750,9 +736,7 @@ impl<'a> Exporter<'a> {
             style.children.push(rgb_el("lineColor", line, None));
             style.children.push(font_el(&c.common));
             for p in bendpoint_positions(c, &info) {
-                ce.children.push(
-                    El::new("bendpoint").attr("x", (p.0 - off.0).to_string()).attr("y", (p.1 - off.1).to_string()),
-                );
+                ce.children.push(El::new("bendpoint").attr("x", (p.0 - off.0).to_string()).attr("y", (p.1 - off.1).to_string()));
             }
             el.children.push(ce);
         }
@@ -828,8 +812,7 @@ impl<'a> Exporter<'a> {
 
 /// A connection plus the connections whose source it is (kept raw in `extra_children`), pre-order.
 fn push_conn(c: Connection, out: &mut Vec<Connection>) {
-    let nested: Vec<Connection> =
-        c.common.extra_children.iter().filter(|n| n.name == "sourceConnection").map(raw_connection).collect();
+    let nested: Vec<Connection> = c.common.extra_children.iter().filter(|n| n.name == "sourceConnection").map(raw_connection).collect();
     out.push(c);
     for n in nested {
         push_conn(n, out);
@@ -940,7 +923,11 @@ fn resolve(n: &Node, parent_scope: &HashMap<String, String>) -> RNode {
         }
     }
     let ns_of = |prefix: &str| -> String {
-        if prefix == "xml" { NS_XML.to_string() } else { scope.get(prefix).cloned().unwrap_or_default() }
+        if prefix == "xml" {
+            NS_XML.to_string()
+        } else {
+            scope.get(prefix).cloned().unwrap_or_default()
+        }
     };
     let (ns, local) = match n.name.split_once(':') {
         Some((p, l)) => (ns_of(p), l.to_string()),
@@ -955,14 +942,7 @@ fn resolve(n: &Node, parent_scope: &HashMap<String, String>) -> RNode {
             None => (String::new(), k.clone(), v.clone()),
         })
         .collect();
-    RNode {
-        ns,
-        local,
-        qname: n.name.clone(),
-        attrs,
-        children: n.children.iter().map(|c| resolve(c, &scope)).collect(),
-        text: n.text.clone(),
-    }
+    RNode { ns, local, qname: n.name.clone(), attrs, children: n.children.iter().map(|c| resolve(c, &scope)).collect(), text: n.text.clone() }
 }
 
 impl RNode {
@@ -1126,9 +1106,7 @@ impl Importer<'_> {
     fn add_profile(&mut self, key: Key, name: Option<String>) {
         let ctype = self.kind_name(key);
         let lower = |s: &str| s.to_lowercase();
-        let found = self.profiles.iter().find(|(_, n, t)| {
-            n.as_deref().zip(name.as_deref()).is_some_and(|(n, v)| lower(n) == lower(v)) && *t == ctype
-        });
+        let found = self.profiles.iter().find(|(_, n, t)| n.as_deref().zip(name.as_deref()).is_some_and(|(n, v)| lower(n) == lower(v)) && *t == ctype);
         let pid = match found {
             Some((id, _, _)) => id.clone(),
             None => {
@@ -1138,8 +1116,7 @@ impl Importer<'_> {
             }
         };
         let c = self.common(key);
-        let mut list: Vec<String> =
-            attr(c, "profiles").map(|v| v.split_whitespace().map(str::to_string).collect()).unwrap_or_default();
+        let mut list: Vec<String> = attr(c, "profiles").map(|v| v.split_whitespace().map(str::to_string).collect()).unwrap_or_default();
         if !list.contains(&pid) {
             list.push(pid);
             c.extra_attrs.retain(|(k, _)| k != "profiles");
@@ -1217,11 +1194,7 @@ impl Importer<'_> {
             let id = self.id_or_new(el.attr("identifier"));
             let idx = self.rels.len();
             let key = Key::Rel(idx);
-            self.rels.push(Relationship {
-                common: Common { id: id.clone(), ..Default::default() },
-                kind: format!("{t}Relationship"),
-                ..Default::default()
-            });
+            self.rels.push(Relationship { common: Common { id: id.clone(), ..Default::default() }, kind: format!("{t}Relationship"), ..Default::default() });
             self.rel_ends.push((None, None));
             let f = self.default_folder(key);
             self.folders[f].items.push(key);
@@ -1252,10 +1225,8 @@ impl Importer<'_> {
                         r.common.extra_attrs.push(("strength".into(), v.into()));
                     }
                 }
-                "Association" => {
-                    if el.attr("isDirected").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
-                        r.common.extra_attrs.push(("directed".into(), "true".into()));
-                    }
+                "Association" if el.attr("isDirected").is_some_and(|v| v.eq_ignore_ascii_case("true")) => {
+                    r.common.extra_attrs.push(("directed".into(), "true".into()));
                 }
                 _ => {}
             }
@@ -1287,9 +1258,7 @@ impl Importer<'_> {
             if v.attr("identifier").is_some() {
                 self.view_lookup.insert(id, idx);
             }
-            let viewpoint = v.attr("viewpoint").map(|name| {
-                VIEWPOINTS.iter().find(|(_, n)| *n == name).map(|(id, _)| id.to_string()).unwrap_or_default()
-            });
+            let viewpoint = v.attr("viewpoint").map(|name| VIEWPOINTS.iter().find(|(_, n)| *n == name).map(|(id, _)| id.to_string()).unwrap_or_default());
             let name = non_empty(child_text(v, "name", true));
             let doc = non_empty(child_text(v, "documentation", false));
             let props = self.properties(v, None);
@@ -1390,9 +1359,7 @@ impl Importer<'_> {
                 }
                 let line_alpha = rgb_alpha(line)?;
                 if line_alpha != 255 {
-                    let f = Node::new("feature")
-                        .with_attr("name", Some("lineAlpha"))
-                        .with_attr("value", Some(&line_alpha.to_string()));
+                    let f = Node::new("feature").with_attr("name", Some("lineAlpha")).with_attr("value", Some(&line_alpha.to_string()));
                     obj.common.extra_children.insert(0, f);
                 }
                 add_font(&mut obj.common, style.child("font"))?;
@@ -1813,10 +1780,7 @@ fn add_font(c: &mut Common, font: Option<&RNode>) -> Result<(), OefError> {
     let italic = style_attr.is_some_and(|s| s.contains("italic"));
     let style = i32::from(bold) | (i32::from(italic) << 1);
     let weight = if bold { 700 } else { 0 };
-    c.extra_attrs.push((
-        "font".into(),
-        format!("1|{name}|{height}.0|{style}|WINDOWS|1|0|0|0|0|{weight}|{}|0|0|1|0|0|0|0|{name}", i32::from(italic)),
-    ));
+    c.extra_attrs.push(("font".into(), format!("1|{name}|{height}.0|{style}|WINDOWS|1|0|0|0|0|{weight}|{}|0|0|1|0|0|0|0|{name}", i32::from(italic))));
     if let Some(col) = rgb_string(font.child("color"))? {
         c.extra_attrs.push(("fontColor".into(), col));
     }
@@ -1836,10 +1800,8 @@ pub fn import_oef(xml_text: &str, ids: &mut IdGen) -> Result<Model, OefError> {
     }
 
     let mut model = empty_model(ids, None);
-    let folders = std::mem::take(&mut model.folders)
-        .into_iter()
-        .map(|f| TFolder { common: f.common, kind: f.kind, folders: Vec::new(), items: Vec::new() })
-        .collect();
+    let folders =
+        std::mem::take(&mut model.folders).into_iter().map(|f| TFolder { common: f.common, kind: f.kind, folders: Vec::new(), items: Vec::new() }).collect();
     let mut im = Importer {
         ids,
         prop_defs: HashMap::new(),

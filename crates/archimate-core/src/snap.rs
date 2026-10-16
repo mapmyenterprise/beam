@@ -107,8 +107,16 @@ fn entries(siblings: &[Rect]) -> (Vec<Entry>, Vec<Entry>) {
     let mut rows = Vec::with_capacity(siblings.len() * 3);
     for b in siblings {
         let (x, y, w, h) = (b.x as i64, b.y as i64, b.width as i64, b.height as i64);
-        cols.extend([Entry { kind: -1, location: x as f64 }, Entry { kind: 0, location: (x + (w - 1) / 2) as f64 }, Entry { kind: 1, location: (x + w - 1) as f64 }]);
-        rows.extend([Entry { kind: -1, location: y as f64 }, Entry { kind: 0, location: (y + (h - 1) / 2) as f64 }, Entry { kind: 1, location: (y + h - 1) as f64 }]);
+        cols.extend([
+            Entry { kind: -1, location: x as f64 },
+            Entry { kind: 0, location: (x + (w - 1) / 2) as f64 },
+            Entry { kind: 1, location: (x + w - 1) as f64 },
+        ]);
+        rows.extend([
+            Entry { kind: -1, location: y as f64 },
+            Entry { kind: 0, location: (y + (h - 1) / 2) as f64 },
+            Entry { kind: 1, location: (y + h - 1) as f64 },
+        ]);
     }
     (cols, rows)
 }
@@ -205,7 +213,10 @@ pub struct Gap {
 }
 
 /// One axis of a rectangle: start, length; and the cross axis.
-fn axis(r: &Rect, horizontal: bool) -> (f64, f64, f64, f64) {
+/// A rectangle seen along one axis: (start, length, start across, length across).
+type Extent = (f64, f64, f64, f64);
+
+fn axis(r: &Rect, horizontal: bool) -> Extent {
     if horizontal {
         (r.x, r.width, r.y, r.height)
     } else {
@@ -220,9 +231,9 @@ fn axis(r: &Rect, horizontal: bool) -> (f64, f64, f64, f64) {
 fn equal_spacing(rect: Rect, siblings: &[Rect], horizontal: bool) -> Option<(f64, Vec<Gap>)> {
     let (m0, mlen, c0, clen) = axis(&rect, horizontal);
     // Siblings overlapping the moved figure across the axis form its row.
-    let mut row: Vec<(f64, f64, f64, f64)> = siblings.iter().map(|s| axis(s, horizontal)).filter(|&(_, _, s0, slen)| s0 < c0 + clen && s0 + slen > c0).collect();
+    let mut row: Vec<Extent> = siblings.iter().map(|s| axis(s, horizontal)).filter(|&(_, _, s0, slen)| s0 < c0 + clen && s0 + slen > c0).collect();
     row.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let pairs: Vec<((f64, f64, f64, f64), (f64, f64, f64, f64))> = row.windows(2).filter(|w| w[0].0 + w[0].1 <= w[1].0).map(|w| (w[0], w[1])).collect();
+    let pairs: Vec<(Extent, Extent)> = row.windows(2).filter(|w| w[0].0 + w[0].1 <= w[1].0).map(|w| (w[0], w[1])).collect();
     let left = row.iter().filter(|s| s.0 + s.1 <= m0).max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1))).copied();
     let right = row.iter().filter(|s| s.0 >= m0 + mlen).min_by(|a, b| a.0.total_cmp(&b.0)).copied();
     // Marker position across the axis: the middle of the overlap of two figures.
@@ -362,7 +373,7 @@ mod tests {
         assert_eq!((24.0 + 50.0 + s.correction.height - 1.0) % 12.0, 0.0);
         assert_eq!((s.correction.x, s.correction.y), (0.0, 0.0));
         assert_eq!(s.correction.width, -4.0); // 121 wide: last pixel at 132
-        // Top-left handle moves the location and keeps the other edges.
+                                              // Top-left handle moves the location and keeps the other edges.
         let s = snap_resize(R(15.0, 20.0, 100.0, 100.0), NORTH | WEST, &[], &grid(12.0));
         assert_eq!(s.correction, Correction { x: -3.0, y: 4.0, width: 3.0, height: -4.0 });
     }

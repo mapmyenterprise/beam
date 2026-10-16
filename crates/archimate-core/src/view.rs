@@ -123,7 +123,6 @@ struct Rect {
     h: f64,
 }
 
-
 /// An attribute not modelled explicitly (kept in `extra_attrs`).
 fn attr(c: &Common, key: &str) -> Option<String> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
@@ -160,13 +159,13 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
 /// the dragged figures as in Archi, the model is not changed).
 pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
     let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
-    let rel_kinds: HashMap<&str, &Relationship> =
-        model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
+    let rel_kinds: HashMap<&str, &Relationship> = model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
 
     let mut nodes = Vec::new();
     let mut rects: HashMap<String, Rect> = HashMap::new();
     let mut pending: Vec<&Connection> = Vec::new();
 
+    #[allow(clippy::too_many_arguments)]
     fn walk<'a>(
         objs: &'a [DiagramObject],
         parent: Option<&str>,
@@ -236,13 +235,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         }
     }
     // Specialization images by profile id.
-    let profile_images: HashMap<&str, &str> = model
-        .common
-        .extra_children
-        .iter()
-        .filter(|n| n.name == "profile")
-        .filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?)))
-        .collect();
+    let profile_images: HashMap<&str, &str> =
+        model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?))).collect();
     let images = |o: &DiagramObject, element: Option<&Element>| -> Option<String> {
         let own = attr(&o.common, "imagePath");
         if o.kind == "DiagramModelImage" {
@@ -260,8 +254,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     // Archi hides connections between an object and its direct parent (nesting already shows the
     // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
     // and connections attached to hidden ones. They stay in the model.
-    let parent_of: HashMap<&str, &str> =
-        nodes.iter().filter_map(|n| Some((n.id.as_str(), n.parent_id.as_deref()?))).collect();
+    let parent_of: HashMap<&str, &str> = nodes.iter().filter_map(|n| Some((n.id.as_str(), n.parent_id.as_deref()?))).collect();
     let nested = |a: &str, b: &str| parent_of.get(a) == Some(&b) || parent_of.get(b) == Some(&a);
     let mut hidden: std::collections::HashSet<&str> = std::collections::HashSet::new();
     loop {
@@ -300,7 +293,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         fan_index.insert(c.common.id.as_str(), *n);
     }
     // Routed connections: id -> (points, figure bounds).
-    let mut routed: HashMap<&str, (Vec<(i32, i32)>, IRect)> = HashMap::new();
+    type Route = (Vec<(i32, i32)>, IRect);
+    let mut routed: HashMap<&str, Route> = HashMap::new();
     let mut left: Vec<&Connection> = visible.clone();
     loop {
         let before = left.len();
@@ -409,7 +403,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let mut ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
     let mut connections = connections;
     for c in connections.iter_mut() {
-        let kind_ok = c.relationship_kind.as_deref().map_or(true, |k| crate::viewpoints::is_allowed(viewpoint, k));
+        let kind_ok = c.relationship_kind.as_deref().is_none_or(|k| crate::viewpoints::is_allowed(viewpoint, k));
         c.ghost = c.relationship_kind.is_some() && !kind_ok;
     }
     // An end can be another connection, and Archi checks ends recursively: spread to a fixed point.
@@ -466,11 +460,5 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         }
     }
 
-    RenderView {
-        id: diagram.common.id.clone(),
-        name: diagram.common.name.clone().unwrap_or_default(),
-        viewpoint: viewpoint.to_string(),
-        nodes,
-        connections,
-    }
+    RenderView { id: diagram.common.id.clone(), name: diagram.common.name.clone().unwrap_or_default(), viewpoint: viewpoint.to_string(), nodes, connections }
 }

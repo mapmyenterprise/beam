@@ -26,8 +26,8 @@ use crate::rules::{Rules, Violation};
 mod clipboard;
 mod reconnect;
 pub use clipboard::Clip;
-mod structure;
 mod layout;
+mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
@@ -61,47 +61,123 @@ pub enum EditError {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
     /// Insert into a folder (`index: None` = append).
-    InsertItem { folder: String, index: Option<usize>, item: Item },
-    RemoveItem { id: String },
+    InsertItem {
+        folder: String,
+        index: Option<usize>,
+        item: Item,
+    },
+    RemoveItem {
+        id: String,
+    },
     /// Insert into a diagram or into a diagram object (nesting).
-    InsertObject { parent: String, index: Option<usize>, object: DiagramObject },
-    RemoveObject { id: String },
+    InsertObject {
+        parent: String,
+        index: Option<usize>,
+        object: DiagramObject,
+    },
+    RemoveObject {
+        id: String,
+    },
     /// Move a diagram object (with its subtree and connections) into another parent (reparent).
-    MoveObject { id: String, parent: String, index: Option<usize> },
+    MoveObject {
+        id: String,
+        parent: String,
+        index: Option<usize>,
+    },
     /// Insert into the `sourceConnections` of a diagram object; the id also goes into the
     /// target's `targetConnections` (`target_index: None` = append, like Archi's `connect`).
-    InsertConnection { owner: String, index: Option<usize>, target_index: Option<usize>, connection: Connection },
-    RemoveConnection { id: String },
-    SetBounds { id: String, bounds: Option<Bounds> },
-    SetName { id: String, name: Option<String> },
-    SetDocumentation { id: String, documentation: Option<String> },
+    InsertConnection {
+        owner: String,
+        index: Option<usize>,
+        target_index: Option<usize>,
+        connection: Connection,
+    },
+    RemoveConnection {
+        id: String,
+    },
+    SetBounds {
+        id: String,
+        bounds: Option<Bounds>,
+    },
+    SetName {
+        id: String,
+        name: Option<String>,
+    },
+    SetDocumentation {
+        id: String,
+        documentation: Option<String>,
+    },
     /// Replace the whole user property list (Archi's property commands each change one entry;
     /// the resulting list is the same).
-    SetProperties { id: String, properties: Vec<Property> },
+    SetProperties {
+        id: String,
+        properties: Vec<Property>,
+    },
     /// The model's `purpose` (Archi: Model "Purpose" field).
-    SetPurpose { purpose: Option<String> },
+    SetPurpose {
+        purpose: Option<String>,
+    },
     /// A view's viewpoint id (`None` = no viewpoint).
-    SetViewpoint { id: String, viewpoint: Option<String> },
+    SetViewpoint {
+        id: String,
+        viewpoint: Option<String>,
+    },
     /// A note's text (`content` child element).
-    SetContent { id: String, content: Option<String> },
-    SetBendpoints { id: String, bendpoints: Vec<Bendpoint> },
+    SetContent {
+        id: String,
+        content: Option<String>,
+    },
+    SetBendpoints {
+        id: String,
+        bendpoints: Vec<Bendpoint>,
+    },
     /// Set (or with `None` remove) a stored attribute kept in `extra_attrs`, e.g. `fillColor`.
-    SetAttr { id: String, key: String, value: Option<String> },
+    SetAttr {
+        id: String,
+        key: String,
+        value: Option<String>,
+    },
     /// A feature (`<feature name=… value=…/>`, e.g. `labelExpression`); `None` removes it.
-    SetFeature { id: String, name: String, value: Option<String> },
+    SetFeature {
+        id: String,
+        name: String,
+        value: Option<String>,
+    },
     /// Replace the whole model (imports and merges: one undo step, like Archi's "Import Model").
-    ReplaceModel { model: Box<Model> },
+    ReplaceModel {
+        model: Box<Model>,
+    },
     /// Insert a sub-folder into a folder (`index: None` = append).
-    InsertFolder { parent: String, index: Option<usize>, folder: Folder },
+    InsertFolder {
+        parent: String,
+        index: Option<usize>,
+        folder: Folder,
+    },
     /// Add a profile (specialization) to the model's list (`index: None` = after the last one).
-    InsertProfile { index: Option<usize>, profile: crate::xml::Node },
-    RemoveProfile { id: String },
+    InsertProfile {
+        index: Option<usize>,
+        profile: crate::xml::Node,
+    },
+    RemoveProfile {
+        id: String,
+    },
     /// Change a relationship's source and target concepts.
-    SetEnds { id: String, source: String, target: String },
+    SetEnds {
+        id: String,
+        source: String,
+        target: String,
+    },
     /// Move one end of a connection to another diagram object (`index`: position in the new
     /// object's source/target list, `None` = append, as Archi's `connect`).
-    MoveConnectionEnd { id: String, source_end: bool, object: String, index: Option<usize> },
-    RemoveFolder { id: String },
+    MoveConnectionEnd {
+        id: String,
+        source_end: bool,
+        object: String,
+        index: Option<usize>,
+    },
+    RemoveFolder {
+        id: String,
+    },
 }
 
 // ───────────────────────── model navigation (mutable) ─────────────────────────
@@ -516,6 +592,9 @@ pub fn empty_model(ids: &mut IdGen, name: Option<&str>) -> Model {
 
 // ───────────────────────── editor ─────────────────────────
 
+/// A connection with the reference points (`a1`, `a2`) its bendpoints are relative to.
+type BendpointFrame = (Connection, (i32, i32), (i32, i32));
+
 #[derive(Debug, Clone)]
 struct Transaction {
     label: String,
@@ -656,7 +735,11 @@ impl Editor {
             "DiagramObject" => o.archimate_element.as_deref().and_then(|e| at.element(e)).is_some_and(|e| e.kind != "Junction"),
             _ => false,
         };
-        if ok { Ok(d.common.id.clone()) } else { Err(invalid()) }
+        if ok {
+            Ok(d.common.id.clone())
+        } else {
+            Err(invalid())
+        }
     }
 
     fn diagram(&self, id: &str) -> Result<&Diagram, EditError> {
@@ -692,11 +775,7 @@ impl Editor {
         let folder = self.top_folder(t.folder)?;
         self.container_view(parent)?;
         let element = Element {
-            common: Common {
-                id: self.ids.next_id(),
-                name: (!name.is_empty() || kind != "Junction").then(|| name.to_string()),
-                ..Default::default()
-            },
+            common: Common { id: self.ids.next_id(), name: (!name.is_empty() || kind != "Junction").then(|| name.to_string()), ..Default::default() },
             kind: kind.to_string(),
         };
         let element_id = element.common.id.clone();
@@ -717,29 +796,16 @@ impl Editor {
 
     /// Put an existing element on a view (drag from the model tree). Nested into an element, ARM
     /// applies as in [`Editor::create_element`].
-    pub fn add_to_view(
-        &mut self,
-        parent: &str,
-        element_id: &str,
-        x: i32,
-        y: i32,
-        relation: Option<&str>,
-    ) -> Result<Created, EditError> {
-        let kind = self
-            .indexed()
-            .element(element_id)
-            .map(|e| e.kind.clone())
-            .ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
+    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32, relation: Option<&str>) -> Result<Created, EditError> {
+        let kind = self.indexed().element(element_id).map(|e| e.kind.clone()).ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
         self.container_view(parent)?;
         let object = self.new_object(element_id, &kind, x, y, None);
         let created = Created { concept: None, diagram: object.common.id.clone() };
         let child = vec![created.diagram.clone()];
         let chosen: Vec<(String, String)> = relation.map(|k| (created.diagram.clone(), k.to_string())).into_iter().collect();
-        self.commit_staged(
-            "Add to View",
-            vec![Op::InsertObject { parent: parent.to_string(), index: None, object }],
-            |at, ids| arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new()),
-        )?;
+        self.commit_staged("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }], |at, ids| {
+            arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new())
+        })?;
         Ok(created)
     }
 
@@ -752,12 +818,7 @@ impl Editor {
     /// types picked in the nesting dialog as `(child object, relationship type)` (see
     /// [`Editor::nesting_options`]); connections for existing relationships are added as Archi does.
     /// Returns the relationships created.
-    pub fn nest(
-        &mut self,
-        parent: &str,
-        moves: &[(String, i32, i32)],
-        relations: &[(String, String)],
-    ) -> Result<Vec<Created>, EditError> {
+    pub fn nest(&mut self, parent: &str, moves: &[(String, i32, i32)], relations: &[(String, String)]) -> Result<Vec<Created>, EditError> {
         let view = self.container_view(parent)?;
         let into_object = view != parent;
         let mut first = Vec::new();
@@ -788,11 +849,7 @@ impl Editor {
         let Some(pe) = at.object(parent).and_then(|(_, o)| o.archimate_element.clone()) else {
             return Vec::new();
         };
-        child_elements
-            .iter()
-            .map(|ce| (ce.clone(), arm::offered_kinds(at, &pe, ce)))
-            .filter(|(_, kinds)| !kinds.is_empty())
-            .collect()
+        child_elements.iter().map(|ce| (ce.clone(), arm::offered_kinds(at, &pe, ce))).filter(|(_, kinds)| !kinds.is_empty()).collect()
     }
 
     /// As [`Editor::nesting_options`] for a new element of type `kind` (palette create).
@@ -808,13 +865,7 @@ impl Editor {
     /// rules (the connection-policy check). Either end may be a relationship's connection (a
     /// relationship to or from a relationship, e.g. an association to an access); a connection that
     /// starts on a connection is kept in the list of the figure owning that connection.
-    pub fn create_connection(
-        &mut self,
-        view: &str,
-        source_object: &str,
-        target_object: &str,
-        kind: &str,
-    ) -> Result<Created, EditError> {
+    pub fn create_connection(&mut self, view: &str, source_object: &str, target_object: &str, kind: &str) -> Result<Created, EditError> {
         self.diagram(view)?;
         let at = self.indexed();
         let element_of = |id: &str| -> Result<String, EditError> {
@@ -823,21 +874,15 @@ impl Editor {
                 .and_then(|(_, o)| o.archimate_element.clone())
                 .ok_or_else(|| EditError::NotFound { id: id.to_string() })
         };
-        let relationship_of = |id: &str| -> Option<String> {
-            at.connection(id).filter(|(cd, _, _)| cd.common.id == view).and_then(|(_, _, c)| c.archimate_relationship.clone())
-        };
+        let relationship_of =
+            |id: &str| -> Option<String> { at.connection(id).filter(|(cd, _, _)| cd.common.id == view).and_then(|(_, _, c)| c.archimate_relationship.clone()) };
         let source = element_of(source_object).or_else(|e| relationship_of(source_object).ok_or(e))?;
         let target = element_of(target_object).or_else(|e| relationship_of(target_object).ok_or(e))?;
         let owner = connection_owner(at, source_object).ok_or_else(|| EditError::NotFound { id: source_object.to_string() })?;
         self.rules().check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
 
         let folder = self.top_folder(FOLDER_RELATIONS)?;
-        let relationship = Relationship {
-            common: Common { id: self.ids.next_id(), ..Default::default() },
-            kind: kind.to_string(),
-            source,
-            target,
-        };
+        let relationship = Relationship { common: Common { id: self.ids.next_id(), ..Default::default() }, kind: kind.to_string(), source, target };
         let connection = arm::new_connection(&mut self.ids, source_object, target_object, &relationship.common.id);
         let created = Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() };
         self.commit(
@@ -852,9 +897,7 @@ impl Editor {
 
     /// Move and/or resize diagram objects in one undo step. Bounds are relative to the parent.
     pub fn set_bounds(&mut self, changes: &[(String, Bounds)]) -> Result<(), EditError> {
-        let label = if changes.iter().all(|(id, b)| {
-            self.current_bounds(id).is_some_and(|old| old.width == b.width && old.height == b.height)
-        }) {
+        let label = if changes.iter().all(|(id, b)| self.current_bounds(id).is_some_and(|old| old.width == b.width && old.height == b.height)) {
             "Move"
         } else {
             "Resize"
@@ -961,7 +1004,7 @@ impl Editor {
 
     /// Connection and the reference points (`a1`, `a2`) of its ends: the centres of the source and
     /// target figures' absolute bounds, integer division as in Draw2d.
-    fn bendpoint_frame(&self, connection: &str) -> Result<(Connection, (i32, i32), (i32, i32)), EditError> {
+    fn bendpoint_frame(&self, connection: &str) -> Result<BendpointFrame, EditError> {
         let not_found = || EditError::NotFound { id: connection.to_string() };
         let (d, _, c) = self.indexed().connection(connection).ok_or_else(not_found)?;
         // Connections ending on connections: not supported yet (as in view.rs).
@@ -1180,12 +1223,7 @@ fn arm_ops(
             if !arm::offered_kinds(at, &pe, &ce).contains(&kind.as_str()) {
                 return Err(EditError::NotOffered { kind: kind.clone() });
             }
-            let relationship = Relationship {
-                common: Common { id: ids.next_id(), ..Default::default() },
-                kind: kind.clone(),
-                source: pe.clone(),
-                target: ce,
-            };
+            let relationship = Relationship { common: Common { id: ids.next_id(), ..Default::default() }, kind: kind.clone(), source: pe.clone(), target: ce };
             let connection = arm::new_connection(ids, parent, child, &relationship.common.id);
             created.push(Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() });
             ops.push(Op::InsertItem { folder: top_folder(at.model, FOLDER_RELATIONS)?, index: None, item: Item::Relationship(Box::new(relationship)) });
@@ -1220,11 +1258,7 @@ pub(crate) fn walk_objects<'a>(objects: &'a [DiagramObject], f: &mut dyn FnMut(&
 
 /// Ops that remove the selected objects (with their subtrees) and connections from one diagram,
 /// plus every connection attached to anything removed, recursively.
-fn view_removal_ops(
-    d: &Diagram,
-    select_object: impl Fn(&DiagramObject) -> bool,
-    select_connection: impl Fn(&Connection) -> bool,
-) -> Vec<Op> {
+fn view_removal_ops(d: &Diagram, select_object: impl Fn(&DiagramObject) -> bool, select_connection: impl Fn(&Connection) -> bool) -> Vec<Op> {
     // Objects to remove: selected ones and their descendants; remember the top-most for the ops.
     let mut removed: HashSet<&str> = HashSet::new();
     let mut tops: Vec<&str> = Vec::new();

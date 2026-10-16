@@ -17,8 +17,8 @@ use crate::model::Model;
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/relationships_generated.rs"));
 }
-pub use generated::{CONCEPTS, RELATIONSHIPS};
 use generated::MATRIX;
+pub use generated::{CONCEPTS, RELATIONSHIPS};
 
 const JUNCTION: &str = "Junction";
 
@@ -104,8 +104,7 @@ struct Rel<'r> {
 
 /// Archi exempts Aggregation/Composition from a Grouping or Location from the junction rules.
 fn grouping_or_location_structural(source_kind: &str, relationship_kind: &str) -> bool {
-    matches!(source_kind, "Grouping" | "Location")
-        && matches!(relationship_kind, "AggregationRelationship" | "CompositionRelationship")
+    matches!(source_kind, "Grouping" | "Location") && matches!(relationship_kind, "AggregationRelationship" | "CompositionRelationship")
 }
 
 impl<'a> Rules<'a> {
@@ -185,8 +184,7 @@ impl<'a> Rules<'a> {
         }
 
         // hasDirectRelationship
-        if (is_relationship_kind(src_kind) && self.touches(target, source, ignore))
-            || (is_relationship_kind(tgt_kind) && self.touches(source, target, ignore))
+        if (is_relationship_kind(src_kind) && self.touches(target, source, ignore)) || (is_relationship_kind(tgt_kind) && self.touches(source, target, ignore))
         {
             return Err(Violation::OwnEndpoint);
         }
