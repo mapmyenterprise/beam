@@ -14,6 +14,7 @@
 //!   diagram objects with their children and all attached connections; the model is untouched.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -25,9 +26,11 @@ use crate::rules::{Rules, Violation};
 
 mod clipboard;
 mod command;
+mod log;
 mod reconnect;
 pub use clipboard::Clip;
 pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
+pub use log::{replay_ops, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
@@ -81,7 +84,7 @@ pub enum Op {
     InsertObject {
         parent: String,
         index: Option<usize>,
-        object: DiagramObject,
+        object: Box<DiagramObject>,
     },
     RemoveObject {
         id: String,
@@ -98,7 +101,7 @@ pub enum Op {
         owner: String,
         index: Option<usize>,
         target_index: Option<usize>,
-        connection: Connection,
+        connection: Box<Connection>,
     },
     RemoveConnection {
         id: String,
@@ -159,12 +162,12 @@ pub enum Op {
     InsertFolder {
         parent: String,
         index: Option<usize>,
-        folder: Folder,
+        folder: Box<Folder>,
     },
     /// Add a profile (specialization) to the model's list (`index: None` = after the last one).
     InsertProfile {
         index: Option<usize>,
-        profile: crate::xml::Node,
+        profile: Box<crate::xml::Node>,
     },
     RemoveProfile {
         id: String,
@@ -295,7 +298,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let id = object.common.id.clone();
             let list = children_mut(model, ix, &parent).ok_or_else(|| not_found(&parent))?;
             let at = index.unwrap_or(list.len()).min(list.len());
-            list.insert(at, object);
+            list.insert(at, *object);
             ix.add_object(&list[at], &parent, at);
             Ok(Op::RemoveObject { id })
         }
@@ -303,7 +306,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let (parent, list, at) = object_slot(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let object = list.remove(at);
             ix.remove_object(&object);
-            Ok(Op::InsertObject { parent, index: Some(at), object })
+            Ok(Op::InsertObject { parent, index: Some(at), object: Box::new(object) })
         }
         Op::MoveObject { id, parent, index } => {
             // The new parent must be a view or diagram object outside the moved subtree.
@@ -325,7 +328,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let (id, target) = (connection.common.id.clone(), connection.target.clone());
             let o = object_mut(model, ix, &owner).ok_or_else(|| not_found(&owner))?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
-            o.source_connections.insert(at, connection);
+            o.source_connections.insert(at, *connection);
             ix.add_connection(&o.source_connections[at], &owner, at);
             // A dangling target has no list; the writer only lists connections that exist anyway.
             if let Some(list) = target_list_mut(model, ix, &target) {
@@ -345,7 +348,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
                 list.remove(at);
                 Some(at)
             });
-            Ok(Op::InsertConnection { owner, index: Some(index), target_index, connection })
+            Ok(Op::InsertConnection { owner, index: Some(index), target_index, connection: Box::new(connection) })
         }
         Op::SetBounds { id, bounds } => {
             let o = object_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
@@ -405,14 +408,14 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let id = profile.attr("id").unwrap_or("").to_string();
             let children = &mut model.common.extra_children;
             let after_last = children.iter().rposition(|n| n.name == "profile").map_or(children.len(), |i| i + 1);
-            children.insert(index.unwrap_or(after_last).min(children.len()), profile);
+            children.insert(index.unwrap_or(after_last).min(children.len()), *profile);
             Ok(Op::RemoveProfile { id })
         }
         Op::RemoveProfile { id } => {
             let children = &mut model.common.extra_children;
             let at = children.iter().position(|n| n.name == "profile" && n.attr("id") == Some(id.as_str())).ok_or_else(|| not_found(&id))?;
             let profile = children.remove(at);
-            Ok(Op::InsertProfile { index: Some(at), profile })
+            Ok(Op::InsertProfile { index: Some(at), profile: Box::new(profile) })
         }
         Op::SetEnds { id, source, target } => {
             let Some(Spot::Item(Item::Relationship(r))) = ix.spot_mut(model, &id) else { return Err(not_found(&id)) };
@@ -466,7 +469,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let id = folder.common.id.clone();
             let Some(Spot::Folder(f)) = ix.spot_mut(model, &parent) else { return Err(not_found(&parent)) };
             let at = index.unwrap_or(f.folders.len()).min(f.folders.len());
-            f.folders.insert(at, folder);
+            f.folders.insert(at, *folder);
             ix.add_folder(&f.folders[at], &parent, at);
             Ok(Op::RemoveFolder { id })
         }
@@ -475,7 +478,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let Some((Kind::Folder, Spot::Folder(f), at)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
             let folder = f.folders.remove(at);
             ix.remove_folder(&folder);
-            Ok(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder })
+            Ok(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder: Box::new(folder) })
         }
         Op::ReplaceModel { model: new } => {
             let old = std::mem::replace(model, *new);
@@ -606,8 +609,11 @@ type BendpointFrame = (Connection, (i32, i32), (i32, i32));
 #[derive(Debug, Clone)]
 struct Transaction {
     label: String,
-    /// Ops to apply, in reverse order, to step back (undo stack) or forward again (redo stack).
-    ops: Vec<Op>,
+    /// Ops to apply, in reverse order, to step back (undo stack) or forward again (redo stack);
+    /// shared with the log's `inverse`.
+    ops: Arc<Vec<Op>>,
+    /// The logged transaction that last applied it.
+    seq: u64,
 }
 
 /// Result of a command that created things.
@@ -635,12 +641,38 @@ pub struct Editor {
     /// `undo.len()` at the last save (`CommandStack.markSaveLocation`); `None` = unreachable.
     save_point: Option<usize>,
     ids: IdGen,
+    /// Every committed change in order (`edit/log.rs`, backlog 47).
+    log: Vec<LoggedTransaction>,
+    /// Who the changes are logged for: a local name until accounts exist (71).
+    author: String,
+    /// Time for the log, milliseconds since 1970.
+    clock: fn() -> i64,
+    /// Transaction ids, apart from model ids so logging does not change them.
+    tx_ids: IdGen,
+    /// The command being executed and the id generator state it started from.
+    pending: Option<(Command, u64)>,
+}
+
+fn no_clock() -> i64 {
+    0
 }
 
 impl Editor {
     pub fn new(model: Model, seed: u64) -> Self {
         let index = ModelIndex::build(&model);
-        Editor { model, index, undo: Vec::new(), redo: Vec::new(), save_point: Some(0), ids: IdGen::new(seed) }
+        Editor {
+            model,
+            index,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            save_point: Some(0),
+            ids: IdGen::new(seed),
+            log: Vec::new(),
+            author: "local".into(),
+            clock: no_clock,
+            tx_ids: IdGen::new(seed.rotate_left(29) ^ 0x7478),
+            pending: None,
+        }
     }
 
     pub fn model(&self) -> &Model {
@@ -691,9 +723,13 @@ impl Editor {
         if first.is_empty() {
             return Err(EditError::Empty);
         }
+        let mut applied = first.clone();
         let mut inverses = run(&mut self.model, &mut self.index, first)?;
         let more = then(Indexed { model: &self.model, index: &self.index }, &mut self.ids);
-        match more.and_then(|ops| run(&mut self.model, &mut self.index, ops)) {
+        match more.and_then(|ops| {
+            applied.extend(ops.iter().cloned());
+            run(&mut self.model, &mut self.index, ops)
+        }) {
             Ok(more) => inverses.extend(more),
             Err(e) => {
                 for inv in inverses.into_iter().rev() {
@@ -702,7 +738,9 @@ impl Editor {
                 return Err(e);
             }
         }
-        self.undo.push(Transaction { label: label.to_string(), ops: inverses });
+        let inverses = Arc::new(inverses);
+        let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
+        self.undo.push(Transaction { label: label.to_string(), ops: inverses, seq });
         // A save point in the discarded redo branch can never be reached again.
         if self.save_point.is_some_and(|p| p >= self.undo.len()) {
             self.save_point = None;
@@ -713,15 +751,19 @@ impl Editor {
 
     pub fn undo(&mut self) -> Option<String> {
         let tx = self.undo.pop()?;
-        let ops = run(&mut self.model, &mut self.index, tx.ops.into_iter().rev().collect()).expect("undo of a committed transaction");
-        self.redo.push(Transaction { label: tx.label.clone(), ops });
+        let applied: Vec<Op> = tx.ops.iter().rev().cloned().collect();
+        let ops = Arc::new(run(&mut self.model, &mut self.index, applied.clone()).expect("undo of a committed transaction"));
+        let seq = self.record(&tx.label, TxKind::Undo, Some(tx.seq), applied, ops.clone());
+        self.redo.push(Transaction { label: tx.label.clone(), ops, seq });
         Some(tx.label)
     }
 
     pub fn redo(&mut self) -> Option<String> {
         let tx = self.redo.pop()?;
-        let ops = run(&mut self.model, &mut self.index, tx.ops.into_iter().rev().collect()).expect("redo of an undone transaction");
-        self.undo.push(Transaction { label: tx.label.clone(), ops });
+        let applied: Vec<Op> = tx.ops.iter().rev().cloned().collect();
+        let ops = Arc::new(run(&mut self.model, &mut self.index, applied.clone()).expect("redo of an undone transaction"));
+        let seq = self.record(&tx.label, TxKind::Redo, Some(tx.seq), applied, ops.clone());
+        self.undo.push(Transaction { label: tx.label.clone(), ops, seq });
         Some(tx.label)
     }
 
@@ -795,7 +837,7 @@ impl Editor {
             &format!("New {}", spaced(kind)),
             vec![
                 Op::InsertItem { folder, index: None, item: Item::Element(Box::new(element)) },
-                Op::InsertObject { parent: parent.to_string(), index: None, object },
+                Op::InsertObject { parent: parent.to_string(), index: None, object: Box::new(object) },
             ],
             |at, ids| arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new()),
         )?;
@@ -811,7 +853,7 @@ impl Editor {
         let created = Created { concept: None, diagram: object.common.id.clone() };
         let child = vec![created.diagram.clone()];
         let chosen: Vec<(String, String)> = relation.map(|k| (created.diagram.clone(), k.to_string())).into_iter().collect();
-        self.commit_staged("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }], |at, ids| {
+        self.commit_staged("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object: Box::new(object) }], |at, ids| {
             arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new())
         })?;
         Ok(created)
@@ -897,7 +939,7 @@ impl Editor {
             &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
             vec![
                 Op::InsertItem { folder, index: None, item: Item::Relationship(Box::new(relationship)) },
-                Op::InsertConnection { owner, index: None, target_index: None, connection },
+                Op::InsertConnection { owner, index: None, target_index: None, connection: Box::new(connection) },
             ],
         )?;
         Ok(created)
@@ -1250,7 +1292,7 @@ fn arm_ops(
             let connection = arm::new_connection(ids, parent, child, &relationship.common.id);
             created.push(Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() });
             ops.push(Op::InsertItem { folder: top_folder(at.model, FOLDER_RELATIONS)?, index: None, item: Item::Relationship(Box::new(relationship)) });
-            ops.push(Op::InsertConnection { owner: parent.to_string(), index: None, target_index: None, connection });
+            ops.push(Op::InsertConnection { owner: parent.to_string(), index: None, target_index: None, connection: Box::new(connection) });
         }
     }
     if let Some((child, _)) = chosen.iter().find(|(c, _)| !children.contains(c)) {

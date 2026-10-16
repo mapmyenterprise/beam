@@ -32,6 +32,23 @@ fn edit_err(e: EditError) -> JsError {
     JsError::new(&serde_json::to_string(&e).unwrap_or_else(|_| e.to_string()))
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Date)]
+    fn now() -> f64;
+}
+
+/// The browser's clock for the transaction log (the core has none).
+fn clock() -> i64 {
+    now() as i64
+}
+
+fn editor(model: archimate_core::Model, seed: u64) -> Editor {
+    let mut editor = Editor::new(model, seed);
+    editor.set_clock(clock);
+    editor
+}
+
 #[derive(Serialize)]
 struct Summary {
     id: String,
@@ -132,7 +149,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromXml)]
     pub fn from_xml(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed) })
+        Ok(ArchiModel { editor: editor(model, seed) })
     }
 
     /// A new empty model as Archi creates it (nine top-level folders, no views).
@@ -140,7 +157,7 @@ impl ArchiModel {
     pub fn new_model(name: &str, seed: u64) -> ArchiModel {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::edit::empty_model(&mut ids, Some(name).filter(|n| !n.is_empty()));
-        ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) }
+        ArchiModel { editor: editor(model, seed.rotate_left(17)) }
     }
 
     // ── scripting (jArchi API in web/src/jarchi) ──
@@ -293,6 +310,23 @@ impl ArchiModel {
         to_js(&outcome)
     }
 
+    /// The model's version: the number of the last logged change (backlog 47).
+    pub fn version(&self) -> f64 {
+        self.editor.version() as f64
+    }
+
+    /// Who the following changes are logged for.
+    #[wasm_bindgen(js_name = setAuthor)]
+    pub fn set_author(&mut self, author: &str) {
+        self.editor.set_author(author);
+    }
+
+    /// The transaction log as a JSON file (`beamFormat` 1).
+    #[wasm_bindgen(js_name = exportLog)]
+    pub fn export_log(&self) -> String {
+        self.editor.export_log()
+    }
+
     /// Replace this model with another one (a script run), one undo step labelled `label`.
     #[wasm_bindgen(js_name = replaceWithXml)]
     pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {
@@ -315,7 +349,7 @@ impl ArchiModel {
     pub fn from_oef(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::oef::import_oef(xml, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(29)) })
+        Ok(ArchiModel { editor: editor(model, seed.rotate_left(29)) })
     }
 
     /// Table export (Archi's CSV and Beam's tables, CSV or Excel): `[{ name, data: Uint8Array }]`.
@@ -406,7 +440,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
         let model = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed) })
+        Ok(ArchiModel { editor: editor(model, seed) })
     }
 
     /// The file to save: a ZIP archive if the model has images (as Archi), else plain XML.
@@ -415,7 +449,7 @@ impl ArchiModel {
     pub fn from_template(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::template::new_model(bytes, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) })
+        Ok(ArchiModel { editor: editor(model, seed.rotate_left(17)) })
     }
 
     /// `{name, description, key_thumbnail, thumbnails}` of an `.architemplate`.

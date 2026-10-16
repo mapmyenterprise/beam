@@ -178,7 +178,7 @@ impl Editor {
                             let mut copy = p.clone();
                             let id = self.ids.next_id();
                             copy.set_attr("id", id.clone());
-                            ops.push(Op::InsertProfile { index: None, profile: copy });
+                            ops.push(Op::InsertProfile { index: None, profile: Box::new(copy) });
                             id
                         }
                     };
@@ -286,7 +286,7 @@ impl Editor {
             }
         }
         let top: Vec<String> = pasted.iter().map(|o| o.common.id.clone()).collect();
-        ops.extend(pasted.into_iter().map(|object| Op::InsertObject { parent: view.to_string(), index: None, object }));
+        ops.extend(pasted.into_iter().map(|object| Op::InsertObject { parent: view.to_string(), index: None, object: Box::new(object) }));
         self.commit("Paste", ops)?;
         Ok(top)
     }

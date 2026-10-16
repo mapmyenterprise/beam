@@ -74,7 +74,7 @@ impl Editor {
     pub(crate) fn cmd_create_folder(&mut self, parent: &str, name: &str) -> Result<String, EditError> {
         let f = Folder { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, kind: None, ..Default::default() };
         let id = f.common.id.clone();
-        self.commit("New Folder", vec![Op::InsertFolder { parent: parent.to_string(), index: None, folder: f }])?;
+        self.commit("New Folder", vec![Op::InsertFolder { parent: parent.to_string(), index: None, folder: Box::new(f) }])?;
         Ok(id)
     }
 
@@ -104,7 +104,7 @@ impl Editor {
             if from_top.common.id == id || self.index.is_within(folder, id) {
                 return Err(invalid());
             }
-            vec![Op::RemoveFolder { id: id.to_string() }, Op::InsertFolder { parent: folder.to_string(), index: None, folder: f.clone() }]
+            vec![Op::RemoveFolder { id: id.to_string() }, Op::InsertFolder { parent: folder.to_string(), index: None, folder: Box::new(f.clone()) }]
         } else {
             let item = at.item(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?.clone();
             vec![Op::RemoveItem { id: id.to_string() }, Op::InsertItem { folder: folder.to_string(), index: None, item }]
@@ -121,7 +121,7 @@ impl Editor {
         let size = (if b.width < 0 { dw } else { b.width }, if b.height < 0 { dh } else { b.height });
         let object = self.new_object(element, &kind, b.x, b.y, Some(size));
         let id = object.common.id.clone();
-        self.commit("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        self.commit("Add to View", vec![Op::InsertObject { parent: parent.to_string(), index: None, object: Box::new(object) }])?;
         Ok(id)
     }
 
@@ -140,7 +140,10 @@ impl Editor {
         }
         let connection = crate::arm::new_connection(&mut self.ids, source, target, relationship);
         let id = connection.common.id.clone();
-        self.commit("Add to View", vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection }])?;
+        self.commit(
+            "Add to View",
+            vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection: Box::new(connection) }],
+        )?;
         Ok(id)
     }
 
@@ -249,7 +252,7 @@ impl Editor {
             ..Default::default()
         };
         let id = object.common.id.clone();
-        self.commit("New Group", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        self.commit("New Group", vec![Op::InsertObject { parent: parent.to_string(), index: None, object: Box::new(object) }])?;
         Ok(id)
     }
 
@@ -269,7 +272,7 @@ impl Editor {
             ..Default::default()
         };
         let id = object.common.id.clone();
-        self.commit("New Note", vec![Op::InsertObject { parent: parent.to_string(), index: None, object }])?;
+        self.commit("New Note", vec![Op::InsertObject { parent: parent.to_string(), index: None, object: Box::new(object) }])?;
         Ok(id)
     }
 
@@ -302,7 +305,7 @@ impl Editor {
             ..Default::default()
         };
         let id = connection.common.id.clone();
-        self.commit("New Connection", vec![Op::InsertConnection { owner, index: None, target_index: None, connection }])?;
+        self.commit("New Connection", vec![Op::InsertConnection { owner, index: None, target_index: None, connection: Box::new(connection) }])?;
         Ok(id)
     }
 }

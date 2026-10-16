@@ -355,6 +355,14 @@ impl Editor {
     pub fn execute(&mut self, command: Command) -> Result<Outcome, EditError> {
         #[cfg(debug_assertions)]
         json_round_trip(&command);
+        // For the log: the command and the id generator state it starts from.
+        self.pending = Some((command.clone(), self.ids.state()));
+        let result = self.dispatch(command);
+        self.pending = None;
+        result
+    }
+
+    fn dispatch(&mut self, command: Command) -> Result<Outcome, EditError> {
         use Command as C;
         use Outcome as O;
         Ok(match command {

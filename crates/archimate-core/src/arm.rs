@@ -110,7 +110,12 @@ pub fn missing_connections(at: Indexed, parent: &str, children: &[String], ids: 
 
     let mut ops = Vec::new();
     let mut add = |ops: &mut Vec<Op>, owner: &str, target: &str, rel: &str| {
-        ops.push(Op::InsertConnection { owner: owner.to_string(), index: None, target_index: None, connection: new_connection(ids, owner, target, rel) });
+        ops.push(Op::InsertConnection {
+            owner: owner.to_string(),
+            index: None,
+            target_index: None,
+            connection: Box::new(new_connection(ids, owner, target, rel)),
+        });
     };
 
     for child in children {
