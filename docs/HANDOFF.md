@@ -5,11 +5,12 @@ Last updated 2026-10-16. Start a new session by reading this file, then
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~26 commits ahead of `main`, **not
+- Work is on branch **`workbench-inspector-palette-search`**, ~30 commits ahead of `main`, **not
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
-- All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (104 Playwright tests).
+- All tests green at the last commit: `cargo test` (29 suites, all oracle tests) and
+  `cd web && npm run test:e2e` (105 Playwright tests). Scale benchmark:
+  `cargo run --release --example scale` (budgets PERF-1, PERF-2).
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -51,6 +52,26 @@ backlog as epics and stories. **Not to implement them.** Results:
   the file without them) and **G2** (no index: 25,000 relationships took 500 s to create; `Rules::new`
   rebuilds a full index per command). Both are first in "Next up".
 - Proposed next: phase A (foundation): 44, 45 + 80, 77 + 78, 46, 47, 48, 49, 51 (decision D1).
+
+Later the same day the user accepted all eight recommendations ("wir folgen der Empfehlung") and
+asked to fix 44 and 45, then to turn the review into a web page:
+
+- **D1–D8 decided** (`docs/DECISIONS.md`, section 2026-10-16). D4 still starts with a short design
+  session on the user's real use case before story 58.
+- **44 fixed** (commit `23b4ee6`): `Editor::replace_with` keeps the current images; the UI rebuilds its
+  image cache when the set of image paths changes.
+- **45 done** (commit `ab4f712`): `crates/archimate-core/src/index.rs`, the id index the editor keeps
+  beside its model and every op updates (`apply` in `edit.rs` now navigates only through it).
+  `Rules` reads concept types and relationship ends from it (`Rules::indexed`, `editor.rules()`;
+  `Rules::new(model)` builds a throwaway index). Folder entries are boxed (`Item::Element(Box<…>)`).
+  `tests/index.rs` compares the index with a fresh one after 5,400 random commands. Large model:
+  50k + 50k created in 0.33 s, a delete with cascade 0.17 ms. Still walking the model: the
+  inspector (`query::inspect`), search, analysis, Visualiser (stories 54, 84).
+- **80 started**: `crates/archimate-core/examples/scale.rs`; open: browser benchmark, CI check.
+- **Web page** of the review for the user (German): https://claude.ai/artifact/6uvrLrHnnwS7aCC9fo9pJu
+  (private; built from the files above, not part of the repository).
+- Next in phase A: rest of 80 (browser), 77 + 78 (CI, lint; clippy and rustfmt are not installed for
+  the GNU toolchain on this machine yet), then 46, 47, 48, 49, 51.
 
 ## Session 2026-10-14 (evening): working autonomously
 
