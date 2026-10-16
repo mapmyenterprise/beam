@@ -47,6 +47,7 @@ cd web && npm run test:e2e   # release build + Playwright UI tests (Chromium, he
 cargo clippy --all-targets -- -D warnings && cargo fmt --check        # Rust lint and format
 cd web && npm run typecheck && npm run lint && npm run format:check   # TS: src + e2e, ESLint, Prettier
 cargo run --release --example scale   # scale benchmark: the large model against PERF-1/PERF-2
+cd web && npm run bench            # WASM + browser benchmark on the large model (PERF-1 in WASM, PERF-3/4)
 ```
 
 ## UI tests (Playwright)

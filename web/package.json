@@ -8,11 +8,12 @@
     "dev": "npm run wasm -- --dev && vite",
     "build": "npm run wasm && tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p bench",
     "test:e2e": "npm run build && playwright test",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.ts\"",
-    "format:check": "prettier --check \"**/*.ts\""
+    "format:check": "prettier --check \"**/*.ts\"",
+    "bench": "node bench/wasm.mjs && npm run build && playwright test --config bench/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

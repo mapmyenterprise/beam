@@ -1463,3 +1463,17 @@
   and Beam metadata later) needs a test on every path that rebuilds a model from XML.
 - **Linked to:** archi-internals/file-format.md §4 ✔, docs/requirements/non-functional.md COMP-4 ✔
 - **Tags:** #images #archive #scripts #data-loss
+
+### 2026-10-16 — The model tree laid the page out once per row (found by the browser benchmark)
+- **Context:** `web/src/palette.ts` `fitIcons`, called after every refresh of the model tree; found by
+  `web/bench/browser.spec.ts` (backlog 80, bug 91)
+- **Symptom:** with 5,000 elements every edit took about 4 s before the screen updated; the 50,000-element model did
+  not open within 10 minutes. Dragging itself was smooth: the time went into the refresh after the drop.
+- **Cause:** for each tree row `fitIcons` read the icon's bounds (`getBBox`) and then wrote its `viewBox` and a tile.
+  A read after a write forces the browser to lay the page out again, so the work grew with the square of the rows.
+  The UI tests use 13 elements, where this costs nothing.
+- **Fix / rule:** read everything first, then write; cache measurements that are the same for every row of a type.
+  Every UI path that runs per row or per figure gets checked with the benchmark model (`npm run bench`), not only with
+  the small fixtures.
+- **Linked to:** docs/backlog/E07-platform-foundation.md (54, 91) ✔, docs/requirements/non-functional.md PERF-3/4 ✔
+- **Tags:** #performance #ui #layout #benchmark

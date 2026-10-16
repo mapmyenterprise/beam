@@ -34,9 +34,14 @@ change, measured performance, safe dependencies, clear releases, English documen
 - **Done (2026-10-16, with 45):** `crates/archimate-core/examples/scale.rs` builds the large model
   (50k elements, 50k relationships, 500 views, 30k objects, 15k connections) one command at a time
   and times commands, delete, undo, redo, validation, save and load; it checks PERF-1 (native) and
-  PERF-2 and exits with 1 on a miss (`cargo run --release --example scale`). **Open:** the
-  generator as a reusable module with properties and nesting, diff and query benchmarks, the
-  browser benchmark (PERF-1 in WASM, PERF-3, PERF-4), the CI check.
+  PERF-2 and exits with 1 on a miss (`cargo run --release --example scale`).
+- **Done (2026-10-16):** `web/bench/wasm.mjs` runs the same commands through the WASM package in
+  Node (PERF-1 in WASM, enforced; times the calls the UI makes after every change) and writes the
+  model; `web/bench/browser.spec.ts` opens it in the real UI and times opening (PERF-3), select,
+  rename, drag frame and drop (PERF-4) with the browser's Event Timing and Long Animation Frames
+  APIs; met budgets are enforced, open ones reported (`npm run bench`). CI runs the Rust and WASM
+  benchmarks. Found bug 91 on its first run. **Open:** properties and nesting in the generated
+  model, diff and query benchmarks (with 49, 23), the browser benchmark in CI once PERF-3/4 are met.
 
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),

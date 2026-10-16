@@ -80,9 +80,14 @@ Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one mo
   and Safari.
 
 ### 54 · Responsive at 50,000 objects · NF · P2 · [ ]
-- **Why:** each edit rebuilds the whole model tree with one inline SVG icon per row and measures
-  each icon (`palette.ts`), validates the whole model and re-renders the view; a selection change
-  or a drag frame rebuilds the whole SVG.
+- **Why:** each edit rebuilds the whole model tree with one inline SVG icon per row, validates the
+  whole model and re-renders the view; a selection change or a drag frame rebuilds the whole SVG.
+- **Measured 2026-10-16** (`npm run bench`, after bug 91): 5,000 elements: open 0.95 s, select
+  88 ms, rename 0.54 s, drop after a drag 0.65 s, drag frame under 16 ms. Large model (50k + 50k,
+  500 views): open 7.7 s, select 0.57 s, rename 5.6 s, drop 5.4 s, drag frame 0.59 s. In WASM per
+  refresh: the tree 217 ms (serialising 100k nodes), validation 42 ms, one view 78 ms (the renderer
+  builds a map of all elements per call; `render_view` should use the index), the inspector 14 ms
+  (`query::inspect` walks the model); saving the 26 MB file 2.2 s.
 - **Acceptance:** with the generated 50k benchmark model (80): an edit is visible in under 100 ms,
   selection in under 50 ms, a drag frame under 16 ms on a mid-range laptop; achieved by incremental
   refresh driven by change events (48), a lazily built and virtualised tree, one cached icon per
@@ -99,6 +104,7 @@ Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one mo
 
 | # | Story | Proof |
 |---|---|---|
+| 91 | Bug: every refresh measured the model tree's icons row by row (found 2026-10-16 by the browser benchmark, 80). `fitIcons` read an icon's bounds and then wrote its viewBox, row after row, so the browser laid the page out again for every row: quadratic in the tree size. With 5,000 elements an edit took 3.9 s to show and the 50k model did not open within 10 minutes. Now all reads come first, then all writes, and bounds are cached per type | `bench/browser.spec.ts` at 5,000 elements: open 4.1 → 0.95 s, rename 3.9 → 0.54 s, drop 3.9 → 0.65 s; the 50k model opens in 7.7 s; 105 UI tests unchanged |
 | 45 | Model index: fast lookups at any size. `crates/archimate-core/src/index.rs`: every id with its container and a self-repairing position hint, relationships by source and target, diagram components by the concept they show; kept by the editor beside its model and updated by every op. The rules, the delete cascade, reconnect, ARM, nesting, layout, clipboard and the WASM `validate` read it. Folder entries are boxed (`Item`), so inserting or removing in a folder of 50,000 entries moves pointers. Measured on the large model (native, release): 50,000 elements + 50,000 relationships in 0.33 s (before: 20 ms per relationship, 500 s for 25,000); a delete with cascade 0.17 ms, undo 0.04 ms, redo 0.10 ms; one command 2–6 µs. Still walking the model: the inspector, search, analysis and the Visualiser (stories 54, 84) | `tests/index.rs` (5,400 random commands with undo/redo on three fixtures: the index equals a fresh one after every step, lookups agree with a walk; checked by hand that two deliberately broken updates make it fail); all oracle tests unchanged; `examples/scale.rs` (story 80) |
 | 44 | Bug: a script run that changed the model dropped the archive images (found 2026-10-16 in the review: the script's result is read from XML, which has no images, so Save wrote plain XML). Fixed 2026-10-16: replacing the whole model keeps the current images (`Editor::replace_with`); the UI's image cache is rebuilt whenever the set of images changes | `tests/archive.rs` `replacing_the_model_from_xml_keeps_the_images`; `scripts.spec.ts` "a script run keeps the model's images" (shown, saved in the ZIP, after undo) |
 

@@ -30,10 +30,10 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PERF-1 | A single command on the large model takes < 1 ms in the core (native) and < 5 ms in WASM | benchmark (80) | **partly**: met natively since 45 (`examples/scale.rs`, 2026-10-16: 2–6 µs per create, a delete with cascade 0.17 ms, undo 0.04 ms, p99 under 0.7 ms); WASM not measured yet | 45, 80 |
+| PERF-1 | A single command on the large model takes < 1 ms in the core (native) and < 5 ms in WASM | benchmark (80) | **met** (2026-10-16): native 2–6 µs per create, a delete with cascade 0.17 ms (`examples/scale.rs`); WASM in Node's V8 at most 0.12 ms on average, p99 under 1.7 ms (`web/bench/wasm.mjs`) | 45, 80 |
 | PERF-2 | Bulk: 50,000 elements + 50,000 relationships created one command at a time in < 2 s natively | `examples/scale.rs` | **met** natively: 0.33 s (2026-10-16; before 45: 500 s for 25,000 relationships) | 45 |
-| PERF-3 | Opening the large model (parse + first render of the tree and one view) < 3 s in the browser | browser benchmark | unknown (native parse of a 7 MB model: 0.1 s) | 54, 80 |
-| PERF-4 | An edit is visible < 100 ms, a selection < 50 ms, a drag frame < 16 ms on the large model | browser benchmark | **open**: every edit rebuilds the whole tree and view | 54 |
+| PERF-3 | Opening the large model (parse + first render of the tree and one view) < 3 s in the browser | `npm run bench` | **open**: 7.7 s for the large model; 0.95 s with 5,000 elements (2026-10-16, after bug 91; before it the large model did not open within 10 minutes) | 54, 80 |
+| PERF-4 | An edit is visible < 100 ms, a selection < 50 ms, a drag frame < 16 ms on the large model | `npm run bench` | **open**: large model: rename 5.6 s, drop 5.4 s, select 0.57 s, drag frame 0.59 s; 5,000 elements: rename 0.54 s, select 88 ms, drag frame under 16 ms (2026-10-16) | 54 |
 | PERF-5 | A graph query with up to 3 hops on the large model answers < 500 ms in the browser | query benchmark | open | 84, 23 |
 | PERF-6 | Nothing freezes the browser: long work runs on a budget or in a worker, with progress and cancel | UI tests with the large model | partly (Visualiser has a size limit and a work budget) | 42, 54 |
 | PERF-7 | Initial download of the web app (compressed) < 3 MB; optional modules (SQL) load on first use with their own budget | build check in CI | to measure | 28, 77 |

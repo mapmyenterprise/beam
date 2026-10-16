@@ -45,20 +45,39 @@ export function elementIcon(kind: string): SVGSVGElement {
   svg.innerHTML = fig.icon ? `<g class="fig">${fig.icon(b, colors)}</g>` : `<g class="fig">${(fig.body1 ?? fig.body0)(b, colors)}</g>`;
   svg.dataset.fill = fill;
   svg.dataset.hasIcon = fig.icon ? "1" : "";
+  svg.dataset.kind = kind;
   return svg;
 }
 
-/** Crop each icon's viewBox to its drawing; icons sit on a tile in their layer colour. */
+/** Drawing bounds of each type's icon: every row of a type draws the same icon, measured once. */
+const iconBounds = new Map<string, { x: number; y: number; width: number; height: number }>();
+
+/**
+ * Crop each icon's viewBox to its drawing; icons sit on a tile in their layer colour.
+ *
+ * Measures first, then writes: a measurement after a write makes the browser lay the page out
+ * again, so measuring and writing row by row made refreshing a tree of thousands of rows take
+ * seconds (backlog 91). Bounds are cached per type; icons not rendered yet (in a closed folder)
+ * measure as empty and are not cached.
+ */
 export function fitIcons(root: ParentNode) {
-  root.querySelectorAll<SVGSVGElement>("svg.icon[data-fill]").forEach((svg) => {
+  const icons = [...root.querySelectorAll<SVGSVGElement>("svg.icon[data-fill]")].flatMap((svg) => {
     const g = svg.querySelector<SVGGElement>("g.fig");
-    if (!g) return;
-    let bb: DOMRect;
-    try {
-      bb = g.getBBox();
-    } catch {
-      return;
+    if (!g) return [];
+    const kind = svg.dataset.kind ?? "";
+    let bb = iconBounds.get(kind);
+    if (!bb) {
+      try {
+        const r = g.getBBox();
+        bb = { x: r.x, y: r.y, width: r.width, height: r.height };
+      } catch {
+        return [];
+      }
+      if (kind && (bb.width || bb.height)) iconBounds.set(kind, bb);
     }
+    return [{ svg, g, bb }];
+  });
+  for (const { svg, g, bb } of icons) {
     const pad = svg.dataset.hasIcon ? 3 : 0.5;
     const size = Math.max(bb.width, bb.height) + 2 * pad;
     const x = bb.x + bb.width / 2 - size / 2;
@@ -79,7 +98,7 @@ export function fitIcons(root: ParentNode) {
       svg.insertBefore(bg, g);
     }
     delete svg.dataset.fill;
-  });
+  }
 }
 
 export interface PaletteHandlers {

@@ -1,7 +1,8 @@
 # Checks on every push and pull request (backlog 77).
 # - Rust: format, clippy (host and WASM), all tests including the Archi oracle tests (they read
 #   committed fixtures, real Archi is not needed), and the scale benchmark against its budgets.
-# - Web: build, typecheck (UI and tests), ESLint, Prettier, i18n check, Playwright UI tests.
+# - Web: build, the WASM benchmark, typecheck (UI, tests, benchmarks), ESLint, Prettier, i18n check,
+#   Playwright UI tests. The browser benchmark (`npm run bench`) stays manual until PERF-3/4 are met.
 #   The UI tests run on Windows: they were written there, and some check text layout that
 #   depends on the installed fonts. Screenshots and the HTML report are kept as an artefact.
 # Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
@@ -70,6 +71,10 @@ jobs:
         run: npm ci
       - name: Build (WASM release, TypeScript, Vite)
         run: npm run build
+      - name: WASM benchmark (PERF-1 in WASM)
+        env:
+          BEAM_BUDGET_FACTOR: "3"
+        run: node bench/wasm.mjs
       - name: Typecheck
         run: npm run typecheck
       - name: ESLint

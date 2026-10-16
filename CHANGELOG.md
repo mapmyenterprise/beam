@@ -21,6 +21,9 @@ starts with one or two sentences saying what it is about.
   millisecond. Scripts, imports and the relationship checks while drawing connections benefit.
 
 ### Fixed
+- Big models no longer freeze the browser after every change: the model tree measured its icons one row at a time,
+  which made the browser lay the page out again for every row. With 5,000 elements an edit took about 4 seconds to
+  show, now about half a second; a model with 50,000 elements opens in about 8 seconds instead of not at all.
 - A jArchi script run no longer loses the model's images: saving after a script that changed the model wrote the file
   without them (plain XML instead of Archi's archive). Images also show again after undoing an import or a script run.
 - A fully collapsed model tree no longer reopens its small folders after every change.

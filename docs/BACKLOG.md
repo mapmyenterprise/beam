@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 91) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 92) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -50,7 +50,7 @@ Phase A of the roadmap (review §7): the foundation, before the next big feature
 accepted 2026-10-16).
 
 1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
-2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (first part done: `examples/scale.rs`)
+2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (Rust, WASM and browser benchmarks done; it found bug 91, fixed)
 3. **77** CI (workflow written, first run when pushed) and ~~**78** lint~~ (done 2026-10-16)
 4. **46** Commands as data
 5. **47** Transaction log with author, time and version
@@ -171,3 +171,4 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
 | 89 | Webhooks | E10 | F | P3 | [ ] |
 | 90 | Archi parity: the remaining editor actions | E1 | F | P2 | [ ] |
+| 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
