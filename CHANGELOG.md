@@ -15,6 +15,8 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Fixed
+- A jArchi script run no longer loses the model's images: saving after a script that changed the model wrote the file
+  without them (plain XML instead of Archi's archive). Images also show again after undoing an import or a script run.
 - A fully collapsed model tree no longer reopens its small folders after every change.
 - Connection ends follow Archi's default anchor (OrthogonalAnchor: straight lines through the overlap of two figures,
   corner to corner otherwise, arcs on rounded figures; Junctions elliptic) instead of pointing at the figure centres.

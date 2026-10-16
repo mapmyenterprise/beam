@@ -21,7 +21,7 @@ current Chromium.
 | COMP-1 | Loading and saving an Archi file reproduces the same XML tree (attribute order aside); nothing unknown is dropped | `tests/roundtrip.rs` | met | – |
 | COMP-2 | Every file Beam writes opens in real Archi 5.10 with the expected contents | oracle probes (`tests/probe-*.ajs`) | met for current features | every story |
 | COMP-3 | Archi's CSV and Open Exchange exports are byte-identical to Archi's | `exchange_csv.rs`, `exchange_oef.rs` | met | – |
-| COMP-4 | Every path that changes the model keeps everything in the model, images included (scripts, imports, merges, templates) | Rust + UI tests per path | **partly**: script runs drop archive images | 44 |
+| COMP-4 | Every path that changes the model keeps everything in the model, images included (scripts, imports, merges, templates) | Rust + UI tests per path | **partly**: script runs keep them since 44 (`tests/archive.rs`, `scripts.spec.ts`); merging an archive model is open | 44, 62 |
 | COMP-5 | Files and stored structures Beam writes besides the Archi file carry `beamFormat`; newer formats are refused with a message, older ones migrated | tests per format | met for profiles and presets; **open** for browser storage keys | 52 |
 | COMP-6 | Storage, diff, merge and history do not depend on the ArchiMate version (3.2 today, 4 later) | design review; a 3.2 → 4 conversion is an ordinary commit | open | 25a, 49, 60 |
 | COMP-7 | jArchi scripts give the same output and model as in real Archi for the supported API | `scripts.spec.ts` oracle scripts | met for the supported subset | 9, 64 |

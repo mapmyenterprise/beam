@@ -21,5 +21,5 @@ working; later, extensions (plugins) build on the same runtime.
 | 9 | jArchi scripts in the browser against the open model (`$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views; `view.viewpoint`, `labelExpression`) | `scripts.spec.ts`: the oracle scripts in `tests/jarchi-oracle/` give the same output and saved model as real Archi. Open part: 64 |
 | 10 | Script console: open or paste a script, run, see console output, undo the whole run as one step | `scripts.spec.ts` |
 
-Note: a script run returns the whole model as XML today; that loses archive images (bug 44) and
-hides the details of the run from history and sync (50).
+Note: a script run returns the whole model as XML today; that hides the details of the run from
+history and sync (50). The images it used to lose are kept since bug 44 was fixed.

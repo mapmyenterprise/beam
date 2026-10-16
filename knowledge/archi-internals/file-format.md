@@ -176,6 +176,10 @@ Diff of `basic.archimate` → `specializations.archimate` (everything else uncha
   (provider default = CENTER = EMF default), no `borderColor` (null = no border), size 200×150.
 - Without images (`tests/fixtures/expected/specializations-noimages.archimate`, VIP + Owner only)
   the file is plain XML, identical in shape apart from the missing `imagePath` attributes.
+- **The image bytes are not in `model.xml`.** A model rebuilt from XML (Beam: a jArchi script's
+  result) has `imagePath` references but no bytes;
+  Save then finds no referenced image and writes plain XML, losing them (Beam bug 44). Any path that
+  replaces a model with one read from XML must carry the image store over (`Editor::replace_with`).
 
 ## 5. Version attribute and compatibility handling
 `model.version` is set to `ModelVersion.VERSION` (`"5.0.0"`) on every save. On load

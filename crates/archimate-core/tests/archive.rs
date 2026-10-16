@@ -98,3 +98,30 @@ fn figures_show_the_images_archi_shows() {
     let img = v.nodes.iter().find(|n| n.kind == "DiagramModelImage").unwrap();
     assert_eq!(img.image, svc.image);
 }
+
+/// Backlog 44: a script run replaces the model with one read from XML, which has no images. The
+/// images stay in the model and Save writes them; an unchanged result is no undo step.
+#[test]
+fn replacing_the_model_from_xml_keeps_the_images() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/expected/specializations.archimate");
+    let mut ed = archimate_core::edit::Editor::new(load(&std::fs::read(path).unwrap()).unwrap(), 1);
+    let images = ed.model().images.clone();
+    assert_eq!(images.len(), 2);
+
+    let same = from_archimate_xml(&to_archimate_xml(ed.model())).unwrap();
+    assert!(same.images.is_empty());
+    ed.replace_with("Script", same);
+    assert_eq!(ed.history().undo, None, "an unchanged script result is no step");
+
+    let xml = to_archimate_xml(ed.model()).replacen(r#"name="Fixture Basic""#, r#"name="Renamed""#, 1);
+    ed.replace_with("Script", from_archimate_xml(&xml).unwrap());
+    assert_eq!(ed.history().undo.as_deref(), Some("Script"));
+    assert_eq!(ed.model().images, images);
+    let saved = load(&save(ed.model())).unwrap();
+    assert_eq!(saved.common.name.as_deref(), Some("Renamed"));
+    assert_eq!(saved.images, images);
+
+    ed.undo();
+    assert_eq!(ed.model().common.name.as_deref(), Some("Fixture Basic"));
+    assert_eq!(ed.model().images, images);
+}

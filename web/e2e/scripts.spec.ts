@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { unzip } from "./unzip";
 
 const SCREENS = "test-results/screens";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -57,6 +58,29 @@ test("script errors are reported; edits before the error stay (as in jArchi)", a
   await runAndWait(page);
   await expect(output(page)).toContainText("Invalid relationship of type composition-relationship");
   await expect(page.locator("#status")).toContainText("14 elements");
+});
+
+test("a script run keeps the model's images: still shown, saved in the archive, and after undo (backlog 44)", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  await page.setInputFiles("#file", path.join(ROOT, "tests/fixtures/expected/specializations.archimate"));
+  await expect(page.locator("#status")).toContainText("Fixture Basic");
+  await expect(page.locator("svg .figure-image image")).toHaveCount(2);
+  await page.click('#bottom-tabs [data-tab="scripts"]');
+  await page.fill("#scripts [data-code]", `$(".Customer").first().name = "Client";`);
+  await runAndWait(page);
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Script (Ctrl+Z)");
+  await expect(page.locator('svg g.node[data-name="Client"]')).toHaveCount(1);
+  await expect(page.locator("svg .figure-image image")).toHaveCount(2);
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+  const files = unzip(fs.readFileSync((await download.path())!));
+  expect(files.get("model.xml")?.toString("utf8")).toContain('name="Client"');
+  expect([...files.keys()].filter((n) => n.startsWith("images/"))).toHaveLength(2);
+
+  await page.click("#undo");
+  await expect(page.locator('svg g.node[data-name="Customer"]')).toHaveCount(1);
+  await expect(page.locator("svg .figure-image image")).toHaveCount(2);
 });
 
 // ── oracle: same scripts as real Archi ──

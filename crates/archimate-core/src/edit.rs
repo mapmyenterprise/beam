@@ -1230,7 +1230,12 @@ impl Editor {
     }
 
     /// Replace the whole model as one undo step (imports, script runs); no step if nothing changed.
-    pub fn replace_with(&mut self, label: &str, model: Model) {
+    /// Images are not part of the XML, so a model read from XML (a script's result) has none: it
+    /// keeps the current model's images (backlog 44). Saving writes only the referenced ones.
+    pub fn replace_with(&mut self, label: &str, mut model: Model) {
+        for (path, bytes) in &self.model.images {
+            model.images.entry(path.clone()).or_insert_with(|| bytes.clone());
+        }
         if model != self.model {
             self.commit(label, vec![Op::ReplaceModel { model: Box::new(model) }]).expect("replacing the model cannot fail");
         }

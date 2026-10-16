@@ -49,7 +49,7 @@ label or milestone, the fields below as labels).
 Phase A of the roadmap (review §7): the foundation, before the next big features (decision D1,
 accepted 2026-10-16).
 
-1. **44** Bug: script runs drop archive images (data loss)
+1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
 2. **45** Model index, with **80** the benchmark generator to measure it
 3. **77** CI and **78** lint
 4. **46** Commands as data
@@ -124,7 +124,7 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 42b | Visualiser ideas | E5 | F | P3 | [ ] |
 | 43 | Editor tabs and split panes; tree Expand / Collapse | E2 | F | – | [x] |
 | 43b | Editor tab ideas | E2 | F | P3 | [ ] |
-| 44 | Bug: script runs drop archive images | E7 | Bug | P1 | [ ] |
+| 44 | Bug: script runs drop archive images | E7 | Bug | P1 | [x] |
 | 45 | Model index: fast lookups at any size | E7 | NF | P1 | [ ] |
 | 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [ ] |
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [ ] |

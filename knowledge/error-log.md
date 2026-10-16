@@ -1447,3 +1447,19 @@
   3. Every test waits for `#status` "Ready." after `page.goto` (added to the seven tests that did not).
 - **Linked to:** archi-internals/workbench.md ✔
 - **Tags:** #ui #tabs #playwright #flaky
+
+### 2026-10-16 — Script runs dropped archive images (found in the architecture review)
+- **Context:** `crates/archimate-wasm/src/lib.rs` `replaceWithXml`, `crates/archimate-core/src/edit.rs`
+  `replace_with`, `archive.rs::save`; found by reading the code, not reported by a user
+- **Symptom:** after a jArchi script that changed an archive-format model (one with images), the canvas still showed
+  the images (the UI's blob URLs were cached from the open), but Save wrote plain XML without them. Undo brought them
+  back, so the loss showed only in the saved file.
+- **Cause:** the script's result comes back as XML and is read with `from_archimate_xml`; images are not part of the
+  XML (`Model.images` is `#[serde(skip)]` and lives beside the tree). `replace_with` swapped in that model, so the
+  image store was empty. Also, every script run counted as a change, since the empty image store made the models
+  unequal.
+- **Fix / rule:** replacing the whole model keeps the current model's images it has no bytes for; the UI rebuilds its
+  image cache whenever the set of image paths changes. Rule: data that lives beside the XML tree (images today; history
+  and Beam metadata later) needs a test on every path that rebuilds a model from XML.
+- **Linked to:** archi-internals/file-format.md §4 ✔, docs/requirements/non-functional.md COMP-4 ✔
+- **Tags:** #images #archive #scripts #data-loss

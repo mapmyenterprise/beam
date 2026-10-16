@@ -178,12 +178,19 @@ function nodeById(id: string | null): RenderNode | undefined {
 
 /** Blob URLs of the open model's images (archive path -> URL). */
 let imageUrls = new Map<string, string>();
+/** The image paths `imageUrls` was built for; `null` = build on the next call. */
+let imageKey: string | null = null;
 
+/** (Re)build the blob URLs when the model's set of images changed (open, import, script, undo). */
 function loadImages() {
+  const paths = model ? model.imagePaths() : [];
+  const key = paths.join("\n");
+  if (key === imageKey) return;
+  imageKey = key;
   for (const url of imageUrls.values()) URL.revokeObjectURL(url);
   imageUrls = new Map();
   if (!model) return;
-  for (const path of model.imagePaths()) {
+  for (const path of paths) {
     const bytes = model.image(path);
     if (!bytes) continue;
     const type = /.jpe?g$/i.test(path) ? "image/jpeg" : /.gif$/i.test(path) ? "image/gif" : /.svg$/i.test(path) ? "image/svg+xml" : "image/png";
@@ -354,6 +361,7 @@ function revealInTree(id: string) {
 /** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
 function refresh() {
   if (!model) return;
+  loadImages();
   const s = model.summary() as Summary;
   modelId = s.id;
   issues = model.validate() as Issue[];
@@ -2487,6 +2495,7 @@ function openModel(next: ArchiModel, name: string) {
   resetValidator();
   resetVisualiser();
   model = next;
+  imageKey = null;
   loadImages();
   fileName = name;
   // The old model's view is gone: nothing may draw it before the tabs are reset.

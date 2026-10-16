@@ -10,17 +10,9 @@ works, but the coming epics (E8 collaboration, E9 versioning, E10 API/MCP, E5 qu
 the same foundations. Building them first keeps each later epic small. Review with measurements:
 `docs/architecture/review-2026-10-16.md`.
 
-Order: 44 → 45 → 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
+Order: 45 → 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
 
 ## Open
-
-### 44 · Bug: a script run that changes the model drops the archive images · Bug · P1 · [ ]
-- **Found:** 2026-10-16 (review). `replaceWithXml` builds the script's result from XML, which has no
-  images (`Model.images` is not part of the XML, `model.rs:35`). The canvas keeps showing cached
-  images, but **Save writes the file without them** (`archive.rs::save`). Undo restores them.
-- **Acceptance:** a Rust test: open an archive model, replace it with a script result, save, the
-  images are still in the ZIP; UI test with `specializations.archimate`; the blob cache is rebuilt
-  after any whole-model replacement and its undo.
 
 ### 45 · Model index: fast lookups at any size · NF · P1 · [ ]
 - **Why:** lookups walk the folder tree, and some commands build a full index per call
@@ -115,6 +107,10 @@ Order: 44 → 45 → 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alo
 
 ## Done
 
-Nothing yet. Existing strengths this epic builds on: all state lives in the Rust `Editor`; every
+| # | Story | Proof |
+|---|---|---|
+| 44 | Bug: a script run that changed the model dropped the archive images (found 2026-10-16 in the review: the script's result is read from XML, which has no images, so Save wrote plain XML). Fixed 2026-10-16: replacing the whole model keeps the current images (`Editor::replace_with`); the UI's image cache is rebuilt whenever the set of images changes | `tests/archive.rs` `replacing_the_model_from_xml_keeps_the_images`; `scripts.spec.ts` "a script run keeps the model's images" (shown, saved in the ZIP, after undo) |
+
+Existing strengths this epic builds on: all state lives in the Rust `Editor`; every
 change already is a transaction of invertible ops with one undo stack; the core has no WASM or JS
 dependencies (it runs unchanged on a server); lossless I/O is tested by round trips.
