@@ -1,11 +1,11 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-15. Start a new session by reading this file, then
-`CLAUDE.md`, `docs/BACKLOG.md` and `docs/DECISIONS.md`.
+Last updated 2026-10-16. Start a new session by reading this file, then
+`CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~20 commits ahead of `main`, **not
+- Work is on branch **`workbench-inspector-palette-search`**, ~26 commits ahead of `main`, **not
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
 - All tests green at the last commit: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
@@ -13,7 +13,7 @@ Last updated 2026-10-15. Start a new session by reading this file, then
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
-Backlog items 1–18, 26 are done. In short:
+The "All stories" index in `docs/BACKLOG.md` shows what is done. In short:
 
 - **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
   (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
@@ -31,6 +31,26 @@ Backlog items 1–18, 26 are done. In short:
   (`web/src/editor-tabs.ts`); model tree Expand / Collapse.
 - **Visualiser** (tab next to the open view): graph around the selection with any depth or the whole
   model, filters, three layouts, drill down, hide/pin, presets, Generate View.
+
+## Session 2026-10-16: architecture review, backlog as epics and stories
+
+The user asked to consolidate the state, review the architecture against the coming goals (graph
+queries, API, MCP for language models, live collaboration, releases / branches / versioning per
+folder, import with conflict detection, compatibility with the formats), research technologies,
+and write functional and non-functional requirements (operations, security, backup) into the
+backlog as epics and stories. **Not to implement them.** Results:
+
+- `docs/architecture/review-2026-10-16.md`: state, findings, target architecture (one write path:
+  command → ops → transaction), technology proposals, roadmap (phases A–D), decisions D1–D8 for the
+  user. Behind it: `review-2026-10-16-web.md` (web UI review with `file:line` evidence) and two
+  research reports with sources (`research-2026-10-16-*.md`).
+- `docs/BACKLOG.md` + `docs/backlog/E01…E12`: 12 epics; old items 1–43 kept their numbers; new
+  stories 44–90. `docs/requirements/non-functional.md`: testable quality requirements with status.
+- `docs/DECISIONS.md`: the backlog organisation (decided) and D1–D8 under "Proposed".
+- Found: **bug 44** (a script run that changes a model drops its archive images; Save then writes
+  the file without them) and **G2** (no index: 25,000 relationships took 500 s to create; `Rules::new`
+  rebuilds a full index per command). Both are first in "Next up".
+- Proposed next: phase A (foundation): 44, 45 + 80, 77 + 78, 46, 47, 48, 49, 51 (decision D1).
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -115,25 +135,17 @@ Log of what was done in this run (newest last):
     the browser with a big whole-model graph: grid-based layouts on a work budget and a size limit
     (default 1,000 elements / 3,000 relationships) with Draw Anyway / Change Limits / Reset Visualiser.
 
-## Agreed order
+## Order of work
 
-1. ~~**16** zoom/grid/snap, **17** layout tools~~ (done, see the log above). 2. **27 + 23 + 28** as one
-"Analysis" area (navigator by depth N1/N2/N3 with filters that generate a graph query; graph query
-language; SQL over a shared relational view of the model). 3. **14b Property Workbench** once the
-user has reviewed the prototype. 4. Collaboration **P0** (commands as data), then history (24).
-Other items: 19–40.
-
-New on 2026-10-14 (not yet ordered): **34** versioning (SemVer 0.x, changelog, format versions for
-everything Beam writes besides the Archi file), **35** templates / corporate identity (colour schemes
-written into the model, Archi `.architemplate` compatible), **36** plugins (undecided), **37** EDGY
-as Archi-compatible specializations with icons, shipped as a template.
+"Next up" in `docs/BACKLOG.md` (roadmap in the review, §7). The earlier order (Analysis area 27 + 23 +
+28, then the Property Workbench 14b, then collaboration P0 and history) is kept inside the roadmap:
+P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 ## Waiting for the user
 
-- Feedback on the clickable **Property Workbench prototype**:
-  https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ (property matrix with column statistics and
-  transformations, specializations with property schemas, insights; every change previewed).
-- Merge the branch into `main` and push? Make the repo public? Tag `v0.1.0`?
+The list is in `docs/BACKLOG.md` ("Waiting for the user"): decisions D1–D8, Property Workbench
+feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
+table export defaults, merge/push/public repo/tag `v0.1.0`.
 
 ## Working agreements (also in CLAUDE.md)
 
@@ -163,8 +175,10 @@ as Archi-compatible specializations with icons, shipped as a template.
 
 | What | Where |
 |---|---|
-| Backlog with status and proof per item | `docs/BACKLOG.md` |
-| Decisions | `docs/DECISIONS.md` |
+| Backlog: rules, epics, next up, index of all stories | `docs/BACKLOG.md`, epics in `docs/backlog/` |
+| Quality requirements (performance, security, backup, …) | `docs/requirements/non-functional.md` |
+| Architecture review, target architecture, technology research | `docs/architecture/` |
+| Decisions (decided and proposed) | `docs/DECISIONS.md` |
 | Collaboration concept (decided parameters §8, history §9) | `docs/collaboration-concept.md` |
 | How Archi works (formats, rules, rendering, importer, CSV, OEF, viewpoints) | `knowledge/archi-internals/` |
 | jArchi API and how Beam implements it | `knowledge/jarchi-in-beam.md`, `knowledge/api-cheatsheet.md` |

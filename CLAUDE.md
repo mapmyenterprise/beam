@@ -17,6 +17,15 @@ jArchi is the **test oracle**.
 - When the source and the knowledge files disagree, the source wins: fix the knowledge file.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
 
+## Planning documents
+- `docs/BACKLOG.md`: rules, epic list, "Next up", index of all stories; one file per epic in
+  `docs/backlog/`. New ideas get the next free story number in their epic, typed `F`, `NF` or `Bug`.
+- `docs/requirements/non-functional.md`: testable quality requirements (performance, security,
+  backup, …). Check the affected ones when a story is done.
+- `docs/architecture/`: the architecture review with the target architecture (one write path:
+  command → ops → transaction), and the technology research behind it.
+- `docs/DECISIONS.md`: decided, and "Proposed, waiting for the user".
+
 ## Rust/WASM rules
 - `archimate-core` stays free of WASM/JS dependencies, so it can be tested with plain `cargo test`.
 - **Lossless I/O:** anything not modelled goes into `extra_attrs` / `extra_children`. A load/save

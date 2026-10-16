@@ -1,69 +1,173 @@
 # Beam backlog
 
-Worked top to bottom. Each item is done when it is implemented, tested (Rust and/or Playwright) and,
-where Archi has the same feature, checked against real Archi (oracle). Status: `[ ]` open,
-`[~]` in progress, `[x]` done (with the commit or test that proves it).
+Organised as **epics** (one file each in `docs/backlog/`) holding **stories**. Restructured on
+2026-10-16 after the architecture review (`docs/architecture/review-2026-10-16.md`); story numbers
+1–43 are the old item numbers, so references in commits, the changelog and the knowledge files still
+hold. Quality requirements (performance, security, backup, …) are in
+`docs/requirements/non-functional.md`; stories link to them.
 
-## Now
+The format is meant to move to GitHub Issues/Projects later (one issue per open story, the epic as a
+label or milestone, the fields below as labels).
 
-| # | Feature | Acceptance / test | Oracle | Status |
-|---|---|---|---|---|
-| 1 | Resizable side panels (model tree, palette), sizes remembered | Playwright: drag the splitter, width changes, survives reload | – | [x] `workbench.spec.ts` |
-| 2 | Context menu everywhere in the app: right-click anywhere shows the main functions (open, import, export, save, undo/redo, search, new view…) plus what fits the spot | Playwright: right-click on header, tree, palette, inspector, canvas | – | [x] `workbench.spec.ts` (text fields keep the browser menu for copy/paste) |
-| 3 | CSV export (Archi format: `elements.csv`, `relations.csv`, `properties.csv`) | Rust: byte-compare with Archi's export of the same model | Archi CLI `--csv.export` | [x] `exchange_csv.rs` (4 cases byte-identical), UI download byte-identical (`exchange.spec.ts`) |
-| 4 | CSV import (new model and into an existing model, Archi's update rules) | Rust: import Archi's CSV, compare model with Archi's import result | Archi CLI `--csv.import` | [x] `exchange_csv_import.rs` (into model, new model, Archi's errors) |
-| 5 | Open Exchange Format export (`.xml`, ArchiMate 3.1 exchange) | Rust: compare with Archi's export; XML validates against the Open Group XSD | Archi CLI `--xmlexchange.export` | [x] `exchange_oef.rs` (8 exports byte-identical), UI download byte-identical (`exchange.spec.ts`); no XSD validation beyond the root |
-| 6 | Open Exchange Format import | Rust: import Archi's export, compare with Archi's import of the same file | Archi CLI `--xmlexchange.import` | [x] `exchange_oef.rs` (8 imports match Archi), UI import (`exchange.spec.ts`) |
-| 7 | Import another model into the open one (merge, Archi's Model Importer: update by id, add new) | Rust: compare with Archi's import result | Archi CLI model importer | [x] `exchange_merge.rs` (default, update, updateAll, unrelated model) |
-| 8 | Import / export in the UI: file menu + context menu, download/upload, errors shown | Playwright: each format round trip through the UI | – | [x] `exchange.spec.ts`: CSV, Open Exchange, merge, new model, errors |
-| 9 | jArchi scripts in Beam: run `.ajs` scripts in the browser against the open model (jArchi API subset: `$()`, `model`, `console`, `.prop()`, create/delete elements, relationships, views) | Same script in real Archi and in Beam gives the same model | jArchi headless | [x] `scripts.spec.ts`: 7 oracle scripts (select, create, props, delete, errors, style, load-exit) give the same output and saved model as real Archi; priority B (notes/groups, specializations, re-pointing ends, fonts, bendpoints) open |
-| 10 | Script console UI: open/paste a script, run, see console output, undo the whole run as one step | Playwright | – | [x] `scripts.spec.ts` |
+## How to read and write it
 
-## Next
+- **Story heading:** `### <number> · <title> · <type> · <priority> · <status>`, then **Why**,
+  **Acceptance**, **Depends on** where useful. Done stories sit in the epic's "Done" table with the
+  test or commit that proves them.
+- **Type:** `F` functional (what a user can do), `NF` non-functional (quality, architecture,
+  operations, engineering), `Bug`.
+- **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
+- **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
+  the user.
+- **New ideas** get the next free number (now: 91) in the epic they belong to. A part split off a
+  story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
+- **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
+  checked against real Archi where Archi has the feature (oracle); the affected non-functional
+  requirements still met; UI texts in `t()` with the German line; a `CHANGELOG.md` line under
+  `[Unreleased]` for user-visible changes; knowledge files, decisions and this backlog updated; every
+  surprise in `knowledge/error-log.md`.
 
-| # | Feature | Notes |
+## Epics
+
+| Epic | Goal | State |
 |---|---|---|
-| 11 | Create views, folders, notes, groups; delete views; move items between folders | Archi commands in `knowledge/archi-internals/commands-and-editing.md` | [x] `structure_oracle.rs` (same model as real Archi), `structure.spec.ts` |
-| 12 | Reconnect a connection end (with propagation to other views) | `ReconnectDiagramConnectionCommand` | [x] `reconnect_oracle.rs` (same file as real Archi, list order included), `reconnect.spec.ts`; jArchi `rel.source/target = x` |
-| 13 | Copy / paste (within and between views) | Archi `CopySnapshot` | [x] `clipboard.rs`, `clipboard.spec.ts` (rules from Archi's source; no headless oracle for pasting) |
-| 14 | Specializations (profiles) and images | file-format.md |
-| 15 | Viewpoints (restrict palette and ghost elements) | | [x] `viewpoints_oracle.rs` (Archi's list, all 1872 cells, ghosting of the Main View as Archi rendered it, tree greying), `viewpoints.spec.ts` (inspector select, ghosted canvas, palette filter, grey tree, undo). jArchi `view.viewpoint` (get, set, `attr`) and `isAllowedConceptForViewpoint`: oracle `tests/jarchi-oracle/viewpoint.ajs` (`scripts.spec.ts`) |
-| 16 | Zoom, pan, fit; grid and snap | GEF/Draw2d sources (`sources/gef`, `knowledge/archi-internals/canvas.md`) | [x] `snap.rs` unit tests (GEF SnapToGrid + SnapToGeometry), `canvas.spec.ts`: Archi's zoom levels, Ctrl+=/-/0, Ctrl+wheel around the pointer, fit page/width/height, zoom per view, middle-button and Space panning, grid (Archi's dots + major lines), snap to grid and alignment guides with blue guide lines (on by default like Archi, Alt = off) |
-| 17 | Layout and design tools, at least what Archi has and what modern drawing tools (draw.io, Figma) offer: **align** left/centre/right/top/middle/bottom (to the primary selection, like GEF), **distribute** horizontally/vertically with equal gaps, **match** width/height/size, default size, **smart guides** while dragging/resizing (snap to edges and centres of other figures, equal-spacing hints, distance labels), arrange order (front/back), arrow-key nudging, multi-select alignment toolbar and context menu | Requested again 2026-10-14 with high priority. **Done with 16:** snapping to alignment guides (GEF SnapToGeometry) with guide lines. Archi: GEF `AlignmentAction`, `MatchWidth/Height/SizeAction`, `DefaultEditPartSizeAction`, `ToggleSnapToAlignmentGuidesAction`; rules from the source, no headless oracle for the actions themselves (the saved bounds can be checked in Archi). Goes together with 16 (grid/snap) | [x] `layout.rs` (align, match, distribute, default size, z-order from GEF/Archi rules), `arrange.spec.ts`: Arrange menu and context menu, primary selection (GEF click rules), marquee, 8 resize handles, arrow-key nudging, draw.io shortcuts. Open: equal-spacing hints and distance labels (item 40) |
-| 18 | Export view as PNG / JPEG / SVG / PDF | [x] `export.spec.ts`: same size as Archi's export (whole view + 10 px margin, scale 25–400 %), images embedded, vector SVG and PDF |
-| 19 | Online collaboration, phases P0–P8 | `docs/collaboration-concept.md` (open questions first) |
-| 20 | Model validation (Archi's Validator: unused elements, empty views, …) | `com.archimatetool.hammer` | [x] All eight checkers with Archi's texts, order and categories (`validator.rs`, `tests/validator.rs`), Validator tab with Type/Description/Object, explanation and Reveal Object, "Validate Model" in every context menu (`validator.spec.ts`). Oracle: Archi's own Validator run headless (`tests/probe-validator.ajs`) on `basic.archimate` and `validator.archimate` (20 issues, all checkers): identical output including explanations |
-| 21 | Reports (HTML report like Archi) | |
-| 22 | coArchi bridge | collaboration concept, later phase |
-| 23 | Graph queries with an established query language (openCypher / ISO GQL pattern syntax) over the model: query panel, results as table, select/highlight on views, use in scripts | Decided 2026-10-14: later, but **before** online collaboration (item 19); language to be chosen then (recommendation: openCypher/GQL pattern syntax in the core, optional Neo4j export) |
-| 24 | Change history per object (element, relationship, view, folder): who changed what, when, before/after; stored as JSON next to the model (Archi file stays untouched), later distributed; basis for conflict resolution in collaboration | Requested 2026-10-14. Builds on collaboration P0 (commands as data): every undo step already is a list of invertible ops. See `docs/collaboration-concept.md` §9 |
-| 25 | ArchiMate 4 (The Open Group C260, April 2026) alongside 3.2: 42 instead of ~60 element types (common behaviour domain, no layer-specific Process/Function/Event/Service/Interaction, Constraint/Contract/Gap/Representation become specializations), domains instead of layers, relationship multiplicity, changed validity rules; migration 3.2 → 4 as previewed transformations | Requested 2026-10-14. Archi 5.10 (our oracle) supports 3.2 only, so no oracle yet: rules come from the spec's own tables (C260 appendices), file format waits for Archi's or is a Beam extension. Decide after reading C260 |
-| 25a | ArchiMate 4 preparation (decided 2026-10-14: plan for it, build later) | **Language switch** per model (3.2 / 4): in 4 mode the palette hides the 3.2-only elements (layer-specific behaviour, Interaction, Constraint, Contract, Gap, Representation, Implementation Event). **Conformance template**: highlight elements and relationships on views and in the tree that are not ArchiMate 4 conform, with a tip for each ("Business Process → Process", "Contract → Business Object with specialization 'Contract'"). **Migration help**: the tips as previewed transformations (Property Workbench style), one undo step. Preparation now: keep the element catalog, relationship rules and notation keyed by language version instead of hard-coded 3.2, so a 4.0 table can be added next to them |
-| 26 | Element hints: a short description of every element and relationship type and how to use it (Archi's "Hints" view), shown as a tooltip on palette entries and in a hint panel for the selected object | Requested 2026-10-14. Archi's 110 hint texts (sources/archi/com.archimatetool.help/hints/*.html) are MIT-licensed (© Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group): reuse with attribution, later add ArchiMate 4 notes  [x] palette tooltips, Hints tab (`workbench.spec.ts`) |
-| 27 | Analysis / Navigator, stronger than Archi's: start from an object and see neighbours by depth (N1, N2, N3…), direction (incoming/outgoing/both), relationship and element types to include or exclude, results as tree, table and highlighted on views/graph. Built on the query language (item 23): the clicks (depth, filters, "must not contain") generate the query, which stays visible and editable | Requested 2026-10-14. Archi's Navigator view (`editor/views/navigator`) and Model Relations are the baseline; merges with item 23 into one "Analysis" area | [~] Navigator (Archi's Down/Up rules, pin) and depth analysis (N1–N5, direction, relationship and element filters, select on view) in the Analysis tab: `analysis.rs` + `tests/analysis.rs`, `analysis.spec.ts`. Open: the generated, editable query (needs the language choice, item 23), table/graph views of the result |
-| 28 | SQL over a relational view of the model: tables elements, relations, properties (the same three as Archi's CSV export, which Beam already writes byte-identically), plus views/view_objects/folders; SQL editor with results as table, saved queries, reports built on them (table, chart, export CSV/XLSX) | Requested 2026-10-14 (the user already works this way with Archi's CSV). In-browser engine, e.g. SQLite (sql.js) or DuckDB-WASM, loaded on demand. **Consider while building items 23/27:** one shared "relational view" of the model in the core, so SQL, the graph query language, the Property Workbench and reports read the same tables. The relational view now exists in the core: `tables.rs` (item 41), the same tables the export writes. |
-| 29 | Internationalisation: all UI texts from language files (English source, German first translation), language picker, guide for contributors adding a language | Decided 2026-10-14 (`docs/DECISIONS.md`) | [x] 2026-10-15: `web/src/i18n.ts`, `de.json` complete (≈320 texts), picker in the header, `web/tools/i18n-check.mjs`; ArchiMate terms stay English (`docs/DECISIONS.md`). A contributor guide is part of 30 (CONTRIBUTING.md) |
-| 30 | Open-source readiness: translate the remaining German parts of `knowledge/` to English, CONTRIBUTING.md (how to build, test, use the Archi oracle), issue templates, public repo | Decided 2026-10-14 |
-| 31 | Label expressions (Archi's `${name}`, `${property:key}`, `${documentation}`… on figures and connections, `textrender`): render them like Archi, edit them in the inspector, and show the computed labels in the model tree, search and the analysis area (item 27) | Requested 2026-10-14. Oracle: Archi renders labels (jArchi `labelExpression`/`labelValue`) | [x] `labels.rs` ports all ten renderers and the prefixes (fancy-regex for Archi's lookahead patterns), figures/notes/groups/connections draw them, `nameVisible` and the influence strength like Archi, folder expressions label the tree, Label expression field in the inspector, jArchi `labelExpression`/`labelValue`: `tests/labels.rs`, `labels.spec.ts`. Oracle: real Archi renders 153 expressions and 8 tree labels (`tests/build-fixture-labels.ajs`), Beam matches all 161 (`labels_oracle`); Markdown → text ported in `markdown.rs` |
-| 32 | Markdown in documentation (elements, relationships, views, folders, model): edit with preview, render in the inspector, hints and exports; stored as plain text in the Archi file (Archi shows the raw text) | Requested 2026-10-14 |
-| 33 | Report export: HTML report like Archi's (model tree, views as images, element pages) and a Markdown export (one file per view/element or one document), views attached as PNG/SVG, documentation rendered from Markdown; optionally each view also as Mermaid text | Requested 2026-10-14. Mermaid can express the structure (elements as nodes with ArchiMate colours/labels, relationships as typed edges, nesting/groups as subgraphs) but not Archi's layout or exact notation (Mermaid lays out itself; several ArchiMate arrowheads have no flowchart equivalent) — so PNG/SVG stays the faithful picture, Mermaid the diffable text version |
-| 34 | Versioning of Beam: SemVer `0.MINOR.PATCH` while pre-1.0 (minor = features or format changes, patch = fixes), one version for the Rust crates and `web/package.json`, git tags, a `CHANGELOG.md` with a short description per version, version shown in the UI (About). Everything Beam writes besides the Archi file (templates, history, settings, later plugins) carries a format version, so older/newer Beam versions can detect and migrate or refuse it instead of misreading it | Requested 2026-10-14. The `.archimate` file itself keeps Archi's own `version` attribute (Archi compatibility comes first) | [x] `CHANGELOG.md`, `crates/archimate-core/tests/version.rs` (crates, web app and changelog agree; 0.x), header + About Beam (`workbench.spec.ts`), format-version rule in `docs/DECISIONS.md`. The first git tag `v0.1.0` waits for the user |
-| 35 | Templates / corporate identity: create new models from a template that carries a colour scheme (fill/line/font colours per element type), fonts, default figure sizes and type (box/shape), specializations with images, property keys, folder structure and starter views; save a model as a template; apply a template's scheme to an existing model or view. The CI must be visible **in the model**, so a scheme is written as explicit figure attributes (`fillColor` …) that Archi also shows, not only kept as a Beam preference | Requested 2026-10-14. Archi has model templates (`.architemplate`: ZIP with the model, `manifest.xml`, thumbnail; `com.archimatetool.templates`): stay compatible with that format and add the scheme as an extra entry. Archi keeps default colours in preferences, not in the model (oracle: load a templated model in Archi, colours must match) | [~] Archi-compatible part done: New Model from Template (incl. Archi's own template) and Save As Template with thumbnails, new ids like Archi: `template.rs` + `tests/template.rs`, `templates.spec.ts`, `knowledge/archi-internals/templates.md`. Open: the colour scheme / CI part (written into figures, extra template entry with `beamFormat`) — design to agree with the user |
-| 36 | Plugins / extensions (undecided): how others extend Beam (new exporters, validators, panels, notations), building on the jArchi script runtime (item 9) and the versioned formats (item 34) | Raised 2026-10-14, open question; decide later |
-| 37 | EDGY support (Intersection Group's open-source enterprise design language) next to ArchiMate, compatible with Archi: EDGY elements as **specializations of ArchiMate elements with EDGY icons**, following the official mapping (https://enterprise.design/wiki/EDGY:ArchiMate, focused on motivation and strategy elements), shipped as a template (item 35) so a model stays a plain Archi file; palette section for the EDGY specializations, EDGY colours/shapes as the template's scheme; later possibly an EDGY notation mode | Requested 2026-10-14. Builds on specializations (item 14, done) and templates (35). Check EDGY's licence for icons/texts before bundling; oracle: the templated model loads in Archi with the same specializations and images |
-| 38 | Connections that end on other connections (Archi allows relationships to relationships, e.g. an association to an access or aggregation): render them (anchor on the other connection, GEF connection-to-connection anchor), create and reconnect them on the canvas | Found 2026-10-14: `view.rs` drops such connections today ("not supported yet"); files with them still round-trip losslessly. Viewpoint ghosting already spreads over such ends recursively like Archi. Oracle: a fixture with relationship-to-relationship connections, Archi's rendered PNG | [x] Rendering: `anchors.rs` (LineConnectionAnchor midpoint, connection figure bounds with Archi's decorations), routing in dependency order; `tests/anchors_oracle.rs` matches Archi's computed points for all 6 connections of `conn-to-conn.archimate`. Also fixed on the way: figure ends now use Archi's OrthogonalAnchor (default) instead of a chopbox. Creating and reconnecting on the canvas (2026-10-15): the Connect tool and end dragging take a relationship's connection as either end; connections that start on connections are nested in the file as Archi does (`io.rs` keeps them flat in the owning figure's list); `conn_to_conn_edit.rs` recreates Archi's connections from both fixtures with identical XML, `anchors_oracle.rs` checks `conn-from-conn.archimate` (7 connections, two levels deep), `conn-to-conn.spec.ts`. Open: copy/paste of connections with a connection end (skipped today); label width is estimated (no font metrics in the core) |
-| 39 | Archi Canvas views (the Canvas plugin: blocks, stickies, images, connections; the only lockable objects in Archi): show and edit them, or decide they stay out of scope | Found 2026-10-14 while building 17: `ILockable` is implemented only by `com.archimatetool.canvas` classes, so ArchiMate views have no lock. Beam keeps canvas models losslessly but does not show them. Decide with the user |
-| 40 | Smart guides beyond Archi: equal-spacing hints between three figures, distance labels to neighbours while dragging (draw.io/Figma style) | Requested with 17 on 2026-10-14; Archi-style alignment guides are done (16) | [x] equal spacing (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu: `snap.rs` tests, `canvas.spec.ts`. Distance labels to all neighbours while dragging (Figma's Alt view) still open |
-| 41 | Table export, configurable: Archi's CSV plus Beam's tables (views, view objects, view connections, folders; extra columns such as folder path, view count, the relationship ends' names and types), as CSV files, one ZIP, into a folder, or an Excel workbook (.xlsx); the whole model or a part (folder, view, concept, the selection on a view, optionally with the relationships between exported elements); **export profiles** in Settings ▸ Export choose tables, columns, column order, header texts and CSV options, kept in the browser and shared as a JSON file (`beamFormat` 1) | Requested 2026-10-15. Settings dialog (General, Canvas, Export) | [x] `tables.rs` (core), `exchange_csv.rs` still byte-identical to Archi, `tests/tables.rs` (scopes, columns, ZIP, Excel parts; the workbook also opened with openpyxl), `table-export.spec.ts` (ZIP/files/folder byte-identical to Archi, Excel, tree scope, profile editor, profile files) |
-| 42 | Visualiser: the model as a graph around the selection (Archi's Visualiser) with any depth or the whole model, filters (viewpoint, element and relationship types, text, property, specialization), layouts (force-directed, by layer, radial), drill down, hide and pin nodes, presets in Settings, export image, Generate View from the graph | Requested 2026-10-15 | [x] `visualiser.rs` + `tests/visualiser.rs` (Archi loads a generated view with the same bounds: `tests/probe-generated-view.ajs`), `web/src/visualiser.ts`, `visualiser.spec.ts`; `knowledge/archi-internals/visualiser.md`. Size limit (Settings ▸ Visualiser), linear layouts on a work budget. Ideas: edges to relationships (relationship-to-relationship), Archi's Manhattan router, auto-fit, a table of the graph, drawing big graphs on a canvas instead of SVG (WebGL) or in a worker |
-| 43 | Editor tabs like Archi's: several views open as tabs, close (×), reorder by dragging, the Visualiser as an equal tab, a split view to compare (side by side or stacked); model tree Expand / Collapse (all, per folder) | Requested 2026-10-15 | [x] `web/src/editor-tabs.ts`, `tabs.spec.ts`, `knowledge/archi-internals/workbench.md`. Ideas: keep open tabs per model across a reload once models are kept; Ctrl+PageUp/PageDown between tabs (the browser takes these keys); more than two panes; maximise a pane by double-clicking its tab |
+| [E1 Modelling and views](backlog/E01-modelling-and-views.md) | Archi parity on the canvas, plus modern drawing aids | done for everyday modelling; Archi's remaining actions open (90) |
+| [E2 Workbench](backlog/E02-workbench.md) | Archi's workbench in the browser | done for one model; several models, accessibility open |
+| [E3 Files, import and export](backlog/E03-files-import-export.md) | every Archi format, byte-identical; import with review | formats done; import with conflict review open |
+| [E4 Scripting](backlog/E04-scripting.md) | jArchi scripts with Archi's results; plugins | done for the supported API |
+| [E5 Analysis, queries, validation](backlog/E05-analysis-queries.md) | graph pattern queries, SQL, navigator, Visualiser | validator, navigator, Visualiser done; query language open |
+| [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
+| [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
+| [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
+| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | **new**; open |
+| [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
+| [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
+| [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning done; CI open |
 
-## Done
+## Next up
 
-| Feature | Proof |
-|---|---|
-| Inspector: name, documentation, properties, purpose, relations, views; appearance | `crates/archimate-core/tests/properties_oracle.rs`, `web/e2e/workbench.spec.ts` (e72dc0f) |
-| Palette with icons (click / drag) | `workbench.spec.ts` |
-| Search & filter (name, documentation, properties, type, property key) | `workbench.spec.ts`, `properties_oracle.rs::search_and_inspect` |
-| Context menus on view, figures, connections, bendpoints, tree | `workbench.spec.ts` |
-| Live connections while dragging; bendpoint editing | `workbench.spec.ts`, `properties_oracle.rs::bendpoints_land_where_they_are_dropped` |
+Phase A of the roadmap (review §7): the foundation, before the next big features (decision D1,
+waiting for the user).
+
+1. **44** Bug: script runs drop archive images (data loss)
+2. **45** Model index, with **80** the benchmark generator to measure it
+3. **77** CI and **78** lint
+4. **46** Commands as data
+5. **47** Transaction log with author, time and version
+6. **48** One change funnel with change events
+7. **49** Model diff and patch
+8. **51** Typed WASM boundary, panic hook
+
+Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+56, 28.
+
+## Waiting for the user
+
+- The big decisions **D1–D8** of the review (§8), also listed in `docs/DECISIONS.md` under "Proposed".
+- **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
+- **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
+  **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
+- Confirm the table export defaults of 2026-10-15 (ZIP by default, "ANSI" = Windows-1252, a partial
+  export without the model row) and the Visualiser size limit (1,000 elements / 3,000 relationships).
+- Merge the branch into `main`, push, make the repository public, tag `v0.1.0`.
+
+## All stories
+
+| # | Story | Epic | Type | Prio | Status |
+|---|---|---|---|---|---|
+| 1 | Resizable side panels | E2 | F | – | [x] |
+| 2 | Context menu everywhere | E2 | F | – | [x] |
+| 3 | CSV export (Archi's format) | E3 | F | – | [x] |
+| 4 | CSV import | E3 | F | – | [x] |
+| 5 | Open Exchange Format export | E3 | F | – | [x] |
+| 6 | Open Exchange Format import | E3 | F | – | [x] |
+| 7 | Import another model (Archi's Model Importer) | E3 | F | – | [x] |
+| 8 | Import / export in the UI | E3 | F | – | [x] |
+| 9 | jArchi scripts in the browser | E4 | F | – | [x] |
+| 10 | Script console | E4 | F | – | [x] |
+| 11 | Views, folders, notes, groups; move between folders | E1 | F | – | [x] |
+| 12 | Reconnect a connection end | E1 | F | – | [x] |
+| 13 | Copy / paste | E1 | F | – | [x] |
+| 14 | Specializations and images: editing | E6 | F | P2 | [~] |
+| 14b | Property Workbench | E6 | F | P2 | [?] |
+| 15 | Viewpoints | E6 | F | – | [x] |
+| 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |
+| 17 | Layout and design tools | E1 | F | – | [x] |
+| 18 | Export a view as PNG / JPEG / SVG / PDF | E3 | F | – | [x] |
+| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P2 | [ ] |
+| 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
+| 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
+| 22 | coArchi2 bridge | E10 | F | P3 | [ ] |
+| 23 | Graph queries with a standard pattern language | E5 | F | P2 | [ ] |
+| 24 | Change history per object | E9 | F | P2 | [ ] |
+| 25 | ArchiMate 4 alongside 3.2 | E6 | F | P3 | [ ] |
+| 25a | ArchiMate 4 preparation | E6 | NF | P3 | [ ] |
+| 26 | Element hints | E2 | F | – | [x] |
+| 27 | Analysis / Navigator: generated query, table and graph views | E5 | F | P2 | [~] |
+| 28 | SQL over the relational view | E5 | F | P2 | [ ] |
+| 29 | UI languages | E2 | F | – | [x] |
+| 30 | Open-source readiness | E12 | NF | P2 | [ ] |
+| 31 | Label expressions | E6 | F | – | [x] |
+| 32 | Markdown in documentation | E6 | F | P3 | [ ] |
+| 33 | Report export: HTML and Markdown | E3 | F | P3 | [ ] |
+| 34 | Versioning of Beam | E12 | NF | – | [x] |
+| 35 | Templates: the colour-scheme part | E6 | F | P2 | [?] |
+| 36 | Plugins / extensions | E4 | F | P3 | [?] |
+| 37 | EDGY as Archi-compatible specializations | E6 | F | P3 | [?] |
+| 38 | Connections that end on connections | E1 | F | – | [x] |
+| 38b | Copy/paste of connections ending on connections | E1 | F | P3 | [ ] |
+| 39 | Sketch and Canvas views | E1 | F | P3 | [?] |
+| 40 | Equal-spacing guides | E1 | F | – | [x] |
+| 40b | Distance labels while dragging | E1 | F | P3 | [ ] |
+| 41 | Table export, configurable | E3 | F | – | [x] |
+| 42 | Visualiser | E5 | F | – | [x] |
+| 42b | Visualiser ideas | E5 | F | P3 | [ ] |
+| 43 | Editor tabs and split panes; tree Expand / Collapse | E2 | F | – | [x] |
+| 43b | Editor tab ideas | E2 | F | P3 | [ ] |
+| 44 | Bug: script runs drop archive images | E7 | Bug | P1 | [ ] |
+| 45 | Model index: fast lookups at any size | E7 | NF | P1 | [ ] |
+| 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [ ] |
+| 47 | Transaction log with author, time, version | E7 | NF | P1 | [ ] |
+| 48 | One change funnel with change events | E7 | NF | P1 | [ ] |
+| 49 | Model diff and patch | E7 | NF | P1 | [ ] |
+| 50 | Script results as commands | E7 | NF | P2 | [ ] |
+| 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [ ] |
+| 52 | Autosave and a local model library | E7 | F | P2 | [ ] |
+| 53 | Several models open at once | E2 | F | P2 | [ ] |
+| 54 | Responsive at 50,000 objects | E7 | NF | P2 | [ ] |
+| 55 | Split `main.ts` into modules | E7 | NF | P2 | [ ] |
+| 56 | Releases (baselines) | E9 | F | P2 | [ ] |
+| 57 | Branches and merge back | E9 | F | P3 | [ ] |
+| 58 | Scoped branches (versioning per folder) | E9 | F | P3 | [ ] |
+| 59 | Compare two states | E9 | F | P2 | [ ] |
+| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
+| 61 | Import with conflict review | E3 | F | P2 | [ ] |
+| 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [ ] |
+| 63 | Save back to the opened file | E3 | F | P3 | [ ] |
+| 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
+| 65 | Public REST API | E10 | F | P2 | [ ] |
+| 66 | MCP server for language models | E10 | F | P2 | [ ] |
+| 67 | Command-line tool `beam` | E10 | F | P2 | [ ] |
+| 68 | Export to a graph database | E10 | F | P3 | [ ] |
+| 69 | Server foundation | E11 | NF | P2 | [ ] |
+| 70 | Storage and migrations | E11 | NF | P2 | [ ] |
+| 71 | Accounts, roles and sign-in | E11 | NF | P2 | [ ] |
+| 72 | Backup and restore | E11 | NF | P2 | [ ] |
+| 73 | Deployment and upgrades | E11 | NF | P2 | [ ] |
+| 74 | Observability and audit log | E11 | NF | P2 | [ ] |
+| 75 | Security hardening | E11 | NF | P2 | [ ] |
+| 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
+| 77 | Continuous integration | E12 | NF | P1 | [ ] |
+| 78 | Lint and formatting | E12 | NF | P1 | [ ] |
+| 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [ ] |
+| 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [ ] |
+| 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
+| 82 | Connect tool after a connection is created | E1 | F | P3 | [?] |
+| 83 | Accessibility | E2 | NF | P3 | [ ] |
+| 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
+| 85 | Comments and threads | E8 | F | P3 | [ ] |
+| 86 | Architecture documentation | E12 | NF | P2 | [ ] |
+| 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
+| 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
+| 89 | Webhooks | E10 | F | P3 | [ ] |
+| 90 | Archi parity: the remaining editor actions | E1 | F | P2 | [ ] |
