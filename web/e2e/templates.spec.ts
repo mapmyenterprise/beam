@@ -45,7 +45,7 @@ test("save as template, then create a model from it", async ({ page }) => {
   await page.locator("dialog.template").getByRole("button", { name: "Save" }).click();
   const d = await download;
   expect(d.suggestedFilename()).toBe("Beam Test Template.architemplate");
-  const file = (await d.path())!;
+  const file = await d.path();
   const zip = fs.readFileSync(file).toString("latin1");
   // Archi's entries: manifest, one thumbnail per view (key first), the model.
   for (const entry of ["manifest.xml", "Thumbnails/1.png", "Thumbnails/2.png", "model.archimate"]) expect(zip).toContain(entry);

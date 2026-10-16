@@ -26,8 +26,18 @@ const output = (page: Page) => page.locator("#scripts [data-output]");
 async function runAndWait(page: Page) {
   const before = await output(page).locator(".line").count();
   await page.click("#scripts [data-run]");
-  await expect(output(page).locator(".line.info").nth(before === 0 ? 1 : (await output(page).locator(".line.info").count()))).toBeVisible({ timeout: 20000 }).catch(() => {});
-  await expect(output(page).locator(".line", { hasText: /^Script (finished|stopped)/ }).last()).toBeVisible({ timeout: 20000 });
+  await expect(
+    output(page)
+      .locator(".line.info")
+      .nth(before === 0 ? 1 : await output(page).locator(".line.info").count()),
+  )
+    .toBeVisible({ timeout: 20000 })
+    .catch(() => {});
+  await expect(
+    output(page)
+      .locator(".line", { hasText: /^Script (finished|stopped)/ })
+      .last(),
+  ).toBeVisible({ timeout: 20000 });
 }
 
 test("run a script: console output, model change is one undo step", async ({ page }) => {
@@ -54,7 +64,10 @@ console.log("done", n);`,
 
 test("script errors are reported; edits before the error stay (as in jArchi)", async ({ page }) => {
   await loadSample(page);
-  await page.fill("#scripts [data-code]", `model.createElement("goal", "Before");\nmodel.createRelationship("composition-relationship", "", $(".Customer").first(), $(".Grow Revenue").first());`);
+  await page.fill(
+    "#scripts [data-code]",
+    `model.createElement("goal", "Before");\nmodel.createRelationship("composition-relationship", "", $(".Customer").first(), $(".Grow Revenue").first());`,
+  );
   await runAndWait(page);
   await expect(output(page)).toContainText("Invalid relationship of type composition-relationship");
   await expect(page.locator("#status")).toContainText("14 elements");
@@ -74,7 +87,7 @@ test("a script run keeps the model's images: still shown, saved in the archive, 
   await expect(page.locator("svg .figure-image image")).toHaveCount(2);
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  const files = unzip(fs.readFileSync((await download.path())!));
+  const files = unzip(fs.readFileSync(await download.path()));
   expect(files.get("model.xml")?.toString("utf8")).toContain('name="Client"');
   expect([...files.keys()].filter((n) => n.startsWith("images/"))).toHaveLength(2);
 
@@ -97,18 +110,20 @@ function canonical(xml: string, known: Set<string>): string {
       .split(" ")
       .map((t) => (isGenerated(t) && !known.has(t) ? (map.get(t) ?? (map.set(t, `new-${map.size}`), map.get(t)!)) : t))
       .join(" ");
-  return xml
-    .replace(/\r\n/g, "\n")
-    .replace(/<([\w:]+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>/g, (_m, name: string, attrs: string, close: string) => {
-      const list = [...attrs.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, k, v]) => `${k}="${rename(v)}"`).sort();
-      return `<${name}${list.length ? " " + list.join(" ") : ""}${close}>`;
-    })
-    .replace(/>\s+</g, "><")
-    .replace(/></g, ">\n<")
-    // Same characters, escaped differently (Archi writes &quot; and a raw >, Beam " and &gt;).
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, ">")
-    .trim();
+  return (
+    xml
+      .replace(/\r\n/g, "\n")
+      .replace(/<([\w:]+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>/g, (_m, name: string, attrs: string, close: string) => {
+        const list = [...attrs.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, k, v]) => `${k}="${rename(v)}"`).sort();
+        return `<${name}${list.length ? " " + list.join(" ") : ""}${close}>`;
+      })
+      .replace(/>\s+</g, "><")
+      .replace(/></g, ">\n<")
+      // Same characters, escaped differently (Archi writes &quot; and a raw >, Beam " and &gt;).
+      .replace(/&quot;/g, '"')
+      .replace(/&gt;/g, ">")
+      .trim()
+  );
 }
 
 const knownIds = new Set(fs.readFileSync(path.join(ROOT, "tests/fixtures/basic.archimate"), "utf8").match(/id-[0-9a-f]{32}/g) ?? []);
@@ -131,7 +146,7 @@ for (const name of ["select", "create", "props", "delete", "errors", "style", "l
     const modelFile = path.join(EXPECTED, `${name}.archimate`);
     if (fs.existsSync(modelFile)) {
       await expect.poll(() => downloads.length).toBeGreaterThan(0);
-      const got = fs.readFileSync((await downloads[0].path())!, "utf8");
+      const got = fs.readFileSync(await downloads[0].path(), "utf8");
       expect(canonical(got, knownIds)).toBe(canonical(fs.readFileSync(modelFile, "utf8"), knownIds));
     }
   });

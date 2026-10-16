@@ -213,7 +213,11 @@ export function close(keys: number[]) {
 
 /** Close the tabs of views that no longer exist (deleted, undone). */
 export function closeMissingViews(exists: (id: string) => boolean) {
-  close(allTabs().filter((tab) => tab.kind === "view" && !exists(tab.id)).map((tab) => tab.key));
+  close(
+    allTabs()
+      .filter((tab) => tab.kind === "view" && !exists(tab.id))
+      .map((tab) => tab.key),
+  );
 }
 
 /** Split: move a tab into a new pane on one side (a copy when it is the pane's only view tab). */

@@ -65,10 +65,14 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
       const rel = useRelative ? (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name : f.name;
       files[`/scripts/${rel}`] = await f.text();
     }
-    const scripts = Object.keys(files).filter((p) => p.endsWith(".ajs")).sort();
+    const scripts = Object.keys(files)
+      .filter((p) => p.endsWith(".ajs"))
+      .sort();
     list.replaceChildren(...scripts.map((p) => new Option(p.replace(/^\/scripts\//, ""), p)));
     list.hidden = scripts.length < 2;
-    const first = picked.map((f) => `/scripts/${useRelative ? (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name : f.name}`).find((p) => p.endsWith(".ajs"));
+    const first = picked
+      .map((f) => `/scripts/${useRelative ? (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name : f.name}`)
+      .find((p) => p.endsWith(".ajs"));
     if (first) {
       list.value = first;
       showScript(first);
@@ -122,7 +126,14 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
       if (msg.xml) host.applyResult(msg.xml);
       for (const s of msg.saves) host.saveAs(s.path.split(/[\\/]/).pop() || "model.archimate", s.xml);
       const secs = ((performance.now() - started) / 1000).toFixed(2);
-      print(msg.ok ? (msg.xml ? t("Script finished ({s} s).", { s: secs }) : t("Script finished ({s} s), model unchanged.", { s: secs })) : t("Script stopped with an error ({s} s).", { s: secs }), msg.ok ? "info" : "error");
+      print(
+        msg.ok
+          ? msg.xml
+            ? t("Script finished ({s} s).", { s: secs })
+            : t("Script finished ({s} s), model unchanged.", { s: secs })
+          : t("Script stopped with an error ({s} s).", { s: secs }),
+        msg.ok ? "info" : "error",
+      );
     };
     worker.onerror = (e) => {
       finish();

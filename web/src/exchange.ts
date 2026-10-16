@@ -8,7 +8,7 @@ import { ArchiModel } from "./pkg/archimate";
 
 export interface FileCommand {
   label: string;
-  run: () => void;
+  run: () => void | Promise<void>;
   /** Needs an open model (exports, merge). */
   needsModel?: boolean;
 }
@@ -45,7 +45,12 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
 }
 
 /** A modal dialog; resolves to the value of the button pressed ("" for Esc). */
-export function dialog(title: string, body: (HTMLElement | string)[], buttons: { label: string; value: string; primary?: boolean }[], className = ""): Promise<string> {
+export function dialog(
+  title: string,
+  body: (HTMLElement | string)[],
+  buttons: { label: string; value: string; primary?: boolean }[],
+  className = "",
+): Promise<string> {
   return new Promise((resolve) => {
     const dlg = document.createElement("dialog");
     dlg.className = `app-dialog ${className}`.trim();

@@ -149,7 +149,13 @@ export function readProfileFile(text: string): ExportProfile[] {
     data = {};
   }
   if (data.kind !== PROFILE_KIND || typeof data.beamFormat !== "number" || !Array.isArray(data.profiles)) throw new Error(t("Not a Beam export profile file."));
-  if (data.beamFormat > PROFILE_FORMAT) throw new Error(t("This file was written by a newer Beam (format {format}); this version reads format {supported}.", { format: data.beamFormat, supported: PROFILE_FORMAT }));
+  if (data.beamFormat > PROFILE_FORMAT)
+    throw new Error(
+      t("This file was written by a newer Beam (format {format}); this version reads format {supported}.", {
+        format: data.beamFormat,
+        supported: PROFILE_FORMAT,
+      }),
+    );
   return data.profiles;
 }
 
@@ -167,7 +173,10 @@ function baseName(fileName: string): string {
 }
 
 function summary(p: ExportProfile): string {
-  const tables = p.tables.filter((c) => c.columns.length).map((c) => `${c.table} (${c.columns.length})`).join(", ");
+  const tables = p.tables
+    .filter((c) => c.columns.length)
+    .map((c) => `${c.table} (${c.columns.length})`)
+    .join(", ");
   if (p.format === "xlsx") return t("Excel workbook: {tables}", { tables: tables || t("no tables") });
   const delimiter = p.csv.delimiter === "\t" ? t("Tab") : p.csv.delimiter === ";" ? t("Semicolon (;)") : t("Comma (,)");
   return t("CSV · {delimiter} · {encoding}: {tables}", { delimiter, encoding: p.csv.encoding, tables: tables || t("no tables") });
@@ -182,14 +191,23 @@ async function runExport(host: TableExportHost, model: ArchiModel, p: ExportProf
     tables,
     scope: { items: scope.items, related },
     format,
-    csv: { delimiter: p.csv.delimiter, prefix: p.csv.prefix.trim(), encoding: p.csv.encoding, strip_newlines: p.csv.stripNewlines, excel_compatible: p.csv.excelCompatible },
+    csv: {
+      delimiter: p.csv.delimiter,
+      prefix: p.csv.prefix.trim(),
+      encoding: p.csv.encoding,
+      strip_newlines: p.csv.stripNewlines,
+      excel_compatible: p.csv.excelCompatible,
+    },
   }) as { name: string; data: Uint8Array }[];
   const base = baseName(host.fileName());
   if (format === "xlsx") return host.download(`${base}.xlsx`, files[0].data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   if (format === "csv-zip") return host.download(`${base}-csv.zip`, files[0].data, "application/zip");
   const type = p.csv.encoding === "Windows-1252" ? "text/csv;charset=windows-1252" : "text/csv;charset=utf-8";
   if (delivery === "folder") {
-    const dir = await (window as unknown as { showDirectoryPicker(o: object): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker({ id: "beam-csv", mode: "readwrite" });
+    const dir = await (window as unknown as { showDirectoryPicker(o: object): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker({
+      id: "beam-csv",
+      mode: "readwrite",
+    });
     for (const f of files) {
       const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable();
       await w.write(f.data);
@@ -219,7 +237,7 @@ export async function exportTablesDialog(host: TableExportHost, format: "csv" | 
       for (const p of profiles.filter((p) => p.format === f)) group.append(new Option(p.name, p.id));
       if (group.childElementCount) profile.append(group);
     }
-    profile.value = profiles.some((p) => p.id === keep) ? keep : profiles.find((p) => p.format === format)?.id ?? profiles[0].id;
+    profile.value = profiles.some((p) => p.id === keep) ? keep : (profiles.find((p) => p.format === format)?.id ?? profiles[0].id);
   };
   fill();
   const edit = document.createElement("button");
@@ -306,7 +324,9 @@ export function renderProfileEditor(root: HTMLElement) {
     const p = profiles.find((x) => x.id === selected) ?? profiles[0];
     selected = p.id;
     root.replaceChildren();
-    root.append(para(t("An export profile sets what a CSV or Excel export contains: tables, columns, header texts and CSV options. Profiles are kept in this browser.")));
+    root.append(
+      para(t("An export profile sets what a CSV or Excel export contains: tables, columns, header texts and CSV options. Profiles are kept in this browser.")),
+    );
 
     // Profile list and actions.
     const pick = document.createElement("select");
@@ -402,11 +422,21 @@ export function renderProfileEditor(root: HTMLElement) {
       box.append(Object.assign(document.createElement("legend"), { textContent: t("CSV options") }));
       const delimiter = document.createElement("select");
       delimiter.name = "delimiter";
-      for (const [v, text] of [[",", t("Comma (,)")], [";", t("Semicolon (;)")], ["\t", t("Tab")]]) delimiter.add(new Option(text, v));
+      for (const [v, text] of [
+        [",", t("Comma (,)")],
+        [";", t("Semicolon (;)")],
+        ["\t", t("Tab")],
+      ])
+        delimiter.add(new Option(text, v));
       delimiter.value = p.csv.delimiter;
       const encoding = document.createElement("select");
       encoding.name = "encoding";
-      for (const [v, text] of [["UTF-8", "UTF-8"], ["UTF-8 BOM", "UTF-8 BOM"], ["Windows-1252", t("ANSI (Windows-1252)")]]) encoding.add(new Option(text, v));
+      for (const [v, text] of [
+        ["UTF-8", "UTF-8"],
+        ["UTF-8 BOM", "UTF-8 BOM"],
+        ["Windows-1252", t("ANSI (Windows-1252)")],
+      ])
+        encoding.add(new Option(text, v));
       encoding.value = p.csv.encoding;
       const prefix = Object.assign(document.createElement("input"), { name: "prefix", value: p.csv.prefix, placeholder: t("(none)") });
       const strip = check(t("Strip newlines"), "strip", p.csv.stripNewlines);
@@ -447,7 +477,12 @@ export function renderProfileEditor(root: HTMLElement) {
         draw();
       });
       const count = choice ? t("{n} of {total} columns", { n: choice.columns.length, total: i.columns.length }) : t("not exported");
-      head.append(on, ` ${tableLabel(name)} `, Object.assign(document.createElement("code"), { textContent: `${name}` }), Object.assign(document.createElement("span"), { className: "muted", textContent: ` · ${count}` }));
+      head.append(
+        on,
+        ` ${tableLabel(name)} `,
+        Object.assign(document.createElement("code"), { textContent: `${name}` }),
+        Object.assign(document.createElement("span"), { className: "muted", textContent: ` · ${count}` }),
+      );
       if (choice) {
         const tidx = p.tables.indexOf(choice);
         const move = (d: number) => {

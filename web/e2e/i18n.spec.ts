@@ -16,7 +16,11 @@ test("de.json translates every UI text", () => {
   expect(missing).toEqual([]);
   // Placeholders survive the translation.
   for (const [en, text] of Object.entries(de)) {
-    const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
+    const names = (s: string) =>
+      [...s.matchAll(/\{(\w+)\}/g)]
+        .map((m) => m[1])
+        .sort()
+        .join(",");
     expect(names(text), en).toBe(names(en));
   }
 });

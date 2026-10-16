@@ -17,7 +17,8 @@ async function loadSample(page: Page) {
 const treeItem = (page: Page, name: string) => page.locator("#tree .item", { hasText: new RegExp(`^${name}$`) });
 const ghostNames = (page: Page) => page.locator("#canvas g.node.ghost").evaluateAll((gs) => gs.map((g) => g.getAttribute("data-name")).sort());
 const paletteItem = (page: Page, kind: string) => page.locator(`#palette .palette-item[data-kind="${kind}"]`);
-const paletteGroup = (page: Page, name: string) => page.locator("#palette .palette-group", { has: page.locator("summary", { hasText: new RegExp(`^${name}$`) }) });
+const paletteGroup = (page: Page, name: string) =>
+  page.locator("#palette .palette-group", { has: page.locator("summary", { hasText: new RegExp(`^${name}$`) }) });
 
 test("viewpoint select ghosts figures, filters the palette and greys the tree; undo restores", async ({ page }) => {
   await loadSample(page);

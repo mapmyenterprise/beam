@@ -90,7 +90,13 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     pinned = pin.checked ? root.id : null;
     renderAnalysis(host, model, start, handlers);
   });
-  const head = h("div", { className: "an-head" }, h("strong", {}, t("Analysis of") + " "), conceptLabel(root), h("label", { className: "an-pin", title: t("Keep this concept while selecting others (Archi: Pin to selection)") }, pin, " " + t("Pin")));
+  const head = h(
+    "div",
+    { className: "an-head" },
+    h("strong", {}, t("Analysis of") + " "),
+    conceptLabel(root),
+    h("label", { className: "an-pin", title: t("Keep this concept while selecting others (Archi: Pin to selection)") }, pin, " " + t("Pin")),
+  );
 
   // ── navigator (Archi) ──
   const nav = h("div", { className: "an-col an-nav" });
@@ -104,7 +110,15 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     });
     return h("label", { title: tip }, r, ` ${text}`);
   };
-  nav.append(h("div", { className: "an-title" }, t("Navigator") + " ", radio(true, t("Down"), t("Show target relations")), radio(false, t("Up"), t("Show source relations"))));
+  nav.append(
+    h(
+      "div",
+      { className: "an-title" },
+      t("Navigator") + " ",
+      radio(true, t("Down"), t("Show target relations")),
+      radio(false, t("Up"), t("Show source relations")),
+    ),
+  );
   const tree = h("ul", { className: "an-tree" });
   const item = (n: Node, path: string): HTMLLIElement => {
     const li = h("li");
@@ -172,10 +186,34 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
     h(
       "div",
       { className: "an-controls" },
-      select("depth", [1, 2, 3, 4, 5].map((d) => [String(d), `N${d}`]), String(depth), (v) => (depth = Number(v))),
-      select("direction", [["both", t("Both directions")], ["out", t("Outgoing")], ["in", t("Incoming")]], direction, (v) => (direction = v as typeof direction)),
-      checklist(t("Only relationships"), "rel-kinds", handlers.relationshipTypes.map((k) => [k, label(k)]), relKinds),
-      checklist(t("Exclude elements"), "exclude", handlers.elementTypes.map((et) => [et.kind, label(et.kind)]), excluded),
+      select(
+        "depth",
+        [1, 2, 3, 4, 5].map((d) => [String(d), `N${d}`]),
+        String(depth),
+        (v) => (depth = Number(v)),
+      ),
+      select(
+        "direction",
+        [
+          ["both", t("Both directions")],
+          ["out", t("Outgoing")],
+          ["in", t("Incoming")],
+        ],
+        direction,
+        (v) => (direction = v as typeof direction),
+      ),
+      checklist(
+        t("Only relationships"),
+        "rel-kinds",
+        handlers.relationshipTypes.map((k) => [k, label(k)]),
+        relKinds,
+      ),
+      checklist(
+        t("Exclude elements"),
+        "exclude",
+        handlers.elementTypes.map((et) => [et.kind, label(et.kind)]),
+        excluded,
+      ),
       selectBtn,
     ),
   );

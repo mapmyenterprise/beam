@@ -44,6 +44,9 @@ cargo test
 cd web && npm run dev        # wasm-pack (dev) + vite
 cd web && npm run build      # wasm-pack (release) + tsc + vite build
 cd web && npm run test:e2e   # release build + Playwright UI tests (Chromium, headless)
+cargo clippy --all-targets -- -D warnings && cargo fmt --check        # Rust lint and format
+cd web && npm run typecheck && npm run lint && npm run format:check   # TS: src + e2e, ESLint, Prettier
+cargo run --release --example scale   # scale benchmark: the large model against PERF-1/PERF-2
 ```
 
 ## UI tests (Playwright)

@@ -63,10 +63,26 @@ export function renderValidator(host: HTMLElement, handlers: ValidatorHandlers) 
   for (const severity of ["error", "warning", "advice"] as const) {
     const list = issues.map((issue, index) => ({ issue, index })).filter(({ issue }) => issue.severity === severity);
     if (list.length === 0) continue;
-    const head = h("tr", { className: `val-category ${severity}` }, h("td", { colSpan: 3, textContent: list.length === 1 ? t("{category} ({n} item)", { category: CATEGORY[severity], n: 1 }) : t("{category} ({n} items)", { category: CATEGORY[severity], n: list.length }) }));
+    const head = h(
+      "tr",
+      { className: `val-category ${severity}` },
+      h("td", {
+        colSpan: 3,
+        textContent:
+          list.length === 1
+            ? t("{category} ({n} item)", { category: CATEGORY[severity], n: 1 })
+            : t("{category} ({n} items)", { category: CATEGORY[severity], n: list.length }),
+      }),
+    );
     body.append(head);
     for (const { issue, index } of list) {
-      const row = h("tr", { className: `val-issue ${severity}${index === chosen ? " chosen" : ""}`, tabIndex: 0 }, h("td", {}, issue.name), h("td", {}, issue.description), h("td", {}, issue.object_label));
+      const row = h(
+        "tr",
+        { className: `val-issue ${severity}${index === chosen ? " chosen" : ""}`, tabIndex: 0 },
+        h("td", {}, issue.name),
+        h("td", {}, issue.description),
+        h("td", {}, issue.object_label),
+      );
       row.dataset.object = issue.object;
       row.addEventListener("click", () => {
         chosen = index;
@@ -80,7 +96,9 @@ export function renderValidator(host: HTMLElement, handlers: ValidatorHandlers) 
     }
   }
   table.append(body);
-  const counts = (["error", "warning", "advice"] as const).map((s) => `${issues!.filter((i) => i.severity === s).length} ${CATEGORY[s].toLowerCase()}`).join(", ");
+  const counts = (["error", "warning", "advice"] as const)
+    .map((s) => `${issues!.filter((i) => i.severity === s).length} ${CATEGORY[s].toLowerCase()}`)
+    .join(", ");
   head.append(h("span", { className: "muted" }, counts));
   const explain = h("div", { className: "val-explain" });
   const issue = issues[chosen];

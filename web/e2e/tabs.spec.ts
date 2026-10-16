@@ -69,7 +69,10 @@ test("several views as tabs: open, switch, close, reorder", async ({ page }) => 
 
   // The ▾ menu brings the visualiser back; renaming a view renames its tab; deleting closes it.
   await page.locator(".tab-menu").first().click();
-  await page.locator(".menu").getByRole("menuitemcheckbox", { name: /Visualiser/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitemcheckbox", { name: /Visualiser/ })
+    .click();
   await expect(page.locator("#visualiser")).toBeVisible();
   await treeItem(page, "Second View").click();
   await page.locator("#inspector [data-field=name]").fill("Renamed View");
@@ -110,7 +113,10 @@ test("split: two views side by side, the other pane is a picture until clicked",
 
   // Stacked instead of side by side, then join the panes.
   await page.locator('.editor-pane[data-pane="0"] .tab-menu').click();
-  await page.locator(".menu").getByRole("menuitemcheckbox", { name: /Stacked/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitemcheckbox", { name: /Stacked/ })
+    .click();
   await expect(page.locator("#editor-area")).toHaveCSS("flex-direction", "column");
   await page.locator('.editor-pane[data-pane="0"] .tab-menu').click();
   await page.locator(".menu").getByRole("menuitem", { name: "Join Panes" }).click();
@@ -161,16 +167,25 @@ test("model tree: expand and collapse all, a folder branch, Alt+click", async ({
   // Folder context menu: Collapse, then Expand (Archi's tree menu).
   const business = page.locator("#tree summary", { hasText: /^Business/ });
   await business.click({ button: "right" });
-  await page.locator(".menu").getByRole("menuitem", { name: /^Collapse/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Collapse/ })
+    .click();
   await expect(treeItem(page, "Buyer")).toBeHidden();
   await business.click({ button: "right" });
   await expect(page.locator(".menu").getByRole("menuitem", { name: /^Collapse/ })).toBeDisabled();
-  await page.locator(".menu").getByRole("menuitem", { name: /^Expand/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Expand/ })
+    .click();
   await expect(treeItem(page, "Buyer")).toBeVisible();
 
   // Model root: Collapse all; Ctrl+Numpad* expands everything again.
   await page.locator("#tree .item.model").click({ button: "right" });
-  await page.locator(".menu").getByRole("menuitem", { name: /^Collapse/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Collapse/ })
+    .click();
   expect(await open()).toBe(0);
   await page.locator("#tree .item.model").click();
   await page.keyboard.press("Control+NumpadMultiply");

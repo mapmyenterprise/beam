@@ -111,7 +111,7 @@ test("filters, and presets kept in Settings", async ({ page }) => {
   await expect(settings.locator("input[name=preset-0]")).toHaveValue("Business only");
   const [d] = await Promise.all([page.waitForEvent("download"), settings.getByRole("button", { name: "Save to File…" }).click()]);
   expect(d.suggestedFilename()).toBe("beam-visualiser-presets.json");
-  const file = JSON.parse(await fs.readFile((await d.path())!, "utf8"));
+  const file = JSON.parse(await fs.readFile(await d.path(), "utf8"));
   expect(file.beamFormat).toBe(1);
   expect(file.kind).toBe("beam-visualiser-presets");
   expect(file.presets[0].name).toBe("Business only");
@@ -139,14 +139,20 @@ test("drill down and back, hide and pin nodes", async ({ page }) => {
   await expect(node(page, "Customer")).toHaveCount(1);
 
   // Drag a node: it stays there (pinned, on the grid).
-  const before = await node(page, "Customer").locator("rect").first().evaluate((r) => [Number(r.getAttribute("x")), Number(r.getAttribute("y"))]);
+  const before = await node(page, "Customer")
+    .locator("rect")
+    .first()
+    .evaluate((r) => [Number(r.getAttribute("x")), Number(r.getAttribute("y"))]);
   const b = (await node(page, "Customer").boundingBox())!;
   await page.mouse.move(b.x + 20, b.y + 20);
   await page.mouse.down();
   await page.mouse.move(b.x + 140, b.y + 200, { steps: 6 });
   await page.mouse.up();
   await expect(vis(page).locator("svg .vis-pin")).toHaveCount(1);
-  const after = await node(page, "Customer").locator("rect").first().evaluate((r) => [Number(r.getAttribute("x")), Number(r.getAttribute("y"))]);
+  const after = await node(page, "Customer")
+    .locator("rect")
+    .first()
+    .evaluate((r) => [Number(r.getAttribute("x")), Number(r.getAttribute("y"))]);
   // Moved by the drag, snapped to the 12 px grid (figures draw at +0.5 for sharp lines).
   expect(Math.abs(after[0] - before[0] - 120)).toBeLessThanOrEqual(6);
   expect(Math.abs(after[1] - before[1] - 180)).toBeLessThanOrEqual(6);
@@ -223,7 +229,9 @@ test("a size limit: too large graphs are counted, not drawn; draw anyway, change
   // Reset: around the selection, depth 1, no filters.
   await vis(page).locator("input[name=text]").fill("order");
   await expect(vis(page).getByRole("button", { name: "Filter (1)" })).toBeVisible();
-  await vis(page).locator(".vis-canvas").click({ button: "right", position: { x: 5, y: 5 } });
+  await vis(page)
+    .locator(".vis-canvas")
+    .click({ button: "right", position: { x: 5, y: 5 } });
   await page.locator(".menu").getByRole("menuitem", { name: "Reset Visualiser" }).click();
   await expect(vis(page).locator("select[name=mode]")).toHaveValue("selection");
   await expect(vis(page).locator("input[name=depth]")).toHaveValue("1");

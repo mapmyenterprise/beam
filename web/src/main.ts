@@ -99,18 +99,19 @@ interface NestOption {
  * A pointer drag on the canvas. `x0`/`y0` = start (model units), `dx`/`dy` = the delta applied
  * (snapped for move and resize). `started` once the pointer passed GEF's drag threshold (3 px).
  */
-type Drag = { x0: number; y0: number; dx: number; dy: number; started?: boolean } & (
+type Drag = { x0: number; y0: number; dx: number; dy: number; started?: boolean } &
   /** `primary`: the figure grabbed (GEF snaps it first); `moving`: the dragged objects and everything nested in them (never a drop target). */
-  | { type: "move"; ids: string[]; primary: string; moving: Set<string> }
-  /** `dir`: the dragged edges (draw2d PositionConstants); `rect`: the bounds change so far (snapped). */
-  | { type: "resize"; id: string; dir: number; rect?: RectDelta }
-  /** One end of `conn` dragged to another object (reconnect). */
-  | { type: "end"; conn: string; source: boolean }
-  /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
-  | { type: "bend"; conn: string; index: number; insert: boolean }
-  /** Marquee on the empty canvas: selects the figures fully inside. */
-  | { type: "marquee"; mode: "replace" | "append" | "toggle" }
-);
+  (
+    | { type: "move"; ids: string[]; primary: string; moving: Set<string> }
+    /** `dir`: the dragged edges (draw2d PositionConstants); `rect`: the bounds change so far (snapped). */
+    | { type: "resize"; id: string; dir: number; rect?: RectDelta }
+    /** One end of `conn` dragged to another object (reconnect). */
+    | { type: "end"; conn: string; source: boolean }
+    /** Bendpoint `index` of `conn` moved, or (`insert`) a new one dragged out of segment `index`. */
+    | { type: "bend"; conn: string; index: number; insert: boolean }
+    /** Marquee on the empty canvas: selects the figures fully inside. */
+    | { type: "marquee"; mode: "replace" | "append" | "toggle" }
+  );
 
 /** The marquee rectangle (model units) of a marquee drag. */
 function marqueeRect(d: { x0: number; y0: number; dx: number; dy: number }) {
@@ -120,13 +121,13 @@ function marqueeRect(d: { x0: number; y0: number; dx: number; dy: number }) {
 /** GEF BEHAVIOR_NODES_CONTAINED: every figure (nested ones too) lying fully inside; no connections. */
 function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
   const r = marqueeRect(d);
-  const inside = (view?.nodes ?? []).filter((n) => n.x >= r.x && n.y >= r.y && n.x + n.width <= r.x + r.width && n.y + n.height <= r.y + r.height).map((n) => n.id);
+  const inside = (view?.nodes ?? [])
+    .filter((n) => n.x >= r.x && n.y >= r.y && n.x + n.width <= r.x + r.width && n.y + n.height <= r.y + r.height)
+    .map((n) => n.id);
   if (d.mode === "replace") return select(inside);
   if (d.mode === "append") return select([...[...selection].filter((id) => !inside.includes(id)), ...inside]);
   select([...[...selection].filter((id) => !inside.includes(id)), ...inside.filter((id) => !selection.has(id))]);
 }
-
-
 
 const ELEMENT_MIME = "application/x-beam-element";
 
@@ -367,8 +368,12 @@ function refresh() {
   issues = model.validate() as Issue[];
   invalid = new Set(issues.map((i) => i.relationship_id));
   status.textContent =
-    t("{name} — {elements} elements, {relationships} relationships, {views} views", { name: s.name, elements: s.elements, relationships: s.relationships, views: s.views }) +
-    (issues.length === 1 ? " — ⚠ " + t("1 invalid relationship") : issues.length ? " — ⚠ " + t("{n} invalid relationships", { n: issues.length }) : "");
+    t("{name} — {elements} elements, {relationships} relationships, {views} views", {
+      name: s.name,
+      elements: s.elements,
+      relationships: s.relationships,
+      views: s.views,
+    }) + (issues.length === 1 ? " — ⚠ " + t("1 invalid relationship") : issues.length ? " — ⚠ " + t("{n} invalid relationships", { n: issues.length }) : "");
   const folders = [...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")];
   const open = folders.length ? new Set(folders.filter((d) => d.open).map((d) => d.dataset.id!)) : null;
   const scroll = treeEl.parentElement!.scrollTop;
@@ -420,28 +425,36 @@ function showInspector() {
   }
   if (info?.category === "folder" && model) info.label_expression = model.labelExpression(info.id) ?? null;
   const look = info ? appearanceOf(info.id) : null;
-  renderInspector(inspectorEl, info, propertyKeys, {
-    appearance: (key, value) => look && edit((m) => m.setAppearance(look.ids, key, value ?? undefined)),
-    clearBendpoints: () => look && edit((m) => m.clearBendpoints(look.ids[0])),
-    labelExpression: (value) =>
-      info!.category === "folder" ? edit((m) => m.setFeature(info!.id, "labelExpression", value)) : look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "labelExpression", value))),
-    nameVisible: (visible) => look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "nameVisible", visible ? "" : "false"))),
-    rename: (name) => edit((m) => m.rename(info!.id, name)),
-    documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
-    purpose: (text) => edit((m) => m.setPurpose(text)),
-    noteText: (text) => edit((m) => m.setNoteText(info!.id, text)),
-    addProperty: (index) => edit((m) => m.addProperty(info!.id, index ?? undefined, "", "")),
-    removeProperty: (i) => edit((m) => m.removeProperties(info!.id, new Uint32Array([i]))),
-    setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
-    setValue: (i, value) => edit((m) => m.setPropertyValue(info!.id, i, value)),
-    moveProperty: (from, to) => edit((m) => m.moveProperty(info!.id, from, to)),
-    viewpoint: (id) => edit((m) => m.setViewpoint(info!.id, id)),
-    open: (ref: Ref) => {
-      if (ref.kind === "view") openView(ref.id);
-      else selectOnView(ref.id);
-      inspect(ref.id);
+  renderInspector(
+    inspectorEl,
+    info,
+    propertyKeys,
+    {
+      appearance: (key, value) => look && edit((m) => m.setAppearance(look.ids, key, value ?? undefined)),
+      clearBendpoints: () => look && edit((m) => m.clearBendpoints(look.ids[0])),
+      labelExpression: (value) =>
+        info!.category === "folder"
+          ? edit((m) => m.setFeature(info!.id, "labelExpression", value))
+          : look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "labelExpression", value))),
+      nameVisible: (visible) => look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "nameVisible", visible ? "" : "false"))),
+      rename: (name) => edit((m) => m.rename(info!.id, name)),
+      documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
+      purpose: (text) => edit((m) => m.setPurpose(text)),
+      noteText: (text) => edit((m) => m.setNoteText(info!.id, text)),
+      addProperty: (index) => edit((m) => m.addProperty(info!.id, index ?? undefined, "", "")),
+      removeProperty: (i) => edit((m) => m.removeProperties(info!.id, new Uint32Array([i]))),
+      setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
+      setValue: (i, value) => edit((m) => m.setPropertyValue(info!.id, i, value)),
+      moveProperty: (from, to) => edit((m) => m.moveProperty(info!.id, from, to)),
+      viewpoint: (id) => edit((m) => m.setViewpoint(info!.id, id)),
+      open: (ref: Ref) => {
+        if (ref.kind === "view") openView(ref.id);
+        else selectOnView(ref.id);
+        inspect(ref.id);
+      },
     },
-  }, look);
+    look,
+  );
   markInspectedInTree();
   renderHint($("hints"), hintFor(hintKind(info)));
   showAnalysis();
@@ -469,7 +482,9 @@ const editorHolder = $("editor-holder");
 const tabsHost: tabs.TabsHost = {
   label: (tab) => (tab.kind === "visualiser" ? t("Visualiser") : viewNames.get(tab.id) || t("(unnamed view)")),
   tooltip: (tab) =>
-    tab.kind === "visualiser" ? t("The model as a graph around the selection, with any depth and filters") : t("View: {name}", { name: viewNames.get(tab.id) || t("(unnamed view)") }),
+    tab.kind === "visualiser"
+      ? t("The model as a graph around the selection, with any depth and filters")
+      : t("View: {name}", { name: viewNames.get(tab.id) || t("(unnamed view)") }),
   leave: (tab) => {
     if (tab.kind !== "view" || tab.key !== liveKey) return;
     tab.zoom = zoom;
@@ -624,7 +639,6 @@ function selectedBranch(): HTMLDetailsElement | null | undefined {
   return d ?? undefined;
 }
 
-
 // ───────────────────────── bottom tabs, analysis ─────────────────────────
 
 function showTab(tab: string) {
@@ -656,7 +670,10 @@ function showAnalysis() {
     selectOnView: (ids) => {
       if (!view) return;
       const set = new Set(ids);
-      select([...view.nodes.filter((n) => n.element_id && set.has(n.element_id)).map((n) => n.id), ...view.connections.filter((c) => c.relationship_id && set.has(c.relationship_id)).map((c) => c.id)]);
+      select([
+        ...view.nodes.filter((n) => n.element_id && set.has(n.element_id)).map((n) => n.id),
+        ...view.connections.filter((c) => c.relationship_id && set.has(c.relationship_id)).map((c) => c.id),
+      ]);
     },
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
@@ -871,7 +888,7 @@ function describeError(e: unknown): string {
     const err = JSON.parse(msg);
     if (err.error === "not-allowed") return t("Archi doesn't allow that: {reason}", { reason: REASON_TEXT[err.violation?.reason] ?? err.violation?.reason });
     if (err.error === "not-found") return t("Not found: {id}", { id: err.id });
-    if (err.error === "missing-folder") return t("The model has no \"{folder}\" folder", { folder: err.folder });
+    if (err.error === "missing-folder") return t('The model has no "{folder}" folder', { folder: err.folder });
     if (err.error === "empty") return "";
     if (err.error === "not-renamable") return t("Top-level folders keep their names");
     if (err.error === "invalid-parent") return t("That object cannot be connected here");
@@ -903,9 +920,13 @@ function setTool(next: Tool) {
   canvas.classList.toggle("tool-create", next.mode === "create");
   canvas.classList.toggle("tool-connect", next.mode === "connect");
   hint.textContent =
-    next.mode === "create" ? t("Click on the view to place a {type}", { type: label(next.kind) })
-    : next.mode === "connect" ? (next.source ? t("Now click the target element") : t("Click the source element"))
-    : "";
+    next.mode === "create"
+      ? t("Click on the view to place a {type}", { type: label(next.kind) })
+      : next.mode === "connect"
+        ? next.source
+          ? t("Now click the target element")
+          : t("Click the source element")
+        : "";
   closeMenu();
   draw();
 }
@@ -931,7 +952,8 @@ function deleteFromView() {
 function deleteFromModel(concepts = selectedConcepts()) {
   if (concepts.length === 0) return;
   const ok = confirm(
-    (concepts.length === 1 ? t("Delete 1 concept from the model?") : t("Delete {n} concepts from the model?", { n: concepts.length })) + "\n\n" +
+    (concepts.length === 1 ? t("Delete 1 concept from the model?") : t("Delete {n} concepts from the model?", { n: concepts.length })) +
+      "\n\n" +
       t("Their relationships and every appearance in all views are deleted too. You can undo this."),
   );
   if (ok) edit((m) => m.deleteFromModel(concepts));
@@ -957,7 +979,13 @@ async function exportViewDialog(view: RenderView | null = currentView()) {
   if (!model || !view) return;
   const format = document.createElement("select");
   format.id = "image-format";
-  for (const [v, text] of [["png", "PNG"], ["jpeg", "JPEG"], ["svg", t("SVG (vector)")], ["pdf", t("PDF (vector)")]]) format.add(new Option(text, v));
+  for (const [v, text] of [
+    ["png", "PNG"],
+    ["jpeg", "JPEG"],
+    ["svg", t("SVG (vector)")],
+    ["pdf", t("PDF (vector)")],
+  ])
+    format.add(new Option(text, v));
   const scale = document.createElement("input");
   scale.id = "image-scale";
   scale.type = "number";
@@ -973,10 +1001,15 @@ async function exportViewDialog(view: RenderView | null = currentView()) {
   formatRow.append(Object.assign(document.createElement("span"), { textContent: t("Format") }), format);
   format.addEventListener("change", () => (scaleRow.hidden = format.value === "svg" || format.value === "pdf"));
   const note = Object.assign(document.createElement("p"), { textContent: t("The whole view with a 10 px margin, as Archi exports it.") });
-  const ok = await dialog(t("Export View '{name}' as Image", { name: view.name }), [note, formatRow, scaleRow], [
-    { label: t("Cancel"), value: "" },
-    { label: t("Export"), value: "ok", primary: true },
-  ], "image-export-dialog");
+  const ok = await dialog(
+    t("Export View '{name}' as Image", { name: view.name }),
+    [note, formatRow, scaleRow],
+    [
+      { label: t("Cancel"), value: "" },
+      { label: t("Export"), value: "ok", primary: true },
+    ],
+    "image-export-dialog",
+  );
   if (ok !== "ok") return;
   const fmt = format.value as ImageFormat;
   try {
@@ -1031,7 +1064,7 @@ function pasteClip(at?: { x: number; y: number }) {
     pasteCount++;
     dx = dy = 10 * pasteCount;
   }
-  const ids = edit((m) => m.paste(viewId!, clip, dx, dy) as string[]);
+  const ids = edit((m) => m.paste(viewId!, clip, dx, dy));
   if (ids) select(ids);
 }
 
@@ -1135,7 +1168,11 @@ function gridEntries(): MenuEntry[] {
     { label: t("Snap to Equal Spacing"), checked: canvasSettings.spacing, action: () => setCanvasSettings({ spacing: !canvasSettings.spacing }) },
     {
       label: t("Grid Size"),
-      submenu: [4, 6, 8, 10, 12, 16, 20, 24, 32].map((g) => ({ label: `${g}`, checked: canvasSettings.gridSize === g, action: () => setCanvasSettings({ gridSize: g }) })),
+      submenu: [4, 6, 8, 10, 12, 16, 20, 24, 32].map((g) => ({
+        label: `${g}`,
+        checked: canvasSettings.gridSize === g,
+        action: () => setCanvasSettings({ gridSize: g }),
+      })),
     },
   ];
 }
@@ -1161,7 +1198,12 @@ function arrangeEntries(): MenuEntry[] {
   const ids = selectedFigures();
   const n = ids.length;
   const run = (f: (m: ArchiModel) => void) => () => void edit((m) => f(m));
-  const align = (label: string, how: string, key: string): MenuEntry => ({ label, action: run((m) => m.align(ids, how)), disabled: n < 2, hint: `Alt+Shift+${key}` });
+  const align = (label: string, how: string, key: string): MenuEntry => ({
+    label,
+    action: run((m) => m.align(ids, how)),
+    disabled: n < 2,
+    hint: `Alt+Shift+${key}`,
+  });
   const order = (label: string, how: string, hint?: string): MenuEntry => ({ label, action: run((m) => m.reorder(ids, how)), disabled: n < 1, hint });
   return [
     align(t("Align Left"), "left", "L"),
@@ -1251,7 +1293,10 @@ function askNestedRelations(parentName: string, rows: { child: string; name: str
     const msg = document.createElement("p");
     msg.textContent =
       rows.length === 1
-        ? t("Select a relationship type if you wish to create a new relationship between '{parent}' and '{child}'.", { parent: parentName, child: rows[0].name })
+        ? t("Select a relationship type if you wish to create a new relationship between '{parent}' and '{child}'.", {
+            parent: parentName,
+            child: rows[0].name,
+          })
         : t("Select a relationship type if you wish to create new relationships between '{parent}' and the following elements.", { parent: parentName });
     const form = document.createElement("form");
     form.method = "dialog";
@@ -1302,7 +1347,10 @@ async function nestInto(target: RenderNode | undefined, ids: string[], dx: numbe
   let relations: { child: string; kind: string }[] = [];
   if (target?.element_id && model) {
     const nested = ids.map((id) => nodeById(id)!).filter((n) => n.parent_id !== target.id && n.element_id);
-    const options = model.nestingOptions(target.id, nested.map((n) => n.element_id!)) as NestOption[];
+    const options = model.nestingOptions(
+      target.id,
+      nested.map((n) => n.element_id!),
+    ) as NestOption[];
     const rows = nested.flatMap((n) => {
       const o = options.find((o) => o.element === n.element_id);
       return o ? [{ child: n.id, name: displayName(n), kinds: o.kinds }] : [];
@@ -1330,7 +1378,9 @@ function createAt(kind: string, p: { x: number; y: number }) {
   const parent = containerAt(p);
   const at = relative(p, parent);
   if (kind === "Note" || kind === "Group") {
-    const id = edit((m) => (kind === "Note" ? m.createNote(parent?.id ?? viewId!, at.x, at.y, -1, -1, "") : m.createGroup(parent?.id ?? viewId!, at.x, at.y, -1, -1)));
+    const id = edit((m) =>
+      kind === "Note" ? m.createNote(parent?.id ?? viewId!, at.x, at.y, -1, -1, "") : m.createGroup(parent?.id ?? viewId!, at.x, at.y, -1, -1),
+    );
     if (id) select([id]);
     return;
   }
@@ -1395,7 +1445,10 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   }
   const kinds = model!.validRelationships(source.concept, target.concept) as string[];
   if (kinds.length === 0) {
-    hint.textContent = t("Archi allows no relationship from {source} to {target}", { source: source.name || label(source.kind), target: target.name || label(target.kind) });
+    hint.textContent = t("Archi allows no relationship from {source} to {target}", {
+      source: source.name || label(source.kind),
+      target: target.name || label(target.kind),
+    });
     tool = { mode: "connect", source: null };
     draw();
     return;
@@ -1424,7 +1477,9 @@ const importCommands: FileCommand[] = [];
 const exportCommands: FileCommand[] = [];
 
 const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
-  cmds.length ? cmds.map((c) => ({ label: c.label, action: c.run, disabled: c.needsModel && !model })) : [{ label: t("(none yet)"), disabled: true }];
+  cmds.length
+    ? cmds.map((c) => ({ label: c.label, action: () => void c.run(), disabled: c.needsModel && !model }))
+    : [{ label: t("(none yet)"), disabled: true }];
 
 /** The main functions, at the end of every context menu in the app. */
 function commonEntries(): MenuEntry[] {
@@ -1454,7 +1509,11 @@ function showAbout() {
   return dialog(
     `Beam ${__BEAM_VERSION__}`,
     [
-      p(t("A web ArchiMate modeller that reads and writes Archi's .archimate files without losing data. Archi is its reference: every feature Archi has is checked against real Archi.")),
+      p(
+        t(
+          "A web ArchiMate modeller that reads and writes Archi's .archimate files without losing data. Archi is its reference: every feature Archi has is checked against real Archi.",
+        ),
+      ),
       p(t("Versions follow Semantic Versioning (0.MINOR.PATCH before 1.0); what changed is listed in CHANGELOG.md.")),
       p(t("MIT licence. Element hints from Archi (MIT, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).")),
     ],
@@ -1496,7 +1555,10 @@ function tableScopes(): ScopeChoice[] {
 
 /** "Export to CSV / Excel" for a model tree item (the model itself: the whole model). */
 function exportEntries(id: string, kind: string, name: string): MenuEntry[] {
-  const scope = kind === "model" ? undefined : { label: t("Only '{name}' ({kind})", { name, kind: kind === "folder" ? t("folder") : kind === "view" ? t("view") : t("concept") }), items: [id] };
+  const scope =
+    kind === "model"
+      ? undefined
+      : { label: t("Only '{name}' ({kind})", { name, kind: kind === "folder" ? t("folder") : kind === "view" ? t("view") : t("concept") }), items: [id] };
   return [
     { label: t("Export to CSV…"), action: () => void exportTablesDialog(tableHost, "csv", scope) },
     { label: t("Export to Excel…"), action: () => void exportTablesDialog(tableHost, "xlsx", scope) },
@@ -1515,7 +1577,13 @@ function registerSettings() {
       const row = document.createElement("label");
       row.className = "opt row";
       row.append(Object.assign(document.createElement("span"), { textContent: t("Language") }), picker);
-      root.append(row, Object.assign(document.createElement("p"), { className: "note", textContent: t("Changing the language reloads the page; the open model stays only if it is saved.") }));
+      root.append(
+        row,
+        Object.assign(document.createElement("p"), {
+          className: "note",
+          textContent: t("Changing the language reloads the page; the open model stays only if it is saved."),
+        }),
+      );
     },
   });
   addSettingsSection({
@@ -1537,7 +1605,13 @@ function registerSettings() {
       const row = document.createElement("label");
       row.className = "opt row";
       row.append(Object.assign(document.createElement("span"), { textContent: t("Grid Size") }), size);
-      root.append(box(t("Show Grid"), "gridVisible"), box(t("Snap to Grid"), "snapToGrid"), box(t("Snap to Alignment Guides"), "guides"), box(t("Snap to Equal Spacing"), "spacing"), row);
+      root.append(
+        box(t("Show Grid"), "gridVisible"),
+        box(t("Snap to Grid"), "snapToGrid"),
+        box(t("Snap to Alignment Guides"), "guides"),
+        box(t("Snap to Equal Spacing"), "spacing"),
+        row,
+      );
     },
   });
   addSettingsSection({ id: "export", label: t("Export"), render: renderProfileEditor });
@@ -1611,7 +1685,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     { label: t("Rename…"), action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
-    { label: t("Analyse Relations"), action: () => (inspect(concept!), showTab("analysis")), disabled: many || !concept },
+    { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
     { label: t("Show in Visualiser"), action: () => showInVisualiser(concept!), disabled: many || !concept },
     "-",
     {
@@ -1622,7 +1696,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     ...(conn ? [{ label: t("Remove All Bendpoints"), action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
     ...(n ? [{ label: t("Arrange"), submenu: arrangeEntries() }] : []),
     "-",
-    { label: t("Copy"), action: copySelection, disabled: !selection.size || !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+C" },
+    { label: t("Copy"), action: copySelection, disabled: !selection.size || (!n && [...selection].every((id) => !nodeById(id))), hint: "Ctrl+C" },
     { label: t("Cut"), action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
     { label: t("Paste"), action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
     "-",
@@ -1645,16 +1719,39 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   if (kind === "folder") {
     const folderName = name.replace(/ \(\d+\)$/, "");
     const branch = branchEntries(row.closest("details"));
-    showMenu(ev.clientX, ev.clientY, null, [...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName), "-", ...branch, "-", ...exportEntries(id, kind, folderName), "-", ...commonEntries()]);
+    showMenu(ev.clientX, ev.clientY, null, [
+      ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName),
+      "-",
+      ...branch,
+      "-",
+      ...exportEntries(id, kind, folderName),
+      "-",
+      ...commonEntries(),
+    ]);
     return;
   }
   showMenu(ev.clientX, ev.clientY, null, [
     ...(kind === "model" ? ([...branchEntries(null), "-"] as MenuEntry[]) : []),
-    ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const] : []),
-    ...(isConcept && view ? [{ label: t("Select in View"), action: () => selectOnView(id), disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id) }] : []),
+    ...(kind === "view"
+      ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const]
+      : []),
+    ...(isConcept && view
+      ? [
+          {
+            label: t("Select in View"),
+            action: () => selectOnView(id),
+            disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id),
+          },
+        ]
+      : []),
     { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
     { label: t("Properties"), action: focusInspector },
-    ...(isConcept ? [{ label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) }, { label: t("Show in Visualiser"), action: () => showInVisualiser(id) }] : []),
+    ...(isConcept
+      ? [
+          { label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) },
+          { label: t("Show in Visualiser"), action: () => showInVisualiser(id) },
+        ]
+      : []),
     ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
     "-",
     ...exportEntries(id, kind, name),
@@ -1673,13 +1770,20 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
   };
   const newEntries: MenuEntry[] = [
     { label: t("Folder"), action: () => created(edit((m) => m.createFolder(id, "New Folder"))) },
-    ...(folderType === "diagrams" ? [{ label: t("ArchiMate View"), action: () => {
-      const v = edit((m) => m.createView("New View", id));
-      if (v) {
-        openView(v);
-        created(v);
-      }
-    } }] : []),
+    ...(folderType === "diagrams"
+      ? [
+          {
+            label: t("ArchiMate View"),
+            action: () => {
+              const v = edit((m) => m.createView("New View", id));
+              if (v) {
+                openView(v);
+                created(v);
+              }
+            },
+          },
+        ]
+      : []),
     ...(types.length ? (["-"] as MenuEntry[]) : []),
     ...types.map((t) => ({ label: label(t.kind), action: () => created(edit((m) => m.createConcept(t.kind, label(t.kind), id))) })),
   ];
@@ -1696,7 +1800,15 @@ function deleteView(id: string) {
 }
 
 function deleteFolder(id: string, name: string) {
-  if (!confirm(t("Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.", { name }))) return;
+  if (
+    !confirm(
+      t(
+        "Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.",
+        { name },
+      ),
+    )
+  )
+    return;
   edit((m) => m.deleteFolder(id));
 }
 
@@ -1836,7 +1948,9 @@ function drawPreview(p: { x: number; y: number }) {
     // The core routes the connection with the dragged bendpoint (Archi's anchors).
     const t = bendTarget(d);
     if (!t) return;
-    canvas.replaceChildren(svgFor(model.renderViewPreview(viewId, { [d.conn]: { dx: 0, dy: 0, bend: { index: d.index, insert: d.insert, x: t.x, y: t.y } } }) as RenderView));
+    canvas.replaceChildren(
+      svgFor(model.renderViewPreview(viewId, { [d.conn]: { dx: 0, dy: 0, bend: { index: d.index, insert: d.insert, x: t.x, y: t.y } } }) as RenderView),
+    );
     return;
   }
   const preview: Record<string, { dx: number; dy: number; dw?: number; dh?: number }> = {};
@@ -1903,9 +2017,15 @@ type RectDelta = { dx: number; dy: number; dw: number; dh: number };
 /** Moving the `dir` edges by `d`; the opposite edges stay. */
 function edgeDelta(dir: number, d: { dx: number; dy: number }): RectDelta {
   const r = { dx: 0, dy: 0, dw: 0, dh: 0 };
-  if (dir & WEST) (r.dx = d.dx), (r.dw = -d.dx);
+  if (dir & WEST) {
+    r.dx = d.dx;
+    r.dw = -d.dx;
+  }
   if (dir & EAST) r.dw = d.dx;
-  if (dir & NORTH) (r.dy = d.dy), (r.dh = -d.dy);
+  if (dir & NORTH) {
+    r.dy = d.dy;
+    r.dh = -d.dy;
+  }
   if (dir & SOUTH) r.dh = d.dy;
   return r;
 }
@@ -1950,7 +2070,12 @@ function siblingBoxes(container: RenderNode | undefined, exclude: Set<string>): 
  * Snap a move or resize delta like Archi: in the coordinates of the container the figure goes
  * into (GEF asks the target edit part for its snap helper), alignment guides first, then the grid.
  */
-function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: number }, s: SnapSettings | null): { dx: number; dy: number; guides: Guide[]; gaps?: Gap[]; rect?: RectDelta } {
+function snapDrag(
+  d: Drag,
+  p: { x: number; y: number },
+  raw: { dx: number; dy: number },
+  s: SnapSettings | null,
+): { dx: number; dy: number; guides: Guide[]; gaps?: Gap[]; rect?: RectDelta } {
   if (d.type === "resize") {
     const n = nodeById(d.id)!;
     const container = nodeById(n.parent_id);
@@ -1981,7 +2106,12 @@ function snapDrag(d: Drag, p: { x: number; y: number }, raw: { dx: number; dy: n
     dx: Math.round(raw.dx + r.correction.x),
     dy: Math.round(raw.dy + r.correction.y),
     guides: r.guides.map((g) => ({ vertical: g.vertical, at: g.at + (g.vertical ? origin.x : origin.y) })),
-    gaps: r.spacing.map((g) => ({ ...g, from: g.from + (g.horizontal ? origin.x : origin.y), to: g.to + (g.horizontal ? origin.x : origin.y), at: g.at + (g.horizontal ? origin.y : origin.x) })),
+    gaps: r.spacing.map((g) => ({
+      ...g,
+      from: g.from + (g.horizontal ? origin.x : origin.y),
+      to: g.to + (g.horizontal ? origin.x : origin.y),
+      at: g.at + (g.horizontal ? origin.y : origin.x),
+    })),
   };
 }
 
@@ -1999,9 +2129,7 @@ function connectionAt(p: { x: number; y: number }, except: string): RenderConnec
 }
 
 function nodeAt(p: { x: number; y: number }): RenderNode | undefined {
-  return [...(view?.nodes ?? [])]
-    .filter((n) => p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height)
-    .sort((a, b) => b.depth - a.depth)[0];
+  return [...(view?.nodes ?? [])].filter((n) => p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height).sort((a, b) => b.depth - a.depth)[0];
 }
 
 /** The dragged bendpoint's position (absolute, rounded) and the connection's polyline with it. */
@@ -2011,11 +2139,8 @@ function bendTarget(d: Extract<Drag, { type: "bend" }>): { c: RenderConnection; 
   const pts = c.points;
   // A fanned straight connection (FanRouter point, no stored bendpoints): the new one starts there.
   const fanned = pts.length - 2 !== c.bendpoints;
-  const base = d.insert && fanned
-    ? pts[1]
-    : d.insert
-    ? [(pts[d.index][0] + pts[d.index + 1][0]) / 2, (pts[d.index][1] + pts[d.index + 1][1]) / 2]
-    : pts[d.index + 1];
+  const base =
+    d.insert && fanned ? pts[1] : d.insert ? [(pts[d.index][0] + pts[d.index + 1][0]) / 2, (pts[d.index][1] + pts[d.index + 1][1]) / 2] : pts[d.index + 1];
   return { c, x: Math.round(base[0] + d.dx), y: Math.round(base[1] + d.dy) };
 }
 
@@ -2296,7 +2421,9 @@ const LAYOUT_KEY = "beam.layout";
 /** Panel sizes (CSS variables) remembered per browser; storage may be unavailable. */
 function saveLayout() {
   const style = document.documentElement.style;
-  const sizes = Object.fromEntries(["--sidebar-width", "--palette-width", "--inspector-height"].map((v) => [v, style.getPropertyValue(v)]).filter(([, v]) => v));
+  const sizes = Object.fromEntries(
+    ["--sidebar-width", "--palette-width", "--inspector-height"].map((v) => [v, style.getPropertyValue(v)]).filter(([, v]) => v),
+  );
   try {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(sizes));
   } catch {
@@ -2400,7 +2527,6 @@ function load(content: string | Uint8Array, name: string) {
   openModel(next, name);
 }
 
-
 // ───────────────────────── templates (Archi .architemplate) ─────────────────────────
 
 /** Ask for one local file. */
@@ -2434,7 +2560,15 @@ async function newFromTemplate() {
     url = URL.createObjectURL(new Blob([thumb], { type: "image/png" }));
     body.push(Object.assign(document.createElement("img"), { className: "tpl-thumb", src: url, alt: t("Template preview") }));
   }
-  const answer = await dialog(t("New Model from Template"), body, [{ label: t("Cancel"), value: "cancel" }, { label: t("Create"), value: "create", primary: true }], "template");
+  const answer = await dialog(
+    t("New Model from Template"),
+    body,
+    [
+      { label: t("Cancel"), value: "cancel" },
+      { label: t("Create"), value: "create", primary: true },
+    ],
+    "template",
+  );
   if (url) URL.revokeObjectURL(url);
   if (answer !== "create") return;
   try {
@@ -2466,7 +2600,15 @@ async function saveAsTemplate() {
   };
   const check = document.createElement("label");
   check.append(thumbs, " " + t("Include thumbnails of the views"));
-  const answer = await dialog(t("Save As Template"), [row(t("Name"), name), row(t("Description"), description), check], [{ label: t("Cancel"), value: "cancel" }, { label: t("Save"), value: "save", primary: true }], "template");
+  const answer = await dialog(
+    t("Save As Template"),
+    [row(t("Name"), name), row(t("Description"), description), check],
+    [
+      { label: t("Cancel"), value: "cancel" },
+      { label: t("Save"), value: "save", primary: true },
+    ],
+    "template",
+  );
   if (answer !== "save") return;
   const pngs: number[][] = [];
   if (thumbs.checked) {
@@ -2526,16 +2668,20 @@ async function main() {
   const picker = $<HTMLSelectElement>("language");
   for (const [code, name] of Object.entries(LANGUAGES)) picker.add(new Option(name, code, false, code === lang));
   picker.addEventListener("change", () => setLanguage(picker.value));
-  buildPalette(paletteEl, [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])], {
-    pick: (kind) => {
-      if (!model || !viewId) {
-        hint.textContent = t("Open a view first");
-        return;
-      }
-      setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
+  buildPalette(
+    paletteEl,
+    [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])],
+    {
+      pick: (kind) => {
+        if (!model || !viewId) {
+          hint.textContent = t("Open a view first");
+          return;
+        }
+        setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
+      },
+      hover: (kind) => renderHint($("hints"), hintFor(kind)),
     },
-    hover: (kind) => renderHint($("hints"), hintFor(kind)),
-  });
+  );
   $<HTMLInputElement>("file").addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -2632,4 +2778,4 @@ async function main() {
   status.textContent = t("Ready.");
 }
 
-main();
+void main();

@@ -74,18 +74,18 @@ export interface VisualiserModel {
 }
 
 export interface VisualiserHost {
-  model(): VisualiserModel | null;
+  model: () => VisualiserModel | null;
   /** The concept shown in the properties (the selection elsewhere). */
-  inspected(): string | null;
+  inspected: () => string | null;
   /** Show a concept's properties; the visualiser keeps its centre. */
-  inspect(id: string): void;
-  revealInTree(id: string): void;
-  analyse(id: string): void;
+  inspect: (id: string) => void;
+  revealInTree: (id: string) => void;
+  analyse: (id: string) => void;
   /** A view was generated: refresh and open it. */
-  viewCreated(id: string): void;
-  exportImage(view: RenderView): void;
-  openSettings(section: string): void;
-  imageUrl(path: string): string | undefined;
+  viewCreated: (id: string) => void;
+  exportImage: (view: RenderView) => void;
+  openSettings: (section: string) => void;
+  imageUrl: (path: string) => string | undefined;
   elementTypes: { kind: string; folder: string }[];
   relationshipTypes: string[];
   viewpoints: { id: string; name: string }[];
@@ -152,8 +152,15 @@ export function readPresetFile(text: string): VisPreset[] {
   } catch {
     data = {};
   }
-  if (data.kind !== PRESET_KIND || typeof data.beamFormat !== "number" || !Array.isArray(data.presets)) throw new Error(t("Not a Beam visualiser preset file."));
-  if (data.beamFormat > PRESET_FORMAT) throw new Error(t("This file was written by a newer Beam (format {format}); this version reads format {supported}.", { format: data.beamFormat, supported: PRESET_FORMAT }));
+  if (data.kind !== PRESET_KIND || typeof data.beamFormat !== "number" || !Array.isArray(data.presets))
+    throw new Error(t("Not a Beam visualiser preset file."));
+  if (data.beamFormat > PRESET_FORMAT)
+    throw new Error(
+      t("This file was written by a newer Beam (format {format}); this version reads format {supported}.", {
+        format: data.beamFormat,
+        supported: PRESET_FORMAT,
+      }),
+    );
   return (data.presets as VisPreset[]).filter((p) => typeof p?.name === "string").map((p) => ({ name: p.name, settings: cleanSettings(p.settings ?? {}) }));
 }
 
@@ -228,7 +235,9 @@ export function resetVisualiserSettings() {
 
 /** How many filters narrow the graph (shown on the Filter button). */
 function activeFilters(): number {
-  return [s.viewpoint, s.elementKinds.length, s.relationshipKinds.length, s.text.trim(), s.propertyKey || s.propertyValue.trim(), s.specialization].filter(Boolean).length;
+  return [s.viewpoint, s.elementKinds.length, s.relationshipKinds.length, s.text.trim(), s.propertyKey || s.propertyValue.trim(), s.specialization].filter(
+    Boolean,
+  ).length;
 }
 
 const isShown = () => !!root && !root.hidden;
@@ -283,15 +292,15 @@ export function renderVisualiser() {
 /** Keys while the visualiser is shown; true = handled. */
 export function visualiserKey(ev: KeyboardEvent): boolean {
   const mod = ev.ctrlKey || ev.metaKey;
-  if (mod && (ev.key === "=" || ev.key === "+")) return setZoom(zoom * 1.25), true;
-  if (mod && ev.key === "-") return setZoom(zoom / 1.25), true;
-  if (mod && ev.key === "0") return setZoom(1), true;
+  if (mod && (ev.key === "=" || ev.key === "+")) return (setZoom(zoom * 1.25), true);
+  if (mod && ev.key === "-") return (setZoom(zoom / 1.25), true);
+  if (mod && ev.key === "0") return (setZoom(1), true);
   if (ev.key === "Escape") {
     selected = null;
     drawGraph();
     return true;
   }
-  if (ev.key === "Backspace" && ev.altKey) return goBack(), true;
+  if (ev.key === "Backspace" && ev.altKey) return (goBack(), true);
   return false;
 }
 
@@ -362,7 +371,10 @@ function typeChecks(name: string, groups: { title: string; kinds: string[] }[], 
       return el("label", { className: "vis-type" }, c, ` ${label(k)}`);
     });
     head.addEventListener("change", () => {
-      for (const k of g.kinds) (head.checked ? on.add(k) : on.delete(k));
+      for (const k of g.kinds) {
+        if (head.checked) on.add(k);
+        else on.delete(k);
+      }
       items.forEach((l, i) => ((l.firstChild as HTMLInputElement).checked = on.has(g.kinds[i])));
       update();
       apply();
@@ -400,10 +412,15 @@ function filterPanel(model: VisualiserModel): HTMLElement {
   const savePreset = button(t("Save as Preset…"), t("Keep these settings under a name (Settings ▸ Visualiser)"), "save-preset");
   savePreset.addEventListener("click", async () => {
     const name = el("input", { name: "preset-name", value: "" });
-    const ok = await dialog(t("Save as Preset"), [field(t("Name"), name)], [
-      { label: t("Cancel"), value: "" },
-      { label: t("Save"), value: "ok", primary: true },
-    ], "vis-preset-dialog");
+    const ok = await dialog(
+      t("Save as Preset"),
+      [field(t("Name"), name)],
+      [
+        { label: t("Cancel"), value: "" },
+        { label: t("Save"), value: "ok", primary: true },
+      ],
+      "vis-preset-dialog",
+    );
     const n = name.value.trim();
     if (ok !== "ok" || !n) return;
     const list = loadPresets().filter((p) => p.name !== n);
@@ -414,10 +431,15 @@ function filterPanel(model: VisualiserModel): HTMLElement {
   panel.append(el("div", { className: "vis-section" }, el("strong", {}, t("Presets")), presetSel, savePreset));
 
   // Viewpoint.
-  const vp = select("viewpoint", host!.viewpoints.map((v): [string, string] => [v.id, v.id ? v.name : t("None")]), s.viewpoint, (v) => {
-    s.viewpoint = v;
-    changed();
-  });
+  const vp = select(
+    "viewpoint",
+    host!.viewpoints.map((v): [string, string] => [v.id, v.id ? v.name : t("None")]),
+    s.viewpoint,
+    (v) => {
+      s.viewpoint = v;
+      changed();
+    },
+  );
   vp.title = t("Only the element types the viewpoint allows are shown and walked through");
   panel.append(field(t("Viewpoint"), vp));
 
@@ -451,10 +473,15 @@ function filterPanel(model: VisualiserModel): HTMLElement {
     panel.append(
       field(
         t("Specialization"),
-        select("specialization", [["", t("(any)")], ...[...new Set([...specs, s.specialization].filter(Boolean))].map((k): [string, string] => [k, k])], s.specialization, (v) => {
-          s.specialization = v;
-          changed();
-        }),
+        select(
+          "specialization",
+          [["", t("(any)")], ...[...new Set([...specs, s.specialization].filter(Boolean))].map((k): [string, string] => [k, k])],
+          s.specialization,
+          (v) => {
+            s.specialization = v;
+            changed();
+          },
+        ),
       ),
     );
   }
@@ -467,7 +494,9 @@ function filterPanel(model: VisualiserModel): HTMLElement {
   panel.append(pass);
 
   // Element and relationship types.
-  const groups = LAYERS.map(([folder, title]) => ({ title: t(title), kinds: host!.elementTypes.filter((e) => e.folder === folder).map((e) => e.kind) })).filter((g) => g.kinds.length);
+  const groups = LAYERS.map(([folder, title]) => ({ title: t(title), kinds: host!.elementTypes.filter((e) => e.folder === folder).map((e) => e.kind) })).filter(
+    (g) => g.kinds.length,
+  );
   panel.append(
     el("div", { className: "vis-section" }, el("strong", {}, t("Elements"))),
     typeChecks("element", groups, s.elementKinds, (k) => {
@@ -507,11 +536,27 @@ function build() {
   const pin = el("input", { type: "checkbox", name: "pin", checked: pinned });
   pin.addEventListener("change", () => (pinned = pin.checked));
   const pinLabel = el("label", { className: "vis-check", title: t("Keep this centre while selecting others (Archi: Pin)") }, pin, ` ${t("Pin")}`);
-  const mode = select("mode", [["selection", t("Around Selection")], ["model", t("Whole Model")]], s.mode, (v) => {
-    s.mode = v as VisSettings["mode"];
-    changed(true);
+  const mode = select(
+    "mode",
+    [
+      ["selection", t("Around Selection")],
+      ["model", t("Whole Model")],
+    ],
+    s.mode,
+    (v) => {
+      s.mode = v as VisSettings["mode"];
+      changed(true);
+    },
+  );
+  const depth = el("input", {
+    type: "number",
+    name: "depth",
+    min: "1",
+    max: "999",
+    value: String(s.depth),
+    disabled: s.unlimited || s.mode === "model",
+    title: t("Relationship steps from the centre"),
   });
-  const depth = el("input", { type: "number", name: "depth", min: "1", max: "999", value: String(s.depth), disabled: s.unlimited || s.mode === "model", title: t("Relationship steps from the centre") });
   depth.addEventListener("change", () => {
     s.depth = Math.max(1, Math.floor(Number(depth.value)) || 1);
     depth.value = String(s.depth);
@@ -523,15 +568,33 @@ function build() {
     depth.disabled = all.checked;
     changed();
   });
-  const direction = select("direction", [["both", t("Both directions")], ["out", t("Outgoing")], ["in", t("Incoming")]], s.direction, (v) => {
-    s.direction = v as VisSettings["direction"];
-    changed();
-  });
+  const direction = select(
+    "direction",
+    [
+      ["both", t("Both directions")],
+      ["out", t("Outgoing")],
+      ["in", t("Incoming")],
+    ],
+    s.direction,
+    (v) => {
+      s.direction = v as VisSettings["direction"];
+      changed();
+    },
+  );
   direction.disabled = s.mode === "model";
-  const layout = select("layout", [["force", t("Force-directed")], ["layers", t("By Layer")], ["radial", t("Radial by Depth")]], s.layout, (v) => {
-    s.layout = v as VisSettings["layout"];
-    changed();
-  });
+  const layout = select(
+    "layout",
+    [
+      ["force", t("Force-directed")],
+      ["layers", t("By Layer")],
+      ["radial", t("Radial by Depth")],
+    ],
+    s.layout,
+    (v) => {
+      s.layout = v as VisSettings["layout"];
+      changed();
+    },
+  );
   layout.title = t("Layout");
   const n = activeFilters();
   const filterBtn = button(n ? t("Filter ({n})", { n }) : t("Filter"), t("Show or hide the filters"), "filter");
@@ -635,7 +698,9 @@ function drawGraph() {
     if (v.depth === 0 && s.mode === "selection") {
       const o = 4 / zoom;
       const r = document.createElementNS(NS, "rect");
-      Object.entries({ class: "vis-centre", x: n.x - o, y: n.y - o, width: n.width + 2 * o, height: n.height + 2 * o, rx: 3 }).forEach(([k, val]) => r.setAttribute(k, String(val)));
+      Object.entries({ class: "vis-centre", x: n.x - o, y: n.y - o, width: n.width + 2 * o, height: n.height + 2 * o, rx: 3 }).forEach(([k, val]) =>
+        r.setAttribute(k, String(val)),
+      );
       svg.appendChild(r);
     }
     if (v.fixed) {
@@ -696,7 +761,12 @@ function tooLarge(canvas: HTMLElement, statusLine: HTMLElement, size: { nodes: n
       "div",
       { className: "vis-too-large" },
       el("p", {}, el("strong", {}, what)),
-      para(t("The limit is {nodes} elements and {edges} relationships, so that the page stays responsive. Choose a smaller depth, fewer element or relationship types, a viewpoint or a text filter, or start from one element.", { nodes: limits.maxNodes.toLocaleString(), edges: limits.maxEdges.toLocaleString() })),
+      para(
+        t(
+          "The limit is {nodes} elements and {edges} relationships, so that the page stays responsive. Choose a smaller depth, fewer element or relationship types, a viewpoint or a text filter, or start from one element.",
+          { nodes: limits.maxNodes.toLocaleString(), edges: limits.maxEdges.toLocaleString() },
+        ),
+      ),
       el("div", { className: "buttons-row" }, reset, limitsBtn, anyway),
     ),
   );
@@ -866,18 +936,33 @@ async function generateView() {
   const model = host.model();
   if (!model) return;
   const centre = result.nodes.find((v) => v.depth === 0);
-  const what = s.mode === "model" ? ((model.summary() as { name: string }).name || t("Model")) : centre?.name || label(centre?.kind ?? "");
+  const what = s.mode === "model" ? (model.summary() as { name: string }).name || t("Model") : centre?.name || label(centre?.kind ?? "");
   // Archi's Generate View dialog: name ("Generated View for …") and viewpoint.
   const name = el("input", { name: "view-name", value: t("Generated View for {name}", { name: what }) });
-  const vp = select("view-viewpoint", host.viewpoints.map((v): [string, string] => [v.id, v.id ? v.name : t("None")]), s.viewpoint, () => {});
-  const ok = await dialog(t("Generate View"), [
-    para(t("A new view with the {elements} elements and {relationships} relationships shown here, in this layout.", { elements: result.nodes.length, relationships: result.edges.length })),
-    field(t("Name"), name),
-    field(t("Viewpoint"), vp),
-  ], [
-    { label: t("Cancel"), value: "" },
-    { label: t("Generate"), value: "ok", primary: true },
-  ], "vis-generate-dialog");
+  const vp = select(
+    "view-viewpoint",
+    host.viewpoints.map((v): [string, string] => [v.id, v.id ? v.name : t("None")]),
+    s.viewpoint,
+    () => {},
+  );
+  const ok = await dialog(
+    t("Generate View"),
+    [
+      para(
+        t("A new view with the {elements} elements and {relationships} relationships shown here, in this layout.", {
+          elements: result.nodes.length,
+          relationships: result.edges.length,
+        }),
+      ),
+      field(t("Name"), name),
+      field(t("Viewpoint"), vp),
+    ],
+    [
+      { label: t("Cancel"), value: "" },
+      { label: t("Generate"), value: "ok", primary: true },
+    ],
+    "vis-generate-dialog",
+  );
   if (ok !== "ok") return;
   try {
     const id = model.generateView(limitedQuery(), name.value.trim(), vp.value);
@@ -912,13 +997,23 @@ export function renderVisualiserSettings(rootEl: HTMLElement) {
     });
     rootEl.replaceChildren(
       el("h4", {}, t("Size limit")),
-      para(t("Bigger graphs are counted but not drawn, so that the page stays responsive (in Chrome about one second per 1,000 elements). The visualiser then offers to draw anyway.")),
+      para(
+        t(
+          "Bigger graphs are counted but not drawn, so that the page stays responsive (in Chrome about one second per 1,000 elements). The visualiser then offers to draw anyway.",
+        ),
+      ),
       limit("maxNodes", t("Maximum elements")),
       limit("maxEdges", t("Maximum relationships")),
       el("div", { className: "buttons-row" }, reset),
       el("h4", {}, t("Presets")),
     );
-    rootEl.append(para(t("A preset keeps the visualiser's depth, direction, layout and filters under a name. Save one from the visualiser's filter panel. Presets are kept in this browser.")));
+    rootEl.append(
+      para(
+        t(
+          "A preset keeps the visualiser's depth, direction, layout and filters under a name. Save one from the visualiser's filter panel. Presets are kept in this browser.",
+        ),
+      ),
+    );
     const list = el("ul", { className: "vis-preset-list" });
     presets.forEach((p, i) => {
       const name = el("input", { value: p.name, name: `preset-${i}` });

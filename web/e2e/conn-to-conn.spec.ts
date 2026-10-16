@@ -22,7 +22,12 @@ const half = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x:
 
 test("associate an element with a relationship, move the end to another one, start one on a relationship", async ({ page }) => {
   await loadSample(page);
-  const [customer, buyer, placeOrder, order] = [await centre(page, "Customer"), await centre(page, "Buyer"), await centre(page, "Place Order"), await centre(page, "Order")];
+  const [customer, buyer, placeOrder, order] = [
+    await centre(page, "Customer"),
+    await centre(page, "Buyer"),
+    await centre(page, "Place Order"),
+    await centre(page, "Order"),
+  ];
   // The assignment Customer → Buyer runs horizontally between the two figures.
   const assignment = half(customer, buyer);
 

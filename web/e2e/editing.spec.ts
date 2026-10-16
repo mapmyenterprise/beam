@@ -245,7 +245,7 @@ test("save downloads the edited model and clears the unsaved marker", async ({ p
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   expect(download.suggestedFilename()).toBe("basic.archimate");
   const fs = await import("node:fs/promises");
-  const xml = await fs.readFile((await download.path())!, "utf8");
+  const xml = await fs.readFile(await download.path(), "utf8");
   expect(xml).toContain('xsi:type="archimate:Goal" name="Goal"');
   await expect(page).not.toHaveTitle(/^• /);
 });

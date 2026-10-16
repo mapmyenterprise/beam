@@ -66,9 +66,16 @@ export function fitIcons(root: ParentNode) {
     svg.setAttribute("viewBox", `${x} ${y} ${size} ${size}`);
     if (svg.dataset.hasIcon) {
       const bg = document.createElementNS(SVG_NS, "rect");
-      Object.entries({ x, y, width: size, height: size, rx: size / 6, fill: svg.dataset.fill!, stroke: derivedLine(svg.dataset.fill!), "stroke-width": size / 20 }).forEach(([k, v]) =>
-        bg.setAttribute(k, String(v)),
-      );
+      Object.entries({
+        x,
+        y,
+        width: size,
+        height: size,
+        rx: size / 6,
+        fill: svg.dataset.fill!,
+        stroke: derivedLine(svg.dataset.fill!),
+        "stroke-width": size / 20,
+      }).forEach(([k, v]) => bg.setAttribute(k, String(v)));
       svg.insertBefore(bg, g);
     }
     delete svg.dataset.fill;

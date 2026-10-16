@@ -76,25 +76,25 @@ export interface Appearance {
 
 export interface InspectorHandlers {
   /** `null` = back to Archi's default (attribute removed). */
-  appearance(key: "fillColor" | "lineColor" | "fontColor" | "textAlignment" | "textPosition" | "type", value: string | null): void;
-  clearBendpoints(): void;
+  appearance: (key: "fillColor" | "lineColor" | "fontColor" | "textAlignment" | "textPosition" | "type", value: string | null) => void;
+  clearBendpoints: () => void;
   /** Set (or clear with "") the label expression of the figures / connections or of the folder. */
-  labelExpression(value: string): void;
+  labelExpression: (value: string) => void;
   /** Connections: show or hide the name. */
-  nameVisible(visible: boolean): void;
-  rename(name: string): void;
-  documentation(text: string): void;
-  purpose(text: string): void;
-  noteText(text: string): void;
-  addProperty(index: number | null): void;
-  removeProperty(index: number): void;
-  setKey(index: number, key: string): void;
-  setValue(index: number, value: string): void;
-  moveProperty(from: number, to: number): void;
+  nameVisible: (visible: boolean) => void;
+  rename: (name: string) => void;
+  documentation: (text: string) => void;
+  purpose: (text: string) => void;
+  noteText: (text: string) => void;
+  addProperty: (index: number | null) => void;
+  removeProperty: (index: number) => void;
+  setKey: (index: number, key: string) => void;
+  setValue: (index: number, value: string) => void;
+  moveProperty: (from: number, to: number) => void;
   /** Views: set the viewpoint (`""` = none). */
-  viewpoint(id: string): void;
+  viewpoint: (id: string) => void;
   /** Inspect another object (relation, source/target) or open a view. */
-  open(ref: Ref): void;
+  open: (ref: Ref) => void;
 }
 
 const CATEGORY: Record<Inspection["category"], string> = {
@@ -110,7 +110,11 @@ const CATEGORY: Record<Inspection["category"], string> = {
 let pendingFocus: string | null = null;
 let lastId: string | null = null;
 
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { dataset?: Record<string, string> } = {}, ...children: (Node | string)[]) {
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> & { dataset?: Record<string, string> } = {},
+  ...children: (Node | string)[]
+) {
   const e = document.createElement(tag);
   const { dataset, ...rest } = props;
   Object.assign(e, rest);
@@ -176,9 +180,16 @@ function choiceRow(title: string, field: string, options: [number, string][], va
   return h("div", { className: "appear-row" }, h("span", {}, title), sel);
 }
 
-const ALIGN: [number, string][] = [[1, t("Left")], [2, t("Centre")], [4, t("Right")]];
-const POSITION: [number, string][] = [[0, t("Top")], [1, t("Centre")], [2, t("Bottom")]];
-
+const ALIGN: [number, string][] = [
+  [1, t("Left")],
+  [2, t("Centre")],
+  [4, t("Right")],
+];
+const POSITION: [number, string][] = [
+  [0, t("Top")],
+  [1, t("Centre")],
+  [2, t("Bottom")],
+];
 
 /** Archi's Label tab: the label expression (`${name}`, `${property:key}`, …; see Archi's help). */
 function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
@@ -190,7 +201,11 @@ function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
     rows.push(h("label", { className: "appear-row" }, show, h("span", {}, t("Show name"))));
   }
   if (a.labelSupported) {
-    const area = field("textarea", "labelExpression", a.labelExpression ?? "", handlers.labelExpression, { rows: "2", placeholder: "e.g. ${name}\n${property:Owner}", "aria-label": t("Label expression") });
+    const area = field("textarea", "labelExpression", a.labelExpression ?? "", handlers.labelExpression, {
+      rows: "2",
+      placeholder: "e.g. ${name}\n${property:Owner}",
+      "aria-label": t("Label expression"),
+    });
     rows.push(h("label", { className: "label-expr" }, t("Label expression"), area));
   }
   return rows;
@@ -223,13 +238,31 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     );
   }
   if (a.hasType1) {
-    col.append(choiceRow(t("Figure"), "type", [[0, t("Rectangle with icon")], [1, t("ArchiMate shape")]], a.figureType, 0, set("type")));
+    col.append(
+      choiceRow(
+        t("Figure"),
+        "type",
+        [
+          [0, t("Rectangle with icon")],
+          [1, t("ArchiMate shape")],
+        ],
+        a.figureType,
+        0,
+        set("type"),
+      ),
+    );
   }
   col.append(...labelRows(a, handlers));
   return col;
 }
 
-export function renderInspector(host: HTMLElement, info: Inspection | null, propertyKeys: string[], handlers: InspectorHandlers, appearance: Appearance | null = null) {
+export function renderInspector(
+  host: HTMLElement,
+  info: Inspection | null,
+  propertyKeys: string[],
+  handlers: InspectorHandlers,
+  appearance: Appearance | null = null,
+) {
   // Keep the caret where it was if the same object is shown again (a refresh after a commit).
   const active = document.activeElement as HTMLInputElement | null;
   // A re-render can land while the user is typing in another field (e.g. Tab commits the key, then
@@ -286,7 +319,14 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
   }
   if (info.category === "folder") {
     // Archi: a folder's expression labels the concepts and views below it in the model tree.
-    main.append(h("label", { className: "label-expr" }, t("Label expression for the items in this folder"), field("textarea", "labelExpression", info.label_expression ?? "", handlers.labelExpression, { rows: "2", "aria-label": t("Folder label expression") })));
+    main.append(
+      h(
+        "label",
+        { className: "label-expr" },
+        t("Label expression for the items in this folder"),
+        field("textarea", "labelExpression", info.label_expression ?? "", handlers.labelExpression, { rows: "2", "aria-label": t("Folder label expression") }),
+      ),
+    );
   }
 
   // ── properties table ──
@@ -306,8 +346,20 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
       h(
         "tr",
         { dataset: { index: String(i) } },
-        h("td", {}, field("input", `key-${i}`, p.key ?? "", (v) => handlers.setKey(i, v), { list: "property-keys", placeholder: t("(blank)"), "aria-label": t("Property name") })),
-        h("td", {}, field("input", `value-${i}`, p.value ?? "", (v) => handlers.setValue(i, v), { "aria-label": t("Property value") })),
+        h(
+          "td",
+          {},
+          field("input", `key-${i}`, p.key ?? "", (v) => handlers.setKey(i, v), {
+            list: "property-keys",
+            placeholder: t("(blank)"),
+            "aria-label": t("Property name"),
+          }),
+        ),
+        h(
+          "td",
+          {},
+          field("input", `value-${i}`, p.value ?? "", (v) => handlers.setValue(i, v), { "aria-label": t("Property value") }),
+        ),
         h("td", { className: "row-actions" }, up, down, del),
       ),
     );
@@ -327,7 +379,12 @@ export function renderInspector(host: HTMLElement, info: Inspection | null, prop
     rel.appendChild(h("div", { className: "insp-title" }, t("Model relations ({n})", { n: info.relations.length })));
     const list = h("ul", { className: "rel-list" });
     for (const r of info.relations) {
-      const li = h("li", {}, h("span", { className: "muted" }, `${r.direction === "out" ? "→" : "←"} ${label(r.kind)}${r.name ? ` "${r.name}"` : ""} `), refLink(r.other, handlers));
+      const li = h(
+        "li",
+        {},
+        h("span", { className: "muted" }, `${r.direction === "out" ? "→" : "←"} ${label(r.kind)}${r.name ? ` "${r.name}"` : ""} `),
+        refLink(r.other, handlers),
+      );
       list.appendChild(li);
     }
     rel.appendChild(list);

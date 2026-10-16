@@ -63,7 +63,12 @@ function build(entries: MenuEntry[], level: number): HTMLElement {
     if (e.hint || e.submenu) {
       const k = document.createElement("kbd");
       // Key names as the language shows them (Strg+Z in German): each part of the shortcut.
-      k.textContent = e.submenu ? "▸" : e.hint!.split("+").map((part) => t(part)).join("+");
+      k.textContent = e.submenu
+        ? "▸"
+        : e
+            .hint!.split("+")
+            .map((part) => t(part))
+            .join("+");
       b.appendChild(k);
     }
     if (e.submenu) {

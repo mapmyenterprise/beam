@@ -29,7 +29,7 @@ async function exportDialog(page: Page, label: "Model to CSV…" | "Model to Exc
 
 async function download(page: Page, click: () => Promise<void>) {
   const [d] = await Promise.all([page.waitForEvent("download"), click()]);
-  return { name: d.suggestedFilename(), data: await fs.readFile((await d.path())!) };
+  return { name: d.suggestedFilename(), data: await fs.readFile(await d.path()) };
 }
 
 test("Model to CSV: Archi's three files in one ZIP, byte-identical to Archi's export", async ({ page }) => {
@@ -55,7 +55,7 @@ test("separate downloads are byte-identical too, and the choice is remembered", 
   await expect.poll(() => downloads.length).toBe(3);
   for (const d of await Promise.all(downloads)) {
     const name = d.suggestedFilename();
-    expect((await fs.readFile((await d.path())!)).equals(await fs.readFile(path.join(ARCHI_CSV, name))), name).toBe(true);
+    expect((await fs.readFile(await d.path())).equals(await fs.readFile(path.join(ARCHI_CSV, name))), name).toBe(true);
   }
   dlg = await exportDialog(page, "Model to CSV…");
   await expect(dlg.locator("select[name=delivery]")).toHaveValue("files");
@@ -83,7 +83,7 @@ test("into a folder: the files are written there", async ({ page }) => {
   await dlg.locator("select[name=delivery]").selectOption("folder");
   await dlg.getByRole("button", { name: "Export" }).click();
   await expect(page.locator("#status")).toHaveText("Wrote 3 files to folder 'exports'.");
-  const written = (await page.evaluate(() => (window as unknown as { __written: Record<string, number[]> }).__written)) as Record<string, number[]>;
+  const written = await page.evaluate(() => (window as unknown as { __written: Record<string, number[]> }).__written);
   expect(Object.keys(written)).toEqual(ARCHI_FILES);
   for (const name of ARCHI_FILES) expect(Buffer.from(written[name]).equals(await fs.readFile(path.join(ARCHI_CSV, name))), name).toBe(true);
 });
@@ -115,7 +115,15 @@ test("export from the model tree: a view with what it shows", async ({ page }) =
   await page.screenshot({ path: `${SCREENS}/76-table-export-scope.png` });
   const zip = await download(page, () => dlg.getByRole("button", { name: "Export" }).click());
   const files = unzip(zip.data);
-  expect([...files.keys()]).toEqual(["elements.csv", "relations.csv", "properties.csv", "views.csv", "view_objects.csv", "view_connections.csv", "folders.csv"]);
+  expect([...files.keys()]).toEqual([
+    "elements.csv",
+    "relations.csv",
+    "properties.csv",
+    "views.csv",
+    "view_objects.csv",
+    "view_connections.csv",
+    "folders.csv",
+  ]);
   const elements = files.get("elements.csv")!.toString("utf8").split("\r\n");
   expect(elements).toHaveLength(3); // header, Sales, Grow Revenue; no model row
   expect(elements[1]).toContain('"Sales"');
@@ -132,10 +140,12 @@ test("Settings: an export profile with chosen tables, columns and header texts",
   await settings.getByRole("button", { name: "New", exact: true }).click();
   await settings.locator("input[name=profile-name]").fill("Element list");
   await settings.locator("input[name=profile-name]").press("Tab");
-  for (const table of ["relations", "properties", "views", "view_objects", "view_connections", "folders"]) await settings.locator(`input[name=table-${table}]`).uncheck();
+  for (const table of ["relations", "properties", "views", "view_objects", "view_connections", "folders"])
+    await settings.locator(`input[name=table-${table}]`).uncheck();
   const elements = settings.locator(".table-choice[data-table=elements]");
   await elements.locator("summary").click();
-  for (const column of ["ID", "Documentation", "Specialization", "Views"]) await elements.locator(`.column[data-column="${column}"] input[type=checkbox]`).uncheck();
+  for (const column of ["ID", "Documentation", "Specialization", "Views"])
+    await elements.locator(`.column[data-column="${column}"] input[type=checkbox]`).uncheck();
   // Name first, with its own header text.
   await elements.locator('.column[data-column="Name"]').getByRole("button", { name: "↑" }).click();
   await elements.locator('.column[data-column="Name"] input:not([type])').fill("Element");

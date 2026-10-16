@@ -36,7 +36,11 @@ async function withFiles(page: Page, files: string[], action: () => Promise<void
 test("import CSV into the open model: one undo step, status shown", async ({ page }) => {
   await loadSample(page);
   const dir = path.join(EXCHANGE, "csv-update");
-  await withFiles(page, ["elements.csv", "relations.csv", "properties.csv"].map((f) => path.join(dir, f)), () => menuCommand(page, "import", "CSV into this Model…"));
+  await withFiles(
+    page,
+    ["elements.csv", "relations.csv", "properties.csv"].map((f) => path.join(dir, f)),
+    () => menuCommand(page, "import", "CSV into this Model…"),
+  );
   const status = page.locator("dialog.status-dialog");
   await expect(status).toBeVisible();
   await expect(status).toContainText("Element added: 'Billing App'");
@@ -63,7 +67,11 @@ test("CSV as a new model", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");
   const dir = path.join(EXCHANGE, "basic-csv");
-  await withFiles(page, ["elements.csv", "relations.csv", "properties.csv"].map((f) => path.join(dir, f)), () => menuCommand(page, "import", "CSV as New Model…"));
+  await withFiles(
+    page,
+    ["elements.csv", "relations.csv", "properties.csv"].map((f) => path.join(dir, f)),
+    () => menuCommand(page, "import", "CSV as New Model…"),
+  );
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 0 views");
 });
 
@@ -102,14 +110,20 @@ test("new empty model; import and export are in every context menu", async ({ pa
   await page.click("#new-model");
   await expect(page.locator("#status")).toContainText("(new model) — 0 elements, 0 relationships, 0 views");
   await page.locator("header").click({ button: "right", position: { x: 900, y: 20 } });
-  await page.locator(".menu").getByRole("menuitem", { name: /^Import/ }).hover();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Import/ })
+    .hover();
   const sub = page.locator('.menu[data-level="1"]');
   await expect(sub.getByRole("menuitem", { name: "CSV into this Model…" })).toBeVisible();
   await expect(sub.getByRole("menuitem", { name: "Model into this Model (merge)…" })).toBeVisible();
   await page.screenshot({ path: `${SCREENS}/23-import-submenu.png` });
 });
 
-for (const [folders, expected] of [[false, "basic.xml"], [true, "basic-folders.xml"]] as const) {
+for (const [folders, expected] of [
+  [false, "basic.xml"],
+  [true, "basic-folders.xml"],
+] as const) {
   test(`export to Open Exchange${folders ? " with folders" : ""} is byte-identical to Archi's`, async ({ page }) => {
     await loadSample(page);
     await menuCommand(page, "export", "Model to Open Exchange File…");
@@ -117,7 +131,7 @@ for (const [folders, expected] of [[false, "basic.xml"], [true, "basic-folders.x
     if (folders) await dlg.getByLabel("Include folders (organizations)").check();
     const [download] = await Promise.all([page.waitForEvent("download"), dlg.getByRole("button", { name: "Export" }).click()]);
     expect(download.suggestedFilename()).toBe("basic.xml");
-    const got = await fs.readFile((await download.path())!, "utf8");
+    const got = await fs.readFile(await download.path(), "utf8");
     expect(got).toBe(await fs.readFile(path.join(EXCHANGE, expected), "utf8"));
   });
 }

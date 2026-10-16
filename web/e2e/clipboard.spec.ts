@@ -45,7 +45,10 @@ test("cut removes from the view only; paste here puts it back at the mouse", asy
 
   const svg = (await page.locator("#canvas svg").boundingBox())!;
   await page.mouse.click(svg.x + 880, svg.y + 160, { button: "right" });
-  await page.locator(".menu").getByRole("menuitem", { name: /^Paste Here/ }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Paste Here/ })
+    .click();
   await expect(node(page, "Order")).toHaveCount(1);
   const [x, y] = (await node(page, "Order").getAttribute("data-bounds"))!.split(" ").map(Number);
   expect([x, y]).toEqual([880, 160]);

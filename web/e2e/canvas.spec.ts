@@ -38,7 +38,13 @@ async function centre(page: Page, name: string) {
 }
 
 /** Drag by a screen offset in small steps (GEF needs moves past its threshold). */
-async function dragBy(page: Page, from: { x: number; y: number }, dx: number, dy: number, opts: { button?: "left" | "middle"; hold?: () => Promise<void> } = {}) {
+async function dragBy(
+  page: Page,
+  from: { x: number; y: number },
+  dx: number,
+  dy: number,
+  opts: { button?: "left" | "middle"; hold?: () => Promise<void> } = {},
+) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down({ button: opts.button ?? "left" });
   await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 4 });

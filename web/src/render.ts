@@ -217,7 +217,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
   const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : "#000000" };
-  const fontColor = n.ghost ? GHOST_TEXT : n.font_color ?? "#000000";
+  const fontColor = n.ghost ? GHOST_TEXT : (n.font_color ?? "#000000");
   if (n.ghost) g.classList.add("ghost");
 
   if (n.element_kind === "Junction") {
@@ -233,7 +233,10 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   if (n.kind === "DiagramModelImage") {
     // Image object: the picture stretched to the bounds, no border (Archi's render).
     if (url) g.appendChild(el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "none" }));
-    else g.appendChild(el("rect", { x: n.x + 0.5, y: n.y + 0.5, width: n.width - 1, height: n.height - 1, fill: "#ffffff", stroke: "#c0c0c0", "stroke-dasharray": "4 3" }));
+    else
+      g.appendChild(
+        el("rect", { x: n.x + 0.5, y: n.y + 0.5, width: n.width - 1, height: n.height - 1, fill: "#ffffff", stroke: "#c0c0c0", "stroke-dasharray": "4 3" }),
+      );
     return g;
   }
   if (n.kind === "Note") {
@@ -293,8 +296,17 @@ function decoration(tip: Pt, ref: Pt, template: Pt[], scale: Pt): Pt[] {
   });
 }
 
-const ARROW: Pt[] = [[0, 0], [-1, 1], [-1, -1]]; // Draw2d TRIANGLE_TIP
-const DIAMOND: Pt[] = [[0, 0], [-2, 2], [-4, 0], [-2, -2]];
+const ARROW: Pt[] = [
+  [0, 0],
+  [-1, 1],
+  [-1, -1],
+]; // Draw2d TRIANGLE_TIP
+const DIAMOND: Pt[] = [
+  [0, 0],
+  [-2, 2],
+  [-4, 0],
+  [-2, -2],
+];
 
 const polygon = (pts: Pt[], fill: string, stroke: string) =>
   `<polygon points="${pts.map((p) => p.map(fmt).join(",")).join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
@@ -308,41 +320,76 @@ interface ConnStyle {
 }
 
 const filledArrow = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [7, 3]), color, color);
-const openArrow = (tip: Pt, ref: Pt, color: string) => polyline(decoration(tip, ref, [[-1, 1], [0, 0], [-1, -1]], [7, 3]), color);
+const openArrow = (tip: Pt, ref: Pt, color: string) =>
+  polyline(
+    decoration(
+      tip,
+      ref,
+      [
+        [-1, 1],
+        [0, 0],
+        [-1, -1],
+      ],
+      [7, 3],
+    ),
+    color,
+  );
 const hollowTriangle = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [10, 7]), "#ffffff", color);
-const diamond = (hollow: boolean) => (tip: Pt, ref: Pt, color: string) =>
-  polygon(decoration(tip, ref, DIAMOND, [5, 3]), hollow ? "#ffffff" : color, color);
+const diamond = (hollow: boolean) => (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, DIAMOND, [5, 3]), hollow ? "#ffffff" : color, color);
 const ball = (tip: Pt, ref: Pt, color: string) => {
   // BallEndpoint: radius 3, centre pulled back 3 px from the end.
   const [cx, cy] = decoration(tip, ref, [[-3, 0]], [1, 1])[0];
   return `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="3" fill="${color}" stroke="${color}"/>`;
 };
-const halfArrow = (tip: Pt, ref: Pt, color: string) => polyline(decoration(tip, ref, [[-1, -1], [0, 0]], [9, 4]), color);
+const halfArrow = (tip: Pt, ref: Pt, color: string) =>
+  polyline(
+    decoration(
+      tip,
+      ref,
+      [
+        [-1, -1],
+        [0, 0],
+      ],
+      [9, 4],
+    ),
+    color,
+  );
 
 function connectionStyle(c: RenderConnection): ConnStyle {
   switch (c.relationship_kind) {
-    case "CompositionRelationship": return { source: diamond(false) };
-    case "AggregationRelationship": return { source: diamond(true) };
-    case "AssignmentRelationship": return { source: ball, target: filledArrow };
-    case "RealizationRelationship": return { dash: "2 2", target: hollowTriangle };
-    case "SpecializationRelationship": return { target: hollowTriangle };
-    case "ServingRelationship": return { target: openArrow };
+    case "CompositionRelationship":
+      return { source: diamond(false) };
+    case "AggregationRelationship":
+      return { source: diamond(true) };
+    case "AssignmentRelationship":
+      return { source: ball, target: filledArrow };
+    case "RealizationRelationship":
+      return { dash: "2 2", target: hollowTriangle };
+    case "SpecializationRelationship":
+      return { target: hollowTriangle };
+    case "ServingRelationship":
+      return { target: openArrow };
     case "AccessRelationship": {
       // IAccessRelationship: 0 write (default), 1 read, 2 unspecified, 3 read/write.
       const read = c.access_type === 1 || c.access_type === 3;
       const write = c.access_type === 0 || c.access_type === 3;
       return { dash: "2 2", source: read ? openArrow : undefined, target: write ? openArrow : undefined };
     }
-    case "InfluenceRelationship": return { dash: "6 3", target: openArrow };
-    case "TriggeringRelationship": return { target: filledArrow };
-    case "FlowRelationship": return { dash: "6 3", target: filledArrow };
-    case "AssociationRelationship": return { target: c.directed ? halfArrow : undefined };
-    default: return {};
+    case "InfluenceRelationship":
+      return { dash: "6 3", target: openArrow };
+    case "TriggeringRelationship":
+      return { target: filledArrow };
+    case "FlowRelationship":
+      return { dash: "6 3", target: filledArrow };
+    case "AssociationRelationship":
+      return { target: c.directed ? halfArrow : undefined };
+    default:
+      return {};
   }
 }
 
 function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolean, selected: boolean) {
-  const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.ghost ? GHOST_TEXT : c.line_color ?? "#000000";
+  const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.ghost ? GHOST_TEXT : (c.line_color ?? "#000000");
   const style = connectionStyle(c);
   const pts = c.points as Pt[];
   const points = pts.map((p) => p.map(fmt).join(",")).join(" ");
@@ -456,7 +503,15 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   const source = nodes.find((n) => n.id === opts.connectSource);
   if (source) {
     const o = 2 / scale;
-    svg.appendChild(el("rect", { class: "connect-outline", x: fmt(source.x - o), y: fmt(source.y - o), width: fmt(source.width + 2 * o), height: fmt(source.height + 2 * o) }));
+    svg.appendChild(
+      el("rect", {
+        class: "connect-outline",
+        x: fmt(source.x - o),
+        y: fmt(source.y - o),
+        width: fmt(source.width + 2 * o),
+        height: fmt(source.height + 2 * o),
+      }),
+    );
   }
   // A connection as the source of a new one (association from a relationship): outline the line.
   const sourceLine = view.connections.find((c) => c.id === opts.connectSource);
@@ -478,11 +533,19 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     const xs = { w: n.x, c: n.x + n.width / 2, e: n.x + n.width };
     const ys = { n: n.y, m: n.y + n.height / 2, s: n.y + n.height };
     const handles: [string, number, number][] = [
-      ["nw", xs.w, ys.n], ["n", xs.c, ys.n], ["ne", xs.e, ys.n], ["e", xs.e, ys.m],
-      ["se", xs.e, ys.s], ["s", xs.c, ys.s], ["sw", xs.w, ys.s], ["w", xs.w, ys.m],
+      ["nw", xs.w, ys.n],
+      ["n", xs.c, ys.n],
+      ["ne", xs.e, ys.n],
+      ["e", xs.e, ys.m],
+      ["se", xs.e, ys.s],
+      ["s", xs.c, ys.s],
+      ["sw", xs.w, ys.s],
+      ["w", xs.w, ys.m],
     ];
     for (const [dir, x, y] of handles) {
-      svg.appendChild(el("rect", { class: "handle", x: fmt(x - h / 2), y: fmt(y - h / 2), width: fmt(h), height: fmt(h), "data-handle": n.id, "data-dir": dir }));
+      svg.appendChild(
+        el("rect", { class: "handle", x: fmt(x - h / 2), y: fmt(y - h / 2), width: fmt(h), height: fmt(h), "data-handle": n.id, "data-dir": dir }),
+      );
     }
   }
 
@@ -502,13 +565,28 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
       const [x1, y1] = pts[i];
       const [x2, y2] = pts[i + 1];
       if (Math.hypot(x2 - x1, y2 - y1) * scale < 16) continue;
-      svg.appendChild(el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": i }));
+      svg.appendChild(
+        el("circle", { class: "bend-new", cx: fmt((x1 + x2) / 2), cy: fmt((y1 + y2) / 2), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": i }),
+      );
     }
     for (let i = 1; !fanned && i < pts.length - 1; i++) {
-      svg.appendChild(el("rect", { class: "bend", x: fmt(pts[i][0] - 3.5 / scale), y: fmt(pts[i][1] - 3.5 / scale), width: fmt(7 / scale), height: fmt(7 / scale), "data-bend": c.id, "data-index": i - 1 }));
+      svg.appendChild(
+        el("rect", {
+          class: "bend",
+          x: fmt(pts[i][0] - 3.5 / scale),
+          y: fmt(pts[i][1] - 3.5 / scale),
+          width: fmt(7 / scale),
+          height: fmt(7 / scale),
+          "data-bend": c.id,
+          "data-index": i - 1,
+        }),
+      );
     }
     // End handles: drag onto another object to reconnect.
-    for (const [end, p] of [["source", pts[0]], ["target", pts[pts.length - 1]]] as const) {
+    for (const [end, p] of [
+      ["source", pts[0]],
+      ["target", pts[pts.length - 1]],
+    ] as const) {
       svg.appendChild(el("circle", { class: "conn-end", cx: fmt(p[0]), cy: fmt(p[1]), r: fmt(5 / scale), "data-end": end, "data-conn": c.id }));
     }
   }
