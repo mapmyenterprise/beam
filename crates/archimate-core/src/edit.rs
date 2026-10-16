@@ -30,7 +30,7 @@ mod log;
 mod reconnect;
 pub use clipboard::Clip;
 pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
-pub use log::{replay_ops, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
+pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};

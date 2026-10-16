@@ -71,6 +71,8 @@ jobs:
         run: npm ci
       - name: Build (WASM release, TypeScript, Vite)
         run: npm run build
+      - name: Unit tests (Node, no browser)
+        run: npm run test:unit
       - name: WASM benchmark (PERF-1 in WASM)
         env:
           BEAM_BUDGET_FACTOR: "3"

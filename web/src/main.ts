@@ -18,6 +18,7 @@ import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 import type { Command, Created, Outcome } from "./commands";
+import { ModelSession, type Change } from "./session";
 
 interface TreeNode {
   id: string;
@@ -143,9 +144,11 @@ const zoomLevelBtn = $<HTMLButtonElement>("zoom-level");
 const deleteViewBtn = $<HTMLButtonElement>("delete-view");
 const deleteModelBtn = $<HTMLButtonElement>("delete-model");
 
+/** The open model and the one funnel for every change to it (backlog 48). */
+const session = new ModelSession();
+/** `session.model`, for reading; changes go through `session`. */
 let model: ArchiModel | null = null;
 let modelId: string | null = null;
-let fileName = "model.archimate";
 let viewId: string | null = null;
 let view: RenderView | null = null;
 let issues: Issue[] = [];
@@ -173,31 +176,9 @@ function nodeById(id: string | null): RenderNode | undefined {
   return id === null ? undefined : view?.nodes.find((n) => n.id === id);
 }
 
-/** Blob URLs of the open model's images (archive path -> URL). */
-let imageUrls = new Map<string, string>();
-/** The image paths `imageUrls` was built for; `null` = build on the next call. */
-let imageKey: string | null = null;
-
-/** (Re)build the blob URLs when the model's set of images changed (open, import, script, undo). */
-function loadImages() {
-  const paths = model ? model.imagePaths() : [];
-  const key = paths.join("\n");
-  if (key === imageKey) return;
-  imageKey = key;
-  for (const url of imageUrls.values()) URL.revokeObjectURL(url);
-  imageUrls = new Map();
-  if (!model) return;
-  for (const path of paths) {
-    const bytes = model.image(path);
-    if (!bytes) continue;
-    const type = /.jpe?g$/i.test(path) ? "image/jpeg" : /.gif$/i.test(path) ? "image/gif" : /.svg$/i.test(path) ? "image/svg+xml" : "image/png";
-    imageUrls.set(path, URL.createObjectURL(new Blob([bytes], { type })));
-  }
-}
-
 function svgFor(v: RenderView) {
   return renderSvg(v, {
-    imageUrl: (path) => imageUrls.get(path),
+    imageUrl: (path) => session.imageUrl(path),
     invalid,
     selected: selection,
     connectSource: tool.mode === "connect" ? tool.source : null,
@@ -248,7 +229,7 @@ function updateButtons() {
   redoBtn.disabled = !h?.redo;
   undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
   redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
-  document.title = `${h?.dirty ? "• " : ""}${fileName} — Beam`;
+  document.title = `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
@@ -358,7 +339,6 @@ function revealInTree(id: string) {
 /** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
 function refresh() {
   if (!model) return;
-  loadImages();
   const s = model.summary() as Summary;
   modelId = s.id;
   issues = model.validate() as Issue[];
@@ -584,7 +564,7 @@ function drawMirror(tab: tabs.ViewTab, body: HTMLElement) {
   }
   box.append(
     renderSvg(v, {
-      imageUrl: (path) => imageUrls.get(path),
+      imageUrl: (path) => session.imageUrl(path),
       invalid,
       selected: new Set(tab.selection),
       minWidth: box.clientWidth / tab.zoom,
@@ -903,9 +883,8 @@ function describeError(e: unknown): string {
 function dispatch(command: Command): Outcome | undefined {
   if (!model) return undefined;
   try {
-    const result = model.execute(command) as Outcome;
+    const result = session.dispatch(command);
     hint.textContent = "";
-    refresh();
     return result;
   } catch (e) {
     // A refused stale edit: show the current values again.
@@ -1531,12 +1510,9 @@ function showAbout() {
 const tableHost: TableExportHost = {
   model: () => model,
   open: (m, name) => (mayReplace() ? openModel(m, name) : m.free()),
-  refresh: () => {
-    refresh();
-    updateButtons();
-  },
+  change: (f) => session.change(f),
   download,
-  fileName: () => fileName,
+  fileName: () => session.fileName,
   scopes: tableScopes,
   openSettings,
   status: (text) => (status.textContent = text),
@@ -2414,19 +2390,13 @@ document.addEventListener("pointerdown", (ev) => {
 window.addEventListener("blur", closeMenu);
 
 function undo() {
-  const labelDone = model?.undo();
-  if (labelDone) {
-    refresh();
-    hint.textContent = t("Undid {action}", { action: t(labelDone) });
-  }
+  const labelDone = session.undo();
+  if (labelDone) hint.textContent = t("Undid {action}", { action: t(labelDone) });
 }
 
 function redo() {
-  const labelDone = model?.redo();
-  if (labelDone) {
-    refresh();
-    hint.textContent = t("Redid {action}", { action: t(labelDone) });
-  }
+  const labelDone = session.redo();
+  if (labelDone) hint.textContent = t("Redid {action}", { action: t(labelDone) });
 }
 
 // ───────────────────────── layout ─────────────────────────
@@ -2517,8 +2487,8 @@ export function download(name: string, content: BlobPart, type: string) {
 function save() {
   if (!model) return;
   // A model with images is saved as Archi's ZIP archive, otherwise as XML.
-  download(fileName, model.toBytes(), "application/octet-stream");
-  model.markSaved();
+  download(session.fileName, model.toBytes(), "application/octet-stream");
+  session.markSaved();
   updateButtons();
 }
 
@@ -2648,13 +2618,23 @@ function newModel() {
 
 /** Make `next` the open model. */
 function openModel(next: ArchiModel, name: string) {
-  model?.free();
+  session.open(next, name);
+}
+
+/** Every change to the open model refreshes the UI; another model resets it first. */
+function onChange(change: Change) {
+  if (change.kind === "open") showOpenedModel();
+  else {
+    refresh();
+    updateButtons();
+  }
+}
+
+/** The UI for a model that was just opened: nothing of the previous one is left. */
+function showOpenedModel() {
   resetValidator();
   resetVisualiser();
-  model = next;
-  imageKey = null;
-  loadImages();
-  fileName = name;
+  model = session.model;
   // The old model's view is gone: nothing may draw it before the tabs are reset.
   viewId = null;
   view = null;
@@ -2675,6 +2655,7 @@ function openModel(next: ArchiModel, name: string) {
 
 async function main() {
   await init();
+  session.subscribe(onChange);
   setViewpoints(ArchiModel.viewpoints() as Viewpoint[]);
   $("beam-version").textContent = __BEAM_VERSION__;
   // UI language: the static page, then the picker (switching reloads the page).
@@ -2724,14 +2705,14 @@ async function main() {
     inspect,
     revealInTree,
     analyse: (id) => (inspect(id), showTab("analysis")),
+    dispatch: (command) => session.dispatch(command),
     viewCreated: (id) => {
-      refresh();
       openView(id);
       revealInTree(id);
     },
     exportImage: (v) => void exportViewDialog(v),
     openSettings: (section) => void openSettings(section),
-    imageUrl: (path) => imageUrls.get(path),
+    imageUrl: (path) => session.imageUrl(path),
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
     viewpoints: ArchiModel.viewpoints() as { id: string; name: string }[],
@@ -2739,8 +2720,7 @@ async function main() {
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml) => {
-      model?.replaceWithXml(xml, "Script");
-      refresh();
+      if (model) session.change((m) => m.replaceWithXml(xml, "Script"));
     },
     selection: () => (selection.size ? [...selection] : inspected ? [inspected] : []),
     saveAs: (name, xml) => download(name, xml, "application/xml"),

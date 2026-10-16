@@ -4,6 +4,7 @@
 // (crates/archimate-core/src/visualiser.rs) as a view, drawn by the normal renderer.
 
 import { t } from "./i18n";
+import type { Command, Outcome } from "./commands";
 import { renderSvg, type RenderView } from "./render";
 import { check, dialog, field, para, pickFiles, showError } from "./exchange";
 import { label } from "./palette";
@@ -81,7 +82,9 @@ export interface VisualiserHost {
   inspect: (id: string) => void;
   revealInTree: (id: string) => void;
   analyse: (id: string) => void;
-  /** A view was generated: refresh and open it. */
+  /** Run a command on the open model (Generate View); throws if the core refuses it. */
+  dispatch: (command: Command) => Outcome;
+  /** A view was generated: open it. */
   viewCreated: (id: string) => void;
   exportImage: (view: RenderView) => void;
   openSettings: (section: string) => void;
@@ -965,7 +968,7 @@ async function generateView() {
   );
   if (ok !== "ok") return;
   try {
-    const id = model.generateView(limitedQuery(), name.value.trim(), vp.value);
+    const id = host.dispatch({ type: "generateView", query: limitedQuery(), name: name.value.trim(), viewpoint: vp.value }) as string;
     host.viewCreated(id);
   } catch (e) {
     await showError(t("Generate View"), e);

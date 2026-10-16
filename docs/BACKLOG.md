@@ -54,7 +54,7 @@ accepted 2026-10-16).
 3. **77** CI (workflow written, first run when pushed) and ~~**78** lint~~ (done 2026-10-16)
 4. ~~**46** Commands as data~~ (done 2026-10-16)
 5. ~~**47** Transaction log with author, time and version~~ (done 2026-10-16)
-6. **48** One change funnel with change events
+6. ~~**48** One change funnel with change events~~ (done 2026-10-16)
 7. **49** Model diff and patch
 8. **51** Typed WASM boundary, panic hook
 
@@ -131,7 +131,7 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
 | 45 | Model index: fast lookups at any size | E7 | NF | P1 | [x] |
 | 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [x] |
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [x] |
-| 48 | One change funnel with change events | E7 | NF | P1 | [ ] |
+| 48 | One change funnel with change events | E7 | NF | P1 | [x] |
 | 49 | Model diff and patch | E7 | NF | P1 | [ ] |
 | 50 | Script results as commands | E7 | NF | P2 | [ ] |
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [ ] |
@@ -162,7 +162,7 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
 | 78 | Lint and formatting | E12 | NF | P1 | [x] |
-| 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [ ] |
+| 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
 | 82 | Connect tool after a connection is created | E1 | F | P3 | [?] |

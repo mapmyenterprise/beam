@@ -17,8 +17,8 @@ export interface ExchangeHost {
   model(): ArchiModel | null;
   /** Make `model` the open model (a new one replaces the current, after asking about unsaved changes). */
   open(model: ArchiModel, fileName: string): void;
-  /** Re-read the open model after an import. */
-  refresh(): void;
+  /** Change the open model through the session (imports, merges), so every view of it refreshes. */
+  change<T>(f: (model: ArchiModel) => T): T;
   download(name: string, content: BlobPart, type: string): void;
   fileName(): string;
 }
@@ -199,8 +199,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
       try {
         const set = await readCsvSet();
         if (!set) return;
-        const status = model.importCsv(set.elements, set.relations, set.properties);
-        host.refresh();
+        const status = host.change((m) => m.importCsv(set.elements, set.relations, set.properties));
         await showStatus("Import CSV", status);
       } catch (e) {
         await showError("Import CSV", e);
@@ -257,8 +256,8 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
       );
       if (ok !== "ok") return;
       try {
-        const status = model.importModel(await file.text(), updateBox.checked, allBox.checked);
-        host.refresh();
+        const text = await file.text();
+        const status = host.change((m) => m.importModel(text, updateBox.checked, allBox.checked));
         await showStatus("Import Model", status);
       } catch (e) {
         await showError("Import Model", e);

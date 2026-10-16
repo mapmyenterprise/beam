@@ -1,0 +1,63 @@
+// ModelSession without a browser (backlog 48; first unit test of the web side, 79): Node's own test
+// runner, the WASM package loaded with initSync, session.ts run with Node's type stripping.
+//   npm run wasm && npm run test:unit
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { initSync, ArchiModel } from "../src/pkg/archimate.js";
+import { ModelSession } from "../src/session.ts";
+
+initSync({ module: readFileSync(new URL("../src/pkg/archimate_bg.wasm", import.meta.url)) });
+const BASIC = readFileSync(new URL("../../tests/fixtures/basic.archimate", import.meta.url), "utf8");
+
+function opened() {
+  const session = new ModelSession();
+  const seen = [];
+  session.subscribe((change) => seen.push(change));
+  session.open(ArchiModel.fromXml(BASIC, 1n), "basic.archimate");
+  return { session, seen };
+}
+
+test("every change reaches the listeners once, in order, with its kind, label and touched ids", () => {
+  const { session, seen } = opened();
+  const goal = session.dispatch({ type: "createConcept", kind: "Goal", name: "Grow" });
+  session.dispatch({ type: "rename", id: goal, name: "Grow more" });
+  session.undo();
+  session.redo();
+  session.change((m) => m.replaceWithXml(m.toXml().replace('name="Fixture Basic"', 'name="After a script"'), "Script"));
+  assert.deepEqual(
+    seen.map((c) => [c.kind, c.label, c.version]),
+    [
+      ["open", "basic.archimate", 0],
+      ["do", "New Goal", 1],
+      ["do", "Rename", 2],
+      ["undo", "Rename", 3],
+      ["redo", "Rename", 4],
+      ["replace", "Script", 5],
+    ],
+  );
+  assert.deepEqual(seen[2].touched, [goal]);
+  assert.deepEqual(seen[5].touched, [], "a replacement may have changed everything");
+  assert.equal(session.version, 5);
+});
+
+test("a refused command throws the core's error and tells nobody", () => {
+  const { session, seen } = opened();
+  assert.throws(() => session.dispatch({ type: "rename", id: "no-such-id", name: "x" }), /not-found/);
+  assert.equal(session.undo(), undefined);
+  assert.equal(seen.length, 1);
+});
+
+test("opening another model frees the old one and starts at its version", () => {
+  const { session, seen } = opened();
+  const first = session.model;
+  session.dispatch({ type: "createConcept", kind: "Goal", name: "Grow" });
+  session.open(ArchiModel.newModel("Fresh", 2n), "fresh.archimate");
+  assert.notEqual(session.model, first);
+  assert.equal(session.fileName, "fresh.archimate");
+  assert.equal(session.version, 0);
+  assert.deepEqual(
+    seen.map((c) => c.kind),
+    ["open", "do", "open"],
+  );
+});

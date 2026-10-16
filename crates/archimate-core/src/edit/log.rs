@@ -58,6 +58,90 @@ pub struct LoggedTransaction {
     pub inverse: Arc<Vec<Op>>,
 }
 
+/// What one logged transaction changed, for listeners that refresh only that (backlog 48, 54).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeInfo {
+    pub seq: u64,
+    pub kind: TxKind,
+    pub label: String,
+    /// Ids the transaction inserted, removed or changed, and the containers it inserted into or
+    /// removed from (from its ops and their inverses), each once. The model's own id stands for
+    /// model-level fields (purpose, specializations). Empty for a whole-model replacement:
+    /// everything may have changed.
+    pub touched: Vec<String>,
+}
+
+impl Op {
+    /// Ids this op inserts, removes or changes, with the container it inserts into.
+    fn touched(&self, model_id: &str, out: &mut Vec<String>) {
+        let mut add = |id: &str| out.push(id.to_string());
+        match self {
+            Op::InsertItem { folder, item, .. } => {
+                add(folder);
+                if let Some(id) = item.id() {
+                    add(id);
+                }
+            }
+            Op::InsertObject { parent, object, .. } => {
+                add(parent);
+                add(&object.common.id);
+            }
+            Op::MoveObject { id, parent, .. } => {
+                add(id);
+                add(parent);
+            }
+            Op::InsertConnection { owner, connection, .. } => {
+                add(owner);
+                add(&connection.common.id);
+                add(&connection.target);
+            }
+            Op::InsertFolder { parent, folder, .. } => {
+                add(parent);
+                add(&folder.common.id);
+            }
+            Op::MoveConnectionEnd { id, object, .. } => {
+                add(id);
+                add(object);
+            }
+            Op::SetEnds { id, source, target } => {
+                add(id);
+                add(source);
+                add(target);
+            }
+            Op::RemoveItem { id }
+            | Op::RemoveObject { id }
+            | Op::RemoveConnection { id }
+            | Op::RemoveFolder { id }
+            | Op::SetBounds { id, .. }
+            | Op::SetName { id, .. }
+            | Op::SetDocumentation { id, .. }
+            | Op::SetProperties { id, .. }
+            | Op::SetViewpoint { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBendpoints { id, .. }
+            | Op::SetAttr { id, .. }
+            | Op::SetFeature { id, .. } => add(id),
+            Op::SetPurpose { .. } | Op::InsertProfile { .. } | Op::RemoveProfile { .. } => add(model_id),
+            Op::ReplaceModel { .. } => {}
+        }
+    }
+}
+
+impl LoggedTransaction {
+    pub fn change(&self, model_id: &str) -> ChangeInfo {
+        let mut touched = Vec::new();
+        if self.kind != TxKind::Replace {
+            for op in self.ops.iter().chain(self.inverse.iter()) {
+                op.touched(model_id, &mut touched);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        touched.retain(|id| seen.insert(id.clone()));
+        ChangeInfo { seq: self.seq, kind: self.kind, label: self.label.clone(), touched }
+    }
+}
+
 /// File format of an exported log.
 pub const LOG_FORMAT: u32 = 1;
 pub const LOG_KIND: &str = "beam-transaction-log";
@@ -129,6 +213,11 @@ impl Editor {
     /// The model's version: the `seq` of the last transaction, `0` before any change.
     pub fn version(&self) -> u64 {
         self.log.last().map_or(0, |t| t.seq)
+    }
+
+    /// What changed after `version`, oldest first.
+    pub fn changes_since(&self, version: u64) -> Vec<ChangeInfo> {
+        self.log.iter().filter(|t| t.seq > version).map(|t| t.change(&self.model.common.id)).collect()
     }
 
     /// Who the following changes are logged for (a local name until accounts exist).

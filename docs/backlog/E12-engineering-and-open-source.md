@@ -19,10 +19,13 @@ change, measured performance, safe dependencies, clear releases, English documen
   fonts they were written with. **Open:** the first run on GitHub (the branch is not pushed yet);
   branch protection once the repository is public.
 
-### 79 · Unit tests for the TypeScript side · NF · P2 · [ ]
-- Vitest in Node with the WASM package (`initSync`) for the `ModelSession` (48), command builders,
+### 79 · Unit tests for the TypeScript side · NF · P2 · [~]
+- Unit tests in Node with the WASM package (`initSync`) for the `ModelSession` (48), command builders,
   the jArchi runtime (DOM-free, 880 lines, tested only through the browser today) and later the sync
   client.
+- **Started (2026-10-16, with 48):** `web/unit/*.test.mjs` with Node's own test runner (no Vitest
+  needed: Node 24 runs the TypeScript sources by stripping types), `npm run test:unit`, in CI. First
+  file: the `ModelSession`. Open: the jArchi runtime.
 
 ### 80 · Scale benchmarks and performance budgets · NF · P1 · [~]
 - **Why:** performance problems show up only with big models (45, 54), and nobody notices until a

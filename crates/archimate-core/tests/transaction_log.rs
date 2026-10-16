@@ -103,3 +103,25 @@ fn ops_and_log_entries_stay_small() {
     assert!(std::mem::size_of::<archimate_core::edit::Op>() <= 96, "{}", std::mem::size_of::<archimate_core::edit::Op>());
     assert!(std::mem::size_of::<archimate_core::edit::LoggedTransaction>() <= 192);
 }
+
+#[test]
+fn changes_name_the_touched_ids_for_listeners() {
+    let ed = session();
+    let changes = ed.changes_since(0);
+    assert_eq!(changes.len(), ed.log().len());
+    assert!(ed.changes_since(ed.version()).is_empty());
+    let supplier = &ed.log()[0].ops;
+    let actor = match &supplier[0] {
+        archimate_core::edit::Op::InsertItem { item, .. } => item.id().unwrap().to_string(),
+        other => panic!("{other:?}"),
+    };
+    // A rename touches the renamed concept only.
+    assert_eq!(changes[3].touched, vec![actor.clone()]);
+    // Adding to a view touches the view (the container) and the new figure.
+    let view = ed.model().diagrams().next().unwrap().common.id.clone();
+    assert!(changes[1].touched.contains(&view) && changes[1].touched.len() == 2, "{:?}", changes[1].touched);
+    // A delete with cascade names the views its figures were removed from (from the inverse ops).
+    assert!(changes[6].touched.contains(&view), "{:?}", changes[6].touched);
+    // A whole-model replacement names nothing: everything may have changed.
+    assert_eq!((changes[7].kind, changes[7].touched.len()), (TxKind::Replace, 0));
+}

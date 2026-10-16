@@ -315,6 +315,12 @@ impl ArchiModel {
         self.editor.version() as f64
     }
 
+    /// What changed after `version` (backlog 48): `[{ seq, kind, label, touched }]`, oldest first.
+    #[wasm_bindgen(js_name = changesSince)]
+    pub fn changes_since(&self, version: f64) -> Result<JsValue, JsError> {
+        to_js(&self.editor.changes_since(version as u64))
+    }
+
     /// Who the following changes are logged for.
     #[wasm_bindgen(js_name = setAuthor)]
     pub fn set_author(&mut self, author: &str) {
