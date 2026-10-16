@@ -20,6 +20,7 @@ use super::*;
 
 /// A copied snapshot (plain data, kept by the UI).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Clip {
     /// Id of the model it was copied from.
     pub model: String,

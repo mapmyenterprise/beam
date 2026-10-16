@@ -6,7 +6,7 @@ import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultFill, figureFor } from "./notation";
-import { dialog, registerExchange, type FileCommand } from "./exchange";
+import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
@@ -18,7 +18,8 @@ import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 import type { Command, Created, Outcome } from "./commands";
-import { ModelSession, type Change } from "./session";
+import type { Clip } from "./generated/Clip";
+import { ModelSession, type Change, type Refusal } from "./session";
 
 interface TreeNode {
   id: string;
@@ -859,20 +860,39 @@ function clearSearch() {
 
 // ───────────────────────── editing helpers ─────────────────────────
 
+/** Why a command did not run, in words for the hint line. */
+function describeRefusal(r: Refusal): string {
+  switch (r.error) {
+    case "not-allowed":
+      return t("Archi doesn't allow that: {reason}", { reason: REASON_TEXT[r.violation.reason] ?? r.violation.reason });
+    case "not-found":
+      return t("Not found: {id}", { id: r.id });
+    case "missing-folder":
+      return t('The model has no "{folder}" folder', { folder: r.folder });
+    case "empty":
+      return "";
+    case "not-renamable":
+      return t("Top-level folders keep their names");
+    case "invalid-parent":
+      return t("That object cannot be connected here");
+    case "changed":
+      return t("This was changed meanwhile; your edit was not applied");
+    case "broken":
+      return t("Editing has stopped after an internal error");
+    case "invalid-command":
+      return r.message;
+    default:
+      return r.error;
+  }
+}
+
+/** An error from a call into the core other than a command: the core's JSON error, or its text. */
 function describeError(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
+  const message = e instanceof Error ? e.message : String(e);
   try {
-    const err = JSON.parse(msg);
-    if (err.error === "not-allowed") return t("Archi doesn't allow that: {reason}", { reason: REASON_TEXT[err.violation?.reason] ?? err.violation?.reason });
-    if (err.error === "not-found") return t("Not found: {id}", { id: err.id });
-    if (err.error === "missing-folder") return t('The model has no "{folder}" folder', { folder: err.folder });
-    if (err.error === "empty") return "";
-    if (err.error === "not-renamable") return t("Top-level folders keep their names");
-    if (err.error === "invalid-parent") return t("That object cannot be connected here");
-    if (err.error === "changed") return t("This was changed meanwhile; your edit was not applied");
-    return err.error;
+    return describeRefusal(JSON.parse(message) as Refusal);
   } catch {
-    return msg;
+    return message;
   }
 }
 
@@ -882,16 +902,15 @@ function describeError(e: unknown): string {
  */
 function dispatch(command: Command): Outcome | undefined {
   if (!model) return undefined;
-  try {
-    const result = session.dispatch(command);
+  const result = session.dispatch(command);
+  if (result.ok) {
     hint.textContent = "";
-    return result;
-  } catch (e) {
-    // A refused stale edit: show the current values again.
-    if (e instanceof Error && e.message.includes('"error":"changed"')) refresh();
-    hint.textContent = describeError(e);
-    return undefined;
+    return result.value;
   }
+  // A refused stale edit: show the current values again.
+  if (result.error.error === "changed") refresh();
+  hint.textContent = describeRefusal(result.error);
+  return undefined;
 }
 
 function setTool(next: Tool) {
@@ -1006,9 +1025,6 @@ async function exportViewDialog(view: RenderView | null = currentView()) {
 // ───────────────────────── clipboard ─────────────────────────
 
 /** Archi's CopySnapshot, as plain data from the core (survives cut, deletion and other models). */
-interface Clip {
-  objects: { bounds: { x: number; y: number } | null }[];
-}
 let clip: Clip | null = null;
 /** Pastes without a mouse position move another 10/10 each time (Archi). */
 let pasteCount = 0;
@@ -1079,7 +1095,7 @@ const CANVAS_KEY = "beam.canvas";
 const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true };
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
-  canvasSettings = { ...CANVAS_DEFAULTS, ...JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") };
+  canvasSettings = { ...CANVAS_DEFAULTS, ...(JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") as Partial<CanvasSettings>) };
 } catch {
   // Unreadable or blocked storage: Archi's defaults.
 }
@@ -2407,7 +2423,7 @@ const LAYOUT_KEY = "beam.layout";
 function saveLayout() {
   const style = document.documentElement.style;
   const sizes = Object.fromEntries(
-    ["--sidebar-width", "--palette-width", "--inspector-height"].map((v) => [v, style.getPropertyValue(v)]).filter(([, v]) => v),
+    ["--sidebar-width", "--palette-width", "--inspector-height"].map((v) => [v, style.getPropertyValue(v)] as const).filter(([, v]) => v),
   );
   try {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(sizes));
@@ -2624,10 +2640,41 @@ function openModel(next: ArchiModel, name: string) {
 /** Every change to the open model refreshes the UI; another model resets it first. */
 function onChange(change: Change) {
   if (change.kind === "open") showOpenedModel();
+  else if (change.kind === "broken") void showBroken(change.label);
   else {
     refresh();
     updateButtons();
   }
+}
+
+/**
+ * The core failed inside (a Rust panic, backlog 51): its state can no longer be trusted, so editing
+ * has stopped. Offer to save what it still holds, then reload. Autosave (52) will offer the last
+ * saved state here.
+ */
+async function showBroken(message: string) {
+  console.error("Beam core failure:", message);
+  hint.textContent = t("Editing has stopped after an internal error");
+  const answer = await dialog(
+    t("Internal error"),
+    [
+      para(t("Beam ran into an internal error and stopped editing, so the model cannot be damaged further.")),
+      para(t("Save a copy of the model as it is now, then reload the page and open the copy or your last saved file.")),
+    ],
+    [
+      { label: t("Save a Copy"), value: "save", primary: true },
+      { label: t("Reload"), value: "reload" },
+    ],
+    "broken-dialog",
+  );
+  if (answer === "save") {
+    try {
+      const name = session.fileName.replace(/\.archimate$/i, "") + " (copy).archimate";
+      download(name, session.model!.toBytes(), "application/octet-stream");
+    } catch (e) {
+      hint.textContent = t("The copy could not be written: {error}", { error: String(e) });
+    }
+  } else if (answer === "reload") location.reload();
 }
 
 /** The UI for a model that was just opened: nothing of the previous one is left. */
@@ -2705,7 +2752,11 @@ async function main() {
     inspect,
     revealInTree,
     analyse: (id) => (inspect(id), showTab("analysis")),
-    dispatch: (command) => session.dispatch(command),
+    dispatch: (command) => {
+      const result = session.dispatch(command);
+      if (!result.ok) throw new Error(describeRefusal(result.error));
+      return result.value;
+    },
     viewCreated: (id) => {
       openView(id);
       revealInTree(id);

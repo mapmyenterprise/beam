@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::xml::Node;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Property {
     pub key: Option<String>,
     pub value: Option<String>,
@@ -15,6 +16,7 @@ pub struct Property {
 
 /// Fields shared by every model object (EMF: Nameable, Identifier, Documentable, Properties).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Common {
     pub id: String,
     pub name: Option<String>,
@@ -39,6 +41,7 @@ pub struct Model {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Folder {
     pub common: Common,
     /// Archi `FolderType` literal for top-level folders (`business`, `relations`, `diagrams`, …);
@@ -51,6 +54,7 @@ pub struct Folder {
 /// A folder entry. Boxed, so a folder's list holds pointers: inserting into or removing from a
 /// folder of 50,000 entries moves 8 bytes per entry, not the whole objects (backlog 45).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Item {
     Element(Box<Element>),
     Relationship(Box<Relationship>),
@@ -60,6 +64,7 @@ pub enum Item {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Element {
     pub common: Common,
     /// EClass name without namespace prefix, e.g. `BusinessActor`, `Junction`.
@@ -67,6 +72,7 @@ pub struct Element {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Relationship {
     pub common: Common,
     /// EClass name, e.g. `CompositionRelationship`.
@@ -76,6 +82,7 @@ pub struct Relationship {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Diagram {
     pub common: Common,
     pub viewpoint: Option<String>,
@@ -84,6 +91,7 @@ pub struct Diagram {
 
 /// Archi stores `-1` for width/height meaning "use the figure's default size".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -98,6 +106,7 @@ impl Default for Bounds {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DiagramObject {
     pub common: Common,
     /// EClass name, e.g. `DiagramObject`, `Group`, `Note`, `DiagramModelReference` (xsi:type names).
@@ -115,6 +124,7 @@ pub struct DiagramObject {
 
 /// Bendpoint stored as offsets from the connection's source and target anchors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Bendpoint {
     pub start_x: i32,
     pub start_y: i32,
@@ -123,6 +133,7 @@ pub struct Bendpoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Connection {
     pub common: Common,
     /// EClass name: `Connection` (ArchiMate relationship) or `DiagramModelConnection` (plain line).

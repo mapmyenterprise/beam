@@ -53,6 +53,7 @@ pub fn allowed_relationships(source_kind: &str, target_kind: &str) -> Vec<&'stat
 /// Why a relationship is not allowed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "reason", rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Violation {
     /// Source or target id does not exist in the model.
     DanglingReference { id: String },
@@ -71,6 +72,7 @@ pub enum Violation {
 
 /// An invalid relationship found in a model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Issue {
     pub relationship_id: String,
     pub relationship_kind: String,

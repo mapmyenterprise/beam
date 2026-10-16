@@ -36,7 +36,8 @@ jArchi is the **test oracle**.
 - Follow Archi's naming: xsi:type names (`DiagramObject`, `Note`, `Group`, `Connection`) and EMF
   feature order on write.
 - The JS boundary passes plain objects (serde-wasm-bindgen, maps as objects). Keep the model on
-  the Rust side.
+  the Rust side. Types crossing it get `#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]`;
+  `cargo test -p archimate-core --features ts` writes them to `web/src/generated/` (commit them; CI checks).
 - Toolchain on this machine: `stable-x86_64-pc-windows-gnu` (no Visual Studio), target
   `wasm32-unknown-unknown`. wasm-pack is an npm devDependency of `web/` (`cargo install wasm-pack` fails on GNU: no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
 

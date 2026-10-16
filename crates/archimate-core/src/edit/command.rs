@@ -20,6 +20,7 @@ use crate::visualiser::VisualQuery;
 
 /// New bounds of one diagram object, relative to its parent (`-1` width/height = default size).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct BoundsChange {
     pub id: String,
     pub x: i32,
@@ -30,6 +31,7 @@ pub struct BoundsChange {
 
 /// A diagram object dragged into a container, at `(x, y)` relative to it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct NestMove {
     pub id: String,
     pub x: i32,
@@ -38,6 +40,7 @@ pub struct NestMove {
 
 /// A relationship type picked in the nesting dialog, parent to `child` (a diagram object).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct NestRelation {
     pub child: String,
     pub kind: String,
@@ -46,6 +49,7 @@ pub struct NestRelation {
 /// One user action. See the module documentation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields = nullable))]
 pub enum Command {
     // ── figures and connections on a view ──
     /// New element in its default folder, placed on a view or in a figure (with ARM: `relation` is
@@ -302,6 +306,7 @@ pub enum Command {
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Outcome {
     Done,
     Id(String),

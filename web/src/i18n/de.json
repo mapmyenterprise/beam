@@ -475,5 +475,12 @@
   "Split Down": "Nach unten teilen",
   "Split Right": "Nach rechts teilen",
   "Stacked": "Untereinander",
-  "View: {name}": "View: {name}"
+  "View: {name}": "View: {name}",
+  "Beam ran into an internal error and stopped editing, so the model cannot be damaged further.": "Beam ist auf einen internen Fehler gestoßen und hat das Bearbeiten beendet, damit das Modell keinen weiteren Schaden nimmt.",
+  "Editing has stopped after an internal error": "Bearbeiten nach einem internen Fehler beendet",
+  "Internal error": "Interner Fehler",
+  "Reload": "Neu laden",
+  "Save a Copy": "Kopie speichern",
+  "Save a copy of the model as it is now, then reload the page and open the copy or your last saved file.": "Eine Kopie des Modells im jetzigen Zustand speichern, dann die Seite neu laden und die Kopie oder die zuletzt gespeicherte Datei öffnen.",
+  "The copy could not be written: {error}": "Die Kopie konnte nicht geschrieben werden: {error}"
 }

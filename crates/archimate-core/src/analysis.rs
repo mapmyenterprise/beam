@@ -63,6 +63,7 @@ pub fn navigator_root(model: &Model, id: &str, down: bool) -> Option<Node> {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Direction {
     #[default]
     Out,

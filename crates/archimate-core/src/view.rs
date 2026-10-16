@@ -13,6 +13,7 @@ use serde::Serialize;
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderNode {
     pub id: String,
     /// Diagram object EClass (`DiagramObject`, `Group`, `Note`, …).
@@ -79,6 +80,7 @@ pub fn image_size(b: &[u8]) -> Option<(u32, u32)> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderConnection {
     pub id: String,
     pub kind: String,
@@ -106,6 +108,7 @@ pub struct RenderConnection {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderView {
     pub id: String,
     pub name: String,

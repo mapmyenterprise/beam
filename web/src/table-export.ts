@@ -144,7 +144,7 @@ interface ProfileFile {
 export function readProfileFile(text: string): ExportProfile[] {
   let data: Partial<ProfileFile>;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text) as Partial<ProfileFile>;
   } catch {
     data = {};
   }

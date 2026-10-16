@@ -21,6 +21,7 @@ use crate::viewpoints;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Layout {
     /// Springs and repulsion, like Archi's `SpringLayoutAlgorithm` (but deterministic).
     #[default]
@@ -33,6 +34,7 @@ pub enum Layout {
 
 /// A position the user pinned (top-left corner, view coordinates).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Fixed {
     pub id: String,
     pub x: i32,
@@ -46,6 +48,7 @@ fn both() -> Direction {
 /// What to show. Empty lists and strings mean "no restriction".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct VisualQuery {
     /// Start concepts (a relationship starts from its two ends); empty = the whole model.
     pub start: Vec<String>,

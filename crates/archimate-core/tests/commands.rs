@@ -218,9 +218,10 @@ fn every_command_type_survives_json() {
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");
-    // The UI's TypeScript union (web/src/commands.ts) names the same types.
-    let ts = include_str!("../../../web/src/commands.ts");
+    // The TypeScript union generated for the UI (backlog 51) names the same types; regenerate it
+    // with `cargo test -p archimate-core --features ts` when this fails.
+    let ts = include_str!("../../../web/src/generated/Command.ts");
     for t in &types {
-        assert!(ts.contains(&format!("type: \"{t}\"")), "web/src/commands.ts lacks {t}");
+        assert!(ts.contains(&format!("\"type\": \"{t}\"")), "web/src/generated/Command.ts lacks {t}");
     }
 }

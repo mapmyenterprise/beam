@@ -39,6 +39,7 @@ pub use layout::{default_figure_size, Align, Match, Order};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum EditError {
     #[error("not found: {id}")]
     NotFound { id: String },
@@ -72,6 +73,7 @@ pub enum EditError {
 /// (JSON: `{ "op": "setName", "id": "…", "name": "…" }`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Op {
     /// Insert into a folder (`index: None` = append).
     InsertItem {
@@ -732,6 +734,7 @@ struct Transaction {
 
 /// Result of a command that created things.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Created {
     /// Model concept (element or relationship) id, if one was created.
     pub concept: Option<String>,

@@ -38,6 +38,13 @@ extern "C" {
     fn now() -> f64;
 }
 
+/// Runs when the module loads: a Rust panic is logged with its message and place (backlog 51); the
+/// UI then stops editing (`ModelSession`, `RuntimeError`).
+#[wasm_bindgen(start)]
+pub fn start() {
+    console_error_panic_hook::set_once();
+}
+
 /// The browser's clock for the transaction log (the core has none).
 fn clock() -> i64 {
     now() as i64

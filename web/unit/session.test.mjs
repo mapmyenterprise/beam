@@ -20,7 +20,7 @@ function opened() {
 
 test("every change reaches the listeners once, in order, with its kind, label and touched ids", () => {
   const { session, seen } = opened();
-  const goal = session.dispatch({ type: "createConcept", kind: "Goal", name: "Grow" });
+  const goal = session.dispatch({ type: "createConcept", kind: "Goal", name: "Grow" }).value;
   session.dispatch({ type: "rename", id: goal, name: "Grow more" });
   session.undo();
   session.redo();
@@ -41,11 +41,35 @@ test("every change reaches the listeners once, in order, with its kind, label an
   assert.equal(session.version, 5);
 });
 
-test("a refused command throws the core's error and tells nobody", () => {
+test("a refused command gives the core's typed error and tells nobody", () => {
   const { session, seen } = opened();
-  assert.throws(() => session.dispatch({ type: "rename", id: "no-such-id", name: "x" }), /not-found/);
+  assert.deepEqual(session.dispatch({ type: "rename", id: "no-such-id", name: "x" }), { ok: false, error: { error: "not-found", id: "no-such-id" } });
+  const invalid = session.dispatch({ type: "noSuchCommand" });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.error.error, "invalid-command");
   assert.equal(session.undo(), undefined);
   assert.equal(seen.length, 1);
+});
+
+test("a panic in the core stops editing and tells the listeners once", () => {
+  const panic = () => {
+    throw new WebAssembly.RuntimeError("unreachable");
+  };
+  // Stands in for the WASM model: every change panics, as a Rust panic surfaces in JavaScript.
+  const fake = { version: () => 0, imagePaths: () => [], changesSince: () => [], free() {}, execute: panic, undo: panic, redo: panic, importCsv: panic };
+  const session = new ModelSession();
+  const seen = [];
+  session.subscribe((c) => seen.push(c));
+  session.open(fake, "x.archimate");
+  assert.deepEqual(session.dispatch({ type: "rename", id: "a", name: "b" }), { ok: false, error: { error: "broken", message: "unreachable" } });
+  assert.equal(session.broken, "unreachable");
+  assert.equal(session.undo(), undefined);
+  assert.throws(() => session.change((m) => m.importCsv()), /unreachable/);
+  assert.equal(session.dispatch({ type: "rename", id: "a", name: "b" }).error.error, "broken");
+  assert.deepEqual(
+    seen.map((c) => c.kind),
+    ["open", "broken"],
+  );
 });
 
 test("opening another model frees the old one and starts at its version", () => {

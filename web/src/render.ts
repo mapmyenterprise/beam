@@ -1,69 +1,15 @@
 // SVG rendering of a RenderView produced by the Rust core, following Archi's figures
 // (knowledge/archi-internals/rendering.md). Element shapes and icons live in ./notation.
 
+import type { RenderConnection } from "./generated/RenderConnection";
+import type { RenderNode } from "./generated/RenderNode";
+import type { RenderView } from "./generated/RenderView";
 import { t } from "./i18n";
 import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
 import { fmt, inner } from "./notation/shapes";
 
-export interface RenderNode {
-  id: string;
-  kind: string;
-  element_kind: string | null;
-  element_id: string | null;
-  parent_id: string | null;
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  depth: number;
-  fill_color: string | null;
-  line_color: string | null;
-  font_color: string | null;
-  figure_type: number;
-  text_alignment: number | null;
-  text_position: number | null;
-  /** Image shown (archive path), as Archi picks it (core view.rs). */
-  image: string | null;
-  /** 0..8 top-left .. bottom-right row by row, 9 = fill. */
-  image_position: number;
-  image_size: [number, number] | null;
-  /** The text drawn (label expression result, else the name). */
-  label: string;
-  /** Not allowed by the view's viewpoint: drawn faded, like Archi. */
-  ghost: boolean;
-}
-
-export interface RenderConnection {
-  id: string;
-  kind: string;
-  /** Source / target diagram object ids. */
-  source_id: string;
-  target_id: string;
-  /** Stored bendpoints: `points` = source anchor, bendpoints…, target anchor. */
-  bendpoints: number;
-  relationship_kind: string | null;
-  relationship_id: string | null;
-  name: string;
-  points: [number, number][];
-  line_color: string | null;
-  access_type: number;
-  directed: boolean;
-  strength: string | null;
-  /** The text drawn on the line: empty when the name is hidden, else the label expression result or the name. */
-  label: string;
-  /** Its relationship or an end is not allowed by the view's viewpoint. */
-  ghost: boolean;
-}
-
-export interface RenderView {
-  id: string;
-  name: string;
-  /** Viewpoint id as stored, `""` = none. */
-  viewpoint: string;
-  nodes: RenderNode[];
-  connections: RenderConnection[];
-}
+// Render data from the core (view.rs), types generated from the Rust ones (backlog 51).
+export type { RenderConnection, RenderNode, RenderView };
 
 export interface RenderOptions {
   /** Relationship ids that break Archi's rules (drawn red). */

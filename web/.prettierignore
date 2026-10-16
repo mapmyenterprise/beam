@@ -4,6 +4,7 @@
 *.json
 *.md
 src/pkg
+src/generated
 dist
 test-results
 playwright-report

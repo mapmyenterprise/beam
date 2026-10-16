@@ -3,7 +3,7 @@
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "src/pkg/**", "test-results/**", "playwright-report/**", "node_modules/**"] },
+  { ignores: ["dist/**", "src/pkg/**", "src/generated/**", "test-results/**", "playwright-report/**", "node_modules/**"] },
   {
     files: ["**/*.ts"],
     extends: [tseslint.configs.recommendedTypeChecked],
@@ -15,8 +15,13 @@ export default tseslint.config(
       // Async DOM event listeners are fine: a failure reaches the console like a synchronous one.
       // Promise-returning functions in places typed `() => void` are still reported.
       "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { arguments: false } }],
-      // The WASM boundary is untyped (`any`) until backlog 51 generates its types; these rules
-      // are switched on with it.
+    },
+  },
+  {
+    // Untyped by nature: script values in the jArchi runtime, and what tests read from the page.
+    // Elsewhere the core's data has types generated from Rust (backlog 51).
+    files: ["src/jarchi/runtime.ts", "e2e/**/*.ts", "bench/**/*.ts"],
+    rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",
       "@typescript-eslint/no-unsafe-call": "off",

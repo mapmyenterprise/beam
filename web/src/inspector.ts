@@ -2,41 +2,19 @@
 // model), user properties as an editable table, and for concepts the "Model Relations" and the
 // views that show it (Analysis tab). Every change is one undo step in the core.
 
+import type { Inspection as CoreInspection } from "./generated/Inspection";
+import type { Property } from "./generated/Property";
+import type { Ref } from "./generated/Ref";
 import { t } from "./i18n";
 import { elementIcon, fitIcons, label } from "./palette";
 
-export interface Property {
-  key: string | null;
-  value: string | null;
-}
-
-export interface Ref {
-  id: string;
-  name: string;
-  kind: string;
-}
-
-export interface Inspection {
-  id: string;
-  kind: string;
-  category: "model" | "folder" | "element" | "relationship" | "view" | "diagram-object";
-  name: string;
-  documentation: string;
-  properties: Property[];
-  purpose: string | null;
-  /** Notes: their text. */
-  text: string | null;
-  /** Top-level folders: the name can't be changed. */
-  fixed_name: boolean;
-  source: Ref | null;
-  target: Ref | null;
-  relations: { id: string; kind: string; name: string; direction: "in" | "out"; other: Ref }[];
-  views: Ref[];
+// The inspector's data from the core (query.rs), types generated from the Rust ones (backlog 51).
+export type { Property, Ref };
+/** One object for the inspector, with what the UI adds: a folder's label expression. */
+export type Inspection = CoreInspection & {
   /** Folders: their label expression (labels the concepts and views below them in the tree). */
   label_expression?: string | null;
-  /** Views: the viewpoint id as stored (`""` = none). */
-  viewpoint: string | null;
-}
+};
 
 export interface Viewpoint {
   id: string;

@@ -39,6 +39,7 @@ pub fn common<'a>(model: &'a Model, id: &str) -> Option<&'a Common> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Ref {
     pub id: String,
     pub name: String,
@@ -46,23 +47,27 @@ pub struct Ref {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Relation {
     pub id: String,
     pub kind: String,
     pub name: String,
     /// `out` = this concept is the source, `in` = the target.
+    #[cfg_attr(feature = "ts", ts(type = "\"in\" | \"out\""))]
     pub direction: &'static str,
     pub other: Ref,
 }
 
 /// Everything the inspector shows for one object.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Inspection {
     pub id: String,
     /// `model`, `folder`, `view`, a concept type (`BusinessActor`, `ServingRelationship`, …), or a
     /// diagram object/connection type (`Note`, `Group`, `DiagramModelConnection`, …).
     pub kind: String,
     /// `model`, `folder`, `element`, `relationship`, `view`, `diagram-object`.
+    #[cfg_attr(feature = "ts", ts(type = "\"model\" | \"folder\" | \"element\" | \"relationship\" | \"view\" | \"diagram-object\""))]
     pub category: &'static str,
     pub name: String,
     pub documentation: String,

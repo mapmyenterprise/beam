@@ -1499,3 +1499,13 @@
   for `diff.rs` in the same step; never use `git checkout -- <file>` on a file with uncommitted work. The work was
   re-applied from the step scripts kept in the scratchpad and checked with the full test suite.
 - **Tags:** #tooling #git
+
+### 2026-10-16 — `ts-rs` did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `ts-rs` 12 (backlog 51) on this machine's `stable-x86_64-pc-windows-gnu` toolchain
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found`, while compiling `windows-sys`.
+- **Cause:** `ts-rs-macros` → `termcolor` → `winapi-util` 0.1.11 → `windows-sys` 0.61, which links with raw-dylib and
+  needs `dlltool` on the GNU toolchain (the same reason `cargo install wasm-pack` fails here, see CLAUDE.md).
+- **Fix / rule:** `cargo update -p winapi-util --precise 0.1.9` (→ `windows-sys` 0.59, which ships import libraries). Only
+  the lock file changes; Linux CI and MSVC are not affected. If a new dependency hits this again, look for the crate
+  that pulls `windows-sys` ≥ 0.60 (`cargo tree -i windows-sys`) and pin it the same way.
+- **Tags:** #toolchain #windows #dependencies

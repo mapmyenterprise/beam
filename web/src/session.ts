@@ -5,16 +5,27 @@
 // collaborator (E8) will arrive through the same event.
 
 import type { ArchiModel } from "./pkg/archimate";
-import type { Command, Outcome } from "./commands";
+import type { Command, EditError, Outcome } from "./commands";
+import type { ChangeInfo } from "./generated/ChangeInfo";
 
-export type ChangeKind = "open" | "do" | "undo" | "redo" | "replace";
+/** `broken`: the core failed inside (a Rust panic); editing has stopped (backlog 51). */
+export type ChangeKind = "open" | "do" | "undo" | "redo" | "replace" | "broken";
+
+/**
+ * Why a command did not run: the core refused it (`EditError`), it was not a valid command, or the
+ * core failed inside earlier and editing has stopped.
+ */
+export type Refusal = EditError | { error: "invalid-command"; message: string } | { error: "broken"; message: string };
+
+/** What `dispatch` gives back. */
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Refusal };
 
 /** One change to the open model, or another model opened. */
 export interface Change {
   kind: ChangeKind;
   /** The model's version after the change (the number of the last logged transaction). */
   version: number;
-  /** The undo label ("Rename", "Import CSV", …); the file name when a model is opened. */
+  /** The undo label ("Rename", "Import CSV", …); the file name when a model is opened; the error when broken. */
   label: string;
   /** Ids the change touched (also for imports and script runs, which commit their difference); empty for `open`. */
   touched: string[];
@@ -36,6 +47,8 @@ export class ModelSession {
   /** Blob URLs of the model's images (archive path → URL), rebuilt when the set of images changes. */
   #images = new Map<string, string>();
   #imageKey: string | null = null;
+  /** Set when the core failed inside: its message. Nothing changes the model afterwards. */
+  #broken: string | null = null;
 
   get model(): ArchiModel | null {
     return this.#model;
@@ -49,6 +62,11 @@ export class ModelSession {
     return this.#version;
   }
 
+  /** The core's failure message once it failed inside (a Rust panic), else `null`. */
+  get broken(): string | null {
+    return this.#broken;
+  }
+
   /** Call `listener` after every change; returns the function that stops it. */
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
@@ -59,6 +77,7 @@ export class ModelSession {
   open(next: ArchiModel, fileName: string) {
     this.#model?.free();
     this.#model = next;
+    this.#broken = null;
     this.#fileName = fileName;
     this.#version = next.version();
     this.#imageKey = null;
@@ -66,22 +85,27 @@ export class ModelSession {
     this.#emit({ kind: "open", version: this.#version, label: fileName, touched: [] });
   }
 
-  /** Run a command (one undo step). Throws the core's error (`EditError` JSON) if it is refused. */
-  dispatch(command: Command): Outcome {
-    const out = this.#need().execute(command) as Outcome;
-    this.#sync();
-    return out;
+  /** Run a command (one undo step): its outcome, or why it did not run. */
+  dispatch(command: Command): Result<Outcome> {
+    if (this.#broken !== null) return { ok: false, error: { error: "broken", message: this.#broken } };
+    try {
+      const value = this.#need().execute(command) as Outcome;
+      this.#sync();
+      return { ok: true, value };
+    } catch (e) {
+      return { ok: false, error: this.#refusal(e) };
+    }
   }
 
   /** Undo the last change; its label, or `undefined` if there is nothing to undo. */
   undo(): string | undefined {
-    const label = this.#model?.undo();
+    const label = this.#guard(() => this.#model?.undo());
     if (label) this.#sync();
     return label;
   }
 
   redo(): string | undefined {
-    const label = this.#model?.redo();
+    const label = this.#guard(() => this.#model?.redo());
     if (label) this.#sync();
     return label;
   }
@@ -91,8 +115,12 @@ export class ModelSession {
    * which replace the whole model (49, 50). Listeners hear about it like any other change.
    */
   change<T>(f: (model: ArchiModel) => T): T {
+    if (this.#broken !== null) throw new Error(this.#broken);
     try {
       return f(this.#need());
+    } catch (e) {
+      this.#refusal(e);
+      throw e;
     } finally {
       this.#sync();
     }
@@ -113,12 +141,47 @@ export class ModelSession {
     return this.#model;
   }
 
+  /** Read an error from the core; a Rust panic (`RuntimeError` in WebAssembly) stops editing. */
+  #refusal(e: unknown): Refusal {
+    const message = e instanceof Error ? e.message : String(e);
+    if (e instanceof WebAssembly.RuntimeError) {
+      this.#fail(message);
+      return { error: "broken", message };
+    }
+    try {
+      return JSON.parse(message) as EditError;
+    } catch {
+      return { error: "invalid-command", message };
+    }
+  }
+
+  /** Run `f`; a panic in the core stops editing (and `f` gives `undefined`). */
+  #guard<T>(f: () => T): T | undefined {
+    if (this.#broken !== null) return undefined;
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof WebAssembly.RuntimeError) {
+        this.#fail(e.message);
+        return undefined;
+      }
+      throw e;
+    }
+  }
+
+  /** The core failed inside: its state can no longer be trusted, so nothing may change it. */
+  #fail(message: string) {
+    if (this.#broken !== null) return;
+    this.#broken = message;
+    this.#emit({ kind: "broken", version: this.#version, label: message, touched: [] });
+  }
+
   /** Tell the listeners what the core logged since the last known version. */
   #sync() {
     const model = this.#model;
-    if (!model) return;
+    if (!model || this.#broken !== null) return;
     this.#loadImages();
-    const changes = model.changesSince(this.#version) as { seq: number; kind: ChangeKind; label: string; touched: string[] }[];
+    const changes = model.changesSince(this.#version) as ChangeInfo[];
     for (const c of changes) {
       this.#version = c.seq;
       this.#emit({ kind: c.kind, version: c.seq, label: c.label, touched: c.touched });

@@ -151,7 +151,7 @@ const PRESET_KIND = "beam-visualiser-presets";
 export function readPresetFile(text: string): VisPreset[] {
   let data: { beamFormat?: unknown; kind?: unknown; presets?: unknown };
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text) as typeof data;
   } catch {
     data = {};
   }

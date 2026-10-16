@@ -19,6 +19,7 @@ use super::*;
 /// What a logged transaction did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum TxKind {
     /// A command.
     Do,
@@ -34,11 +35,14 @@ pub enum TxKind {
 /// One committed change. See the module documentation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct LoggedTransaction {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub seq: u64,
     /// Unique id (`tx-…`), e.g. to recognise a transaction a server already has.
     pub id: String,
     /// Milliseconds since 1970 (`0` if the editor has no clock).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub time: i64,
     pub author: String,
     /// The undo label (`Rename`, `New Business Actor`, …).
@@ -49,8 +53,10 @@ pub struct LoggedTransaction {
     pub command: Option<Box<Command>>,
     /// Undo and redo: the `seq` of the transaction they step back or forward.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
     pub of: Option<u64>,
-    /// The id generator's state before the transaction.
+    /// The id generator's state before the transaction (above 2^53: JavaScript reads it rounded).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub ids: u64,
     /// The ops as applied, in order.
     pub ops: Vec<Op>,
@@ -62,7 +68,9 @@ pub struct LoggedTransaction {
 /// What one logged transaction changed, for listeners that refresh only that (backlog 48, 54).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ChangeInfo {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub seq: u64,
     pub kind: TxKind,
     pub label: String,
@@ -153,6 +161,7 @@ pub const LOG_KIND: &str = "beam-transaction-log";
 /// An exported log: the model it belongs to and its transactions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct LogFile {
     pub beam_format: u32,
     pub kind: String,
