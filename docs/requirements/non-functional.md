@@ -37,7 +37,7 @@ current Chromium.
 | PERF-5 | A graph query with up to 3 hops on the large model answers < 500 ms in the browser | query benchmark | open | 84, 23 |
 | PERF-6 | Nothing freezes the browser: long work runs on a budget or in a worker, with progress and cancel | UI tests with the large model | partly (Visualiser has a size limit and a work budget) | 42, 54 |
 | PERF-7 | Initial download of the web app (compressed) < 3 MB; optional modules (SQL) load on first use with their own budget | build check in CI | to measure | 28, 77 |
-| PERF-8 | Memory: the large model with 100 undo steps stays < 500 MB in the browser; whole-model copies are not kept per undo step | browser benchmark | **open**: each import or script run keeps a full model copy | 49 |
+| PERF-8 | Memory: the large model with 100 undo steps stays < 500 MB in the browser; whole-model copies are not kept per undo step | browser benchmark | **partly**: imports, merges and script runs commit their difference since 49 (no model copies); not measured in the browser yet | 49, 80 |
 
 ## REL · Reliability and data safety
 

@@ -26,7 +26,8 @@ pub enum TxKind {
     Undo,
     /// Redo of transaction `of` (the undo it reverts).
     Redo,
-    /// The whole model replaced (an import, a merge, a script run).
+    /// The model made equal to another one: an import, a merge, a script run (its ops are the
+    /// difference, backlog 49).
     Replace,
 }
 
@@ -67,8 +68,7 @@ pub struct ChangeInfo {
     pub label: String,
     /// Ids the transaction inserted, removed or changed, and the containers it inserted into or
     /// removed from (from its ops and their inverses), each once. The model's own id stands for
-    /// model-level fields (purpose, specializations). Empty for a whole-model replacement:
-    /// everything may have changed.
+    /// model-level fields (purpose, specializations, images).
     pub touched: Vec<String>,
 }
 
@@ -109,6 +109,10 @@ impl Op {
                 add(source);
                 add(target);
             }
+            Op::MoveItem { id, folder: parent, .. } | Op::MoveFolder { id, parent, .. } => {
+                add(id);
+                add(parent);
+            }
             Op::RemoveItem { id }
             | Op::RemoveObject { id }
             | Op::RemoveConnection { id }
@@ -121,9 +125,11 @@ impl Op {
             | Op::SetContent { id, .. }
             | Op::SetBendpoints { id, .. }
             | Op::SetAttr { id, .. }
-            | Op::SetFeature { id, .. } => add(id),
-            Op::SetPurpose { .. } | Op::InsertProfile { .. } | Op::RemoveProfile { .. } => add(model_id),
-            Op::ReplaceModel { .. } => {}
+            | Op::SetFeature { id, .. }
+            | Op::SetTargetConnections { id, .. }
+            | Op::SetAttrs { id, .. }
+            | Op::SetExtraChildren { id, .. } => add(id),
+            Op::SetPurpose { .. } | Op::InsertProfile { .. } | Op::RemoveProfile { .. } | Op::SetImage { .. } | Op::SetModelVersion { .. } => add(model_id),
         }
     }
 }
@@ -131,10 +137,8 @@ impl Op {
 impl LoggedTransaction {
     pub fn change(&self, model_id: &str) -> ChangeInfo {
         let mut touched = Vec::new();
-        if self.kind != TxKind::Replace {
-            for op in self.ops.iter().chain(self.inverse.iter()) {
-                op.touched(model_id, &mut touched);
-            }
+        for op in self.ops.iter().chain(self.inverse.iter()) {
+            op.touched(model_id, &mut touched);
         }
         let mut seen = std::collections::HashSet::new();
         touched.retain(|id| seen.insert(id.clone()));
@@ -196,14 +200,6 @@ impl IdGen {
     }
 }
 
-/// The model a replacement transaction brings (its `ReplaceModel` op).
-fn replacement(tx: &LoggedTransaction) -> Option<Model> {
-    tx.ops.iter().find_map(|op| match op {
-        Op::ReplaceModel { model } => Some((**model).clone()),
-        _ => None,
-    })
-}
-
 impl Editor {
     /// Every committed change since the editor was created, oldest first.
     pub fn log(&self) -> &[LoggedTransaction] {
@@ -238,7 +234,7 @@ impl Editor {
 
     /// Run a log's transactions again on this editor (it must hold the model the log started
     /// on): commands are executed with the id generator state they had, undo and redo step the
-    /// same way, replacements bring the same model. The result has the same model and ids.
+    /// same way, replacements apply the same ops. The result has the same model and ids.
     pub fn replay(&mut self, log: &[LoggedTransaction]) -> Result<(), EditError> {
         for tx in log {
             match tx.kind {
@@ -254,8 +250,8 @@ impl Editor {
                     self.redo().ok_or(EditError::Empty)?;
                 }
                 TxKind::Replace => {
-                    let model = replacement(tx).ok_or(EditError::Empty)?;
-                    self.replace_with(&tx.label, model);
+                    let ops = tx.ops.clone();
+                    self.commit(&tx.label, ops)?;
                 }
             }
         }

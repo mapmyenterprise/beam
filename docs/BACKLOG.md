@@ -55,7 +55,7 @@ accepted 2026-10-16).
 4. ~~**46** Commands as data~~ (done 2026-10-16)
 5. ~~**47** Transaction log with author, time and version~~ (done 2026-10-16)
 6. ~~**48** One change funnel with change events~~ (done 2026-10-16)
-7. **49** Model diff and patch
+7. ~~**49** Model diff and patch~~ (done 2026-10-16)
 8. **51** Typed WASM boundary, panic hook
 
 Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
@@ -132,7 +132,7 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
 | 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [x] |
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [x] |
 | 48 | One change funnel with change events | E7 | NF | P1 | [x] |
-| 49 | Model diff and patch | E7 | NF | P1 | [ ] |
+| 49 | Model diff and patch | E7 | NF | P1 | [x] |
 | 50 | Script results as commands | E7 | NF | P2 | [ ] |
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [ ] |
 | 52 | Autosave and a local model library | E7 | F | P2 | [ ] |

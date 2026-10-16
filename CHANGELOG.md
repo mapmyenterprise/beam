@@ -15,6 +15,9 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Changed
+- Importing CSV into a model, merging another model and running a script now record exactly what they changed instead of
+  a copy of the whole model: undo of a big import needs far less memory, and the change history (coming) will show the
+  single changes.
 - A label expression or "show name" set on several selected figures is one undo step, not one per figure.
 - A property edit in the Properties view that names an entry someone or something else changed meanwhile (for example a
   script) is refused with a message, and the current values are shown again, instead of changing another entry.

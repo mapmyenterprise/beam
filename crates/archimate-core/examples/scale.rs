@@ -96,6 +96,10 @@ fn main() {
     timed(&mut phases, "undo", 100, |_| ed.undo().unwrap());
     timed(&mut phases, "redo", 100, |_| ed.redo().unwrap());
 
+    // A script run: the model comes back from XML with one change and is committed as its diff.
+    let mut changed = ed.model().clone();
+    changed.common.name = Some("After a script".into());
+    once(&mut phases, "replace with a changed copy (diff)", || ed.replace_with("Script", changed));
     let issues = once(&mut phases, "validate (rules, whole model)", || archimate_core::rules::validate_with(&ed.rules()).len());
     assert_eq!(issues, 0);
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));

@@ -37,7 +37,7 @@ test("every change reaches the listeners once, in order, with its kind, label an
     ],
   );
   assert.deepEqual(seen[2].touched, [goal]);
-  assert.deepEqual(seen[5].touched, [], "a replacement may have changed everything");
+  assert.deepEqual(seen[5].touched, [session.model.summary().id], "a script run reports what it changed: the model's name");
   assert.equal(session.version, 5);
 });
 

@@ -26,10 +26,12 @@ use crate::rules::{Rules, Violation};
 
 mod clipboard;
 mod command;
+mod diff;
 mod log;
 mod reconnect;
 pub use clipboard::Clip;
 pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
+pub use diff::{diff, patch};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
 mod layout;
 mod structure;
@@ -154,10 +156,6 @@ pub enum Op {
         name: String,
         value: Option<String>,
     },
-    /// Replace the whole model (imports and merges: one undo step, like Archi's "Import Model").
-    ReplaceModel {
-        model: Box<Model>,
-    },
     /// Insert a sub-folder into a folder (`index: None` = append).
     InsertFolder {
         parent: String,
@@ -188,6 +186,42 @@ pub enum Op {
     },
     RemoveFolder {
         id: String,
+    },
+    /// Move a concept, view or kept item into `folder` at `index` (`None` = append).
+    MoveItem {
+        id: String,
+        folder: String,
+        index: Option<usize>,
+    },
+    /// Move a folder into `parent` (a folder, or the model for a top-level folder) at `index`.
+    MoveFolder {
+        id: String,
+        parent: String,
+        index: Option<usize>,
+    },
+    /// Replace a diagram object's or connection's `targetConnections` list (its order is Archi's).
+    SetTargetConnections {
+        id: String,
+        ids: Vec<String>,
+    },
+    /// Replace all attributes kept in `extra_attrs`, in order.
+    SetAttrs {
+        id: String,
+        attrs: Vec<(String, String)>,
+    },
+    /// Replace all kept child elements (`extra_children`: features, note text, profiles, …), in order.
+    SetExtraChildren {
+        id: String,
+        children: Vec<crate::xml::Node>,
+    },
+    /// Add, replace or (with `None`) remove an image of the archive (`images/…`).
+    SetImage {
+        path: String,
+        bytes: Option<Vec<u8>>,
+    },
+    /// The model's `version` attribute.
+    SetModelVersion {
+        version: Option<String>,
     },
 }
 
@@ -256,6 +290,69 @@ fn common_mut<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<&'m
         Spot::Object(o) => Some(&mut o.common),
         Spot::Connection(c) => Some(&mut c.common),
     }
+}
+
+/// Set (or with `None` remove) a kept attribute; returns the old value.
+pub(crate) fn put_attr(c: &mut Common, key: &str, value: Option<String>) -> Option<String> {
+    let at = c.extra_attrs.iter().position(|(k, _)| k == key);
+    match (at, value) {
+        (Some(i), Some(v)) => Some(std::mem::replace(&mut c.extra_attrs[i].1, v)),
+        (Some(i), None) => Some(c.extra_attrs.remove(i).1),
+        (None, Some(v)) => {
+            c.extra_attrs.push((key.to_string(), v));
+            None
+        }
+        (None, None) => None,
+    }
+}
+
+/// Set (or with `None` remove) a feature (`<feature name=… value=…/>`); returns the old value.
+pub(crate) fn put_feature(c: &mut Common, name: &str, value: Option<String>) -> Option<String> {
+    let at = c.extra_children.iter().position(|n| n.name == "feature" && n.attr("name") == Some(name));
+    let old = at.and_then(|i| c.extra_children[i].attr("value").map(str::to_string));
+    match (at, value) {
+        (Some(i), Some(v)) => {
+            let n = &mut c.extra_children[i];
+            if let Some(slot) = n.attrs.iter_mut().find(|(k, _)| k == "value") {
+                slot.1 = v;
+            } else {
+                n.attrs.push(("value".into(), v));
+            }
+        }
+        (Some(i), None) => {
+            c.extra_children.remove(i);
+        }
+        (None, Some(v)) => {
+            // Features keep their order (IFeatures.putString appends); the writer places them.
+            let mut n = crate::xml::Node::new("feature");
+            n.attrs = vec![("name".into(), name.to_string()), ("value".into(), v)];
+            let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
+            c.extra_children.insert(pos, n);
+        }
+        (None, None) => {}
+    }
+    old
+}
+
+/// Set (or with `None` remove) a note's text (`content` child element); returns the old text.
+pub(crate) fn put_content(c: &mut Common, content: Option<String>) -> Option<String> {
+    let at = c.extra_children.iter().position(|n| n.name == "content");
+    let old = at.map(|i| c.extra_children[i].text.clone());
+    match (at, content) {
+        (Some(i), Some(text)) => c.extra_children[i].text = text,
+        (Some(i), None) => {
+            c.extra_children.remove(i);
+        }
+        (None, Some(text)) => {
+            let mut n = crate::xml::Node::new("content");
+            n.text = text;
+            // EMF order for a note: bounds (written by the writer), features, content.
+            let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
+            c.extra_children.insert(pos, n);
+        }
+        (None, None) => {}
+    }
+    old
 }
 
 /// EMF does not serialize a String feature equal to its default `""` (metamodel.md §1), so an
@@ -377,22 +474,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
         }
         Op::SetContent { id, content } => {
             let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
-            let at = c.extra_children.iter().position(|n| n.name == "content");
-            let old = at.map(|i| c.extra_children[i].text.clone());
-            match (at, content) {
-                (Some(i), Some(text)) => c.extra_children[i].text = text,
-                (Some(i), None) => {
-                    c.extra_children.remove(i);
-                }
-                (None, Some(text)) => {
-                    let mut n = crate::xml::Node::new("content");
-                    n.text = text;
-                    // EMF order for a note: bounds (written by the writer), features, content.
-                    let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
-                    c.extra_children.insert(pos, n);
-                }
-                (None, None) => {}
-            }
+            let old = put_content(c, content);
             Ok(Op::SetContent { id, content: old })
         }
         Op::SetPurpose { purpose } => {
@@ -466,65 +548,97 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             }
         }
         Op::InsertFolder { parent, index, folder } => {
+            // The parent is a folder, or the model for a top-level folder (model diff, 49).
             let id = folder.common.id.clone();
-            let Some(Spot::Folder(f)) = ix.spot_mut(model, &parent) else { return Err(not_found(&parent)) };
-            let at = index.unwrap_or(f.folders.len()).min(f.folders.len());
-            f.folders.insert(at, *folder);
-            ix.add_folder(&f.folders[at], &parent, at);
+            let list = match ix.spot_mut(model, &parent) {
+                Some(Spot::Folder(f)) => &mut f.folders,
+                Some(Spot::Model(m)) => &mut m.folders,
+                _ => return Err(not_found(&parent)),
+            };
+            let at = index.unwrap_or(list.len()).min(list.len());
+            list.insert(at, *folder);
+            ix.add_folder(&list[at], &parent, at);
             Ok(Op::RemoveFolder { id })
         }
         Op::RemoveFolder { id } => {
-            // Top-level folders (in the model, not in a folder) are never removed.
-            let Some((Kind::Folder, Spot::Folder(f), at)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
-            let folder = f.folders.remove(at);
+            // Commands never remove a top-level folder (`delete_folder` refuses); a model diff may.
+            let (parent, list, at) = match ix.slot_mut(model, &id) {
+                Some((Kind::Folder, Spot::Folder(f), at)) => (f.common.id.clone(), &mut f.folders, at),
+                Some((Kind::Folder, Spot::Model(m), at)) => (m.common.id.clone(), &mut m.folders, at),
+                _ => return Err(not_found(&id)),
+            };
+            let folder = list.remove(at);
             ix.remove_folder(&folder);
-            Ok(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder: Box::new(folder) })
-        }
-        Op::ReplaceModel { model: new } => {
-            let old = std::mem::replace(model, *new);
-            *ix = ModelIndex::build(model);
-            Ok(Op::ReplaceModel { model: Box::new(old) })
+            Ok(Op::InsertFolder { parent, index: Some(at), folder: Box::new(folder) })
         }
         Op::SetFeature { id, name, value } => {
             let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
-            let at = c.extra_children.iter().position(|n| n.name == "feature" && n.attr("name") == Some(name.as_str()));
-            let old = at.and_then(|i| c.extra_children[i].attr("value").map(str::to_string));
-            match (at, value) {
-                (Some(i), Some(v)) => {
-                    let n = &mut c.extra_children[i];
-                    if let Some(slot) = n.attrs.iter_mut().find(|(k, _)| k == "value") {
-                        slot.1 = v;
-                    } else {
-                        n.attrs.push(("value".into(), v));
-                    }
-                }
-                (Some(i), None) => {
-                    c.extra_children.remove(i);
-                }
-                (None, Some(v)) => {
-                    // Features keep their order (IFeatures.putString appends); the writer places them.
-                    let mut n = crate::xml::Node::new("feature");
-                    n.attrs = vec![("name".into(), name.clone()), ("value".into(), v)];
-                    let pos = c.extra_children.iter().rposition(|n| n.name == "feature").map_or(0, |i| i + 1);
-                    c.extra_children.insert(pos, n);
-                }
-                (None, None) => {}
-            }
+            let old = put_feature(c, &name, value);
             Ok(Op::SetFeature { id, name, value: old })
         }
         Op::SetAttr { id, key, value } => {
             let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
-            let at = c.extra_attrs.iter().position(|(k, _)| *k == key);
-            let old = match (at, value) {
-                (Some(i), Some(v)) => Some(std::mem::replace(&mut c.extra_attrs[i].1, v)),
-                (Some(i), None) => Some(c.extra_attrs.remove(i).1),
-                (None, Some(v)) => {
-                    c.extra_attrs.push((key.clone(), v));
-                    None
-                }
-                (None, None) => None,
-            };
+            let old = put_attr(c, &key, value);
             Ok(Op::SetAttr { id, key, value: old })
+        }
+        Op::MoveItem { id, folder, index } => {
+            let Some((kind, Spot::Folder(f), old_index)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
+            if !matches!(kind, Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other) || ix.kind(&folder) != Some(Kind::Folder) {
+                return Err(not_found(&folder));
+            }
+            let old_folder = f.common.id.clone();
+            let item = f.items.remove(old_index);
+            let Some(Spot::Folder(t)) = ix.spot_mut(model, &folder) else { unreachable!("folder checked above") };
+            let at = index.unwrap_or(t.items.len()).min(t.items.len());
+            t.items.insert(at, item);
+            ix.moved(&id, &folder, at);
+            Ok(Op::MoveItem { id, folder: old_folder, index: Some(old_index) })
+        }
+        Op::MoveFolder { id, parent, index } => {
+            let to_model = parent == model.common.id;
+            if ix.kind(&id) != Some(Kind::Folder) || !(to_model || ix.kind(&parent) == Some(Kind::Folder)) || ix.is_within(&parent, &id) {
+                return Err(not_found(&parent));
+            }
+            let (old_parent, folder, old_index) = match ix.slot_mut(model, &id) {
+                Some((_, Spot::Folder(f), at)) => (f.common.id.clone(), f.folders.remove(at), at),
+                Some((_, Spot::Model(m), at)) => (m.common.id.clone(), m.folders.remove(at), at),
+                _ => return Err(not_found(&id)),
+            };
+            let list = match ix.spot_mut(model, &parent) {
+                Some(Spot::Folder(f)) => &mut f.folders,
+                Some(Spot::Model(m)) => &mut m.folders,
+                _ => unreachable!("parent checked above"),
+            };
+            let at = index.unwrap_or(list.len()).min(list.len());
+            list.insert(at, folder);
+            ix.moved(&id, &parent, at);
+            Ok(Op::MoveFolder { id, parent: old_parent, index: Some(old_index) })
+        }
+        Op::SetTargetConnections { id, ids } => {
+            let list = target_list_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
+            let old = std::mem::replace(list, ids);
+            Ok(Op::SetTargetConnections { id, ids: old })
+        }
+        Op::SetAttrs { id, attrs } => {
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
+            let old = std::mem::replace(&mut c.extra_attrs, attrs);
+            Ok(Op::SetAttrs { id, attrs: old })
+        }
+        Op::SetExtraChildren { id, children } => {
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
+            let old = std::mem::replace(&mut c.extra_children, children);
+            Ok(Op::SetExtraChildren { id, children: old })
+        }
+        Op::SetImage { path, bytes } => {
+            let old = match bytes {
+                Some(b) => model.images.insert(path.clone(), b),
+                None => model.images.remove(&path),
+            };
+            Ok(Op::SetImage { path, bytes: old })
+        }
+        Op::SetModelVersion { version } => {
+            let old = std::mem::replace(&mut model.version, version);
+            Ok(Op::SetModelVersion { version: old })
         }
     }
 }
@@ -1155,15 +1269,18 @@ impl Editor {
         Ok(status)
     }
 
-    /// Replace the whole model as one undo step (imports, script runs); no step if nothing changed.
-    /// Images are not part of the XML, so a model read from XML (a script's result) has none: it
-    /// keeps the current model's images (backlog 44). Saving writes only the referenced ones.
+    /// Make the model equal to `model` in one undo step (imports, merges, script runs), committing
+    /// the ops of the difference (`diff`, backlog 49), so history and sync see what changed and
+    /// undo keeps no copy of the whole model. No step if nothing changed. Images are not part of
+    /// the XML, so a model read from XML (a script's result) has none: it keeps the current
+    /// model's images (backlog 44). Saving writes only the referenced ones.
     pub fn replace_with(&mut self, label: &str, mut model: Model) {
         for (path, bytes) in &self.model.images {
             model.images.entry(path.clone()).or_insert_with(|| bytes.clone());
         }
-        if model != self.model {
-            self.commit(label, vec![Op::ReplaceModel { model: Box::new(model) }]).expect("replacing the model cannot fail");
+        let ops = diff::diff_indexed(&self.model, self.index.clone(), &model);
+        if !ops.is_empty() {
+            self.commit(label, ops).expect("a diff applies to the model it was made from");
         }
     }
 
@@ -1363,12 +1480,10 @@ fn view_removal_ops(d: &Diagram, select_object: impl Fn(&DiagramObject) -> bool,
         }
     }
 
-    // Connections owned by surviving objects need their own op; the rest go with their owner.
-    let mut ops: Vec<Op> = connections
-        .iter()
-        .filter(|(c, owner)| dead.contains(c.common.id.as_str()) && !removed.contains(owner))
-        .map(|(c, _)| Op::RemoveConnection { id: c.common.id.clone() })
-        .collect();
+    // Every dead connection gets its own op, also one that would go with its owner: removing it
+    // takes its id out of its target's `targetConnections` (found by the model diff, 49).
+    let mut ops: Vec<Op> =
+        connections.iter().filter(|(c, _)| dead.contains(c.common.id.as_str())).map(|(c, _)| Op::RemoveConnection { id: c.common.id.clone() }).collect();
     ops.extend(tops.into_iter().map(|id| Op::RemoveObject { id: id.to_string() }));
     ops
 }

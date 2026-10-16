@@ -122,6 +122,6 @@ fn changes_name_the_touched_ids_for_listeners() {
     assert!(changes[1].touched.contains(&view) && changes[1].touched.len() == 2, "{:?}", changes[1].touched);
     // A delete with cascade names the views its figures were removed from (from the inverse ops).
     assert!(changes[6].touched.contains(&view), "{:?}", changes[6].touched);
-    // A whole-model replacement names nothing: everything may have changed.
-    assert_eq!((changes[7].kind, changes[7].touched.len()), (TxKind::Replace, 0));
+    // A script run commits its difference: here the model's name.
+    assert_eq!((changes[7].kind, changes[7].touched.clone()), (TxKind::Replace, vec![ed.model().common.id.clone()]));
 }

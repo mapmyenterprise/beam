@@ -16,7 +16,7 @@ export interface Change {
   version: number;
   /** The undo label ("Rename", "Import CSV", …); the file name when a model is opened. */
   label: string;
-  /** Ids the change touched; empty when everything may have changed (`open`, `replace`). */
+  /** Ids the change touched (also for imports and script runs, which commit their difference); empty for `open`. */
   touched: string[];
 }
 

@@ -67,6 +67,31 @@ pub struct ModelIndex {
     types: HashSet<Arc<str>>,
 }
 
+impl Clone for Entry {
+    fn clone(&self) -> Self {
+        Entry {
+            kind: self.kind,
+            parent: self.parent.clone(),
+            at: AtomicUsize::new(self.at.load(Relaxed)),
+            concept: self.concept.clone(),
+            ends: self.ends.clone(),
+        }
+    }
+}
+
+impl Clone for ModelIndex {
+    /// Shares the id strings; much cheaper than building an index again.
+    fn clone(&self) -> Self {
+        ModelIndex {
+            entries: self.entries.clone(),
+            outgoing: self.outgoing.clone(),
+            incoming: self.incoming.clone(),
+            shown_by: self.shown_by.clone(),
+            types: self.types.clone(),
+        }
+    }
+}
+
 /// Positions from the model down to an object: folder path, item, diagram object path, connection.
 /// Routes sort in a fixed order that keeps every container before its contents.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -507,6 +532,11 @@ impl<'a> Indexed<'a> {
     /// Position-based sort key: containers before their contents, siblings in list order.
     pub(crate) fn route(&self, id: &str) -> Option<Route> {
         self.find(id).map(|f| f.route)
+    }
+
+    /// Position of `id` in its container's list.
+    pub(crate) fn position(&self, id: &str) -> Option<usize> {
+        self.route(id)?.split().map(|(_, at)| at)
     }
 
     /// The container's id: folder, diagram, diagram object, or the model for a top-level folder.

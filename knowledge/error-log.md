@@ -1477,3 +1477,25 @@
   the small fixtures.
 - **Linked to:** docs/backlog/E07-platform-foundation.md (54, 91) ✔, docs/requirements/non-functional.md PERF-3/4 ✔
 - **Tags:** #performance #ui #layout #benchmark
+
+### 2026-10-16 — Deleting a figure left stale ids in `targetConnections` (found by the model diff)
+- **Context:** `crates/archimate-core/src/edit.rs` `view_removal_ops`; found by `tests/transaction_log.rs` once script
+  runs were committed as a diff (backlog 49)
+- **Symptom:** after a delete with cascade, a script run that changed only the model's name also changed a figure's
+  `targetConnections`.
+- **Cause:** connections owned by a removed figure went with it (`RemoveObject` removes the subtree) without their own
+  `RemoveConnection`, so their ids stayed in the `targetConnections` of the figures they pointed to. The file never
+  showed it: the writer lists only connections that exist. A round trip through XML cleaned it, which the diff then
+  reported as a change.
+- **Fix / rule:** every dead connection gets its own `RemoveConnection` before the figures go. State that the writer
+  hides is still state: the diff test (`patch(a, diff(a, b)) == b` on whole models) catches it.
+- **Linked to:** docs/backlog/E07-platform-foundation.md (49) ✔
+- **Tags:** #model #connections #diff
+
+### 2026-10-16 — `git checkout -- <file>` to undo debug lines threw away the story's uncommitted work
+- **Context:** timing the model diff: temporary `eprintln!` lines in `edit.rs`, removed with `git checkout -- edit.rs`
+- **Symptom:** `edit.rs` went back to the last commit, losing the new ops, the diff hookup and a fix made since.
+- **Fix / rule:** before adding throw-away lines, copy the file (`cp file /tmp/…`) and restore from that copy, as done
+  for `diff.rs` in the same step; never use `git checkout -- <file>` on a file with uncommitted work. The work was
+  re-applied from the step scripts kept in the scratchpad and checked with the full test suite.
+- **Tags:** #tooling #git
