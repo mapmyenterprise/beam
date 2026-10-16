@@ -46,7 +46,7 @@ backlog as epics and stories. **Not to implement them.** Results:
   research reports with sources (`research-2026-10-16-*.md`).
 - `docs/BACKLOG.md` + `docs/backlog/E01…E12`: 12 epics; old items 1–43 kept their numbers; new
   stories 44–90. `docs/requirements/non-functional.md`: testable quality requirements with status.
-- `docs/DECISIONS.md`: the backlog organisation (decided) and D1–D8 under "Proposed".
+- `docs/DECISIONS.md`: the backlog organisation and D1–D8 (accepted by the user the same day).
 - Found: **bug 44** (a script run that changes a model drops its archive images; Save then writes
   the file without them) and **G2** (no index: 25,000 relationships took 500 s to create; `Rules::new`
   rebuilds a full index per command). Both are first in "Next up".
@@ -143,7 +143,7 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 ## Waiting for the user
 
-The list is in `docs/BACKLOG.md` ("Waiting for the user"): decisions D1–D8, Property Workbench
+The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session, Property Workbench
 feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
 table export defaults, merge/push/public repo/tag `v0.1.0`.
 

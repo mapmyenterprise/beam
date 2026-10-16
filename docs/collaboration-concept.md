@@ -4,7 +4,7 @@ Status: proposal, 2026-10-14. Nothing here is implemented yet.
 
 **Update 2026-10-16.** Re-checked in the architecture review (`docs/architecture/review-2026-10-16.md`,
 research `docs/architecture/research-2026-10-16-collaboration-api-ops.md` §A): the server-authoritative
-op log stays the recommendation (decision D5, waiting for the user). The phases are now backlog
+op log stays the approach (decision D5, confirmed by the user on 2026-10-16). The phases are now backlog
 stories: P0 = 46 (epic E7), P1–P8 = 19.1–19.8 (epic E8). The user now **wants git-like branches and
 releases** (epic E9), so the remark in §2 "do not build our own git-style branching before we know
 it's needed" is superseded: branches, releases and three-way merge are planned on the same

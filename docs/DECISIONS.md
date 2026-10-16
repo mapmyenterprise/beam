@@ -28,22 +28,23 @@ Details live in the linked documents.
 
 ## 2026-10-16
 
+The user accepted the recommendations of the architecture review on 2026-10-16 ("wir folgen der
+Empfehlung"; `docs/architecture/review-2026-10-16.md` §8). D4 still starts with a short design
+session on the real use case before anything is built.
+
 | Topic | Decision | Reason / consequences |
 |---|---|---|
 | Backlog organisation (2026-10-16) | The backlog is organised as **epics and stories** inside the repository: `docs/BACKLOG.md` (rules, epic list, next up, index of all stories) and one file per epic in `docs/backlog/`; each story is typed functional (`F`), non-functional (`NF`) or `Bug`, with priority and status; old item numbers 1–43 stay as story numbers. Quality requirements are a separate catalogue, `docs/requirements/non-functional.md`, with testable statements and their status | Requested by the user (epics and stories inside the project for now, set up properly elsewhere later). Plain Markdown moves easily to GitHub Issues/Projects once the repository is public (one issue per open story) |
+| Order of work (D1, 2026-10-16) | A foundation phase first (backlog epic E7 plus CI: stories 44, 45, 80, 77, 78, 46, 47, 48, 49, 51), then features again | Every coming goal (collaboration, versioning, API, MCP, queries) needs commands as data, a transaction log, indexes and diff; measured: 25,000 relationships took 500 s to create |
+| Graph database and query language (D2, 2026-10-16) | No graph database as storage; an openCypher / ISO GQL **pattern subset** implemented in the core on the in-memory model; SQL as an optional module over `tables.rs`; export to graph databases for those who want one | One source of truth with Archi's rules; milliseconds at 50k objects; Kùzu archived, the alternatives are C++, BSL, dormant or RDF (research report §A, §B) |
+| Versioning (D3, 2026-10-16) | Built into Beam on the transaction log: history per object, releases (immutable), branches, three-way merge with conflict review and a rule check after every merge; coArchi2 git repositories as the exchange format | Releases and branches need Archi's rules and lossless XML; coArchi2 stores Archi's own file in git, so both worlds can share history (research report §C) |
+| Versioning per folder (D4, 2026-10-16) | As **branches limited to folders** (a scope per branch in one model), not folders with their own history; first a short design session on the real use case | Relationships and views cross folders, so independent folder histories would leave dangling references at every merge; Ardoq and Sparx EA scope the branch or baseline the same way |
+| Collaboration (D5, 2026-10-16) | Confirm the server-authoritative op log of 2026-10-14 | Re-checked on 2026-10-16: CRDTs matured but still cannot enforce Archi's rules or cascades; Zero, Linear and Figma use the same pattern |
+| API and MCP (D6, 2026-10-16) | REST + OpenAPI 3.1 and MCP on one command layer; **MCP first as a local program** (`beam-mcp`, official Rust SDK) on `.archimate` files, before the server | Same validation for every client; language models can work on models early without a server |
+| Server stack (D7, 2026-10-16) | Rust (axum) with SQLite and Litestream in one distroless container behind Caddy; PostgreSQL only if several instances are ever needed | Matches "self-hosted Docker, 2–5 editors" (2026-10-14); one file to back up; RPO ≤ 1 min |
+| Where the backlog lives later (D8, 2026-10-16) | In the repository until it is public, then GitHub Issues/Projects | Keeps planning next to the code now; issues are where contributors look |
 
-## Proposed, waiting for the user (2026-10-16)
+## Proposed, waiting for the user
 
-From the architecture review (`docs/architecture/review-2026-10-16.md` §8). Move a row up into a dated
-section when the user decides it.
-
-| # | Topic | Proposal | Reason |
-|---|---|---|---|
-| D1 | Order of work | A foundation phase first (backlog epic E7 plus CI: stories 44, 45, 80, 77, 78, 46, 47, 48, 49, 51), then features again | Every coming goal (collaboration, versioning, API, MCP, queries) needs commands as data, a transaction log, indexes and diff; measured: 25,000 relationships took 500 s to create |
-| D2 | Graph database and query language | No graph database as storage; an openCypher / ISO GQL **pattern subset** implemented in the core on the in-memory model; SQL as an optional module over `tables.rs`; export to graph databases for those who want one | One source of truth with Archi's rules; milliseconds at 50k objects; Kùzu archived, the alternatives are C++, BSL, dormant or RDF (research report §A, §B) |
-| D3 | Versioning | Built into Beam on the transaction log: history per object, releases (immutable), branches, three-way merge with conflict review and a rule check after every merge; coArchi2 git repositories as the exchange format | Releases and branches need Archi's rules and lossless XML; coArchi2 stores Archi's own file in git, so both worlds can share history (research report §C) |
-| D4 | Versioning per folder | As **branches limited to folders** (a scope per branch in one model), not folders with their own history; first a short design session on the real use case | Relationships and views cross folders, so independent folder histories would leave dangling references at every merge; Ardoq and Sparx EA scope the branch or baseline the same way |
-| D5 | Collaboration | Confirm the server-authoritative op log of 2026-10-14 | Re-checked on 2026-10-16: CRDTs matured but still cannot enforce Archi's rules or cascades; Zero, Linear and Figma use the same pattern |
-| D6 | API and MCP | REST + OpenAPI 3.1 and MCP on one command layer; **MCP first as a local program** (`beam-mcp`, official Rust SDK) on `.archimate` files, before the server | Same validation for every client; language models can work on models early without a server |
-| D7 | Server stack | Rust (axum) with SQLite and Litestream in one distroless container behind Caddy; PostgreSQL only if several instances are ever needed | Matches "self-hosted Docker, 2–5 editors" (2026-10-14); one file to back up; RPO ≤ 1 min |
-| D8 | Where the backlog lives later | In the repository until it is public, then GitHub Issues/Projects | Keeps planning next to the code now; issues are where contributors look |
+Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
+None open (D1–D8 of the architecture review were decided on 2026-10-16).

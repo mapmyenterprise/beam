@@ -47,7 +47,7 @@ label or milestone, the fields below as labels).
 ## Next up
 
 Phase A of the roadmap (review §7): the foundation, before the next big features (decision D1,
-waiting for the user).
+accepted 2026-10-16).
 
 1. **44** Bug: script runs drop archive images (data loss)
 2. **45** Model index, with **80** the benchmark generator to measure it
@@ -63,7 +63,7 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 
 ## Waiting for the user
 
-- The big decisions **D1–D8** of the review (§8), also listed in `docs/DECISIONS.md` under "Proposed".
+- **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
   **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
