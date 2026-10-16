@@ -59,7 +59,8 @@ impl Editor {
     /// ignored, connections between copied objects come along automatically).
     pub fn copy(&self, ids: &[String]) -> Result<Clip, EditError> {
         let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let first = ids.iter().find_map(|id| crate::arm::find_object(&self.model, id)).ok_or(EditError::Empty)?;
+        let at = self.indexed();
+        let first = ids.iter().find_map(|id| at.object(id)).ok_or(EditError::Empty)?;
         let d = first.0;
 
         // Top-level selected objects in document (z-) order, each with its absolute position.
@@ -106,7 +107,7 @@ impl Editor {
         wanted.extend(connections.iter().filter_map(|c| c.archimate_relationship.clone()));
         let concepts: Vec<Item> = wanted
             .iter()
-            .filter_map(|id| self.model.all_folders().into_iter().flat_map(|f| f.items.iter()).find(|i| item_id(i) == Some(id)).cloned())
+            .filter_map(|id| at.item(id).cloned())
             .collect();
         let profile_ids: HashSet<String> = concepts
             .iter()
@@ -130,10 +131,10 @@ impl Editor {
             return Err(EditError::Empty);
         }
         let same_model = clip.model == self.model.common.id;
-        let concept_ids: HashSet<String> = clip.concepts.iter().filter_map(|i| item_id(i).map(str::to_string)).collect();
+        let concept_ids: HashSet<String> = clip.concepts.iter().filter_map(|i| i.id().map(str::to_string)).collect();
 
         // `needsNewArchimateConcepts`: another model, a deleted concept, or one already on the view.
-        let exists = |id: &str| self.model.element(id).is_some() || self.model.relationships().any(|r| r.common.id == id);
+        let exists = |id: &str| self.indexed().is_concept(id);
         let mut on_view = false;
         walk_objects(&target.children, &mut |o| {
             on_view |= o.archimate_element.as_ref().is_some_and(|e| concept_ids.contains(e))
@@ -195,7 +196,7 @@ impl Editor {
                 if concept_map.contains_key(&id) {
                     continue;
                 }
-                let Some(Item::Element(e)) = clip.concepts.iter().find(|i| item_id(i) == Some(id.as_str())) else { continue };
+                let Some(Item::Element(e)) = clip.concepts.iter().find(|i| i.id() == Some(id.as_str())) else { continue };
                 let mut e = e.clone();
                 let new_id = self.ids.next_id();
                 concept_map.insert(id.clone(), new_id.clone());
@@ -224,7 +225,7 @@ impl Editor {
                 if concept_map.contains_key(rid) {
                     continue;
                 }
-                let Some(Item::Relationship(r)) = clip.concepts.iter().find(|i| item_id(i) == Some(rid.as_str())) else { continue };
+                let Some(Item::Relationship(r)) = clip.concepts.iter().find(|i| i.id() == Some(rid.as_str())) else { continue };
                 let (Some(s), Some(t)) = (concept_of_object.get(&c.source), concept_of_object.get(&c.target)) else { continue };
                 let mut r = r.clone();
                 let new_id = self.ids.next_id();

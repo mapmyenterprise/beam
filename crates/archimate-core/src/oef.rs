@@ -1732,18 +1732,18 @@ impl Importer<'_> {
 
     fn build_item(&self, key: Key) -> Item {
         match key {
-            Key::El(i) => Item::Element(self.elements[i].clone()),
+            Key::El(i) => Item::Element(Box::new(self.elements[i].clone())),
             Key::Rel(i) => {
                 let mut r = self.rels[i].clone();
                 r.source = self.concept_id(self.rel_ends[i].0);
                 r.target = self.concept_id(self.rel_ends[i].1);
-                Item::Relationship(r)
+                Item::Relationship(Box::new(r))
             }
             Key::Diag(i) => {
                 let (d, top) = &self.views[i];
                 let mut d = d.clone();
                 d.children = top.iter().map(|&n| self.build_object(n)).collect();
-                Item::Diagram(d)
+                Item::Diagram(Box::new(d))
             }
         }
     }

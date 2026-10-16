@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use crate::arm;
 use crate::catalog::{self, FOLDER_RELATIONS};
+use crate::index::{Indexed, Kind, ModelIndex, Spot};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
 
@@ -104,58 +105,9 @@ pub enum Op {
 }
 
 // ───────────────────────── model navigation (mutable) ─────────────────────────
-
-fn item_id(item: &Item) -> Option<&str> {
-    match item {
-        Item::Element(e) => Some(&e.common.id),
-        Item::Relationship(r) => Some(&r.common.id),
-        Item::Diagram(d) => Some(&d.common.id),
-        Item::Other(n) => n.attr("id"),
-    }
-}
-
-fn folders_mut<'a>(folders: &'a mut [Folder], f: &mut dyn FnMut(&mut Folder) -> bool) -> bool {
-    for folder in folders {
-        if f(folder) || folders_mut(&mut folder.folders, f) {
-            return true;
-        }
-    }
-    false
-}
-
-fn diagrams_mut(model: &mut Model, f: &mut dyn FnMut(&mut Diagram) -> bool) -> bool {
-    folders_mut(&mut model.folders, &mut |folder| {
-        folder.items.iter_mut().any(|i| match i {
-            Item::Diagram(d) => f(d),
-            _ => false,
-        })
-    })
-}
-
-/// Visit every child list in a subtree; `f(parent_id, children)` returns true to stop.
-fn child_lists_mut(
-    parent: &str,
-    children: &mut Vec<DiagramObject>,
-    f: &mut dyn FnMut(&str, &mut Vec<DiagramObject>) -> bool,
-) -> bool {
-    if f(parent, children) {
-        return true;
-    }
-    for c in children.iter_mut() {
-        let id = c.common.id.clone();
-        if child_lists_mut(&id, &mut c.children, f) {
-            return true;
-        }
-    }
-    false
-}
-
-fn all_child_lists_mut(model: &mut Model, f: &mut dyn FnMut(&str, &mut Vec<DiagramObject>) -> bool) -> bool {
-    diagrams_mut(model, &mut |d| {
-        let id = d.common.id.clone();
-        child_lists_mut(&id, &mut d.children, f)
-    })
-}
+//
+// Every op finds its target through the editor's id index (`crate::index`), never by walking the
+// folders and views, and keeps the index up to date.
 
 fn find_object_mut<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut DiagramObject> {
     for o in list.iter_mut() {
@@ -171,127 +123,52 @@ fn find_object_mut<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mu
 
 /// The figure whose `sourceConnections` hold connections starting at `id`: the figure itself, or
 /// for a connection the figure that owns it.
-fn connection_owner(model: &Model, id: &str) -> Option<String> {
-    if crate::arm::find_object(model, id).is_some() {
-        return Some(id.to_string());
+fn connection_owner(at: Indexed, id: &str) -> Option<String> {
+    match at.kind(id)? {
+        Kind::Object => Some(id.to_string()),
+        Kind::Connection => at.parent(id).map(str::to_string),
+        _ => None,
     }
-    let mut owner = None;
-    for d in model.diagrams() {
-        walk_objects(&d.children, &mut |o| {
-            if owner.is_none() && o.source_connections.iter().any(|c| c.common.id == id) {
-                owner = Some(o.common.id.clone());
-            }
-        });
-    }
-    owner
 }
 
-fn object_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut DiagramObject> {
-    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut DiagramObject> {
-        for f in folders.iter_mut() {
-            for item in f.items.iter_mut() {
-                if let Item::Diagram(d) = item {
-                    if let Some(o) = find_object_mut(&mut d.children, id) {
-                        return Some(o);
-                    }
-                }
-            }
-            if let Some(o) = in_folders(&mut f.folders, id) {
-                return Some(o);
-            }
-        }
-        None
+fn object_mut<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<&'m mut DiagramObject> {
+    match ix.spot_mut(model, id)? {
+        Spot::Object(o) => Some(o),
+        _ => None,
     }
-    in_folders(&mut model.folders, id)
+}
+
+/// Child list of a view or a diagram object.
+fn children_mut<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<&'m mut Vec<DiagramObject>> {
+    match ix.spot_mut(model, id)? {
+        Spot::Item(Item::Diagram(d)) => Some(&mut d.children),
+        Spot::Object(o) => Some(&mut o.children),
+        _ => None,
+    }
 }
 
 /// `targetConnections` list of a diagram object or connection.
-fn target_list_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut Vec<String>> {
-    fn in_objects<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut Vec<String>> {
-        for o in list.iter_mut() {
-            if o.common.id == id {
-                return Some(&mut o.target_connections);
-            }
-            if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
-                return Some(&mut c.target_connections);
-            }
-            if let Some(found) = in_objects(&mut o.children, id) {
-                return Some(found);
-            }
-        }
-        None
+fn target_list_mut<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<&'m mut Vec<String>> {
+    match ix.spot_mut(model, id)? {
+        Spot::Object(o) => Some(&mut o.target_connections),
+        Spot::Connection(c) => Some(&mut c.target_connections),
+        _ => None,
     }
-    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut Vec<String>> {
-        for f in folders.iter_mut() {
-            for item in f.items.iter_mut() {
-                if let Item::Diagram(d) = item {
-                    if let Some(found) = in_objects(&mut d.children, id) {
-                        return Some(found);
-                    }
-                }
-            }
-            if let Some(found) = in_folders(&mut f.folders, id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-    in_folders(&mut model.folders, id)
 }
 
 /// Shared fields (name, documentation, properties) of any object with an id: the model, a
 /// folder, a concept, a view, a diagram object or a connection.
-fn common_mut<'a>(model: &'a mut Model, id: &str) -> Option<&'a mut Common> {
-    fn in_objects<'a>(list: &'a mut [DiagramObject], id: &str) -> Option<&'a mut Common> {
-        for o in list.iter_mut() {
-            if o.common.id == id {
-                return Some(&mut o.common);
-            }
-            if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
-                return Some(&mut c.common);
-            }
-            if let Some(found) = in_objects(&mut o.children, id) {
-                return Some(found);
-            }
-        }
-        None
+fn common_mut<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<&'m mut Common> {
+    match ix.spot_mut(model, id)? {
+        Spot::Model(m) => Some(&mut m.common),
+        Spot::Folder(f) => Some(&mut f.common),
+        Spot::Item(Item::Element(e)) => Some(&mut e.common),
+        Spot::Item(Item::Relationship(r)) => Some(&mut r.common),
+        Spot::Item(Item::Diagram(d)) => Some(&mut d.common),
+        Spot::Item(Item::Other(_)) => None,
+        Spot::Object(o) => Some(&mut o.common),
+        Spot::Connection(c) => Some(&mut c.common),
     }
-    fn in_objects_ref(list: &[DiagramObject], id: &str) -> bool {
-        list.iter().any(|o| o.common.id == id || o.source_connections.iter().any(|c| c.common.id == id) || in_objects_ref(&o.children, id))
-    }
-    fn in_folders<'a>(folders: &'a mut [Folder], id: &str) -> Option<&'a mut Common> {
-        for f in folders.iter_mut() {
-            if f.common.id == id {
-                return Some(&mut f.common);
-            }
-            // Find the item first, then borrow it mutably (a conditional return of a borrow
-            // inside the loop does not pass the borrow checker).
-            let holds = |i: &Item| match i {
-                Item::Element(e) => e.common.id == id,
-                Item::Relationship(r) => r.common.id == id,
-                Item::Diagram(d) => d.common.id == id || in_objects_ref(&d.children, id),
-                Item::Other(_) => false,
-            };
-            if let Some(at) = f.items.iter().position(holds) {
-                return match &mut f.items[at] {
-                    Item::Element(e) => Some(&mut e.common),
-                    Item::Relationship(r) => Some(&mut r.common),
-                    Item::Diagram(d) => {
-                        if d.common.id == id { Some(&mut d.common) } else { in_objects(&mut d.children, id) }
-                    }
-                    Item::Other(_) => None,
-                };
-            }
-            if let Some(found) = in_folders(&mut f.folders, id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-    if model.common.id == id {
-        return Some(&mut model.common);
-    }
-    in_folders(&mut model.folders, id)
 }
 
 /// EMF does not serialize a String feature equal to its default `""` (metamodel.md §1), so an
@@ -300,83 +177,74 @@ fn non_empty(s: &str) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-fn take_object(model: &mut Model, id: &str) -> Option<(String, usize, DiagramObject)> {
-    let mut taken = None;
-    all_child_lists_mut(model, &mut |pid, list| match list.iter().position(|o| o.common.id == id) {
-        Some(at) => {
-            taken = Some((pid.to_string(), at, list.remove(at)));
-            true
-        }
-        None => false,
-    });
-    taken
+/// The diagram or diagram object holding object `id`, its child list and `id`'s position there.
+fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(String, &'m mut Vec<DiagramObject>, usize)> {
+    match ix.slot_mut(model, id)? {
+        (Kind::Object, Spot::Item(Item::Diagram(d)), at) => Some((d.common.id.clone(), &mut d.children, at)),
+        (Kind::Object, Spot::Object(o), at) => Some((o.common.id.clone(), &mut o.children, at)),
+        _ => None,
+    }
 }
 
-fn put_object(model: &mut Model, parent: &str, index: Option<usize>, object: DiagramObject) -> Result<(), DiagramObject> {
-    let mut slot = Some(object);
-    all_child_lists_mut(model, &mut |pid, list| {
-        if pid != parent {
-            return false;
-        }
-        let at = index.unwrap_or(list.len()).min(list.len());
-        list.insert(at, slot.take().unwrap());
-        true
-    });
-    slot.map_or(Ok(()), Err)
-}
-
-fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
+fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
+    let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
     match op {
         Op::InsertItem { folder, index, item } => {
-            let id = item_id(&item).unwrap_or_default().to_string();
-            let mut slot = Some(item);
-            let ok = folders_mut(&mut model.folders, &mut |f| {
-                if f.common.id != folder {
-                    return false;
-                }
-                let at = index.unwrap_or(f.items.len()).min(f.items.len());
-                f.items.insert(at, slot.take().unwrap());
-                true
-            });
-            ok.then_some(Op::RemoveItem { id }).ok_or(EditError::NotFound { id: folder })
+            let id = item.id().unwrap_or_default().to_string();
+            let Some(Spot::Folder(f)) = ix.spot_mut(model, &folder) else { return Err(not_found(&folder)) };
+            let at = index.unwrap_or(f.items.len()).min(f.items.len());
+            f.items.insert(at, item);
+            ix.add_item(&f.items[at], &folder, at);
+            Ok(Op::RemoveItem { id })
         }
         Op::RemoveItem { id } => {
-            let mut inverse = None;
-            folders_mut(&mut model.folders, &mut |f| match f.items.iter().position(|i| item_id(i) == Some(&id)) {
-                Some(at) => {
-                    let item = f.items.remove(at);
-                    inverse = Some(Op::InsertItem { folder: f.common.id.clone(), index: Some(at), item });
-                    true
-                }
-                None => false,
-            });
-            inverse.ok_or(EditError::NotFound { id })
+            let Some((kind, Spot::Folder(f), at)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
+            if !matches!(kind, Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other) {
+                return Err(not_found(&id));
+            }
+            let item = f.items.remove(at);
+            let folder = f.common.id.clone();
+            ix.remove_item(&item);
+            Ok(Op::InsertItem { folder, index: Some(at), item })
         }
         Op::InsertObject { parent, index, object } => {
             let id = object.common.id.clone();
-            put_object(model, &parent, index, object).map_err(|_| EditError::NotFound { id: parent })?;
+            let list = children_mut(model, ix, &parent).ok_or_else(|| not_found(&parent))?;
+            let at = index.unwrap_or(list.len()).min(list.len());
+            list.insert(at, object);
+            ix.add_object(&list[at], &parent, at);
             Ok(Op::RemoveObject { id })
         }
         Op::RemoveObject { id } => {
-            let (parent, at, object) = take_object(model, &id).ok_or(EditError::NotFound { id })?;
+            let (parent, list, at) = object_slot(model, ix, &id).ok_or_else(|| not_found(&id))?;
+            let object = list.remove(at);
+            ix.remove_object(&object);
             Ok(Op::InsertObject { parent, index: Some(at), object })
         }
         Op::MoveObject { id, parent, index } => {
-            let (old_parent, old_index, object) = take_object(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-            // Fails if `parent` is gone or inside the moved subtree; then put the object back.
-            if let Err(object) = put_object(model, &parent, index, object) {
-                put_object(model, &old_parent, Some(old_index), object).expect("old parent still exists");
-                return Err(EditError::NotFound { id: parent });
+            // The new parent must be a view or diagram object outside the moved subtree.
+            if !matches!(ix.kind(&parent), Some(Kind::Diagram | Kind::Object)) || ix.is_within(&parent, &id) {
+                return Err(not_found(&parent));
             }
+            let (old_parent, list, old_index) = object_slot(model, ix, &id).ok_or_else(|| not_found(&id))?;
+            let object = list.remove(old_index);
+            let Some(list) = children_mut(model, ix, &parent) else {
+                children_mut(model, ix, &old_parent).expect("old parent still exists").insert(old_index, object);
+                return Err(not_found(&parent));
+            };
+            let at = index.unwrap_or(list.len()).min(list.len());
+            list.insert(at, object);
+            ix.moved(&id, &parent, at);
             Ok(Op::MoveObject { id, parent: old_parent, index: Some(old_index) })
         }
         Op::InsertConnection { owner, index, target_index, connection } => {
             let (id, target) = (connection.common.id.clone(), connection.target.clone());
-            let o = object_mut(model, &owner).ok_or(EditError::NotFound { id: owner })?;
+            let o = object_mut(model, ix, &owner).ok_or_else(|| not_found(&owner))?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
             o.source_connections.insert(at, connection);
+            ix.add_connection(&o.source_connections[at], &owner, at);
             // A dangling target has no list; the writer only lists connections that exist anyway.
-            if let Some(list) = target_list_mut(model, &target) {
+            if let Some(list) = target_list_mut(model, ix, &target) {
                 if !list.contains(&id) {
                     list.insert(target_index.unwrap_or(list.len()).min(list.len()), id.clone());
                 }
@@ -384,18 +252,11 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             Ok(Op::RemoveConnection { id })
         }
         Op::RemoveConnection { id } => {
-            let mut removed = None;
-            all_child_lists_mut(model, &mut |_, list| {
-                for o in list.iter_mut() {
-                    if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
-                        removed = Some((o.common.id.clone(), at, o.source_connections.remove(at)));
-                        return true;
-                    }
-                }
-                false
-            });
-            let (owner, index, connection) = removed.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-            let target_index = target_list_mut(model, &connection.target).and_then(|list| {
+            let Some((Kind::Connection, Spot::Object(o), index)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
+            let owner = o.common.id.clone();
+            let connection = o.source_connections.remove(index);
+            ix.remove_connection(&connection);
+            let target_index = target_list_mut(model, ix, &connection.target).and_then(|list| {
                 let at = list.iter().position(|c| *c == id)?;
                 list.remove(at);
                 Some(at)
@@ -403,42 +264,32 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             Ok(Op::InsertConnection { owner, index: Some(index), target_index, connection })
         }
         Op::SetBounds { id, bounds } => {
-            let o = object_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let o = object_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let old = std::mem::replace(&mut o.bounds, bounds);
             Ok(Op::SetBounds { id, bounds: old })
         }
         Op::SetName { id, name } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let old = std::mem::replace(&mut c.name, name);
             Ok(Op::SetName { id, name: old })
         }
         Op::SetDocumentation { id, documentation } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let old = std::mem::replace(&mut c.documentation, documentation);
             Ok(Op::SetDocumentation { id, documentation: old })
         }
         Op::SetProperties { id, properties } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let old = std::mem::replace(&mut c.properties, properties);
             Ok(Op::SetProperties { id, properties: old })
         }
         Op::SetViewpoint { id, viewpoint } => {
-            let mut old = None;
-            let found = diagrams_mut(model, &mut |d| {
-                if d.common.id == id {
-                    old = std::mem::replace(&mut d.viewpoint, viewpoint.clone());
-                    true
-                } else {
-                    false
-                }
-            });
-            if !found {
-                return Err(EditError::NotFound { id });
-            }
+            let Some(Spot::Item(Item::Diagram(d))) = ix.spot_mut(model, &id) else { return Err(not_found(&id)) };
+            let old = std::mem::replace(&mut d.viewpoint, viewpoint);
             Ok(Op::SetViewpoint { id, viewpoint: old })
         }
         Op::SetContent { id, content } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let at = c.extra_children.iter().position(|n| n.name == "content");
             let old = at.map(|i| c.extra_children[i].text.clone());
             match (at, content) {
@@ -462,17 +313,8 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             Ok(Op::SetPurpose { purpose: old })
         }
         Op::SetBendpoints { id, bendpoints } => {
-            let mut old = None;
-            all_child_lists_mut(model, &mut |_, list| {
-                for o in list.iter_mut() {
-                    if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
-                        old = Some(std::mem::replace(&mut c.bendpoints, bendpoints.clone()));
-                        return true;
-                    }
-                }
-                false
-            });
-            let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let Some(Spot::Connection(c)) = ix.spot_mut(model, &id) else { return Err(not_found(&id)) };
+            let old = std::mem::replace(&mut c.bendpoints, bendpoints);
             Ok(Op::SetBendpoints { id, bendpoints: old })
         }
         Op::InsertProfile { index, profile } => {
@@ -484,74 +326,53 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
         }
         Op::RemoveProfile { id } => {
             let children = &mut model.common.extra_children;
-            let at = children.iter().position(|n| n.name == "profile" && n.attr("id") == Some(id.as_str())).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let at = children.iter().position(|n| n.name == "profile" && n.attr("id") == Some(id.as_str())).ok_or_else(|| not_found(&id))?;
             let profile = children.remove(at);
             Ok(Op::InsertProfile { index: Some(at), profile })
         }
         Op::SetEnds { id, source, target } => {
-            let mut old = None;
-            folders_mut(&mut model.folders, &mut |f| {
-                for item in f.items.iter_mut() {
-                    if let Item::Relationship(r) = item {
-                        if r.common.id == id {
-                            old = Some((std::mem::replace(&mut r.source, source.clone()), std::mem::replace(&mut r.target, target.clone())));
-                            return true;
-                        }
-                    }
-                }
-                false
-            });
-            let (source, target) = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-            Ok(Op::SetEnds { id, source, target })
+            let Some(Spot::Item(Item::Relationship(r))) = ix.spot_mut(model, &id) else { return Err(not_found(&id)) };
+            let old_source = std::mem::replace(&mut r.source, source.clone());
+            let old_target = std::mem::replace(&mut r.target, target.clone());
+            ix.set_ends(&id, &source, &target);
+            Ok(Op::SetEnds { id, source: old_source, target: old_target })
         }
         Op::MoveConnectionEnd { id, source_end, object, index } => {
             if source_end {
                 // The new source is a figure or a connection; either way the connection goes into the
                 // list of the figure that owns it (connections from connections are kept flat, see io.rs).
-                let new_owner = connection_owner(model, &object).ok_or_else(|| EditError::NotFound { id: object.clone() })?;
+                let new_owner = connection_owner(Indexed { model: &*model, index: &*ix }, &object).ok_or_else(|| not_found(&object))?;
+                let Some((Kind::Connection, Spot::Object(o), old_at)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
                 // Take the connection, and the connections starting on it, out of its owner's list.
-                let mut taken = None;
-                all_child_lists_mut(model, &mut |_, list| {
-                    for o in list.iter_mut() {
-                        if let Some(at) = o.source_connections.iter().position(|c| c.common.id == id) {
-                            let mut subtree: HashSet<String> = HashSet::from([id.clone()]);
-                            while let Some(c) = o.source_connections.iter().find(|c| !subtree.contains(&c.common.id) && subtree.contains(&c.source)) {
-                                subtree.insert(c.common.id.clone());
-                            }
-                            let main = o.source_connections.remove(at);
-                            let (nested, rest): (Vec<Connection>, Vec<Connection>) =
-                                std::mem::take(&mut o.source_connections).into_iter().partition(|c| subtree.contains(&c.common.id));
-                            o.source_connections = rest;
-                            taken = Some((o.common.id.clone(), at, main, nested));
-                            return true;
-                        }
-                    }
-                    false
-                });
-                let (_, old_at, mut c, nested) = taken.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+                let mut subtree: HashSet<String> = HashSet::from([id.clone()]);
+                while let Some(c) = o.source_connections.iter().find(|c| !subtree.contains(&c.common.id) && subtree.contains(&c.source)) {
+                    subtree.insert(c.common.id.clone());
+                }
+                let mut c = o.source_connections.remove(old_at);
+                let (nested, rest): (Vec<Connection>, Vec<Connection>) =
+                    std::mem::take(&mut o.source_connections).into_iter().partition(|c| subtree.contains(&c.common.id));
+                o.source_connections = rest;
                 let old_source = std::mem::replace(&mut c.source, object.clone());
-                let o = object_mut(model, &new_owner).ok_or_else(|| EditError::NotFound { id: new_owner.clone() })?;
+                let moved: Vec<String> = std::iter::once(&c).chain(&nested).map(|c| c.common.id.clone()).collect();
+                let o = object_mut(model, ix, &new_owner).ok_or_else(|| not_found(&new_owner))?;
                 let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
                 o.source_connections.splice(at..at, std::iter::once(c).chain(nested));
+                for (k, m) in moved.iter().enumerate() {
+                    ix.moved(m, &new_owner, at + k);
+                }
                 Ok(Op::MoveConnectionEnd { id, source_end, object: old_source, index: Some(old_at) })
             } else {
-                let mut old = None;
-                all_child_lists_mut(model, &mut |_, list| {
-                    for o in list.iter_mut() {
-                        if let Some(c) = o.source_connections.iter_mut().find(|c| c.common.id == id) {
-                            old = Some(std::mem::replace(&mut c.target, object.clone()));
-                            return true;
-                        }
-                    }
-                    false
-                });
-                let old = old.ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-                let old_at = target_list_mut(model, &old).and_then(|l| {
+                if !matches!(ix.kind(&object), Some(Kind::Object | Kind::Connection)) {
+                    return Err(not_found(&object));
+                }
+                let Some(Spot::Connection(c)) = ix.spot_mut(model, &id) else { return Err(not_found(&id)) };
+                let old = std::mem::replace(&mut c.target, object.clone());
+                let old_at = target_list_mut(model, ix, &old).and_then(|l| {
                     let at = l.iter().position(|t| *t == id)?;
                     l.remove(at);
                     Some(at)
                 });
-                let list = target_list_mut(model, &object).ok_or_else(|| EditError::NotFound { id: object.clone() })?;
+                let list = target_list_mut(model, ix, &object).ok_or_else(|| not_found(&object))?;
                 let at = index.unwrap_or(list.len()).min(list.len());
                 list.insert(at, id.clone());
                 Ok(Op::MoveConnectionEnd { id, source_end, object: old, index: old_at })
@@ -559,35 +380,26 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
         }
         Op::InsertFolder { parent, index, folder } => {
             let id = folder.common.id.clone();
-            let mut slot = Some(folder);
-            let ok = folders_mut(&mut model.folders, &mut |f| {
-                if f.common.id != parent {
-                    return false;
-                }
-                let at = index.unwrap_or(f.folders.len()).min(f.folders.len());
-                f.folders.insert(at, slot.take().unwrap());
-                true
-            });
-            ok.then_some(Op::RemoveFolder { id }).ok_or(EditError::NotFound { id: parent })
+            let Some(Spot::Folder(f)) = ix.spot_mut(model, &parent) else { return Err(not_found(&parent)) };
+            let at = index.unwrap_or(f.folders.len()).min(f.folders.len());
+            f.folders.insert(at, folder);
+            ix.add_folder(&f.folders[at], &parent, at);
+            Ok(Op::RemoveFolder { id })
         }
         Op::RemoveFolder { id } => {
-            let mut inverse = None;
-            folders_mut(&mut model.folders, &mut |f| match f.folders.iter().position(|s| s.common.id == id) {
-                Some(at) => {
-                    let folder = f.folders.remove(at);
-                    inverse = Some(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder });
-                    true
-                }
-                None => false,
-            });
-            inverse.ok_or(EditError::NotFound { id })
+            // Top-level folders (in the model, not in a folder) are never removed.
+            let Some((Kind::Folder, Spot::Folder(f), at)) = ix.slot_mut(model, &id) else { return Err(not_found(&id)) };
+            let folder = f.folders.remove(at);
+            ix.remove_folder(&folder);
+            Ok(Op::InsertFolder { parent: f.common.id.clone(), index: Some(at), folder })
         }
         Op::ReplaceModel { model: new } => {
             let old = std::mem::replace(model, *new);
+            *ix = ModelIndex::build(model);
             Ok(Op::ReplaceModel { model: Box::new(old) })
         }
         Op::SetFeature { id, name, value } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let at = c.extra_children.iter().position(|n| n.name == "feature" && n.attr("name") == Some(name.as_str()));
             let old = at.and_then(|i| c.extra_children[i].attr("value").map(str::to_string));
             match (at, value) {
@@ -614,7 +426,7 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
             Ok(Op::SetFeature { id, name, value: old })
         }
         Op::SetAttr { id, key, value } => {
-            let c = common_mut(model, &id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let c = common_mut(model, ix, &id).ok_or_else(|| not_found(&id))?;
             let at = c.extra_attrs.iter().position(|(k, _)| *k == key);
             let old = match (at, value) {
                 (Some(i), Some(v)) => Some(std::mem::replace(&mut c.extra_attrs[i].1, v)),
@@ -631,14 +443,14 @@ fn apply(model: &mut Model, op: Op) -> Result<Op, EditError> {
 }
 
 /// Apply ops in order; on failure undo the ones already applied. Returns the inverses in apply order.
-fn run(model: &mut Model, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
+fn run(model: &mut Model, ix: &mut ModelIndex, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
     let mut inverses = Vec::with_capacity(ops.len());
     for op in ops {
-        match apply(model, op) {
+        match apply(model, ix, op) {
             Ok(inv) => inverses.push(inv),
             Err(e) => {
                 for inv in inverses.into_iter().rev() {
-                    apply(model, inv).expect("rollback of a just-applied op cannot fail");
+                    apply(model, ix, inv).expect("rollback of a just-applied op cannot fail");
                 }
                 return Err(e);
             }
@@ -729,6 +541,8 @@ pub struct History {
 
 pub struct Editor {
     model: Model,
+    /// Id index of `model`, kept up to date by every op (`crate::index`).
+    index: ModelIndex,
     undo: Vec<Transaction>,
     redo: Vec<Transaction>,
     /// `undo.len()` at the last save (`CommandStack.markSaveLocation`); `None` = unreachable.
@@ -738,11 +552,29 @@ pub struct Editor {
 
 impl Editor {
     pub fn new(model: Model, seed: u64) -> Self {
-        Editor { model, undo: Vec::new(), redo: Vec::new(), save_point: Some(0), ids: IdGen::new(seed) }
+        let index = ModelIndex::build(&model);
+        Editor { model, index, undo: Vec::new(), redo: Vec::new(), save_point: Some(0), ids: IdGen::new(seed) }
     }
 
     pub fn model(&self) -> &Model {
         &self.model
+    }
+
+    /// The model with its id index, for lookups by id that do not walk the model.
+    pub fn indexed(&self) -> Indexed<'_> {
+        Indexed { model: &self.model, index: &self.index }
+    }
+
+    /// Archi's relationship rules on the open model, using the editor's index.
+    pub fn rules(&self) -> Rules<'_> {
+        Rules::indexed(self.indexed())
+    }
+
+    /// Differences between the index the ops keep up to date and one built from scratch; empty
+    /// when all is well (for tests).
+    #[doc(hidden)]
+    pub fn index_mismatches(&self) -> Vec<String> {
+        self.index.mismatches(&ModelIndex::build(&self.model))
     }
 
     pub fn history(&self) -> History {
@@ -767,17 +599,18 @@ impl Editor {
         &mut self,
         label: &str,
         first: Vec<Op>,
-        then: impl FnOnce(&Model, &mut IdGen) -> Result<Vec<Op>, EditError>,
+        then: impl FnOnce(Indexed<'_>, &mut IdGen) -> Result<Vec<Op>, EditError>,
     ) -> Result<(), EditError> {
         if first.is_empty() {
             return Err(EditError::Empty);
         }
-        let mut inverses = run(&mut self.model, first)?;
-        match then(&self.model, &mut self.ids).and_then(|ops| run(&mut self.model, ops)) {
+        let mut inverses = run(&mut self.model, &mut self.index, first)?;
+        let more = then(Indexed { model: &self.model, index: &self.index }, &mut self.ids);
+        match more.and_then(|ops| run(&mut self.model, &mut self.index, ops)) {
             Ok(more) => inverses.extend(more),
             Err(e) => {
                 for inv in inverses.into_iter().rev() {
-                    apply(&mut self.model, inv).expect("rollback of a just-applied op cannot fail");
+                    apply(&mut self.model, &mut self.index, inv).expect("rollback of a just-applied op cannot fail");
                 }
                 return Err(e);
             }
@@ -793,14 +626,14 @@ impl Editor {
 
     pub fn undo(&mut self) -> Option<String> {
         let tx = self.undo.pop()?;
-        let ops = run(&mut self.model, tx.ops.into_iter().rev().collect()).expect("undo of a committed transaction");
+        let ops = run(&mut self.model, &mut self.index, tx.ops.into_iter().rev().collect()).expect("undo of a committed transaction");
         self.redo.push(Transaction { label: tx.label.clone(), ops });
         Some(tx.label)
     }
 
     pub fn redo(&mut self) -> Option<String> {
         let tx = self.redo.pop()?;
-        let ops = run(&mut self.model, tx.ops.into_iter().rev().collect()).expect("redo of an undone transaction");
+        let ops = run(&mut self.model, &mut self.index, tx.ops.into_iter().rev().collect()).expect("redo of an undone transaction");
         self.undo.push(Transaction { label: tx.label.clone(), ops });
         Some(tx.label)
     }
@@ -812,21 +645,22 @@ impl Editor {
     /// Diagram id of a container (view or diagram object) that Archi lets you drop into: the view,
     /// a Group, or an ArchiMate element figure other than a Junction.
     fn container_view(&self, parent: &str) -> Result<String, EditError> {
-        if self.model.diagrams().any(|d| d.common.id == parent) {
+        let at = self.indexed();
+        if at.diagram(parent).is_some() {
             return Ok(parent.to_string());
         }
         let invalid = || EditError::InvalidParent { id: parent.to_string() };
-        let (d, o) = arm::find_object(&self.model, parent).ok_or_else(invalid)?;
+        let (d, o) = at.object(parent).ok_or_else(invalid)?;
         let ok = match o.kind.as_str() {
             "Group" => true,
-            "DiagramObject" => o.archimate_element.as_deref().and_then(|e| self.model.element(e)).is_some_and(|e| e.kind != "Junction"),
+            "DiagramObject" => o.archimate_element.as_deref().and_then(|e| at.element(e)).is_some_and(|e| e.kind != "Junction"),
             _ => false,
         };
         if ok { Ok(d.common.id.clone()) } else { Err(invalid()) }
     }
 
     fn diagram(&self, id: &str) -> Result<&Diagram, EditError> {
-        self.model.diagrams().find(|d| d.common.id == id).ok_or_else(|| EditError::NotFound { id: id.to_string() })
+        self.indexed().diagram(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })
     }
 
     fn new_object(&mut self, element_id: &str, kind: &str, x: i32, y: i32, size: Option<(i32, i32)>) -> DiagramObject {
@@ -873,10 +707,10 @@ impl Editor {
         self.commit_staged(
             &format!("New {}", spaced(kind)),
             vec![
-                Op::InsertItem { folder, index: None, item: Item::Element(element) },
+                Op::InsertItem { folder, index: None, item: Item::Element(Box::new(element)) },
                 Op::InsertObject { parent: parent.to_string(), index: None, object },
             ],
-            |model, ids| arm_ops(model, ids, parent, &child, &chosen, &mut Vec::new()),
+            |at, ids| arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new()),
         )?;
         Ok(created)
     }
@@ -892,7 +726,7 @@ impl Editor {
         relation: Option<&str>,
     ) -> Result<Created, EditError> {
         let kind = self
-            .model
+            .indexed()
             .element(element_id)
             .map(|e| e.kind.clone())
             .ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
@@ -904,7 +738,7 @@ impl Editor {
         self.commit_staged(
             "Add to View",
             vec![Op::InsertObject { parent: parent.to_string(), index: None, object }],
-            |model, ids| arm_ops(model, ids, parent, &child, &chosen, &mut Vec::new()),
+            |at, ids| arm_ops(at, ids, parent, &child, &chosen, &mut Vec::new()),
         )?;
         Ok(created)
     }
@@ -928,41 +762,44 @@ impl Editor {
         let into_object = view != parent;
         let mut first = Vec::new();
         let mut reparented = Vec::new();
+        let at = self.indexed();
         for (id, x, y) in moves {
-            let (d, o) = arm::find_object(&self.model, id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
-            if d.common.id != view || id == parent || subtree_contains(o, parent) {
+            let (d, o) = at.object(id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            if d.common.id != view || self.index.is_within(parent, id) {
                 return Err(EditError::InvalidParent { id: parent.to_string() });
             }
             let b = o.bounds.unwrap_or_default();
             let (x, y) = if into_object { ((*x).max(0), (*y).max(0)) } else { (*x, *y) };
-            if parent_of(d, id).as_deref() != Some(parent) {
+            if at.parent(id) != Some(parent) {
                 first.push(Op::MoveObject { id: id.clone(), parent: parent.to_string(), index: None });
                 reparented.push(id.clone());
             }
             first.push(Op::SetBounds { id: id.clone(), bounds: Some(Bounds { x, y, ..b }) });
         }
         let mut created = Vec::new();
-        self.commit_staged("Move", first, |model, ids| arm_ops(model, ids, parent, &reparented, relations, &mut created))?;
+        self.commit_staged("Move", first, |at, ids| arm_ops(at, ids, parent, &reparented, relations, &mut created))?;
         Ok(created)
     }
 
     /// For the nesting dialog: per element to be nested into `parent` (a diagram object), the
     /// relationship types ARM offers, parent -> child, in Archi's order. Pairs with nothing to offer are left out.
     pub fn nesting_options(&self, parent: &str, child_elements: &[String]) -> Vec<(String, Vec<&'static str>)> {
-        let Some(pe) = arm::find_object(&self.model, parent).and_then(|(_, o)| o.archimate_element.clone()) else {
+        let at = self.indexed();
+        let Some(pe) = at.object(parent).and_then(|(_, o)| o.archimate_element.clone()) else {
             return Vec::new();
         };
         child_elements
             .iter()
-            .map(|ce| (ce.clone(), arm::offered_kinds(&self.model, &pe, ce)))
+            .map(|ce| (ce.clone(), arm::offered_kinds(at, &pe, ce)))
             .filter(|(_, kinds)| !kinds.is_empty())
             .collect()
     }
 
     /// As [`Editor::nesting_options`] for a new element of type `kind` (palette create).
     pub fn nesting_options_for_new(&self, parent: &str, kind: &str) -> Vec<&'static str> {
-        match arm::find_object(&self.model, parent).and_then(|(_, o)| o.archimate_element.clone()) {
-            Some(pe) => arm::offered_kinds_for_new(&self.model, &pe, kind),
+        let at = self.indexed();
+        match at.object(parent).and_then(|(_, o)| o.archimate_element.clone()) {
+            Some(pe) => arm::offered_kinds_for_new(at, &pe, kind),
             None => Vec::new(),
         }
     }
@@ -978,23 +815,21 @@ impl Editor {
         target_object: &str,
         kind: &str,
     ) -> Result<Created, EditError> {
-        let d = self.diagram(view)?;
+        self.diagram(view)?;
+        let at = self.indexed();
         let element_of = |id: &str| -> Result<String, EditError> {
-            let mut found = None;
-            walk_objects(&d.children, &mut |o| {
-                if o.common.id == id {
-                    found = o.archimate_element.clone();
-                }
-            });
-            found.ok_or_else(|| EditError::NotFound { id: id.to_string() })
+            at.object(id)
+                .filter(|(d, _)| d.common.id == view)
+                .and_then(|(_, o)| o.archimate_element.clone())
+                .ok_or_else(|| EditError::NotFound { id: id.to_string() })
         };
         let relationship_of = |id: &str| -> Option<String> {
-            arm::find_connection(&self.model, id).filter(|(cd, _)| cd.common.id == view).and_then(|(_, c)| c.archimate_relationship.clone())
+            at.connection(id).filter(|(cd, _, _)| cd.common.id == view).and_then(|(_, _, c)| c.archimate_relationship.clone())
         };
         let source = element_of(source_object).or_else(|e| relationship_of(source_object).ok_or(e))?;
         let target = element_of(target_object).or_else(|e| relationship_of(target_object).ok_or(e))?;
-        let owner = connection_owner(&self.model, source_object).ok_or_else(|| EditError::NotFound { id: source_object.to_string() })?;
-        Rules::new(&self.model).check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
+        let owner = connection_owner(at, source_object).ok_or_else(|| EditError::NotFound { id: source_object.to_string() })?;
+        self.rules().check(&source, &target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
 
         let folder = self.top_folder(FOLDER_RELATIONS)?;
         let relationship = Relationship {
@@ -1008,7 +843,7 @@ impl Editor {
         self.commit(
             &format!("New {}", spaced(kind.trim_end_matches("Relationship"))),
             vec![
-                Op::InsertItem { folder, index: None, item: Item::Relationship(relationship) },
+                Op::InsertItem { folder, index: None, item: Item::Relationship(Box::new(relationship)) },
                 Op::InsertConnection { owner, index: None, target_index: None, connection },
             ],
         )?;
@@ -1029,15 +864,7 @@ impl Editor {
     }
 
     fn current_bounds(&self, id: &str) -> Option<Bounds> {
-        let mut found = None;
-        for d in self.model.diagrams() {
-            walk_objects(&d.children, &mut |o| {
-                if o.common.id == id {
-                    found = o.bounds;
-                }
-            });
-        }
-        found
+        self.indexed().object(id).and_then(|(_, o)| o.bounds)
     }
 
     /// Rename any object with an id (model, folder, concept, view, diagram object, connection).
@@ -1065,7 +892,7 @@ impl Editor {
     }
 
     pub fn properties(&self, id: &str) -> Result<Vec<Property>, EditError> {
-        crate::query::common(&self.model, id).map(|c| c.properties.clone()).ok_or_else(|| EditError::NotFound { id: id.to_string() })
+        self.indexed().common(id).map(|c| c.properties.clone()).ok_or_else(|| EditError::NotFound { id: id.to_string() })
     }
 
     fn change_properties(&mut self, id: &str, label: &str, f: impl FnOnce(&mut Vec<Property>) -> bool) -> Result<(), EditError> {
@@ -1136,21 +963,12 @@ impl Editor {
     /// target figures' absolute bounds, integer division as in Draw2d.
     fn bendpoint_frame(&self, connection: &str) -> Result<(Connection, (i32, i32), (i32, i32)), EditError> {
         let not_found = || EditError::NotFound { id: connection.to_string() };
-        for d in self.model.diagrams() {
-            let mut found = None;
-            walk_objects(&d.children, &mut |o| {
-                if let Some(c) = o.source_connections.iter().find(|c| c.common.id == connection) {
-                    found = Some(c.clone());
-                }
-            });
-            let Some(c) = found else { continue };
-            // Connections ending on connections: not supported yet (as in view.rs).
-            let s = absolute_bounds(d, &c.source).ok_or_else(not_found)?;
-            let t = absolute_bounds(d, &c.target).ok_or_else(not_found)?;
-            let centre = |b: Bounds| (b.x + b.width / 2, b.y + b.height / 2);
-            return Ok((c, centre(s), centre(t)));
-        }
-        Err(not_found())
+        let (d, _, c) = self.indexed().connection(connection).ok_or_else(not_found)?;
+        // Connections ending on connections: not supported yet (as in view.rs).
+        let s = absolute_bounds(d, &c.source).ok_or_else(not_found)?;
+        let t = absolute_bounds(d, &c.target).ok_or_else(not_found)?;
+        let centre = |b: Bounds| (b.x + b.width / 2, b.y + b.height / 2);
+        Ok((c.clone(), centre(s), centre(t)))
     }
 
     fn change_bendpoints(
@@ -1272,41 +1090,41 @@ impl Editor {
     /// Ops for deleting concepts with Archi's cascade (relationships recursively, every view
     /// reference), without committing.
     fn model_deletion_ops(&self, ids: &[String]) -> Result<Vec<Op>, EditError> {
-        let mut concepts: HashSet<String> = HashSet::new();
+        let at = self.indexed();
+        let mut concepts: HashSet<&str> = HashSet::new();
+        let mut todo: Vec<&str> = Vec::new();
         for id in ids {
-            if self.model.element(id).is_none() && !self.model.relationships().any(|r| &r.common.id == id) {
+            if !at.is_concept(id) {
                 return Err(EditError::NotFound { id: id.clone() });
             }
-            concepts.insert(id.clone());
+            concepts.insert(id.as_str());
+            todo.push(id.as_str());
         }
         // Relationships of deleted concepts, recursively (relationships on relationships).
-        loop {
-            let before = concepts.len();
-            for r in self.model.relationships() {
-                if concepts.contains(&r.source) || concepts.contains(&r.target) {
-                    concepts.insert(r.common.id.clone());
+        while let Some(id) = todo.pop() {
+            for r in at.outgoing(id).chain(at.incoming(id)) {
+                if concepts.insert(r) {
+                    todo.push(r);
                 }
-            }
-            if concepts.len() == before {
-                break;
             }
         }
 
+        // The views showing any of them, in model order.
+        let mut views: Vec<_> = concepts.iter().flat_map(|c| at.shown_by(c)).filter_map(|o| at.diagram_of(o)).map(|d| (at.route(&d.common.id), d)).collect();
+        views.sort_by(|a, b| a.0.cmp(&b.0));
+        views.dedup_by(|a, b| a.1.common.id == b.1.common.id);
         let mut ops = Vec::new();
-        for d in self.model.diagrams() {
+        for (_, d) in views {
             ops.extend(view_removal_ops(
                 d,
-                |o| o.archimate_element.as_ref().is_some_and(|e| concepts.contains(e)),
-                |c| c.archimate_relationship.as_ref().is_some_and(|r| concepts.contains(r)),
+                |o| o.archimate_element.as_deref().is_some_and(|e| concepts.contains(e)),
+                |c| c.archimate_relationship.as_deref().is_some_and(|r| concepts.contains(r)),
             ));
         }
-        // Relationships before elements, so undo re-inserts elements first.
-        for r in self.model.relationships().filter(|r| concepts.contains(&r.common.id)) {
-            ops.push(Op::RemoveItem { id: r.common.id.clone() });
-        }
-        for e in self.model.elements().filter(|e| concepts.contains(&e.common.id)) {
-            ops.push(Op::RemoveItem { id: e.common.id.clone() });
-        }
+        // Relationships before elements, so undo re-inserts elements first; each in model order.
+        let mut removals: Vec<_> = concepts.iter().map(|id| (at.kind(id) == Some(Kind::Element), at.route(id), *id)).collect();
+        removals.sort();
+        ops.extend(removals.into_iter().map(|(_, _, id)| Op::RemoveItem { id: id.to_string() }));
         Ok(ops)
     }
 }
@@ -1337,30 +1155,18 @@ fn absolute_bounds(d: &Diagram, id: &str) -> Option<Bounds> {
     find(&d.children, id, 0, 0)
 }
 
-fn subtree_contains(o: &DiagramObject, id: &str) -> bool {
-    o.children.iter().any(|c| c.common.id == id || subtree_contains(c, id))
-}
-
-/// Id of the diagram object (or the diagram) that directly contains `id`.
-fn parent_of(d: &Diagram, id: &str) -> Option<String> {
-    fn find(parent: &str, list: &[DiagramObject], id: &str) -> Option<String> {
-        list.iter().find_map(|o| if o.common.id == id { Some(parent.to_string()) } else { find(&o.common.id, &o.children, id) })
-    }
-    find(&d.common.id, &d.children, id)
-}
-
 /// ARM for `children` (diagram objects, already in `parent`), in Archi's order: the relationships
 /// picked in the dialog (`chosen` = (child, type), each with its connection), then connections for
 /// existing relationships. Nothing happens unless `parent` shows an ArchiMate element.
 fn arm_ops(
-    model: &Model,
+    at: Indexed,
     ids: &mut IdGen,
     parent: &str,
     children: &[String],
     chosen: &[(String, String)],
     created: &mut Vec<Created>,
 ) -> Result<Vec<Op>, EditError> {
-    let element_of = |id: &str| arm::find_object(model, id).and_then(|(_, o)| o.archimate_element.clone());
+    let element_of = |id: &str| at.object(id).and_then(|(_, o)| o.archimate_element.clone());
     let Some(pe) = element_of(parent) else {
         return match chosen.first() {
             Some((_, kind)) => Err(EditError::NotOffered { kind: kind.clone() }),
@@ -1371,7 +1177,7 @@ fn arm_ops(
     for child in children {
         for (_, kind) in chosen.iter().filter(|(c, _)| c == child) {
             let ce = element_of(child).ok_or_else(|| EditError::NotFound { id: child.clone() })?;
-            if !arm::offered_kinds(model, &pe, &ce).contains(&kind.as_str()) {
+            if !arm::offered_kinds(at, &pe, &ce).contains(&kind.as_str()) {
                 return Err(EditError::NotOffered { kind: kind.clone() });
             }
             let relationship = Relationship {
@@ -1382,14 +1188,14 @@ fn arm_ops(
             };
             let connection = arm::new_connection(ids, parent, child, &relationship.common.id);
             created.push(Created { concept: Some(relationship.common.id.clone()), diagram: connection.common.id.clone() });
-            ops.push(Op::InsertItem { folder: top_folder(model, FOLDER_RELATIONS)?, index: None, item: Item::Relationship(relationship) });
+            ops.push(Op::InsertItem { folder: top_folder(at.model, FOLDER_RELATIONS)?, index: None, item: Item::Relationship(Box::new(relationship)) });
             ops.push(Op::InsertConnection { owner: parent.to_string(), index: None, target_index: None, connection });
         }
     }
     if let Some((child, _)) = chosen.iter().find(|(c, _)| !children.contains(c)) {
         return Err(EditError::NotFound { id: child.clone() });
     }
-    ops.extend(arm::missing_connections(model, parent, children, ids));
+    ops.extend(arm::missing_connections(at, parent, children, ids));
     Ok(ops)
 }
 

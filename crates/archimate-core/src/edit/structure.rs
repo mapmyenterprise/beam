@@ -25,7 +25,7 @@ impl Editor {
         let folder = self.folder_for(folder, t.folder)?;
         let element = Element { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, kind: kind.to_string() };
         let id = element.common.id.clone();
-        self.commit(&format!("New {}", spaced(kind)), vec![Op::InsertItem { folder, index: None, item: Item::Element(element) }])?;
+        self.commit(&format!("New {}", spaced(kind)), vec![Op::InsertItem { folder, index: None, item: Item::Element(Box::new(element)) }])?;
         Ok(id)
     }
 
@@ -34,7 +34,7 @@ impl Editor {
         if !crate::rules::RELATIONSHIPS.contains(&kind) {
             return Err(EditError::UnknownType { kind: kind.to_string() });
         }
-        Rules::new(&self.model).check(source, target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
+        self.rules().check(source, target, kind).map_err(|violation| EditError::NotAllowed { violation })?;
         let folder = self.folder_for(folder, FOLDER_RELATIONS)?;
         let r = Relationship {
             common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() },
@@ -43,7 +43,7 @@ impl Editor {
             target: target.to_string(),
         };
         let id = r.common.id.clone();
-        self.commit(&format!("New {}", spaced(kind.trim_end_matches("Relationship"))), vec![Op::InsertItem { folder, index: None, item: Item::Relationship(r) }])?;
+        self.commit(&format!("New {}", spaced(kind.trim_end_matches("Relationship"))), vec![Op::InsertItem { folder, index: None, item: Item::Relationship(Box::new(r)) }])?;
         Ok(id)
     }
 
@@ -52,7 +52,7 @@ impl Editor {
         let folder = self.folder_for(folder, catalog::FOLDER_DIAGRAMS)?;
         let d = Diagram { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, viewpoint: None, children: vec![] };
         let id = d.common.id.clone();
-        self.commit("New View", vec![Op::InsertItem { folder, index: None, item: Item::Diagram(d) }])?;
+        self.commit("New View", vec![Op::InsertItem { folder, index: None, item: Item::Diagram(Box::new(d)) }])?;
         Ok(id)
     }
 
@@ -63,7 +63,7 @@ impl Editor {
         let id = self.ids.next_id();
         let ids = &mut self.ids;
         let d = crate::visualiser::generate_diagram(&self.model, query, &id, name, viewpoint, |_| ids.next_id());
-        self.commit("Generate View", vec![Op::InsertItem { folder, index: None, item: Item::Diagram(d) }])?;
+        self.commit("Generate View", vec![Op::InsertItem { folder, index: None, item: Item::Diagram(Box::new(d)) }])?;
         Ok(id)
     }
 
@@ -77,10 +77,15 @@ impl Editor {
 
     /// Top-level folder that holds `id` (a folder, concept or view).
     fn top_of(&self, id: &str) -> Option<&Folder> {
-        fn holds(f: &Folder, id: &str) -> bool {
-            f.common.id == id || f.items.iter().any(|i| item_id(i) == Some(id)) || f.folders.iter().any(|s| holds(s, id))
+        let at = self.indexed();
+        if !matches!(at.kind(id)?, Kind::Folder | Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other) {
+            return None;
         }
-        self.model.folders.iter().find(|t| holds(t, id))
+        let mut cur = id;
+        while let Some(parent) = at.parent(cur).filter(|p| *p != self.model.common.id) {
+            cur = parent;
+        }
+        self.model.folders.iter().find(|t| t.common.id == cur)
     }
 
     /// Move a concept, view or user folder into `folder` (end of the list). The folder must be
@@ -91,20 +96,14 @@ impl Editor {
         if from_top.common.id != to_top.common.id {
             return Err(invalid());
         }
-        let is_folder = self.model.all_folders().iter().any(|f| f.common.id == id);
-        let ops = if is_folder {
-            if from_top.common.id == id || folder_ref(&self.model, id).is_some_and(|f| {
-                fn contains(f: &Folder, id: &str) -> bool {
-                    f.common.id == id || f.folders.iter().any(|s| contains(s, id))
-                }
-                contains(f, folder)
-            }) {
+        let at = self.indexed();
+        let ops = if let Some(f) = at.folder(id) {
+            if from_top.common.id == id || self.index.is_within(folder, id) {
                 return Err(invalid());
             }
-            let f = folder_ref(&self.model, id).unwrap().clone();
-            vec![Op::RemoveFolder { id: id.to_string() }, Op::InsertFolder { parent: folder.to_string(), index: None, folder: f }]
+            vec![Op::RemoveFolder { id: id.to_string() }, Op::InsertFolder { parent: folder.to_string(), index: None, folder: f.clone() }]
         } else {
-            let item = self.model.all_folders().into_iter().flat_map(|f| f.items.iter()).find(|i| item_id(i) == Some(id)).unwrap().clone();
+            let item = at.item(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?.clone();
             vec![Op::RemoveItem { id: id.to_string() }, Op::InsertItem { folder: folder.to_string(), index: None, item }]
         };
         self.commit("Move", ops)
@@ -113,7 +112,7 @@ impl Editor {
     /// Put an element on a view without ARM (jArchi `view.add(element, x, y, w, h)`). `parent` is
     /// the view or a diagram object; bounds relative to it; -1 = the type's default size.
     pub fn add_element_to_view(&mut self, parent: &str, element: &str, b: Bounds) -> Result<String, EditError> {
-        let kind = self.model.element(element).map(|e| e.kind.clone()).ok_or_else(|| EditError::NotFound { id: element.to_string() })?;
+        let kind = self.indexed().element(element).map(|e| e.kind.clone()).ok_or_else(|| EditError::NotFound { id: element.to_string() })?;
         self.container_view(parent)?;
         let (dw, dh) = catalog::default_size(&kind);
         let size = (if b.width < 0 { dw } else { b.width }, if b.height < 0 { dh } else { b.height });
@@ -126,9 +125,10 @@ impl Editor {
     /// Show a relationship on a view between two of its objects, which must show the
     /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`).
     pub fn add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, EditError> {
-        let r = self.model.relationships().find(|r| r.common.id == relationship).cloned().ok_or_else(|| EditError::NotFound { id: relationship.to_string() })?;
-        let (sv, so) = crate::arm::find_object(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
-        let (tv, to) = crate::arm::find_object(&self.model, target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        let at = self.indexed();
+        let r = at.relationship(relationship).cloned().ok_or_else(|| EditError::NotFound { id: relationship.to_string() })?;
+        let (sv, so) = at.object(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
+        let (tv, to) = at.object(target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
         if sv.common.id != tv.common.id {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }
@@ -161,7 +161,7 @@ impl Editor {
     /// Delete a user folder with everything in it: concepts with Archi's cascade, views with
     /// their references, then the folder.
     pub fn delete_folder(&mut self, id: &str) -> Result<(), EditError> {
-        let f = folder_ref(&self.model, id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
+        let f = self.indexed().folder(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
         if f.kind.is_some() {
             return Err(EditError::InvalidParent { id: id.to_string() });
         }
@@ -226,10 +226,6 @@ impl Editor {
     }
 }
 
-fn folder_ref<'a>(model: &'a Model, id: &str) -> Option<&'a Folder> {
-    model.all_folders().into_iter().find(|f| f.common.id == id)
-}
-
 impl Editor {
     /// New Group on a view or in a container (Archi's palette "Group": name "Group", text left,
     /// 400 x 140 by default; `ArchimateDiagramModelFactory`, `GroupUIProvider`).
@@ -275,14 +271,15 @@ impl Editor {
     pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
         // Either end may be a relationship's connection (a note attached to a relationship); a
         // plain connection cannot be an end (jArchi createConnection, conn-from-conn oracle).
+        let at = self.indexed();
         let view_of = |id: &str| {
-            crate::arm::find_object(&self.model, id)
+            at.object(id)
                 .map(|(d, _)| d)
-                .or_else(|| crate::arm::find_connection(&self.model, id).filter(|(_, c)| c.archimate_relationship.is_some()).map(|(d, _)| d))
+                .or_else(|| at.connection(id).filter(|(_, _, c)| c.archimate_relationship.is_some()).map(|(d, _, _)| d))
                 .ok_or_else(|| EditError::NotFound { id: id.to_string() })
         };
         let (sv, tv) = (view_of(source)?, view_of(target)?);
-        let owner = connection_owner(&self.model, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
+        let owner = connection_owner(at, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
         if sv.common.id != tv.common.id || source == target {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }

@@ -9,11 +9,10 @@
 //! relationships. [`validate`] reports them instead of rejecting the file.
 //! See knowledge/archi-internals/relationship-rules.md.
 
-use std::collections::HashMap;
-
 use serde::Serialize;
 
-use crate::model::{Model, Relationship};
+use crate::index::{Indexed, ModelIndex};
+use crate::model::Model;
 
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/relationships_generated.rs"));
@@ -81,12 +80,26 @@ pub struct Issue {
     pub violation: Violation,
 }
 
-/// Concept-level rule checker over one model (builds the reverse indexes Archi keeps transiently).
+/// Concept-level rule checker over one model. Reads concept types and the relationships of each
+/// concept (Archi's transient `getSourceRelationships` / `getTargetRelationships`) from an id index:
+/// the editor's own ([`Rules::indexed`]), or one built for the purpose ([`Rules::new`]).
 pub struct Rules<'a> {
-    kinds: HashMap<&'a str, &'a str>,
-    rels: Vec<&'a Relationship>,
-    by_source: HashMap<&'a str, Vec<usize>>,
-    by_target: HashMap<&'a str, Vec<usize>>,
+    model: &'a Model,
+    index: IndexRef<'a>,
+}
+
+enum IndexRef<'a> {
+    Owned(Box<ModelIndex>),
+    Borrowed(&'a ModelIndex),
+}
+
+/// A relationship as the rules see it.
+#[derive(Clone, Copy)]
+struct Rel<'r> {
+    id: &'r str,
+    kind: &'r str,
+    source: &'r str,
+    target: &'r str,
 }
 
 /// Archi exempts Aggregation/Composition from a Grouping or Location from the junction rules.
@@ -96,56 +109,57 @@ fn grouping_or_location_structural(source_kind: &str, relationship_kind: &str) -
 }
 
 impl<'a> Rules<'a> {
+    /// Rules for a model without an editor: builds an id index first (linear in the model size).
     pub fn new(model: &'a Model) -> Self {
-        let mut kinds: HashMap<&str, &str> = model.elements().map(|e| (e.common.id.as_str(), e.kind.as_str())).collect();
-        let rels: Vec<&Relationship> = model.relationships().collect();
-        let mut by_source: HashMap<&str, Vec<usize>> = HashMap::new();
-        let mut by_target: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (i, r) in rels.iter().enumerate() {
-            kinds.insert(r.common.id.as_str(), r.kind.as_str());
-            by_source.entry(r.source.as_str()).or_default().push(i);
-            by_target.entry(r.target.as_str()).or_default().push(i);
-        }
-        Rules { kinds, rels, by_source, by_target }
+        Rules { model, index: IndexRef::Owned(Box::new(ModelIndex::build(model))) }
     }
 
-    fn kind(&self, id: &str) -> Result<&'a str, Violation> {
-        self.kinds.get(id).copied().ok_or_else(|| Violation::DanglingReference { id: id.to_string() })
+    /// Rules over an indexed model (the editor's): nothing to build.
+    pub fn indexed(at: Indexed<'a>) -> Self {
+        Rules { model: at.model, index: IndexRef::Borrowed(at.index) }
     }
 
-    fn outgoing(&self, id: &str, ignore: Option<&str>) -> impl Iterator<Item = &'a Relationship> + '_ {
-        let ignore = ignore.map(str::to_owned);
-        self.by_source
-            .get(id)
-            .into_iter()
-            .flatten()
-            .map(|&i| self.rels[i])
-            .filter(move |r| Some(r.common.id.as_str()) != ignore.as_deref())
+    fn at(&self) -> Indexed<'_> {
+        let index = match &self.index {
+            IndexRef::Owned(i) => i,
+            IndexRef::Borrowed(i) => *i,
+        };
+        Indexed { model: self.model, index }
     }
 
-    fn incoming(&self, id: &str, ignore: Option<&str>) -> impl Iterator<Item = &'a Relationship> + '_ {
-        let ignore = ignore.map(str::to_owned);
-        self.by_target
-            .get(id)
-            .into_iter()
-            .flatten()
-            .map(|&i| self.rels[i])
-            .filter(move |r| Some(r.common.id.as_str()) != ignore.as_deref())
+    fn kind(&self, id: &str) -> Result<&str, Violation> {
+        self.at().concept_type(id).ok_or_else(|| Violation::DanglingReference { id: id.to_string() })
+    }
+
+    fn kind_or_empty(&self, id: &str) -> &str {
+        self.at().concept_type(id).unwrap_or("")
+    }
+
+    fn rels<'s>(&'s self, ids: impl Iterator<Item = &'s str> + 's, ignore: Option<&'s str>) -> impl Iterator<Item = Rel<'s>> + 's {
+        let at = self.at();
+        ids.filter(move |id| Some(*id) != ignore).filter_map(move |id| at.relationship_ends(id).map(|(kind, source, target)| Rel { id, kind, source, target }))
+    }
+
+    fn outgoing<'s>(&'s self, id: &str, ignore: Option<&'s str>) -> impl Iterator<Item = Rel<'s>> + 's {
+        self.rels(self.at().outgoing(id), ignore)
+    }
+
+    fn incoming<'s>(&'s self, id: &str, ignore: Option<&'s str>) -> impl Iterator<Item = Rel<'s>> + 's {
+        self.rels(self.at().incoming(id), ignore)
     }
 
     fn touches(&self, concept: &str, relationship_id: &str, ignore: Option<&str>) -> bool {
-        self.outgoing(concept, ignore).chain(self.incoming(concept, ignore)).any(|r| r.common.id == relationship_id)
+        self.outgoing(concept, ignore).chain(self.incoming(concept, ignore)).any(|r| r.id == relationship_id)
     }
 
     /// Junction same-type rule (`isValidRelationshipStart` / `isValidRelationship` in Archi).
     fn junction_same_type(&self, junction: &str, kind: &str, ignore: Option<&str>) -> Result<(), Violation> {
         for r in self.outgoing(junction, ignore).chain(self.incoming(junction, ignore)) {
-            let src_kind = self.kinds.get(r.source.as_str()).copied().unwrap_or("");
-            if grouping_or_location_structural(src_kind, &r.kind) {
+            if grouping_or_location_structural(self.kind_or_empty(r.source), r.kind) {
                 continue;
             }
             if r.kind != kind {
-                return Err(Violation::JunctionMixedTypes { junction: junction.to_string(), other: r.common.id.clone() });
+                return Err(Violation::JunctionMixedTypes { junction: junction.to_string(), other: r.id.to_string() });
             }
         }
         Ok(())
@@ -179,9 +193,8 @@ impl<'a> Rules<'a> {
 
         if src_kind == JUNCTION {
             for r in self.incoming(source, ignore) {
-                let k = self.kinds.get(r.source.as_str()).copied().unwrap_or("");
-                if !is_allowed(k, tgt_kind, kind) {
-                    return Err(Violation::JunctionIndirect { junction: source.to_string(), via: r.common.id.clone() });
+                if !is_allowed(self.kind_or_empty(r.source), tgt_kind, kind) {
+                    return Err(Violation::JunctionIndirect { junction: source.to_string(), via: r.id.to_string() });
                 }
             }
             self.junction_same_type(source, kind, ignore)?;
@@ -189,9 +202,8 @@ impl<'a> Rules<'a> {
 
         if tgt_kind == JUNCTION && !grouping_or_location_structural(src_kind, kind) {
             for r in self.outgoing(target, ignore) {
-                let k = self.kinds.get(r.target.as_str()).copied().unwrap_or("");
-                if !is_allowed(src_kind, k, kind) {
-                    return Err(Violation::JunctionIndirect { junction: target.to_string(), via: r.common.id.clone() });
+                if !is_allowed(src_kind, self.kind_or_empty(r.target), kind) {
+                    return Err(Violation::JunctionIndirect { junction: target.to_string(), via: r.id.to_string() });
                 }
             }
             self.junction_same_type(target, kind, ignore)?;
@@ -212,10 +224,14 @@ impl<'a> Rules<'a> {
 
 /// Every relationship in the model that Archi would refuse to create as it stands.
 pub fn validate(model: &Model) -> Vec<Issue> {
-    let rules = Rules::new(model);
+    validate_with(&Rules::new(model))
+}
+
+/// As [`validate`], with rules that already have an index (the editor's).
+pub fn validate_with(rules: &Rules) -> Vec<Issue> {
     rules
-        .rels
-        .iter()
+        .model
+        .relationships()
         .filter_map(|r| {
             rules.check_ignoring(&r.source, &r.target, &r.kind, Some(&r.common.id)).err().map(|violation| Issue {
                 relationship_id: r.common.id.clone(),

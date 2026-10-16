@@ -30,8 +30,8 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PERF-1 | A single command on the large model takes < 1 ms in the core (native) and < 5 ms in WASM | benchmark (80) | **open**: creating a relationship takes 20 ms at 25k elements natively (rules index rebuilt per command) | 45 |
-| PERF-2 | Bulk: 50,000 elements + 50,000 relationships created one command at a time in < 2 s natively | benchmark | **open**: 25,000 relationships took 500 s | 45 |
+| PERF-1 | A single command on the large model takes < 1 ms in the core (native) and < 5 ms in WASM | benchmark (80) | **partly**: met natively since 45 (`examples/scale.rs`, 2026-10-16: 2–6 µs per create, a delete with cascade 0.17 ms, undo 0.04 ms, p99 under 0.7 ms); WASM not measured yet | 45, 80 |
+| PERF-2 | Bulk: 50,000 elements + 50,000 relationships created one command at a time in < 2 s natively | `examples/scale.rs` | **met** natively: 0.33 s (2026-10-16; before 45: 500 s for 25,000 relationships) | 45 |
 | PERF-3 | Opening the large model (parse + first render of the tree and one view) < 3 s in the browser | browser benchmark | unknown (native parse of a 7 MB model: 0.1 s) | 54, 80 |
 | PERF-4 | An edit is visible < 100 ms, a selection < 50 ms, a drag frame < 16 ms on the large model | browser benchmark | **open**: every edit rebuilds the whole tree and view | 54 |
 | PERF-5 | A graph query with up to 3 hops on the large model answers < 500 ms in the browser | query benchmark | open | 84, 23 |

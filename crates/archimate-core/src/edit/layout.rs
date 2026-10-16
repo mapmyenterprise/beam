@@ -59,32 +59,25 @@ fn attr<'a>(c: &'a Common, key: &str) -> Option<&'a str> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-fn placed(model: &Model, id: &str) -> Option<Placed> {
-    fn find(model: &Model, list: &[DiagramObject], parent: &str, id: &str) -> Option<Placed> {
-        for (index, o) in list.iter().enumerate() {
-            if o.common.id == id {
-                let bounds = o.bounds.unwrap_or_default();
-                let (dw, dh) = DEFAULT_FIGURE_SIZE;
-                let shown = Bounds { width: if bounds.width < 0 { dw } else { bounds.width }, height: if bounds.height < 0 { dh } else { bounds.height }, ..bounds };
-                return Some(Placed {
-                    id: id.to_string(),
-                    parent: parent.to_string(),
-                    index,
-                    siblings: list.len(),
-                    bounds,
-                    shown,
-                    kind: o.kind.clone(),
-                    element_kind: o.archimate_element.as_deref().and_then(|e| model.element(e)).map(|e| e.kind.clone()),
-                    figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
-                });
-            }
-            if let Some(p) = find(model, &o.children, &o.common.id, id) {
-                return Some(p);
-            }
-        }
-        None
-    }
-    model.diagrams().find_map(|d| find(model, &d.children, &d.common.id, id))
+fn placed(at: Indexed, id: &str) -> Option<Placed> {
+    let (d, o) = at.object(id)?;
+    let parent = at.parent(id)?;
+    let list = if parent == d.common.id { &d.children } else { &at.object(parent)?.1.children };
+    let index = list.iter().position(|s| s.common.id == id)?;
+    let bounds = o.bounds.unwrap_or_default();
+    let (dw, dh) = DEFAULT_FIGURE_SIZE;
+    let shown = Bounds { width: if bounds.width < 0 { dw } else { bounds.width }, height: if bounds.height < 0 { dh } else { bounds.height }, ..bounds };
+    Some(Placed {
+        id: id.to_string(),
+        parent: parent.to_string(),
+        index,
+        siblings: list.len(),
+        bounds,
+        shown,
+        kind: o.kind.clone(),
+        element_kind: o.archimate_element.as_deref().and_then(|e| at.element(e)).map(|e| e.kind.clone()),
+        figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
+    })
 }
 
 /// The figure's default size (Archi's `IGraphicalObjectUIProvider.getDefaultSize` per type, with
@@ -108,7 +101,7 @@ fn to_int(d: f64) -> i32 {
 
 impl Editor {
     fn placed_all(&self, ids: &[String]) -> Result<Vec<Placed>, EditError> {
-        ids.iter().map(|id| placed(&self.model, id).ok_or_else(|| EditError::NotFound { id: id.clone() })).collect()
+        ids.iter().map(|id| placed(self.indexed(), id).ok_or_else(|| EditError::NotFound { id: id.clone() })).collect()
     }
 
     /// Drop figures nested in another selected figure (GEF `getSelectionWithoutDependants`).
@@ -116,12 +109,12 @@ impl Editor {
         let chosen: HashSet<&String> = ids.iter().collect();
         ids.iter()
             .filter(|id| {
-                let mut p = placed(&self.model, id).map(|p| p.parent);
+                let mut p = placed(self.indexed(), id).map(|p| p.parent);
                 while let Some(parent) = p {
                     if chosen.contains(&parent) {
                         return false;
                     }
-                    p = placed(&self.model, &parent).map(|p| p.parent);
+                    p = placed(self.indexed(), &parent).map(|p| p.parent);
                 }
                 true
             })
@@ -290,9 +283,10 @@ impl Editor {
 
     /// Ids of a view's or object's children, in order.
     fn child_ids(&self, parent: &str) -> Vec<String> {
-        if let Some(d) = self.model.diagrams().find(|d| d.common.id == parent) {
+        let at = self.indexed();
+        if let Some(d) = at.diagram(parent) {
             return d.children.iter().map(|o| o.common.id.clone()).collect();
         }
-        arm::find_object(&self.model, parent).map(|(_, o)| o.children.iter().map(|c| c.common.id.clone()).collect()).unwrap_or_default()
+        at.object(parent).map(|(_, o)| o.children.iter().map(|c| c.common.id.clone()).collect()).unwrap_or_default()
     }
 }

@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use archimate_core::catalog;
 use archimate_core::edit::{EditError, Editor};
-use archimate_core::rules::{self, Rules};
+use archimate_core::rules;
 use std::collections::HashMap;
 
 use archimate_core::query;
@@ -514,14 +514,14 @@ impl ArchiModel {
     /// Relationships Archi would refuse to create as they stand (invalid type, junction rules,
     /// dangling references). Archi itself does not check this on load.
     pub fn validate(&self) -> Result<JsValue, JsError> {
-        let m = self.editor.model();
-        let names: std::collections::HashMap<&str, String> = m
-            .elements()
-            .map(|e| (e.common.id.as_str(), e.common.name.clone().unwrap_or_else(|| e.kind.clone())))
-            .chain(m.relationships().map(|r| (r.common.id.as_str(), r.kind.clone())))
-            .collect();
-        let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| format!("<missing {id}>"));
-        let issues: Vec<IssueView> = rules::validate(m)
+        let at = self.editor.indexed();
+        let name = |id: &str| {
+            at.element(id)
+                .map(|e| e.common.name.clone().unwrap_or_else(|| e.kind.clone()))
+                .or_else(|| at.relationship(id).map(|r| r.kind.clone()))
+                .unwrap_or_else(|| format!("<missing {id}>"))
+        };
+        let issues: Vec<IssueView> = rules::validate_with(&self.editor.rules())
             .into_iter()
             .map(|issue| IssueView { source_name: name(&issue.source), target_name: name(&issue.target), issue })
             .collect();
@@ -531,7 +531,7 @@ impl ArchiModel {
     /// Relationship types Archi would allow between two concepts (by id), in Archi's menu order.
     #[wasm_bindgen(js_name = validRelationships)]
     pub fn valid_relationships(&self, source_id: &str, target_id: &str) -> Result<JsValue, JsError> {
-        to_js(&Rules::new(self.editor.model()).valid_relationships(source_id, target_id))
+        to_js(&self.editor.rules().valid_relationships(source_id, target_id))
     }
 
     /// The 61 element types with their default folder, for the palette.
@@ -560,13 +560,13 @@ impl ArchiModel {
     /// A feature's value (`undefined` if not set), e.g. `nameVisible`.
     #[wasm_bindgen(js_name = featureValue)]
     pub fn feature_value(&self, id: &str, name: &str) -> Option<String> {
-        archimate_core::query::common(self.editor.model(), id).and_then(|c| archimate_core::labels::feature(c, name)).map(str::to_string)
+        self.editor.indexed().common(id).and_then(|c| archimate_core::labels::feature(c, name)).map(str::to_string)
     }
 
     /// The label expression of an object (`undefined` if none).
     #[wasm_bindgen(js_name = labelExpression)]
     pub fn label_expression(&self, id: &str) -> Option<String> {
-        archimate_core::query::common(self.editor.model(), id).and_then(|c| archimate_core::labels::feature(c, "labelExpression")).map(str::to_string)
+        self.editor.indexed().common(id).and_then(|c| archimate_core::labels::feature(c, "labelExpression")).map(str::to_string)
     }
 
     /// jArchi `labelValue`: the label expression rendered for this object, `""` without one.

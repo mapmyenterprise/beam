@@ -14,6 +14,12 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Changed
+- Large models stay fast: creating, deleting and checking relationships no longer slows down as the model grows. A
+  model with 50,000 elements and 50,000 relationships is built one command at a time in a third of a second (before:
+  about 20 ms per relationship); deleting an element with its relationships and view references takes well under a
+  millisecond. Scripts, imports and the relationship checks while drawing connections benefit.
+
 ### Fixed
 - A jArchi script run no longer loses the model's images: saving after a script that changed the model wrote the file
   without them (plain XML instead of Archi's archive). Images also show again after undoing an import or a script run.

@@ -48,13 +48,15 @@ pub struct Folder {
     pub items: Vec<Item>,
 }
 
+/// A folder entry. Boxed, so a folder's list holds pointers: inserting into or removing from a
+/// folder of 50,000 entries moves 8 bytes per entry, not the whole objects (backlog 45).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Item {
-    Element(Element),
-    Relationship(Relationship),
-    Diagram(Diagram),
+    Element(Box<Element>),
+    Relationship(Box<Relationship>),
+    Diagram(Box<Diagram>),
     /// Anything else stored in a folder (sketch models, canvas models, …), kept verbatim.
-    Other(Node),
+    Other(Box<Node>),
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -134,6 +136,18 @@ pub struct Connection {
     pub target_connections: Vec<String>,
 }
 
+impl Item {
+    /// The item's id (`None` for a kept-verbatim item without one).
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Item::Element(e) => Some(&e.common.id),
+            Item::Relationship(r) => Some(&r.common.id),
+            Item::Diagram(d) => Some(&d.common.id),
+            Item::Other(n) => n.attr("id"),
+        }
+    }
+}
+
 /// Default figure size Archi uses when width/height are `-1`.
 pub const DEFAULT_FIGURE_SIZE: (i32, i32) = (120, 55);
 
@@ -155,21 +169,21 @@ impl Model {
 
     pub fn elements(&self) -> impl Iterator<Item = &Element> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Element(e) => Some(e),
+            Item::Element(e) => Some(e.as_ref()),
             _ => None,
         })
     }
 
     pub fn relationships(&self) -> impl Iterator<Item = &Relationship> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Relationship(r) => Some(r),
+            Item::Relationship(r) => Some(r.as_ref()),
             _ => None,
         })
     }
 
     pub fn diagrams(&self) -> impl Iterator<Item = &Diagram> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Diagram(d) => Some(d),
+            Item::Diagram(d) => Some(d.as_ref()),
             _ => None,
         })
     }

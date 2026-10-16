@@ -10,19 +10,9 @@ works, but the coming epics (E8 collaboration, E9 versioning, E10 API/MCP, E5 qu
 the same foundations. Building them first keeps each later epic small. Review with measurements:
 `docs/architecture/review-2026-10-16.md`.
 
-Order: 45 → 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
+Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
 
 ## Open
-
-### 45 · Model index: fast lookups at any size · NF · P1 · [ ]
-- **Why:** lookups walk the folder tree, and some commands build a full index per call
-  (`Rules::new`). Measured 2026-10-16 (release build, native): 25,000 elements created in 84 ms,
-  but **25,000 relationships in 500 s** (20 ms each); 1,000 renames 0.33 s. In the browser it is
-  slower. Bulk edits from imports, scripts, the API and MCP need this to be linear.
-- **Acceptance:** an id → location index in the core kept current by every op (`apply`), checked
-  against a full rebuild in tests (property test over random command sequences); `Rules`, `common`,
-  `element`, `object_mut`, `common_mut` use it; benchmark (80): 50,000 elements + 50,000
-  relationships created one command at a time in under 2 s natively, one command under 1 ms.
 
 ### 46 · Commands as data (collaboration P0) · NF · P1 · [ ]
 - **Why:** the UI changes the model through closures (`edit(fn)` in `main.ts`, 44 call sites, about
@@ -109,6 +99,7 @@ Order: 45 → 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside,
 
 | # | Story | Proof |
 |---|---|---|
+| 45 | Model index: fast lookups at any size. `crates/archimate-core/src/index.rs`: every id with its container and a self-repairing position hint, relationships by source and target, diagram components by the concept they show; kept by the editor beside its model and updated by every op. The rules, the delete cascade, reconnect, ARM, nesting, layout, clipboard and the WASM `validate` read it. Folder entries are boxed (`Item`), so inserting or removing in a folder of 50,000 entries moves pointers. Measured on the large model (native, release): 50,000 elements + 50,000 relationships in 0.33 s (before: 20 ms per relationship, 500 s for 25,000); a delete with cascade 0.17 ms, undo 0.04 ms, redo 0.10 ms; one command 2–6 µs. Still walking the model: the inspector, search, analysis and the Visualiser (stories 54, 84) | `tests/index.rs` (5,400 random commands with undo/redo on three fixtures: the index equals a fresh one after every step, lookups agree with a walk; checked by hand that two deliberately broken updates make it fail); all oracle tests unchanged; `examples/scale.rs` (story 80) |
 | 44 | Bug: a script run that changed the model dropped the archive images (found 2026-10-16 in the review: the script's result is read from XML, which has no images, so Save wrote plain XML). Fixed 2026-10-16: replacing the whole model keeps the current images (`Editor::replace_with`); the UI's image cache is rebuilt whenever the set of images changes | `tests/archive.rs` `replacing_the_model_from_xml_keeps_the_images`; `scripts.spec.ts` "a script run keeps the model's images" (shown, saved in the ZIP, after undo) |
 
 Existing strengths this epic builds on: all state lives in the Rust `Editor`; every

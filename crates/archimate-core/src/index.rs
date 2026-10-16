@@ -1,0 +1,636 @@
+//! Id index of a model (backlog 45): every object with an id, by id, with its container and its
+//! position there; relationships by source and by target; diagram objects and connections by the
+//! concept they show.
+//!
+//! The [`Editor`](crate::edit::Editor) keeps one index beside its model and updates it with every op,
+//! so finding an object costs a few hash lookups instead of a walk over all folders and views, and
+//! the rule checks read concept types and relationship ends from the index alone. Code without an
+//! editor builds one with [`ModelIndex::build`] (linear in the model size).
+//!
+//! Positions are hints: an insert or a removal shifts the siblings behind it, and their entries are
+//! not rewritten. A lookup checks the hint first, else searches outward from it and remembers the
+//! position found, so a shifted list costs one short search per object.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Arc;
+
+use crate::model::*;
+
+/// What an id names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Kind {
+    Model,
+    Folder,
+    Element,
+    Relationship,
+    Diagram,
+    /// Another folder item with an id (a sketch or canvas model, kept verbatim).
+    Other,
+    /// A diagram object: figure, note, group, image, view reference.
+    Object,
+    /// A connection on a view.
+    Connection,
+}
+
+impl Kind {
+    fn is_item(self) -> bool {
+        matches!(self, Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other)
+    }
+}
+
+#[derive(Debug)]
+struct Entry {
+    kind: Kind,
+    /// The container: the model (top-level folders), a folder (sub-folders and items), a diagram or a
+    /// diagram object (diagram objects), the diagram object that owns a connection.
+    parent: Arc<str>,
+    /// Position in the container's list when last seen.
+    at: AtomicUsize,
+    /// Concepts: the type (`BusinessActor`, `ServingRelationship`, …).
+    concept: Option<Arc<str>>,
+    /// Relationships: source and target concept ids.
+    ends: Option<(Arc<str>, Arc<str>)>,
+}
+
+/// See the module documentation.
+#[derive(Debug, Default)]
+pub struct ModelIndex {
+    entries: HashMap<Arc<str>, Entry>,
+    /// Relationship ids by source and by target concept, in the order they were added, as Archi's
+    /// `getSourceRelationships()` / `getTargetRelationships()` (document order after loading).
+    outgoing: HashMap<Arc<str>, Vec<Arc<str>>>,
+    incoming: HashMap<Arc<str>, Vec<Arc<str>>>,
+    /// Diagram object and connection ids by the concept they show.
+    shown_by: HashMap<Arc<str>, Vec<Arc<str>>>,
+    /// Concept type names, each stored once.
+    types: HashSet<Arc<str>>,
+}
+
+/// Positions from the model down to an object: folder path, item, diagram object path, connection.
+/// Routes sort in a fixed order that keeps every container before its contents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Route {
+    folders: Vec<usize>,
+    item: Option<usize>,
+    objects: Vec<usize>,
+    connection: Option<usize>,
+}
+
+impl Route {
+    /// The container's route and the position in it (the last step taken off).
+    fn split(mut self) -> Option<(Route, usize)> {
+        if let Some(c) = self.connection.take() {
+            return Some((self, c));
+        }
+        if let Some(o) = self.objects.pop() {
+            return Some((self, o));
+        }
+        if let Some(i) = self.item.take() {
+            return Some((self, i));
+        }
+        let f = self.folders.pop()?;
+        Some((self, f))
+    }
+}
+
+/// A place in a model found by id, borrowed mutably.
+pub(crate) enum Spot<'m> {
+    Model(&'m mut Model),
+    Folder(&'m mut Folder),
+    Item(&'m mut Item),
+    Object(&'m mut DiagramObject),
+    Connection(&'m mut Connection),
+}
+
+/// Follow a route down a model.
+fn follow_mut<'m>(model: &'m mut Model, r: &Route) -> Option<Spot<'m>> {
+    let Some((&top, path)) = r.folders.split_first() else { return Some(Spot::Model(model)) };
+    let mut folder = model.folders.get_mut(top)?;
+    for &i in path {
+        folder = folder.folders.get_mut(i)?;
+    }
+    let Some(i) = r.item else { return Some(Spot::Folder(folder)) };
+    let item = folder.items.get_mut(i)?;
+    let Some((&first, path)) = r.objects.split_first() else { return Some(Spot::Item(item)) };
+    let Item::Diagram(d) = item else { return None };
+    let mut object = d.children.get_mut(first)?;
+    for &i in path {
+        object = object.children.get_mut(i)?;
+    }
+    match r.connection {
+        None => Some(Spot::Object(object)),
+        Some(i) => object.source_connections.get_mut(i).map(Spot::Connection),
+    }
+}
+
+/// Position of `id` in `list`: the hint if it still holds, else the nearest match around it.
+fn seek<T>(list: &[T], id: &str, hint: &AtomicUsize, id_of: impl Fn(&T) -> Option<&str>) -> Option<usize> {
+    let n = list.len();
+    if n == 0 {
+        return None;
+    }
+    let h = hint.load(Relaxed).min(n - 1);
+    let hit = |i: usize| id_of(&list[i]) == Some(id);
+    for d in 0..n {
+        if h >= d && hit(h - d) {
+            hint.store(h - d, Relaxed);
+            return Some(h - d);
+        }
+        if d > 0 && h + d < n && hit(h + d) {
+            hint.store(h + d, Relaxed);
+            return Some(h + d);
+        }
+        if h < d && h + d >= n {
+            break;
+        }
+    }
+    None
+}
+
+fn unlist(map: &mut HashMap<Arc<str>, Vec<Arc<str>>>, key: &str, id: &str) {
+    if let Some(list) = map.get_mut(key) {
+        if let Some(i) = list.iter().position(|x| &**x == id) {
+            list.remove(i);
+        }
+        if list.is_empty() {
+            map.remove(key);
+        }
+    }
+}
+
+impl ModelIndex {
+    pub fn build(model: &Model) -> Self {
+        let mut ix = ModelIndex::default();
+        let root = ix.add(&model.common.id, Kind::Model, &Arc::from(""), 0, None, None);
+        for (i, f) in model.folders.iter().enumerate() {
+            ix.index_folder(f, &root, i);
+        }
+        ix
+    }
+
+    /// The stored key for `id`, so ids are shared instead of copied.
+    fn key(&self, id: &str) -> Arc<str> {
+        self.entries.get_key_value(id).map_or_else(|| Arc::from(id), |(k, _)| k.clone())
+    }
+
+    fn type_name(&mut self, name: &str) -> Arc<str> {
+        if let Some(t) = self.types.get(name) {
+            return t.clone();
+        }
+        let t: Arc<str> = Arc::from(name);
+        self.types.insert(t.clone());
+        t
+    }
+
+    fn add(&mut self, id: &str, kind: Kind, parent: &Arc<str>, at: usize, concept: Option<Arc<str>>, ends: Option<(Arc<str>, Arc<str>)>) -> Arc<str> {
+        let key = self.key(id);
+        // A duplicate id (a broken file) keeps its first place, as the old document-order search did.
+        self.entries.entry(key.clone()).or_insert(Entry { kind, parent: parent.clone(), at: AtomicUsize::new(at), concept, ends });
+        key
+    }
+
+    fn index_folder(&mut self, f: &Folder, parent: &Arc<str>, at: usize) {
+        let id = self.add(&f.common.id, Kind::Folder, parent, at, None, None);
+        for (i, s) in f.folders.iter().enumerate() {
+            self.index_folder(s, &id, i);
+        }
+        for (i, item) in f.items.iter().enumerate() {
+            self.index_item(item, &id, i);
+        }
+    }
+
+    fn index_item(&mut self, item: &Item, folder: &Arc<str>, at: usize) {
+        match item {
+            Item::Element(e) => {
+                let t = self.type_name(&e.kind);
+                self.add(&e.common.id, Kind::Element, folder, at, Some(t), None);
+            }
+            Item::Relationship(r) => {
+                let (t, source, target) = (self.type_name(&r.kind), self.key(&r.source), self.key(&r.target));
+                let id = self.add(&r.common.id, Kind::Relationship, folder, at, Some(t), Some((source.clone(), target.clone())));
+                self.outgoing.entry(source).or_default().push(id.clone());
+                self.incoming.entry(target).or_default().push(id);
+            }
+            Item::Diagram(d) => {
+                let id = self.add(&d.common.id, Kind::Diagram, folder, at, None, None);
+                for (i, o) in d.children.iter().enumerate() {
+                    self.index_object(o, &id, i);
+                }
+            }
+            Item::Other(n) => {
+                if let Some(id) = n.attr("id") {
+                    self.add(id, Kind::Other, folder, at, None, None);
+                }
+            }
+        }
+    }
+
+    fn index_object(&mut self, o: &DiagramObject, parent: &Arc<str>, at: usize) {
+        let id = self.add(&o.common.id, Kind::Object, parent, at, None, None);
+        if let Some(e) = &o.archimate_element {
+            let e = self.key(e);
+            self.shown_by.entry(e).or_default().push(id.clone());
+        }
+        for (i, c) in o.source_connections.iter().enumerate() {
+            self.index_connection(c, &id, i);
+        }
+        for (i, child) in o.children.iter().enumerate() {
+            self.index_object(child, &id, i);
+        }
+    }
+
+    fn index_connection(&mut self, c: &Connection, owner: &Arc<str>, at: usize) {
+        let id = self.add(&c.common.id, Kind::Connection, owner, at, None, None);
+        if let Some(r) = &c.archimate_relationship {
+            let r = self.key(r);
+            self.shown_by.entry(r).or_default().push(id);
+        }
+    }
+
+    // ── updates, called by the editor's ops ──
+
+    pub(crate) fn add_folder(&mut self, f: &Folder, parent: &str, at: usize) {
+        let parent = self.key(parent);
+        self.index_folder(f, &parent, at);
+    }
+
+    pub(crate) fn add_item(&mut self, item: &Item, folder: &str, at: usize) {
+        let folder = self.key(folder);
+        self.index_item(item, &folder, at);
+    }
+
+    pub(crate) fn add_object(&mut self, o: &DiagramObject, parent: &str, at: usize) {
+        let parent = self.key(parent);
+        self.index_object(o, &parent, at);
+    }
+
+    pub(crate) fn add_connection(&mut self, c: &Connection, owner: &str, at: usize) {
+        let owner = self.key(owner);
+        self.index_connection(c, &owner, at);
+    }
+
+    pub(crate) fn remove_folder(&mut self, f: &Folder) {
+        self.entries.remove(f.common.id.as_str());
+        for s in &f.folders {
+            self.remove_folder(s);
+        }
+        for item in &f.items {
+            self.remove_item(item);
+        }
+    }
+
+    pub(crate) fn remove_item(&mut self, item: &Item) {
+        match item {
+            Item::Element(e) => {
+                self.entries.remove(e.common.id.as_str());
+            }
+            Item::Relationship(r) => {
+                self.entries.remove(r.common.id.as_str());
+                unlist(&mut self.outgoing, &r.source, &r.common.id);
+                unlist(&mut self.incoming, &r.target, &r.common.id);
+            }
+            Item::Diagram(d) => {
+                self.entries.remove(d.common.id.as_str());
+                for o in &d.children {
+                    self.remove_object(o);
+                }
+            }
+            Item::Other(n) => {
+                if let Some(id) = n.attr("id") {
+                    self.entries.remove(id);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn remove_object(&mut self, o: &DiagramObject) {
+        self.entries.remove(o.common.id.as_str());
+        if let Some(e) = &o.archimate_element {
+            unlist(&mut self.shown_by, e, &o.common.id);
+        }
+        for c in &o.source_connections {
+            self.remove_connection(c);
+        }
+        for child in &o.children {
+            self.remove_object(child);
+        }
+    }
+
+    pub(crate) fn remove_connection(&mut self, c: &Connection) {
+        self.entries.remove(c.common.id.as_str());
+        if let Some(r) = &c.archimate_relationship {
+            unlist(&mut self.shown_by, r, &c.common.id);
+        }
+    }
+
+    /// `id` now sits at position `at` of `parent`'s list.
+    pub(crate) fn moved(&mut self, id: &str, parent: &str, at: usize) {
+        let parent = self.key(parent);
+        if let Some(e) = self.entries.get_mut(id) {
+            e.parent = parent;
+            e.at.store(at, Relaxed);
+        }
+    }
+
+    /// A relationship got new ends. An end that stays keeps its place in the lists.
+    pub(crate) fn set_ends(&mut self, id: &str, source: &str, target: &str) {
+        let Some((old_source, old_target)) = self.entries.get(id).and_then(|e| e.ends.clone()) else { return };
+        let key = self.key(id);
+        let (new_source, new_target) = (self.key(source), self.key(target));
+        if *old_source != *source {
+            unlist(&mut self.outgoing, &old_source, id);
+            self.outgoing.entry(new_source.clone()).or_default().push(key.clone());
+        }
+        if *old_target != *target {
+            unlist(&mut self.incoming, &old_target, id);
+            self.incoming.entry(new_target.clone()).or_default().push(key);
+        }
+        if let Some(e) = self.entries.get_mut(id) {
+            e.ends = Some((new_source, new_target));
+        }
+    }
+
+    // ── lookups ──
+
+    pub(crate) fn kind(&self, id: &str) -> Option<Kind> {
+        self.entries.get(id).map(|e| e.kind)
+    }
+
+    /// The place of `id` in `model`, borrowed mutably.
+    pub(crate) fn spot_mut<'m>(&self, model: &'m mut Model, id: &str) -> Option<Spot<'m>> {
+        let route = Indexed { model, index: self }.find(id)?.route;
+        follow_mut(model, &route)
+    }
+
+    /// The container of `id` (borrowed mutably), `id`'s kind and its position in the container.
+    pub(crate) fn slot_mut<'m>(&self, model: &'m mut Model, id: &str) -> Option<(Kind, Spot<'m>, usize)> {
+        let found = Indexed { model, index: self }.find(id)?;
+        let (container, at) = found.route.split()?;
+        Some((found.kind, follow_mut(model, &container)?, at))
+    }
+
+    /// Is `id` the object `ancestor` or inside it (diagram objects; folders)?
+    pub(crate) fn is_within(&self, id: &str, ancestor: &str) -> bool {
+        let mut cur = id;
+        while let Some(e) = self.entries.get(cur) {
+            if cur == ancestor {
+                return true;
+            }
+            if e.kind == Kind::Model {
+                break;
+            }
+            cur = &e.parent;
+        }
+        false
+    }
+
+    /// Differences to `other` (used by tests to compare an index kept up to date with a fresh
+    /// one): ids, kinds, containers, concept data and the lists; positions and list order aside.
+    pub fn mismatches(&self, other: &ModelIndex) -> Vec<String> {
+        let mut out = Vec::new();
+        for (id, e) in &self.entries {
+            match other.entries.get(id) {
+                None => out.push(format!("{id}: extra")),
+                Some(o) if (e.kind, &e.parent, &e.concept, &e.ends) != (o.kind, &o.parent, &o.concept, &o.ends) => {
+                    out.push(format!("{id}: {:?} in {} ≠ {:?} in {}", e.kind, e.parent, o.kind, o.parent))
+                }
+                _ => {}
+            }
+        }
+        out.extend(other.entries.keys().filter(|id| !self.entries.contains_key(*id)).map(|id| format!("{id}: missing")));
+        for (name, mine, theirs) in [("outgoing", &self.outgoing, &other.outgoing), ("incoming", &self.incoming, &other.incoming), ("shown by", &self.shown_by, &other.shown_by)] {
+            let sorted = |m: &HashMap<Arc<str>, Vec<Arc<str>>>| {
+                let mut v: Vec<(Arc<str>, Vec<Arc<str>>)> = m.iter().map(|(k, l)| (k.clone(), { let mut l = l.clone(); l.sort(); l })).collect();
+                v.sort();
+                v
+            };
+            if sorted(mine) != sorted(theirs) {
+                out.push(format!("{name} lists differ"));
+            }
+        }
+        out.sort();
+        out
+    }
+}
+
+/// Where an id is: its route and the objects along the way.
+#[derive(Debug, Clone)]
+pub(crate) struct Found<'m> {
+    pub kind: Kind,
+    pub route: Route,
+    /// The folder itself, or the folder holding the item.
+    pub folder: Option<&'m Folder>,
+    pub item: Option<&'m Item>,
+    pub diagram: Option<&'m Diagram>,
+    /// The diagram object itself, or the one owning the connection.
+    pub object: Option<&'m DiagramObject>,
+    pub connection: Option<&'m Connection>,
+}
+
+/// A model with its index: lookups by id.
+#[derive(Debug, Clone, Copy)]
+pub struct Indexed<'a> {
+    pub model: &'a Model,
+    pub index: &'a ModelIndex,
+}
+
+impl<'a> Indexed<'a> {
+    pub(crate) fn find(&self, id: &str) -> Option<Found<'a>> {
+        let entries = &self.index.entries;
+        let first = entries.get(id)?;
+        // Ancestors from the object up to the model.
+        let mut chain: Vec<(&str, &Entry)> = Vec::with_capacity(8);
+        let (mut cur, mut e) = (id, first);
+        while e.kind != Kind::Model {
+            chain.push((cur, e));
+            cur = &e.parent;
+            e = entries.get(cur)?;
+        }
+        if cur != self.model.common.id {
+            return None;
+        }
+        let mut f = Found { kind: first.kind, route: Route::default(), folder: None, item: None, diagram: None, object: None, connection: None };
+        for (id, e) in chain.into_iter().rev() {
+            match e.kind {
+                Kind::Folder => {
+                    let list = f.folder.map_or(&self.model.folders, |p| &p.folders);
+                    let i = seek(list, id, &e.at, |x| Some(x.common.id.as_str()))?;
+                    f.route.folders.push(i);
+                    f.folder = Some(&list[i]);
+                }
+                Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other => {
+                    let list = &f.folder?.items;
+                    let i = seek(list, id, &e.at, Item::id)?;
+                    f.route.item = Some(i);
+                    f.item = Some(&list[i]);
+                    if let Item::Diagram(d) = &list[i] {
+                        f.diagram = Some(d);
+                    }
+                }
+                Kind::Object => {
+                    let list = match f.object {
+                        Some(o) => &o.children,
+                        None => &f.diagram?.children,
+                    };
+                    let i = seek(list, id, &e.at, |x| Some(x.common.id.as_str()))?;
+                    f.route.objects.push(i);
+                    f.object = Some(&list[i]);
+                }
+                Kind::Connection => {
+                    let list = &f.object?.source_connections;
+                    let i = seek(list, id, &e.at, |x| Some(x.common.id.as_str()))?;
+                    f.route.connection = Some(i);
+                    f.connection = Some(&list[i]);
+                }
+                Kind::Model => return None,
+            }
+        }
+        Some(f)
+    }
+
+    pub fn kind(&self, id: &str) -> Option<Kind> {
+        self.index.kind(id)
+    }
+
+    /// Position-based sort key: containers before their contents, siblings in list order.
+    pub(crate) fn route(&self, id: &str) -> Option<Route> {
+        self.find(id).map(|f| f.route)
+    }
+
+    /// The container's id: folder, diagram, diagram object, or the model for a top-level folder.
+    pub fn parent(&self, id: &str) -> Option<&'a str> {
+        self.index.entries.get(id).filter(|e| e.kind != Kind::Model).map(|e| &*e.parent)
+    }
+
+    /// Type of a concept (`BusinessActor`, `ServingRelationship`, …); `None` for other ids.
+    pub fn concept_type(&self, id: &str) -> Option<&'a str> {
+        self.index.entries.get(id)?.concept.as_deref()
+    }
+
+    /// Is `id` an element or a relationship?
+    pub fn is_concept(&self, id: &str) -> bool {
+        matches!(self.kind(id), Some(Kind::Element | Kind::Relationship))
+    }
+
+    /// Type, source and target of a relationship.
+    pub fn relationship_ends(&self, id: &str) -> Option<(&'a str, &'a str, &'a str)> {
+        let e = self.index.entries.get(id)?;
+        let (s, t) = e.ends.as_ref()?;
+        Some((e.concept.as_deref()?, s, t))
+    }
+
+    /// Ids of the relationships starting at `concept`, in Archi's order.
+    pub fn outgoing(&self, concept: &str) -> impl Iterator<Item = &'a str> {
+        self.index.outgoing.get(concept).into_iter().flatten().map(|id| &**id)
+    }
+
+    /// Ids of the relationships ending at `concept`, in Archi's order.
+    pub fn incoming(&self, concept: &str) -> impl Iterator<Item = &'a str> {
+        self.index.incoming.get(concept).into_iter().flatten().map(|id| &**id)
+    }
+
+    /// Ids of the diagram objects and connections showing `concept`.
+    pub fn shown_by(&self, concept: &str) -> impl Iterator<Item = &'a str> {
+        self.index.shown_by.get(concept).into_iter().flatten().map(|id| &**id)
+    }
+
+    pub fn common(&self, id: &str) -> Option<&'a Common> {
+        let f = self.find(id)?;
+        match f.kind {
+            Kind::Model => Some(&self.model.common),
+            Kind::Folder => f.folder.map(|x| &x.common),
+            Kind::Element | Kind::Relationship | Kind::Diagram => match f.item? {
+                Item::Element(e) => Some(&e.common),
+                Item::Relationship(r) => Some(&r.common),
+                Item::Diagram(d) => Some(&d.common),
+                Item::Other(_) => None,
+            },
+            Kind::Other => None,
+            Kind::Object => f.object.map(|o| &o.common),
+            Kind::Connection => f.connection.map(|c| &c.common),
+        }
+    }
+
+    pub fn folder(&self, id: &str) -> Option<&'a Folder> {
+        (self.kind(id)? == Kind::Folder).then(|| self.find(id)?.folder).flatten()
+    }
+
+    /// A folder item: element, relationship, view or kept-verbatim item.
+    pub fn item(&self, id: &str) -> Option<&'a Item> {
+        self.kind(id)?.is_item().then(|| self.find(id)?.item).flatten()
+    }
+
+    pub fn element(&self, id: &str) -> Option<&'a Element> {
+        match self.item(id)? {
+            Item::Element(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn relationship(&self, id: &str) -> Option<&'a Relationship> {
+        match self.item(id)? {
+            Item::Relationship(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    pub fn diagram(&self, id: &str) -> Option<&'a Diagram> {
+        match self.item(id)? {
+            Item::Diagram(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// A diagram object and the view it is on.
+    pub fn object(&self, id: &str) -> Option<(&'a Diagram, &'a DiagramObject)> {
+        if self.kind(id)? != Kind::Object {
+            return None;
+        }
+        let f = self.find(id)?;
+        Some((f.diagram?, f.object?))
+    }
+
+    /// A connection with its view and the diagram object that owns it (holds it in its
+    /// `sourceConnections`).
+    pub fn connection(&self, id: &str) -> Option<(&'a Diagram, &'a DiagramObject, &'a Connection)> {
+        if self.kind(id)? != Kind::Connection {
+            return None;
+        }
+        let f = self.find(id)?;
+        Some((f.diagram?, f.object?, f.connection?))
+    }
+
+    /// The view a diagram object or connection is on.
+    pub fn diagram_of(&self, id: &str) -> Option<&'a Diagram> {
+        match self.kind(id)? {
+            Kind::Object | Kind::Connection => self.find(id)?.diagram,
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seek_finds_shifted_positions_and_remembers_them() {
+        let list: Vec<Option<&str>> = vec![Some("a"), Some("b"), Some("c"), Some("d")];
+        let hint = AtomicUsize::new(3);
+        assert_eq!(seek(&list, "b", &hint, |x| *x), Some(1));
+        assert_eq!(hint.load(Relaxed), 1);
+        let far = AtomicUsize::new(99);
+        assert_eq!(seek(&list, "a", &far, |x| *x), Some(0));
+        assert_eq!(seek(&list, "x", &far, |x| *x), None);
+        assert_eq!(seek(&Vec::<Option<&str>>::new(), "a", &far, |x| *x), None);
+    }
+
+    #[test]
+    fn routes_sort_containers_first_and_siblings_in_order() {
+        let r = |folders: &[usize], item: Option<usize>| Route { folders: folders.to_vec(), item, ..Default::default() };
+        assert!(r(&[0], None) < r(&[0], Some(0)));
+        assert!(r(&[0], Some(1)) < r(&[0], Some(2)));
+        assert!(r(&[0], Some(9)) < r(&[1], None));
+    }
+}

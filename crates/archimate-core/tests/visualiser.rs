@@ -306,19 +306,19 @@ fn synthetic(n: usize) -> Model {
         let t = kinds[i % kinds.len()];
         let id = format!("e{i}");
         let folder = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some(t.folder)).unwrap();
-        folder.items.push(Item::Element(Element { common: Common { id: id.clone(), name: Some(format!("Element {i}")), ..Default::default() }, kind: t.kind.to_string() }));
+        folder.items.push(Item::Element(Box::new(Element { common: Common { id: id.clone(), name: Some(format!("Element {i}")), ..Default::default() }, kind: t.kind.to_string() })));
         elems.push(id);
     }
     let rels = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some("relations")).unwrap();
     for i in 0..n * 2 {
         let a = rnd(n);
         let b = if i % 5 == 0 { rnd(n) } else { (a + 1 + rnd(8)) % n };
-        rels.items.push(Item::Relationship(Relationship {
+        rels.items.push(Item::Relationship(Box::new(Relationship {
             common: Common { id: format!("r{i}"), ..Default::default() },
             kind: "AssociationRelationship".into(),
             source: elems[a].clone(),
             target: elems[b].clone(),
-        }));
+        })));
     }
     m
 }

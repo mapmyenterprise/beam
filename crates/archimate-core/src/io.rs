@@ -70,7 +70,7 @@ fn read_item(node: &Node) -> Item {
     let xsi = node.attr("xsi:type").unwrap_or("");
     let kind = local_type(node);
     if !xsi.starts_with("archimate:") {
-        return Item::Other(node.clone());
+        return Item::Other(Box::new(node.clone()));
     }
     if kind == "ArchimateDiagramModel" {
         let mut d = Diagram {
@@ -79,18 +79,18 @@ fn read_item(node: &Node) -> Item {
             ..Default::default()
         };
         d.children = node.children.iter().filter(|c| c.name == "child").map(read_object).collect();
-        Item::Diagram(d)
+        Item::Diagram(Box::new(d))
     } else if kind == "SketchModel" {
-        Item::Other(node.clone())
+        Item::Other(Box::new(node.clone()))
     } else if kind.ends_with("Relationship") {
-        Item::Relationship(Relationship {
+        Item::Relationship(Box::new(Relationship {
             common: read_common(node, &["source", "target"], &[]),
             source: node.attr("source").unwrap_or_default().to_string(),
             target: node.attr("target").unwrap_or_default().to_string(),
             kind,
-        })
+        }))
     } else {
-        Item::Element(Element { common: read_common(node, &[], &[]), kind })
+        Item::Element(Box::new(Element { common: read_common(node, &[], &[]), kind }))
     }
 }
 
@@ -270,7 +270,7 @@ fn write_item(item: &Item) -> Node {
             n.children.extend(other);
             n
         }
-        Item::Other(node) => node.clone(),
+        Item::Other(node) => (**node).clone(),
     }
 }
 

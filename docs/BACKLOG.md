@@ -50,7 +50,7 @@ Phase A of the roadmap (review §7): the foundation, before the next big feature
 accepted 2026-10-16).
 
 1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
-2. **45** Model index, with **80** the benchmark generator to measure it
+2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (first part done: `examples/scale.rs`)
 3. **77** CI and **78** lint
 4. **46** Commands as data
 5. **47** Transaction log with author, time and version
@@ -125,7 +125,7 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 43 | Editor tabs and split panes; tree Expand / Collapse | E2 | F | – | [x] |
 | 43b | Editor tab ideas | E2 | F | P3 | [ ] |
 | 44 | Bug: script runs drop archive images | E7 | Bug | P1 | [x] |
-| 45 | Model index: fast lookups at any size | E7 | NF | P1 | [ ] |
+| 45 | Model index: fast lookups at any size | E7 | NF | P1 | [x] |
 | 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [ ] |
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [ ] |
 | 48 | One change funnel with change events | E7 | NF | P1 | [ ] |
@@ -160,7 +160,7 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 77 | Continuous integration | E12 | NF | P1 | [ ] |
 | 78 | Lint and formatting | E12 | NF | P1 | [ ] |
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [ ] |
-| 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [ ] |
+| 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
 | 82 | Connect tool after a connection is created | E1 | F | P3 | [?] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |

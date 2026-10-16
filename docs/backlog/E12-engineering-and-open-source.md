@@ -22,13 +22,19 @@ change, measured performance, safe dependencies, clear releases, English documen
   the jArchi runtime (DOM-free, 880 lines, tested only through the browser today) and later the sync
   client.
 
-### 80 · Scale benchmarks and performance budgets · NF · P1 · [ ]
+### 80 · Scale benchmarks and performance budgets · NF · P1 · [~]
 - **Why:** performance problems show up only with big models (45, 54), and nobody notices until a
   user's browser freezes (it happened with the Visualiser, 2026-10-15).
 - **Acceptance:** a generator for models of 1k / 10k / 50k elements with relationships, views,
   properties (deterministic seed); Rust benchmarks for load, save, commands, diff, query; a browser
   benchmark for open, edit, select, drag; budgets from `docs/requirements/non-functional.md` checked
   in CI (77) with a tolerance.
+- **Done (2026-10-16, with 45):** `crates/archimate-core/examples/scale.rs` builds the large model
+  (50k elements, 50k relationships, 500 views, 30k objects, 15k connections) one command at a time
+  and times commands, delete, undo, redo, validation, save and load; it checks PERF-1 (native) and
+  PERF-2 and exits with 1 on a miss (`cargo run --release --example scale`). **Open:** the
+  generator as a reusable module with properties and nesting, diff and query benchmarks, the
+  browser benchmark (PERF-1 in WASM, PERF-3, PERF-4), the CI check.
 
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),
