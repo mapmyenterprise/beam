@@ -251,6 +251,7 @@
   "Text from Archi's hints (MIT licence, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).": "Text aus Archis Hinweisen (MIT-Lizenz, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).",
   "Text position": "Textposition",
   "That object cannot be connected here": "Dieses Objekt lässt sich hier nicht verbinden",
+  "This was changed meanwhile; your edit was not applied": "Das wurde inzwischen geändert; die Änderung wurde nicht übernommen",
   "The model has no \"{folder}\" folder": "Das Modell hat keinen Ordner \"{folder}\"",
   "The open model has unsaved changes. Discard them?": "Das offene Modell hat ungespeicherte Änderungen. Verwerfen?",
   "The whole view with a 10 px margin, as Archi exports it.": "Die ganze View mit 10 px Rand, so wie Archi sie exportiert.",

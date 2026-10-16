@@ -20,7 +20,7 @@ impl Editor {
     }
 
     /// New element in a folder (no view). Returns its id.
-    pub fn create_concept(&mut self, kind: &str, name: &str, folder: Option<&str>) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_concept(&mut self, kind: &str, name: &str, folder: Option<&str>) -> Result<String, EditError> {
         let t = catalog::element_type(kind).ok_or_else(|| EditError::UnknownType { kind: kind.to_string() })?;
         let folder = self.folder_for(folder, t.folder)?;
         let element = Element { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, kind: kind.to_string() };
@@ -30,7 +30,7 @@ impl Editor {
     }
 
     /// New relationship between two concepts, checked with Archi's rules (junctions included).
-    pub fn create_relationship(&mut self, kind: &str, name: &str, source: &str, target: &str, folder: Option<&str>) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_relationship(&mut self, kind: &str, name: &str, source: &str, target: &str, folder: Option<&str>) -> Result<String, EditError> {
         if !crate::rules::RELATIONSHIPS.contains(&kind) {
             return Err(EditError::UnknownType { kind: kind.to_string() });
         }
@@ -51,7 +51,7 @@ impl Editor {
     }
 
     /// New, empty ArchiMate view.
-    pub fn create_view(&mut self, name: &str, folder: Option<&str>) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_view(&mut self, name: &str, folder: Option<&str>) -> Result<String, EditError> {
         let folder = self.folder_for(folder, catalog::FOLDER_DIAGRAMS)?;
         let d = Diagram { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, viewpoint: None, children: vec![] };
         let id = d.common.id.clone();
@@ -61,7 +61,7 @@ impl Editor {
 
     /// A new view with what the visualiser shows for `query` (Archi's Generate View, laid out as
     /// the visualiser does), in the Views folder; one undo step. Returns the view id.
-    pub fn generate_view(&mut self, query: &crate::visualiser::VisualQuery, name: &str, viewpoint: &str) -> Result<String, EditError> {
+    pub(crate) fn cmd_generate_view(&mut self, query: &crate::visualiser::VisualQuery, name: &str, viewpoint: &str) -> Result<String, EditError> {
         let folder = self.folder_for(None, catalog::FOLDER_DIAGRAMS)?;
         let id = self.ids.next_id();
         let ids = &mut self.ids;
@@ -71,7 +71,7 @@ impl Editor {
     }
 
     /// New user folder at the end of `parent`'s sub-folders.
-    pub fn create_folder(&mut self, parent: &str, name: &str) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_folder(&mut self, parent: &str, name: &str) -> Result<String, EditError> {
         let f = Folder { common: Common { id: self.ids.next_id(), name: non_empty(name), ..Default::default() }, kind: None, ..Default::default() };
         let id = f.common.id.clone();
         self.commit("New Folder", vec![Op::InsertFolder { parent: parent.to_string(), index: None, folder: f }])?;
@@ -93,7 +93,7 @@ impl Editor {
 
     /// Move a concept, view or user folder into `folder` (end of the list). The folder must be
     /// in the same top-level folder, and a folder can't go into itself (`InvalidParent`).
-    pub fn move_to_folder(&mut self, id: &str, folder: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_move_to_folder(&mut self, id: &str, folder: &str) -> Result<(), EditError> {
         let invalid = || EditError::InvalidParent { id: folder.to_string() };
         let (from_top, to_top) = (self.top_of(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?, self.top_of(folder).ok_or_else(invalid)?);
         if from_top.common.id != to_top.common.id {
@@ -114,7 +114,7 @@ impl Editor {
 
     /// Put an element on a view without ARM (jArchi `view.add(element, x, y, w, h)`). `parent` is
     /// the view or a diagram object; bounds relative to it; -1 = the type's default size.
-    pub fn add_element_to_view(&mut self, parent: &str, element: &str, b: Bounds) -> Result<String, EditError> {
+    pub(crate) fn cmd_add_element_to_view(&mut self, parent: &str, element: &str, b: Bounds) -> Result<String, EditError> {
         let kind = self.indexed().element(element).map(|e| e.kind.clone()).ok_or_else(|| EditError::NotFound { id: element.to_string() })?;
         self.container_view(parent)?;
         let (dw, dh) = catalog::default_size(&kind);
@@ -127,7 +127,7 @@ impl Editor {
 
     /// Show a relationship on a view between two of its objects, which must show the
     /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`).
-    pub fn add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, EditError> {
+    pub(crate) fn cmd_add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, EditError> {
         let at = self.indexed();
         let r = at.relationship(relationship).cloned().ok_or_else(|| EditError::NotFound { id: relationship.to_string() })?;
         let (sv, so) = at.object(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
@@ -155,7 +155,7 @@ impl Editor {
         ops
     }
 
-    pub fn delete_view(&mut self, id: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_view(&mut self, id: &str) -> Result<(), EditError> {
         self.diagram(id)?;
         let ops = self.view_deletion_ops(id);
         self.commit("Delete", ops)
@@ -163,7 +163,7 @@ impl Editor {
 
     /// Delete a user folder with everything in it: concepts with Archi's cascade, views with
     /// their references, then the folder.
-    pub fn delete_folder(&mut self, id: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_folder(&mut self, id: &str) -> Result<(), EditError> {
         let f = self.indexed().folder(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
         if f.kind.is_some() {
             return Err(EditError::InvalidParent { id: id.to_string() });
@@ -194,7 +194,7 @@ impl Editor {
     }
 
     /// Delete one diagram object or connection from its view (with attached connections).
-    pub fn delete_diagram_component(&mut self, id: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_diagram_component(&mut self, id: &str) -> Result<(), EditError> {
         let view = self
             .model
             .diagrams()
@@ -205,11 +205,11 @@ impl Editor {
             })
             .map(|d| d.common.id.clone())
             .ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
-        self.delete_from_view(&view, &[id.to_string()])
+        self.cmd_delete_from_view(&view, &[id.to_string()])
     }
 
     /// Replace a whole property list (jArchi `prop()` writes, which can touch several entries).
-    pub fn set_properties(&mut self, id: &str, properties: Vec<Property>) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_properties(&mut self, id: &str, properties: Vec<Property>) -> Result<(), EditError> {
         if self.properties(id)? == properties {
             return Err(EditError::Empty);
         }
@@ -217,22 +217,25 @@ impl Editor {
     }
 
     /// Set or remove any stored attribute (`None` = back to the default).
-    pub fn set_attribute(&mut self, id: &str, key: &str, value: Option<&str>) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_attribute(&mut self, id: &str, key: &str, value: Option<&str>) -> Result<(), EditError> {
         self.commit("Set", vec![Op::SetAttr { id: id.to_string(), key: key.to_string(), value: value.map(str::to_string) }])
     }
 
     /// Set or clear (`""` or `None`) a feature, like Archi's `FeatureCommand` (an empty value
     /// removes it): `labelExpression` on figures, connections and folders, `nameVisible` …
-    pub fn set_feature(&mut self, id: &str, name: &str, value: Option<&str>) -> Result<(), EditError> {
+    /// The same feature on several objects is one step (a label expression for a multi-selection).
+    pub(crate) fn cmd_set_feature(&mut self, ids: &[String], name: &str, value: Option<&str>) -> Result<(), EditError> {
         let label = if name == "labelExpression" { "Label Expression" } else { "Set" };
-        self.commit(label, vec![Op::SetFeature { id: id.to_string(), name: name.to_string(), value: value.filter(|v| !v.is_empty()).map(str::to_string) }])
+        let value = value.filter(|v| !v.is_empty()).map(str::to_string);
+        let ops = ids.iter().map(|id| Op::SetFeature { id: id.clone(), name: name.to_string(), value: value.clone() }).collect();
+        self.commit(label, ops)
     }
 }
 
 impl Editor {
     /// New Group on a view or in a container (Archi's palette "Group": name "Group", text left,
     /// 400 x 140 by default; `ArchimateDiagramModelFactory`, `GroupUIProvider`).
-    pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
         self.container_view(parent)?;
         let object = DiagramObject {
             common: Common {
@@ -251,7 +254,7 @@ impl Editor {
     }
 
     /// New Note (text left, 185 x 80 by default; `NoteUIProvider`).
-    pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
         self.container_view(parent)?;
         let mut common = Common { id: self.ids.next_id(), extra_attrs: vec![("textAlignment".into(), "1".into())], ..Default::default() };
         if !text.is_empty() {
@@ -271,12 +274,12 @@ impl Editor {
     }
 
     /// A note's text.
-    pub fn set_note_text(&mut self, id: &str, text: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_note_text(&mut self, id: &str, text: &str) -> Result<(), EditError> {
         self.commit("Note Text", vec![Op::SetContent { id: id.to_string(), content: non_empty(text) }])
     }
 
     /// Plain connection (no relationship) between two objects of one view, e.g. from a note.
-    pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
+    pub(crate) fn cmd_create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
         // Either end may be a relationship's connection (a note attached to a relationship); a
         // plain connection cannot be an end (jArchi createConnection, conn-from-conn oracle).
         let at = self.indexed();

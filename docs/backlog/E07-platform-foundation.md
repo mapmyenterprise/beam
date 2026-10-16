@@ -10,22 +10,9 @@ works, but the coming epics (E8 collaboration, E9 versioning, E10 API/MCP, E5 qu
 the same foundations. Building them first keeps each later epic small. Review with measurements:
 `docs/architecture/review-2026-10-16.md`.
 
-Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
+Order: 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one module per commit.
 
 ## Open
-
-### 46 · Commands as data (collaboration P0) · NF · P1 · [ ]
-- **Why:** the UI changes the model through closures (`edit(fn)` in `main.ts`, 44 call sites, about
-  38 different calls). Nothing can be sent to a server, replayed, recorded or offered as an API.
-- **Acceptance:**
-  - A `Command` enum (serde) in the core mirroring the `Editor` API; `Editor::execute(Command) ->
-    Result<Outcome, EditError>`; `Op` gets `Serialize`/`Deserialize`.
-  - Design rules: one gesture = one command (list-taking commands, e.g. a label expression for a
-    multi-selection is one step, not N); creates carry client-generated ids so a replay is
-    deterministic; property commands name the old key/value besides the index (concept §3.5).
-  - The UI calls `dispatch(command)`; the 44 call sites move over mechanically.
-  - Every existing oracle test also runs through `execute` with a JSON round trip of the command.
-- **Links:** `docs/collaboration-concept.md` §3.1, §7 P0.
 
 ### 47 · Transaction log with author, time and version · NF · P1 · [ ]
 - **Why:** history (24), sync (E8), versioning (E9) and audit need to know who changed what, when,
@@ -33,7 +20,9 @@ Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one mo
 - **Acceptance:** every committed transaction gets `{ seq, id, time, author, label, command, ops,
   inverse ops }`; the model gets a version counter (caches and the graph index key on it); the log
   can be exported and replayed (replay of the log on the start model gives the same XML).
-  Author is a local name until accounts exist (71).
+  Author is a local name until accounts exist (71). Replaying the *commands* gives the same ids:
+  each transaction records the id generator's state it started from (a client may also choose it,
+  collaboration concept §3.4); this moved here from 46, which needed no ids on the wire yet.
 
 ### 48 · One change funnel with change events · NF · P1 · [ ]
 - **Why:** six UI paths change the model outside `edit()` (undo/redo, scripts, CSV import, model
@@ -105,6 +94,7 @@ Order: 46 → 47 → 48 → 49 → 50 → 51 → 52; 54 and 55 alongside, one mo
 | # | Story | Proof |
 |---|---|---|
 | 91 | Bug: every refresh measured the model tree's icons row by row (found 2026-10-16 by the browser benchmark, 80). `fitIcons` read an icon's bounds and then wrote its viewBox, row after row, so the browser laid the page out again for every row: quadratic in the tree size. With 5,000 elements an edit took 3.9 s to show and the 50k model did not open within 10 minutes. Now all reads come first, then all writes, and bounds are cached per type | `bench/browser.spec.ts` at 5,000 elements: open 4.1 → 0.95 s, rename 3.9 → 0.54 s, drop 3.9 → 0.65 s; the 50k model opens in 7.7 s; 105 UI tests unchanged |
+| 46 | Commands as data (collaboration P0): `crates/archimate-core/src/edit/command.rs` with a `Command` enum (47 types, JSON `{ "type": "setBounds", … }`, fields in camelCase), `Editor::execute(Command) -> Result<Outcome, EditError>`, `Outcome` (nothing, id, ids, created pairs); `Op` serialisable. The typed methods (`rename`, `create_element`, …) build a command and execute it, so every caller and test takes the same path; debug builds send every command through JSON and back. One gesture is one command (`setFeature` takes several ids: a label expression for a multi-selection is one undo step). Property commands may name the entry the sender saw (`expected`); if it changed meanwhile the command is refused (`changed`). WASM `execute`; the UI's 45 edit call sites use `dispatch(command)` with the TypeScript union in `web/src/commands.ts` (generated types follow in 51). Not in it: imports, merges and script runs still replace the whole model (49, 50) | `tests/commands.rs` (wire format, outcomes, one undo step for several figures, refused stale property edit, JSON errors, every command type round-trips and is listed in `commands.ts`); all oracle tests now run through `execute` with the JSON round trip; 105 UI tests; scale benchmark unchanged |
 | 45 | Model index: fast lookups at any size. `crates/archimate-core/src/index.rs`: every id with its container and a self-repairing position hint, relationships by source and target, diagram components by the concept they show; kept by the editor beside its model and updated by every op. The rules, the delete cascade, reconnect, ARM, nesting, layout, clipboard and the WASM `validate` read it. Folder entries are boxed (`Item`), so inserting or removing in a folder of 50,000 entries moves pointers. Measured on the large model (native, release): 50,000 elements + 50,000 relationships in 0.33 s (before: 20 ms per relationship, 500 s for 25,000); a delete with cascade 0.17 ms, undo 0.04 ms, redo 0.10 ms; one command 2–6 µs. Still walking the model: the inspector, search, analysis and the Visualiser (stories 54, 84) | `tests/index.rs` (5,400 random commands with undo/redo on three fixtures: the index equals a fresh one after every step, lookups agree with a walk; checked by hand that two deliberately broken updates make it fail); all oracle tests unchanged; `examples/scale.rs` (story 80) |
 | 44 | Bug: a script run that changed the model dropped the archive images (found 2026-10-16 in the review: the script's result is read from XML, which has no images, so Save wrote plain XML). Fixed 2026-10-16: replacing the whole model keeps the current images (`Editor::replace_with`); the UI's image cache is rebuilt whenever the set of images changes | `tests/archive.rs` `replacing_the_model_from_xml_keeps_the_images`; `scripts.spec.ts` "a script run keeps the model's images" (shown, saved in the ZIP, after undo) |
 

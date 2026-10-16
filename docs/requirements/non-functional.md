@@ -136,7 +136,7 @@ current Chromium.
 | MAINT-2 | Every feature Archi has is checked against real Archi (oracle) | backlog proof column | met | – |
 | MAINT-3 | Every change passes CI: Rust tests, clippy, format, typecheck, lint, i18n check, UI tests, benchmark budgets | CI | **partly**: every check runs locally and is in `.github/workflows/ci.yml`; first run on GitHub when the branch is pushed | 77, 78 |
 | MAINT-4 | The Rust/TypeScript boundary is typed from one source (generated types) | `tsc` | **open** (`any` at the boundary) | 51 |
-| MAINT-5 | Every change to the model goes through one command path (UI, scripts, imports, API, MCP, sync) | architecture test: no other mutator is exported | **open** | 46, 48, 50 |
+| MAINT-5 | Every change to the model goes through one command path (UI, scripts, imports, API, MCP, sync) | architecture test: no other mutator is exported | **partly**: every edit is a `Command` through `Editor::execute` since 46; imports, merges and script runs still replace the whole model | 46, 48, 49, 50 |
 | MAINT-6 | No source file over ~1,000 lines without a reason recorded | CI script | **open** (`main.ts` 2,626 lines) | 55 |
 | MAINT-7 | Code, docs, decisions and UI source texts in English | review | met (some older German in `knowledge/`) | 30 |
 

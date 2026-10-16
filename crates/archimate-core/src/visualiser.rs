@@ -32,7 +32,7 @@ pub enum Layout {
 }
 
 /// A position the user pinned (top-left corner, view coordinates).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fixed {
     pub id: String,
     pub x: i32,
@@ -44,7 +44,7 @@ fn both() -> Direction {
 }
 
 /// What to show. Empty lists and strings mean "no restriction".
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VisualQuery {
     /// Start concepts (a relationship starts from its two ends); empty = the whole model.

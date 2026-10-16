@@ -52,7 +52,7 @@ accepted 2026-10-16).
 1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
 2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (Rust, WASM and browser benchmarks done; it found bug 91, fixed)
 3. **77** CI (workflow written, first run when pushed) and ~~**78** lint~~ (done 2026-10-16)
-4. **46** Commands as data
+4. ~~**46** Commands as data~~ (done 2026-10-16)
 5. **47** Transaction log with author, time and version
 6. **48** One change funnel with change events
 7. **49** Model diff and patch
@@ -126,7 +126,7 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 43b | Editor tab ideas | E2 | F | P3 | [ ] |
 | 44 | Bug: script runs drop archive images | E7 | Bug | P1 | [x] |
 | 45 | Model index: fast lookups at any size | E7 | NF | P1 | [x] |
-| 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [ ] |
+| 46 | Commands as data (collaboration P0) | E7 | NF | P1 | [x] |
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [ ] |
 | 48 | One change funnel with change events | E7 | NF | P1 | [ ] |
 | 49 | Model diff and patch | E7 | NF | P1 | [ ] |

@@ -15,6 +15,9 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Changed
+- A label expression or "show name" set on several selected figures is one undo step, not one per figure.
+- A property edit in the Properties view that names an entry someone or something else changed meanwhile (for example a
+  script) is refused with a message, and the current values are shown again, instead of changing another entry.
 - Large models stay fast: creating, deleting and checking relationships no longer slows down as the model grows. A
   model with 50,000 elements and 50,000 relationships is built one command at a time in a third of a second (before:
   about 20 ms per relationship); deleting an element with its relationships and view references takes well under a

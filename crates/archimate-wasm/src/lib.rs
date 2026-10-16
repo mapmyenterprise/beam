@@ -284,6 +284,15 @@ impl ArchiModel {
         self.editor.set_attribute(id, key, value.as_deref()).map_err(edit_err)
     }
 
+    /// Run one command (backlog 46; the types are in web/src/commands.ts): `{ type, ...fields }` in,
+    /// the outcome out (`undefined`, an id, ids, or created `{ concept, diagram }` pairs). One
+    /// undo step. Errors are `EditError` JSON, as for the other edits.
+    pub fn execute(&mut self, command: JsValue) -> Result<JsValue, JsError> {
+        let command: archimate_core::edit::Command = from_js(command)?;
+        let outcome = self.editor.execute(command).map_err(edit_err)?;
+        to_js(&outcome)
+    }
+
     /// Replace this model with another one (a script run), one undo step labelled `label`.
     #[wasm_bindgen(js_name = replaceWithXml)]
     pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {

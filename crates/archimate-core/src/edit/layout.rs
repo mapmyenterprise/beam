@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Align {
     Left,
@@ -24,7 +24,7 @@ pub enum Align {
     Bottom,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Match {
     Width,
@@ -32,7 +32,7 @@ pub enum Match {
     Size,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Order {
     BringToFront,
@@ -128,7 +128,7 @@ impl Editor {
 
     /// GEF `AlignmentAction`: at least two figures with the same parent, the last one (primary)
     /// is the reference. Label as Archi's menu: "Align Left", "Align Center", …
-    pub fn align(&mut self, ids: &[String], align: Align) -> Result<(), EditError> {
+    pub(crate) fn cmd_align(&mut self, ids: &[String], align: Align) -> Result<(), EditError> {
         let primary = ids.last().ok_or(EditError::Empty)?.clone();
         let ids = self.without_dependants(ids);
         if ids.len() < 2 || !ids.contains(&primary) {
@@ -170,7 +170,7 @@ impl Editor {
 
     /// GEF `MatchWidth/Height/SizeAction`: every other figure takes the primary's width and/or
     /// height; the location stays. Parents may differ.
-    pub fn match_size(&mut self, ids: &[String], what: Match) -> Result<(), EditError> {
+    pub(crate) fn cmd_match_size(&mut self, ids: &[String], what: Match) -> Result<(), EditError> {
         let primary = ids.last().ok_or(EditError::Empty)?;
         let parts = self.placed_all(ids)?;
         let r = parts.last().unwrap().shown;
@@ -199,7 +199,7 @@ impl Editor {
     /// Beyond Archi: at least three figures with the same parent get equal gaps between them,
     /// along x (`horizontal`) or y. The outermost two stay; the others keep their order (by left /
     /// top edge, then selection order) and the other coordinate.
-    pub fn distribute(&mut self, ids: &[String], horizontal: bool) -> Result<(), EditError> {
+    pub(crate) fn cmd_distribute(&mut self, ids: &[String], horizontal: bool) -> Result<(), EditError> {
         let ids = self.without_dependants(ids);
         let mut parts = self.placed_all(&ids)?;
         if parts.len() < 3 || parts.iter().any(|p| p.parent != parts[0].parent) {
@@ -232,7 +232,7 @@ impl Editor {
 
     /// Archi `DefaultEditPartSizeAction` ("Default Size"): the figure's default size, written
     /// explicitly; figures already that size are skipped.
-    pub fn default_size(&mut self, ids: &[String]) -> Result<(), EditError> {
+    pub(crate) fn cmd_default_size(&mut self, ids: &[String]) -> Result<(), EditError> {
         let parts = self.placed_all(ids)?;
         let changes: Vec<(String, Bounds)> = parts
             .iter()
@@ -247,7 +247,7 @@ impl Editor {
     /// Archi `ObjectPositionAction`: one move per figure in selection order. Whether a figure can
     /// move is decided on the positions before the command (as Archi builds its commands first);
     /// each move then uses the list as the previous moves left it.
-    pub fn reorder(&mut self, ids: &[String], order: Order) -> Result<(), EditError> {
+    pub(crate) fn cmd_reorder(&mut self, ids: &[String], order: Order) -> Result<(), EditError> {
         let parts = self.placed_all(ids)?;
         let movable: Vec<&Placed> = parts
             .iter()

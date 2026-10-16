@@ -61,7 +61,7 @@ pub fn navigator_root(model: &Model, id: &str, down: bool) -> Option<Node> {
     node_of(model, id, down)
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     #[default]

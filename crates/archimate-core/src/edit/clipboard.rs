@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::*;
 
 /// A copied snapshot (plain data, kept by the UI).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     /// Id of the model it was copied from.
     pub model: String,
@@ -129,7 +129,7 @@ impl Editor {
 
     /// Paste `clip` onto view `view`, moved by (`dx`, `dy`). One undo step "Paste". Returns the
     /// ids of the new top-level objects.
-    pub fn paste(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+    pub(crate) fn cmd_paste(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
         let target = self.diagram(view)?.clone();
         if clip.is_empty() {
             return Err(EditError::Empty);

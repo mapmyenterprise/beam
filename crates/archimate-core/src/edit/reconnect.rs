@@ -18,7 +18,7 @@ use super::*;
 
 impl Editor {
     /// Move the source (`source_end`) or target end of `connection` to diagram object `object`.
-    pub fn reconnect(&mut self, connection: &str, object: &str, source_end: bool) -> Result<(), EditError> {
+    pub(crate) fn cmd_reconnect(&mut self, connection: &str, object: &str, source_end: bool) -> Result<(), EditError> {
         let (view, conn) = self.find_connection(connection)?;
         // The dropped-on object: a figure, or a relationship's connection (not one that ends on this
         // connection, which would make a cycle; never a plain connection).
@@ -53,7 +53,7 @@ impl Editor {
 
     /// Set a relationship's source or target concept in the model (jArchi `rel.source = x`):
     /// every view's connection moves to the first object showing the new end, or is deleted.
-    pub fn set_relationship_end(&mut self, relationship: &str, concept: &str, source_end: bool) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_relationship_end(&mut self, relationship: &str, concept: &str, source_end: bool) -> Result<(), EditError> {
         if !self.indexed().is_concept(concept) {
             return Err(EditError::NotFound { id: concept.to_string() });
         }

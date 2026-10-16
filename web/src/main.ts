@@ -17,6 +17,7 @@ import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } 
 import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
+import type { Command, Created, Outcome } from "./commands";
 
 interface TreeNode {
   id: string;
@@ -47,7 +48,7 @@ function folderDropTarget(el: HTMLElement, folderId: string) {
     const id = e.dataTransfer?.getData(TREE_MIME);
     if (!id || id === folderId) return;
     e.preventDefault();
-    const err = edit((m) => m.moveToFolder(id, folderId));
+    const err = dispatch({ type: "moveToFolder", id, folder: folderId });
     if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = t("Can only move within the same top-level folder");
   });
 }
@@ -73,11 +74,6 @@ interface History {
   undo: string | null;
   redo: string | null;
   dirty: boolean;
-}
-
-interface Created {
-  concept: string | null;
-  diagram: string;
 }
 
 interface Hit {
@@ -430,23 +426,24 @@ function showInspector() {
     info,
     propertyKeys,
     {
-      appearance: (key, value) => look && edit((m) => m.setAppearance(look.ids, key, value ?? undefined)),
-      clearBendpoints: () => look && edit((m) => m.clearBendpoints(look.ids[0])),
+      appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
+      clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
         info!.category === "folder"
-          ? edit((m) => m.setFeature(info!.id, "labelExpression", value))
-          : look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "labelExpression", value))),
-      nameVisible: (visible) => look && edit((m) => look.ids.forEach((id) => m.setFeature(id, "nameVisible", visible ? "" : "false"))),
-      rename: (name) => edit((m) => m.rename(info!.id, name)),
-      documentation: (text) => edit((m) => m.setDocumentation(info!.id, text)),
-      purpose: (text) => edit((m) => m.setPurpose(text)),
-      noteText: (text) => edit((m) => m.setNoteText(info!.id, text)),
-      addProperty: (index) => edit((m) => m.addProperty(info!.id, index ?? undefined, "", "")),
-      removeProperty: (i) => edit((m) => m.removeProperties(info!.id, new Uint32Array([i]))),
-      setKey: (i, key) => edit((m) => m.setPropertyKey(info!.id, i, key)),
-      setValue: (i, value) => edit((m) => m.setPropertyValue(info!.id, i, value)),
-      moveProperty: (from, to) => edit((m) => m.moveProperty(info!.id, from, to)),
-      viewpoint: (id) => edit((m) => m.setViewpoint(info!.id, id)),
+          ? dispatch({ type: "setFeature", ids: [info!.id], name: "labelExpression", value })
+          : look && dispatch({ type: "setFeature", ids: look.ids, name: "labelExpression", value }),
+      nameVisible: (visible) => look && dispatch({ type: "setFeature", ids: look.ids, name: "nameVisible", value: visible ? "" : "false" }),
+      rename: (name) => dispatch({ type: "rename", id: info!.id, name }),
+      documentation: (text) => dispatch({ type: "setDocumentation", id: info!.id, text }),
+      purpose: (text) => dispatch({ type: "setPurpose", text }),
+      noteText: (text) => dispatch({ type: "setNoteText", id: info!.id, text }),
+      addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
+      // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
+      removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
+      setKey: (i, key) => dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] }),
+      setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
+      moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
+      viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       open: (ref: Ref) => {
         if (ref.kind === "view") openView(ref.id);
         else selectOnView(ref.id);
@@ -892,21 +889,27 @@ function describeError(e: unknown): string {
     if (err.error === "empty") return "";
     if (err.error === "not-renamable") return t("Top-level folders keep their names");
     if (err.error === "invalid-parent") return t("That object cannot be connected here");
+    if (err.error === "changed") return t("This was changed meanwhile; your edit was not applied");
     return err.error;
   } catch {
     return msg;
   }
 }
 
-/** Run an edit; on error explain it in the hint line. */
-function edit<T>(fn: (m: ArchiModel) => T): T | undefined {
+/**
+ * Run one command on the open model (backlog 46): the core checks it and commits it as one undo
+ * step; the UI refreshes. On error the hint line explains it and the result is `undefined`.
+ */
+function dispatch(command: Command): Outcome | undefined {
   if (!model) return undefined;
   try {
-    const result = fn(model);
+    const result = model.execute(command) as Outcome;
     hint.textContent = "";
     refresh();
     return result;
   } catch (e) {
+    // A refused stale edit: show the current values again.
+    if (e instanceof Error && e.message.includes('"error":"changed"')) refresh();
     hint.textContent = describeError(e);
     return undefined;
   }
@@ -946,7 +949,7 @@ function selectedConcepts(): string[] {
 function deleteFromView() {
   if (!viewId || selection.size === 0) return;
   const ids = [...selection];
-  edit((m) => m.deleteFromView(viewId!, ids));
+  dispatch({ type: "deleteFromView", view: viewId, ids });
 }
 
 function deleteFromModel(concepts = selectedConcepts()) {
@@ -956,7 +959,7 @@ function deleteFromModel(concepts = selectedConcepts()) {
       "\n\n" +
       t("Their relationships and every appearance in all views are deleted too. You can undo this."),
   );
-  if (ok) edit((m) => m.deleteFromModel(concepts));
+  if (ok) dispatch({ type: "deleteFromModel", ids: concepts });
 }
 
 // ───────────────────────── export view as image ─────────────────────────
@@ -1064,7 +1067,7 @@ function pasteClip(at?: { x: number; y: number }) {
     pasteCount++;
     dx = dy = 10 * pasteCount;
   }
-  const ids = edit((m) => m.paste(viewId!, clip, dx, dy));
+  const ids = dispatch({ type: "paste", view: viewId, clip, dx, dy }) as string[] | undefined;
   if (ids) select(ids);
 }
 
@@ -1197,14 +1200,16 @@ const selectedFigures = () => [...selection].filter((id) => nodeById(id));
 function arrangeEntries(): MenuEntry[] {
   const ids = selectedFigures();
   const n = ids.length;
-  const run = (f: (m: ArchiModel) => void) => () => void edit((m) => f(m));
-  const align = (label: string, how: string, key: string): MenuEntry => ({
+  const run = (command: Command) => () => void dispatch(command);
+  type Align = Extract<Command, { type: "align" }>["align"];
+  type Order = Extract<Command, { type: "reorder" }>["order"];
+  const align = (label: string, how: Align, key: string): MenuEntry => ({
     label,
-    action: run((m) => m.align(ids, how)),
+    action: run({ type: "align", ids, align: how }),
     disabled: n < 2,
     hint: `Alt+Shift+${key}`,
   });
-  const order = (label: string, how: string, hint?: string): MenuEntry => ({ label, action: run((m) => m.reorder(ids, how)), disabled: n < 1, hint });
+  const order = (label: string, how: Order, hint?: string): MenuEntry => ({ label, action: run({ type: "reorder", ids, order: how }), disabled: n < 1, hint });
   return [
     align(t("Align Left"), "left", "L"),
     align(t("Align Center"), "center", "C"),
@@ -1213,14 +1218,14 @@ function arrangeEntries(): MenuEntry[] {
     align(t("Align Middle"), "middle", "M"),
     align(t("Align Bottom"), "bottom", "B"),
     "-",
-    { label: t("Match Width"), action: run((m) => m.matchSize(ids, "width")), disabled: n < 2 },
-    { label: t("Match Height"), action: run((m) => m.matchSize(ids, "height")), disabled: n < 2 },
-    { label: t("Match Size"), action: run((m) => m.matchSize(ids, "size")), disabled: n < 2 },
+    { label: t("Match Width"), action: run({ type: "matchSize", ids, what: "width" }), disabled: n < 2 },
+    { label: t("Match Height"), action: run({ type: "matchSize", ids, what: "height" }), disabled: n < 2 },
+    { label: t("Match Size"), action: run({ type: "matchSize", ids, what: "size" }), disabled: n < 2 },
     "-",
-    { label: t("Distribute Horizontally"), action: run((m) => m.distribute(ids, true)), disabled: n < 3, hint: "Alt+Shift+H" },
-    { label: t("Distribute Vertically"), action: run((m) => m.distribute(ids, false)), disabled: n < 3, hint: "Alt+Shift+V" },
+    { label: t("Distribute Horizontally"), action: run({ type: "distribute", ids, horizontal: true }), disabled: n < 3, hint: "Alt+Shift+H" },
+    { label: t("Distribute Vertically"), action: run({ type: "distribute", ids, horizontal: false }), disabled: n < 3, hint: "Alt+Shift+V" },
     "-",
-    { label: t("Default Size"), action: run((m) => m.defaultSize(ids)), disabled: n < 1 },
+    { label: t("Default Size"), action: run({ type: "defaultSize", ids }), disabled: n < 1 },
     "-",
     order(t("Bring To Front"), "bring-to-front", "Ctrl+Shift+F"),
     order(t("Bring Forward"), "bring-forward"),
@@ -1234,12 +1239,12 @@ function arrangeKey(ev: KeyboardEvent): boolean {
   const ids = selectedFigures();
   const k = ev.key.toLowerCase();
   if (ev.altKey && ev.shiftKey && !ev.ctrlKey) {
-    const align: Record<string, string> = { l: "left", c: "center", r: "right", t: "top", m: "middle", b: "bottom" };
-    if (align[k]) return ids.length > 1 && (edit((m) => m.align(ids, align[k])), true);
-    if (k === "h" || k === "v") return ids.length > 2 && (edit((m) => m.distribute(ids, k === "h")), true);
+    const align = ({ l: "left", c: "center", r: "right", t: "top", m: "middle", b: "bottom" } as const)[k as "l"];
+    if (align) return ids.length > 1 && (dispatch({ type: "align", ids, align }), true);
+    if (k === "h" || k === "v") return ids.length > 2 && (dispatch({ type: "distribute", ids, horizontal: k === "h" }), true);
   }
   if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (k === "f" || k === "b")) {
-    return ids.length > 0 && (edit((m) => m.reorder(ids, k === "f" ? "bring-to-front" : "send-to-back")), true);
+    return ids.length > 0 && (dispatch({ type: "reorder", ids, order: k === "f" ? "bring-to-front" : "send-to-back" }), true);
   }
   return false;
 }
@@ -1258,7 +1263,7 @@ function nudge(ev: KeyboardEvent): boolean {
     const at = relative({ x: n.x + step[0] * d, y: n.y + step[1] * d }, nodeById(n.parent_id));
     return { id, x: at.x, y: at.y, width: n.width, height: n.height };
   });
-  edit((m) => m.setBounds(changes));
+  dispatch({ type: "setBounds", changes });
   return true;
 }
 
@@ -1357,7 +1362,7 @@ async function nestInto(target: RenderNode | undefined, ids: string[], dx: numbe
     });
     relations = await askNestedRelations(displayName(target), rows);
   }
-  edit((m) => m.nest(target?.id ?? viewId!, moves, relations));
+  dispatch({ type: "nest", parent: target?.id ?? viewId!, moves, relations });
 }
 
 /** ARM choice for one element placed into `parent` (palette create or drop from the tree). */
@@ -1378,15 +1383,14 @@ function createAt(kind: string, p: { x: number; y: number }) {
   const parent = containerAt(p);
   const at = relative(p, parent);
   if (kind === "Note" || kind === "Group") {
-    const id = edit((m) =>
-      kind === "Note" ? m.createNote(parent?.id ?? viewId!, at.x, at.y, -1, -1, "") : m.createGroup(parent?.id ?? viewId!, at.x, at.y, -1, -1),
-    );
+    const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
+    const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
     if (id) select([id]);
     return;
   }
   const name = kind === "Junction" ? "" : label(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
-    const created = edit((m) => m.createElement(parent?.id ?? viewId!, kind, name, at.x, at.y, relation) as Created);
+    const created = dispatch({ type: "createElement", parent: parent?.id ?? viewId!, kind, name, x: at.x, y: at.y, relation }) as Created | undefined;
     if (created) select([created.diagram]);
   });
 }
@@ -1439,7 +1443,7 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
   if (!source.concept || !target.concept) {
     // Notes and groups connect with a plain line (Archi's "Connection" tool).
     tool = { mode: "connect", source: null };
-    const id = edit((m) => m.createPlainConnection(sourceId, targetId));
+    const id = dispatch({ type: "createPlainConnection", source: sourceId, target: targetId }) as string | undefined;
     if (id) select([id]);
     return;
   }
@@ -1461,7 +1465,7 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
       label: label(kind),
       action: () => {
         tool = { mode: "connect", source: null };
-        const created = edit((m) => m.createConnection(viewId!, sourceId, targetId, kind) as Created);
+        const created = dispatch({ type: "createConnection", view: viewId!, source: sourceId, target: targetId, kind }) as Created | undefined;
         if (created) select([created.diagram]);
         hint.textContent = t("Click the source element (Esc to stop connecting)");
       },
@@ -1632,7 +1636,7 @@ document.addEventListener("contextmenu", (ev) => {
     specific.push({ heading: label(kind) }, { label: t("Place on View…"), action: () => paletteItem.click(), disabled: !viewId });
   } else if (target.closest("#inspector") && inspected && model) {
     const id = inspected;
-    specific.push({ label: t("Add Property"), action: () => edit((m) => m.addProperty(id, undefined, "", "")) });
+    specific.push({ label: t("Add Property"), action: () => dispatch({ type: "addProperty", id, key: "", value: "" }) });
   }
   showMenu(ev.clientX, ev.clientY, null, [...specific, ...(specific.length ? (["-"] as MenuEntry[]) : []), ...commonEntries()]);
 });
@@ -1656,8 +1660,8 @@ canvas.addEventListener("contextmenu", (ev) => {
     const conn = bend.getAttribute("data-bend")!;
     const index = Number(bend.getAttribute("data-index"));
     showMenu(ev.clientX, ev.clientY, null, [
-      { label: t("Remove Bendpoint"), action: () => edit((m) => m.deleteBendpoint(conn, index)) },
-      { label: t("Remove All Bendpoints"), action: () => edit((m) => m.clearBendpoints(conn)) },
+      { label: t("Remove Bendpoint"), action: () => dispatch({ type: "deleteBendpoint", connection: conn, index }) },
+      { label: t("Remove All Bendpoints"), action: () => dispatch({ type: "clearBendpoints", connection: conn }) },
     ]);
     return;
   }
@@ -1693,7 +1697,15 @@ canvas.addEventListener("contextmenu", (ev) => {
       action: () => setTool({ mode: "connect", source: n!.id }),
       disabled: many || !n?.element_id,
     },
-    ...(conn ? [{ label: t("Remove All Bendpoints"), action: () => edit((m) => m.clearBendpoints(conn.id)), disabled: many || conn.bendpoints === 0 }] : []),
+    ...(conn
+      ? [
+          {
+            label: t("Remove All Bendpoints"),
+            action: () => dispatch({ type: "clearBendpoints", connection: conn.id }),
+            disabled: many || conn.bendpoints === 0,
+          },
+        ]
+      : []),
     ...(n ? [{ label: t("Arrange"), submenu: arrangeEntries() }] : []),
     "-",
     { label: t("Copy"), action: copySelection, disabled: !selection.size || (!n && [...selection].every((id) => !nodeById(id))), hint: "Ctrl+C" },
@@ -1769,13 +1781,13 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
     focusInspector();
   };
   const newEntries: MenuEntry[] = [
-    { label: t("Folder"), action: () => created(edit((m) => m.createFolder(id, "New Folder"))) },
+    { label: t("Folder"), action: () => created(dispatch({ type: "createFolder", parent: id, name: "New Folder" }) as string | undefined) },
     ...(folderType === "diagrams"
       ? [
           {
             label: t("ArchiMate View"),
             action: () => {
-              const v = edit((m) => m.createView("New View", id));
+              const v = dispatch({ type: "createView", name: "New View", folder: id }) as string | undefined;
               if (v) {
                 openView(v);
                 created(v);
@@ -1785,7 +1797,10 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
         ]
       : []),
     ...(types.length ? (["-"] as MenuEntry[]) : []),
-    ...types.map((t) => ({ label: label(t.kind), action: () => created(edit((m) => m.createConcept(t.kind, label(t.kind), id))) })),
+    ...types.map((t) => ({
+      label: label(t.kind),
+      action: () => created(dispatch({ type: "createConcept", kind: t.kind, name: label(t.kind), folder: id }) as string | undefined),
+    })),
   ];
   return [
     { label: t("New"), submenu: newEntries },
@@ -1796,7 +1811,7 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
 
 function deleteView(id: string) {
   if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
-  edit((m) => m.deleteView(id));
+  dispatch({ type: "deleteView", id });
 }
 
 function deleteFolder(id: string, name: string) {
@@ -1809,7 +1824,7 @@ function deleteFolder(id: string, name: string) {
     )
   )
     return;
-  edit((m) => m.deleteFolder(id));
+  dispatch({ type: "deleteFolder", id });
 }
 
 canvas.addEventListener("pointerdown", (ev) => {
@@ -2205,11 +2220,11 @@ canvas.addEventListener("pointerup", (ev) => {
     // An end can also be dropped on another connection (relationship to or from a relationship).
     const p = svgPoint(ev);
     const over = nodeAt(p)?.id ?? connectionAt(p, d.conn)?.id;
-    if (over) edit((m) => m.reconnect(d.conn, over, d.source));
+    if (over) dispatch({ type: "reconnect", connection: d.conn, object: over, sourceEnd: d.source });
     else draw();
   } else if (d.type === "bend") {
     const t = bendTarget(d);
-    if (t) edit((m) => (d.insert ? m.createBendpoint(d.conn, d.index, t.x, t.y) : m.moveBendpoint(d.conn, d.index, t.x, t.y)));
+    if (t) dispatch({ type: d.insert ? "createBendpoint" : "moveBendpoint", connection: d.conn, index: d.index, x: t.x, y: t.y });
   } else if (d.type === "move") {
     const nest = nestTarget(d, svgPoint(ev));
     if (nest) {
@@ -2222,12 +2237,12 @@ canvas.addEventListener("pointerup", (ev) => {
       const at = relative({ x: n.x + d.dx, y: n.y + d.dy }, parent);
       return { id, x: at.x, y: at.y, width: n.width, height: n.height };
     });
-    edit((m) => m.setBounds(changes));
+    dispatch({ type: "setBounds", changes });
   } else if (d.rect) {
     const n = nodeById(d.id)!;
     const r = d.rect;
     const at = relative({ x: n.x + r.dx, y: n.y + r.dy }, nodeById(n.parent_id));
-    edit((m) => m.setBounds([{ id: d.id, x: at.x, y: at.y, width: n.width + r.dw, height: n.height + r.dh }]));
+    dispatch({ type: "setBounds", changes: [{ id: d.id, x: at.x, y: at.y, width: n.width + r.dw, height: n.height + r.dh }] });
   }
 });
 
@@ -2240,12 +2255,12 @@ function rename(nodeId: string) {
     return;
   }
   const name = prompt(t("Rename {type}", { type: label(n.element_kind ?? n.kind) }), n.name);
-  if (name !== null && name !== n.name) edit((m) => m.rename(n.element_id ?? n.id, name));
+  if (name !== null && name !== n.name) dispatch({ type: "rename", id: n.element_id ?? n.id, name });
 }
 
 function renameConcept(id: string, current: string) {
   const name = prompt("Rename", current);
-  if (name !== null && name !== current) edit((m) => m.rename(id, name));
+  if (name !== null && name !== current) dispatch({ type: "rename", id, name });
 }
 
 // Drop onto the view: an element from the model tree / search results, or a new one from the palette.
@@ -2277,7 +2292,7 @@ canvas.addEventListener("drop", (ev) => {
   const name = document.querySelector<HTMLElement>(`#sidebar .item[data-id="${elementId}"] .name`)?.textContent ?? "";
   const options = () => (model!.nestingOptions(parent!.id, [elementId]) as NestOption[])[0]?.kinds ?? [];
   void askForNewChild(parent, name, options).then((relation) => {
-    const created = edit((m) => m.addToView(parent?.id ?? viewId!, elementId, at.x, at.y, relation) as Created);
+    const created = dispatch({ type: "addToView", parent: parent?.id ?? viewId!, element: elementId, x: at.x, y: at.y, relation }) as Created | undefined;
     if (created) select([created.diagram]);
   });
 });

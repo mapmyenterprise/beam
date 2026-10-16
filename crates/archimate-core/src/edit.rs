@@ -15,7 +15,7 @@
 
 use std::collections::HashSet;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::arm;
 use crate::catalog::{self, FOLDER_RELATIONS};
@@ -24,8 +24,10 @@ use crate::model::*;
 use crate::rules::{Rules, Violation};
 
 mod clipboard;
+mod command;
 mod reconnect;
 pub use clipboard::Clip;
+pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
@@ -55,10 +57,16 @@ pub enum EditError {
     /// A connection's objects don't show the relationship's source and target.
     #[error("connection ends do not match the relationship")]
     EndsMismatch,
+    /// The command names a value that is no longer there (someone changed it meanwhile;
+    /// collaboration concept §3.5).
+    #[error("changed meanwhile: {id}")]
+    Changed { id: String },
 }
 
-/// Primitive, invertible model change.
-#[derive(Debug, Clone, PartialEq)]
+/// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
+/// (JSON: `{ "op": "setName", "id": "…", "name": "…" }`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
     /// Insert into a folder (`index: None` = append).
     InsertItem {
@@ -603,7 +611,7 @@ struct Transaction {
 }
 
 /// Result of a command that created things.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Created {
     /// Model concept (element or relationship) id, if one was created.
     pub concept: Option<String>,
@@ -761,7 +769,7 @@ impl Editor {
     /// to nest into; coordinates are relative to it). Like Archi's palette create, including ARM:
     /// `relation` is the type picked in the nesting dialog (parent -> new element), if any.
     #[allow(clippy::too_many_arguments)]
-    pub fn create_element(
+    pub(crate) fn cmd_create_element(
         &mut self,
         parent: &str,
         kind: &str,
@@ -796,7 +804,7 @@ impl Editor {
 
     /// Put an existing element on a view (drag from the model tree). Nested into an element, ARM
     /// applies as in [`Editor::create_element`].
-    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32, relation: Option<&str>) -> Result<Created, EditError> {
+    pub(crate) fn cmd_add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32, relation: Option<&str>) -> Result<Created, EditError> {
         let kind = self.indexed().element(element_id).map(|e| e.kind.clone()).ok_or_else(|| EditError::NotFound { id: element_id.to_string() })?;
         self.container_view(parent)?;
         let object = self.new_object(element_id, &kind, x, y, None);
@@ -818,7 +826,7 @@ impl Editor {
     /// types picked in the nesting dialog as `(child object, relationship type)` (see
     /// [`Editor::nesting_options`]); connections for existing relationships are added as Archi does.
     /// Returns the relationships created.
-    pub fn nest(&mut self, parent: &str, moves: &[(String, i32, i32)], relations: &[(String, String)]) -> Result<Vec<Created>, EditError> {
+    pub(crate) fn cmd_nest(&mut self, parent: &str, moves: &[(String, i32, i32)], relations: &[(String, String)]) -> Result<Vec<Created>, EditError> {
         let view = self.container_view(parent)?;
         let into_object = view != parent;
         let mut first = Vec::new();
@@ -865,7 +873,7 @@ impl Editor {
     /// rules (the connection-policy check). Either end may be a relationship's connection (a
     /// relationship to or from a relationship, e.g. an association to an access); a connection that
     /// starts on a connection is kept in the list of the figure owning that connection.
-    pub fn create_connection(&mut self, view: &str, source_object: &str, target_object: &str, kind: &str) -> Result<Created, EditError> {
+    pub(crate) fn cmd_create_connection(&mut self, view: &str, source_object: &str, target_object: &str, kind: &str) -> Result<Created, EditError> {
         self.diagram(view)?;
         let at = self.indexed();
         let element_of = |id: &str| -> Result<String, EditError> {
@@ -896,7 +904,7 @@ impl Editor {
     }
 
     /// Move and/or resize diagram objects in one undo step. Bounds are relative to the parent.
-    pub fn set_bounds(&mut self, changes: &[(String, Bounds)]) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_bounds(&mut self, changes: &[(String, Bounds)]) -> Result<(), EditError> {
         let label = if changes.iter().all(|(id, b)| self.current_bounds(id).is_some_and(|old| old.width == b.width && old.height == b.height)) {
             "Move"
         } else {
@@ -912,7 +920,7 @@ impl Editor {
 
     /// Rename any object with an id (model, folder, concept, view, diagram object, connection).
     /// An empty name is unset, as EMF writes it.
-    pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_rename(&mut self, id: &str, name: &str) -> Result<(), EditError> {
         // `RenameCommandHandler.canRename`: top-level folders keep their names.
         if self.model.folders.iter().any(|f| f.common.id == id) {
             return Err(EditError::NotRenamable { id: id.to_string() });
@@ -921,16 +929,16 @@ impl Editor {
     }
 
     /// Set a view's viewpoint (`""` = none). Archi's label: "Set Viewpoint" (ViewpointSection).
-    pub fn set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), EditError> {
         self.diagram(view)?;
         self.commit("Viewpoint", vec![Op::SetViewpoint { id: view.to_string(), viewpoint: non_empty(viewpoint) }])
     }
 
-    pub fn set_documentation(&mut self, id: &str, text: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_documentation(&mut self, id: &str, text: &str) -> Result<(), EditError> {
         self.commit("Documentation", vec![Op::SetDocumentation { id: id.to_string(), documentation: non_empty(text) }])
     }
 
-    pub fn set_purpose(&mut self, text: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_purpose(&mut self, text: &str) -> Result<(), EditError> {
         self.commit("Purpose", vec![Op::SetPurpose { purpose: non_empty(text) }])
     }
 
@@ -938,8 +946,19 @@ impl Editor {
         self.indexed().common(id).map(|c| c.properties.clone()).ok_or_else(|| EditError::NotFound { id: id.to_string() })
     }
 
-    fn change_properties(&mut self, id: &str, label: &str, f: impl FnOnce(&mut Vec<Property>) -> bool) -> Result<(), EditError> {
+    /// `expected`: the entries (position, property) the sender saw; if one of them is no longer
+    /// there, the command is refused with `Changed` instead of changing another entry.
+    fn change_properties(
+        &mut self,
+        id: &str,
+        label: &str,
+        expected: &[(usize, &Property)],
+        f: impl FnOnce(&mut Vec<Property>) -> bool,
+    ) -> Result<(), EditError> {
         let mut props = self.properties(id)?;
+        if expected.iter().any(|(i, e)| props.get(*i) != Some(*e)) {
+            return Err(EditError::Changed { id: id.to_string() });
+        }
         if !f(&mut props) {
             return Err(EditError::Empty);
         }
@@ -947,8 +966,8 @@ impl Editor {
     }
 
     /// Archi's `NewPropertyCommand`: insert at `index` (`None` or out of range = append).
-    pub fn add_property(&mut self, id: &str, index: Option<usize>, key: &str, value: &str) -> Result<(), EditError> {
-        self.change_properties(id, "New Property", |p| {
+    pub(crate) fn cmd_add_property(&mut self, id: &str, index: Option<usize>, key: &str, value: &str) -> Result<(), EditError> {
+        self.change_properties(id, "New Property", &[], |p| {
             let at = index.filter(|i| *i <= p.len()).unwrap_or(p.len());
             p.insert(at, Property { key: non_empty(key), value: non_empty(value) });
             true
@@ -956,8 +975,9 @@ impl Editor {
     }
 
     /// Archi's `RemovePropertyCommand`s for the given positions.
-    pub fn remove_properties(&mut self, id: &str, indices: &[usize]) -> Result<(), EditError> {
-        self.change_properties(id, "Remove Property", |p| {
+    pub(crate) fn cmd_remove_properties(&mut self, id: &str, indices: &[usize], expected: Option<&[Property]>) -> Result<(), EditError> {
+        let expected: Vec<(usize, &Property)> = expected.map(|e| indices.iter().copied().zip(e).collect()).unwrap_or_default();
+        self.change_properties(id, "Remove Property", &expected, |p| {
             let before = p.len();
             let mut i = 0;
             p.retain(|_| {
@@ -968,8 +988,9 @@ impl Editor {
         })
     }
 
-    pub fn set_property_key(&mut self, id: &str, index: usize, key: &str) -> Result<(), EditError> {
-        self.change_properties(id, "Set Property Name", |p| match p.get_mut(index) {
+    pub(crate) fn cmd_set_property_key(&mut self, id: &str, index: usize, key: &str, expected: Option<&Property>) -> Result<(), EditError> {
+        let expected: Vec<(usize, &Property)> = expected.map(|e| (index, e)).into_iter().collect();
+        self.change_properties(id, "Set Property Name", &expected, |p| match p.get_mut(index) {
             Some(prop) if prop.key != non_empty(key) => {
                 prop.key = non_empty(key);
                 true
@@ -978,8 +999,9 @@ impl Editor {
         })
     }
 
-    pub fn set_property_value(&mut self, id: &str, index: usize, value: &str) -> Result<(), EditError> {
-        self.change_properties(id, "Set Property Value", |p| match p.get_mut(index) {
+    pub(crate) fn cmd_set_property_value(&mut self, id: &str, index: usize, value: &str, expected: Option<&Property>) -> Result<(), EditError> {
+        let expected: Vec<(usize, &Property)> = expected.map(|e| (index, e)).into_iter().collect();
+        self.change_properties(id, "Set Property Value", &expected, |p| match p.get_mut(index) {
             Some(prop) if prop.value != non_empty(value) => {
                 prop.value = non_empty(value);
                 true
@@ -989,8 +1011,9 @@ impl Editor {
     }
 
     /// Archi's `MovePropertyCommand`.
-    pub fn move_property(&mut self, id: &str, from: usize, to: usize) -> Result<(), EditError> {
-        self.change_properties(id, "Move Property", |p| {
+    pub(crate) fn cmd_move_property(&mut self, id: &str, from: usize, to: usize, expected: Option<&Property>) -> Result<(), EditError> {
+        let expected: Vec<(usize, &Property)> = expected.map(|e| (from, e)).into_iter().collect();
+        self.change_properties(id, "Move Property", &expected, |p| {
             if from >= p.len() || to >= p.len() || from == to {
                 return false;
             }
@@ -1030,7 +1053,7 @@ impl Editor {
     }
 
     /// `CreateBendpointCommand`: a new bendpoint at absolute view position `(x, y)`, inserted at `index`.
-    pub fn create_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
+    pub(crate) fn cmd_create_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
         self.change_bendpoints(connection, "Create Bendpoint", |p, make| {
             let at = index.min(p.len());
             p.insert(at, make(x, y));
@@ -1039,7 +1062,7 @@ impl Editor {
     }
 
     /// `MoveBendpointCommand`: bendpoint `index` to absolute view position `(x, y)`.
-    pub fn move_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
+    pub(crate) fn cmd_move_bendpoint(&mut self, connection: &str, index: usize, x: i32, y: i32) -> Result<(), EditError> {
         self.change_bendpoints(connection, "Move Bendpoint", |p, make| match p.get_mut(index) {
             Some(bp) => {
                 *bp = make(x, y);
@@ -1050,7 +1073,7 @@ impl Editor {
     }
 
     /// `DeleteBendpointCommand`.
-    pub fn delete_bendpoint(&mut self, connection: &str, index: usize) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_bendpoint(&mut self, connection: &str, index: usize) -> Result<(), EditError> {
         self.change_bendpoints(connection, "Remove Bendpoint", |p, _| {
             if index >= p.len() {
                 return false;
@@ -1061,7 +1084,7 @@ impl Editor {
     }
 
     /// Straighten a connection (all bendpoints removed in one step).
-    pub fn clear_bendpoints(&mut self, connection: &str) -> Result<(), EditError> {
+    pub(crate) fn cmd_clear_bendpoints(&mut self, connection: &str) -> Result<(), EditError> {
         self.change_bendpoints(connection, "Remove Bendpoints", |p, _| {
             let had = !p.is_empty();
             p.clear();
@@ -1102,7 +1125,7 @@ impl Editor {
         }
     }
 
-    pub fn set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
+    pub(crate) fn cmd_set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
         let label = match key {
             "fillColor" => "Fill Colour",
             "lineColor" => "Line Colour",
@@ -1117,7 +1140,7 @@ impl Editor {
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
-    pub fn delete_from_view(&mut self, view: &str, ids: &[String]) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_from_view(&mut self, view: &str, ids: &[String]) -> Result<(), EditError> {
         let d = self.diagram(view)?;
         let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let ops = view_removal_ops(d, |o| selected.contains(o.common.id.as_str()), |c| selected.contains(c.common.id.as_str()));
@@ -1125,7 +1148,7 @@ impl Editor {
     }
 
     /// Delete concepts from the model with Archi's cascade.
-    pub fn delete_from_model(&mut self, ids: &[String]) -> Result<(), EditError> {
+    pub(crate) fn cmd_delete_from_model(&mut self, ids: &[String]) -> Result<(), EditError> {
         let ops = self.model_deletion_ops(ids)?;
         self.commit("Delete", ops)
     }
