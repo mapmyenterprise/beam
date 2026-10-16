@@ -51,7 +51,7 @@ accepted 2026-10-16).
 
 1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
 2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (first part done: `examples/scale.rs`)
-3. **77** CI and **78** lint
+3. **77** CI (workflow written, first run when pushed) and ~~**78** lint~~ (done 2026-10-16)
 4. **46** Commands as data
 5. **47** Transaction log with author, time and version
 6. **48** One change funnel with change events
@@ -157,8 +157,8 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
-| 77 | Continuous integration | E12 | NF | P1 | [ ] |
-| 78 | Lint and formatting | E12 | NF | P1 | [ ] |
+| 77 | Continuous integration | E12 | NF | P1 | [~] |
+| 78 | Lint and formatting | E12 | NF | P1 | [x] |
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [ ] |
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |

@@ -5,17 +5,19 @@ change, measured performance, safe dependencies, clear releases, English documen
 
 ## Open
 
-### 77 · Continuous integration · NF · P1 · [ ]
+### 77 · Continuous integration · NF · P1 · [~]
 - **Why:** there is no CI; all checks run by hand on one Windows machine.
 - **Acceptance:** GitHub Actions on every push and pull request: `cargo test`, `cargo clippy -D
   warnings`, `cargo fmt --check`, `npm run typecheck`, ESLint (78), `node tools/i18n-check.mjs`,
   Playwright UI tests on the release build (screenshots kept as artefacts), the scale benchmark (80)
   against its budget. Linux runners; Windows only where needed. Oracle tests that need real Archi
   stay local until 87.
-
-### 78 · Lint and formatting · NF · P1 · [ ]
-- `cargo clippy` clean; ESLint with typescript-eslint (`no-floating-promises`, `no-explicit-any` on
-  new code); one formatter for TypeScript; checked in CI (77).
+- **Done (2026-10-16):** `.github/workflows/ci.yml` with every check above: job `rust` on Linux
+  (fmt, clippy for host and WASM, tests, scale benchmark with `BEAM_BUDGET_FACTOR=3`), job `web` on
+  Windows (build, typecheck incl. tests, ESLint, Prettier, i18n, Playwright; screenshots and report
+  as an artefact). The UI tests run on Windows because some check text layout that depends on the
+  fonts they were written with. **Open:** the first run on GitHub (the branch is not pushed yet);
+  branch protection once the repository is public.
 
 ### 79 · Unit tests for the TypeScript side · NF · P2 · [ ]
 - Vitest in Node with the WASM package (`initSync`) for the `ModelSession` (48), command builders,
@@ -62,6 +64,7 @@ change, measured performance, safe dependencies, clear releases, English documen
 
 | # | Story | Proof |
 |---|---|---|
+| 78 | Lint and formatting: `cargo clippy -D warnings` clean (host and WASM), rustfmt (`rustfmt.toml`, the project's long-line style); ESLint 10 + typescript-eslint with type information for the UI and the tests (`no-floating-promises` on; `no-unsafe-*` off until the WASM boundary is typed in 51; reasoned exceptions in `web/eslint.config.js`); Prettier for TypeScript (CSS and HTML keep their compact layout); `npm run typecheck` also checks the UI tests | `cargo clippy`, `cargo fmt --check`, `npm run typecheck`, `npm run lint`, `npm run format:check`; all green, 105 UI tests unchanged (2026-10-16) |
 | 34 | Versioning of Beam: SemVer `0.MINOR.PATCH`, one version for crates and web app, `CHANGELOG.md`, version in the UI; `beamFormat` for everything Beam writes besides the Archi file | `crates/archimate-core/tests/version.rs`, `workbench.spec.ts`, rule in `docs/DECISIONS.md`. The first tag `v0.1.0` waits for the user |
 | – | Archi as test oracle: fixtures built by real Archi, Rust tests compare | `tests/build-fixture-*.ajs`, `tests/fixtures/`, `crates/archimate-core/tests/*_oracle.rs` |
 | – | UI tests with screenshots (Playwright, production build) | `web/e2e/*.spec.ts`, 104 tests |

@@ -5,6 +5,7 @@
 //! and their connections. Then edits, deletes with cascade, undo, redo, save, load and validation.
 //! Prints each phase and checks PERF-1 (a command < 1 ms on average and at the 99th percentile)
 //! and PERF-2 (50k + 50k created in < 2 s). Exits with 1 if a budget is missed.
+//! `BEAM_BUDGET_FACTOR` scales the budgets for slower machines (CI uses 3 on shared runners).
 //!
 //! ```sh
 //! cargo run --release --example scale            # the large model
@@ -59,6 +60,7 @@ fn once<T>(phases: &mut Vec<Phase>, name: &'static str, f: impl FnOnce() -> T) -
 fn main() {
     let n: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(50_000);
     let views = (n * 30 / 50 / PER_VIEW).max(1); // 30,000 objects at n = 50,000
+    let factor: f64 = std::env::var("BEAM_BUDGET_FACTOR").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
     let mut phases = Vec::new();
     let mut ids = IdGen::new(7);
     let mut ed = Editor::new(empty_model(&mut ids, Some("Scale benchmark")), 11);
@@ -113,7 +115,8 @@ fn main() {
         let avg = p.total / p.count as u32;
         let (p99, max) = (p.percentile(0.99), p.each.iter().max().copied().unwrap_or_default());
         // PERF-1: a command < 1 ms (average and 99th percentile).
-        let within = avg < Duration::from_millis(1) && p99 < Duration::from_millis(1);
+        let limit = Duration::from_secs_f64(0.001 * factor);
+        let within = avg < limit && p99 < limit;
         ok &= within;
         println!(
             "{:<32} {:>8} {:>11.1} {:>10.1} {:>10.1} {:>10.1}{}",
@@ -128,7 +131,7 @@ fn main() {
     }
     // PERF-2: 50k elements + 50k relationships one command at a time in < 2 s (scaled to `n`).
     let bulk: Duration = phases.iter().take(2).map(|p| p.total).sum();
-    let budget = Duration::from_secs_f64(2.0 * n as f64 / 50_000.0);
+    let budget = Duration::from_secs_f64(2.0 * n as f64 / 50_000.0 * factor);
     let within = bulk < budget;
     ok &= within;
     println!("PERF-2: elements + relationships {:.2} s (budget {:.2} s){}", bulk.as_secs_f64(), budget.as_secs_f64(), if within { "" } else { "  ✗" });
