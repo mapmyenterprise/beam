@@ -25,6 +25,8 @@ jArchi is the **test oracle**.
 - `docs/architecture/`: the architecture review with the target architecture (one write path:
   command → ops → transaction), and the technology research behind it.
 - `docs/DECISIONS.md`: decided, and "Proposed, waiting for the user".
+- `docs/RELEASES.md`: the release plan and checklist; release notes grow in `docs/releases/X.Y.Z.md`
+  while a release is built (user-visible changes still get their `CHANGELOG.md` line first).
 
 ## Rust/WASM rules
 - `archimate-core` stays free of WASM/JS dependencies, so it can be tested with plain `cargo test`.

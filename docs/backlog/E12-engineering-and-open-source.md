@@ -43,6 +43,17 @@ change, measured performance, safe dependencies, clear releases, English documen
   benchmarks. Found bug 91 on its first run. **Open:** properties and nesting in the generated
   model, diff and query benchmarks (with 49, 23), the browser benchmark in CI once PERF-3/4 are met.
 
+### 92 · Releases: process, notes and a release workflow · NF · P1 · [~]
+- **Why:** the user asked to plan releases and release notes (2026-10-16); 0.1.0 is in the changelog
+  but was never tagged, and 0.2.0 collects a lot of work.
+- **Done (2026-10-16):** `docs/RELEASES.md` (what a release is, the plan 0.1.0 → 1.0.0 by roadmap
+  phase, the checklist, decisions R1–R3 for the user); release notes drafted in
+  `docs/releases/0.2.0.md`, kept up to date while phase A finishes.
+- **Open:** `.github/workflows/release.yml` on a `v*` tag: run the checks, build the web app, attach
+  `beam-web-X.Y.Z.zip`, create the GitHub Release with `docs/releases/X.Y.Z.md` as its text; a test
+  that the notes file and the changelog section exist for the version in `Cargo.toml`; then cut 0.2.0
+  with the checklist. Waits for R1–R3.
+
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),
   `cargo audit`, `npm audit`; Renovate or Dependabot; an SBOM (CycloneDX) per release; pinned

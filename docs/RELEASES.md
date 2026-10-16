@@ -1,0 +1,63 @@
+# Releases
+
+How Beam is released, what the next releases contain, and the checklist for cutting one. Written
+2026-10-16 at the user's request ("Release und Release Notes planen"). The three decisions at the end
+(R1–R3) wait for the user; nothing is tagged or pushed until then.
+
+## What a release is
+
+- A **version** in the one SemVer number of the project (`0.MINOR.PATCH`; `Cargo.toml` workspace and
+  `web/package.json` agree, `crates/archimate-core/tests/version.rs` checks it): MINOR for features
+  and for any change to a format Beam writes besides the Archi file, PATCH for fixes only
+  (`docs/DECISIONS.md`, "Format versions" and story 34).
+- A **git tag** `vX.Y.Z` on `main`.
+- A **`CHANGELOG.md` section** `## [X.Y.Z] - date`, opening with one or two sentences on what the
+  version is about (Keep a Changelog). Every user-visible change already adds its line under
+  `[Unreleased]` in the commit that makes it, so the section exists before the release.
+- **Release notes** for readers who do not read changelogs: highlights first, then compatibility,
+  known limitations, and a pointer to the full changelog. Drafts live in `docs/releases/X.Y.Z.md`
+  and grow while the release is being built; they become the GitHub Release text.
+- **Artefacts:** the built web app (`web/dist`) as `beam-web-X.Y.Z.zip`, which runs from any static
+  web server. Later releases add the server container (73), `beam-mcp` (66) and the CLI (67).
+
+## Plan
+
+| Version | Content | When | State |
+|---|---|---|---|
+| **0.1.0** | The first numbered version: Archi's files losslessly, editing with Archi's rules, canvas, workbench, jArchi scripts (`CHANGELOG.md`) | 2026-10-14, commit `543bbd6` | in the changelog; **not tagged** (R1) |
+| **0.2.0** | Everything under `[Unreleased]`: Visualiser, editor tabs and split panes, Validator, label expressions, templates, Analysis tab, table export (CSV/Excel), connections on connections, German UI; big models fast; fixes (images kept after scripts, Archi's anchors). Under the hood the foundation of roadmap phase A: model index, commands as data, transaction log, CI, lint, benchmarks | at the end of phase A (stories 48, 49, 51 still open), on a green first CI run | notes drafted: [`docs/releases/0.2.0.md`](releases/0.2.0.md) |
+| **0.3.0** | Phase B, "local power": autosave and a local model library (52), history per object (24), query language (84, 23, 27), SQL (28), `beam-mcp` (66), CLI (67), import with conflict review (61, 60), compare (59), local releases of a model (56) | end of phase B | planned |
+| **0.4.0** | Phase C, "server": the team server with live collaboration, accounts, backup, REST API, `/mcp` (E8, E10, E11) | end of phase C | planned |
+| **0.5.0** | Phase D, "branches": branches, folder-scoped branches, coArchi2 bridge, history UI, comments (E9) | end of phase D | planned |
+| **1.0.0** | Stable formats and API, public repository, documentation complete; the user decides | – | open |
+
+Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matters to users.
+
+## Checklist for cutting a release
+
+1. **Scope:** every story planned for the release is done (backlog "Done" tables), or moved to the
+   next release in this file.
+2. **Green:** CI green on the commit to be released (`.github/workflows/ci.yml`): Rust format,
+   clippy, tests, scale benchmark; web build, WASM benchmark, typecheck, lint, format, i18n, UI
+   tests. Browser benchmark (`npm run bench`) run and its numbers put into the notes.
+3. **Archi check (local until 87):** open a model saved by the release build in Archi 5.10
+   (`tests/probe-model-info.ajs`), one with images and one with every element type; Archi must
+   accept both with the expected contents.
+4. **Version:** bump `Cargo.toml` (workspace) and `web/package.json`; in `CHANGELOG.md` rename
+   `[Unreleased]` to `[X.Y.Z] - date`, add its opening sentences, start a new empty `[Unreleased]`,
+   and update the compare links at the bottom. `cargo test` checks the numbers agree.
+5. **Notes:** finish `docs/releases/X.Y.Z.md` from the changelog section: highlights, compatibility
+   (Archi version tested, formats and their `beamFormat` versions), known limitations, numbers.
+6. **Merge and tag:** merge the release branch into `main` (pull request), tag `vX.Y.Z` on `main`,
+   push the tag.
+7. **Publish:** a GitHub Release from the tag with the notes and `beam-web-X.Y.Z.zip` (by the release
+   workflow once story 92 is done; by hand until then).
+8. **After:** the handoff and the backlog point to the next release.
+
+## Decisions for the user
+
+| # | Question | Recommendation |
+|---|---|---|
+| R1 | Tag the existing 0.1.0? | **Yes:** tag `v0.1.0` on commit `543bbd6` (where the changelog says 0.1.0 started), so 0.2.0 has a base to compare with |
+| R2 | Release rhythm | **A MINOR release at the end of each roadmap phase** (0.2.0 = phase A, 0.3.0 = B, …), PATCH releases for fixes in between |
+| R3 | Where releases appear | **GitHub Releases** of `smartRes1/beam` (private until the repository goes public, story 30), with the web app as a ZIP; a hosted demo once the repository is public |

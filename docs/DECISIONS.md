@@ -51,4 +51,10 @@ session on the real use case before anything is built.
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
-None open (D1–D8 of the architecture review were decided on 2026-10-16).
+(D1–D8 of the architecture review were decided on 2026-10-16.)
+
+| # | Topic | Proposal | Reason |
+|---|---|---|---|
+| R1 | The existing 0.1.0 | Tag `v0.1.0` on commit `543bbd6`, where the changelog's 0.1.0 starts | The changelog names a version that has no tag; 0.2.0 needs a base to compare with |
+| R2 | Release rhythm | A MINOR release at the end of each roadmap phase (0.2.0 = phase A, 0.3.0 = B, 0.4.0 = C, 0.5.0 = D), PATCH releases for fixes in between; 1.0.0 when the user decides | Each phase ends with something usable (review §7); releases then mark real steps |
+| R3 | Where releases appear | GitHub Releases of `smartRes1/beam` with the built web app as a ZIP and the notes from `docs/releases/`; a hosted demo once the repository is public | One place with notes and download; the web app is static files that run anywhere |

@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 92) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 93) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -58,10 +58,13 @@ accepted 2026-10-16).
 7. **49** Model diff and patch
 8. **51** Typed WASM boundary, panic hook
 
-Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
 56, 28.
 
 ## Waiting for the user
+
+- **R1–R3** releases (`docs/RELEASES.md`): tag the existing 0.1.0, a MINOR release per roadmap phase
+  (0.2.0 at the end of phase A), GitHub Releases with the web app as a ZIP.
 
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
@@ -172,3 +175,4 @@ Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 C
 | 89 | Webhooks | E10 | F | P3 | [ ] |
 | 90 | Archi parity: the remaining editor actions | E1 | F | P2 | [ ] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
+| 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [~] |
