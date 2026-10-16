@@ -5,12 +5,13 @@ Last updated 2026-10-16. Start a new session by reading this file, then
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~30 commits ahead of `main`, **not
+- Work is on branch **`workbench-inspector-palette-search`**, ~41 commits ahead of `main`, **not
   merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
   going public is the user's call).
-- All tests green at the last commit: `cargo test` (29 suites, all oracle tests) and
-  `cd web && npm run test:e2e` (105 Playwright tests). Scale benchmark:
-  `cargo run --release --example scale` (budgets PERF-1, PERF-2).
+- All checks green at the last commit (the commands are in CLAUDE.md): `cargo test` (32 suites, all
+  oracle tests), clippy and rustfmt, `npm run typecheck / lint / format:check / test:unit / test:e2e`
+  (105 Playwright tests), the benchmarks (`cargo run --release --example scale`, `npm run bench`).
+  CI (`.github/workflows/ci.yml`) has never run: the branch is not pushed.
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -70,8 +71,22 @@ asked to fix 44 and 45, then to turn the review into a web page:
 - **80 started**: `crates/archimate-core/examples/scale.rs`; open: browser benchmark, CI check.
 - **Web page** of the review for the user (German): https://claude.ai/artifact/6uvrLrHnnwS7aCC9fo9pJu
   (private; built from the files above, not part of the repository).
-- Next in phase A: rest of 80 (browser), 77 + 78 (CI, lint; clippy and rustfmt are not installed for
-  the GNU toolchain on this machine yet), then 46, 47, 48, 49, 51.
+- Then the user said "ok Phase A - commite immer" (work through phase A, commit every step) and asked
+  to plan releases and release notes. Done the same day, one commit per step:
+  - **78** lint: clippy `-D warnings`, rustfmt (`rustfmt.toml`), ESLint with type information,
+    Prettier for TypeScript; **77** CI workflow (not run yet: needs a push).
+  - **80** benchmarks for Rust, WASM and the browser; the browser run found **bug 91** (the model tree
+    laid the page out once per row: 4 s per edit at 5,000 elements), fixed. Large models in the
+    browser are still slow (rename 5.6 s at 50k): story 54, diagnosed in its text.
+  - **46** commands as data (`edit/command.rs`, `Editor::execute`, UI `dispatch`), **47** transaction
+    log (`edit/log.rs`), **48** `ModelSession` change funnel (`web/src/session.ts`), **49** model diff
+    and patch (`edit/diff.rs`; imports, merges and script runs commit their difference), **51** typed
+    boundary (`web/src/generated/` from `ts-rs`), typed refusals, panic hook.
+  - **92** release plan (`docs/RELEASES.md`) and draft notes for 0.2.0 (`docs/releases/0.2.0.md`);
+    decisions R1–R3 wait for the user.
+- Next: cut 0.2.0 once R1–R3 are decided and the branch is pushed (first CI run), with the checklist in
+  `docs/RELEASES.md`; then phase B (52 autosave first) or story 54 (large models in the browser), as
+  the user prefers.
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -164,8 +179,8 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 ## Waiting for the user
 
-The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session, Property Workbench
-feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
+The list is in `docs/BACKLOG.md` ("Waiting for the user"): releases R1–R3, the D4 design session,
+Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
 table export defaults, merge/push/public repo/tag `v0.1.0`.
 
 ## Working agreements (also in CLAUDE.md)
