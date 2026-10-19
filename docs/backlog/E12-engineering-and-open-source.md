@@ -47,7 +47,10 @@ change, measured performance, safe dependencies, clear releases, English documen
   rename, drag frame and drop (PERF-4) with the browser's Event Timing and Long Animation Frames
   APIs; met budgets are enforced, open ones reported (`npm run bench`). CI runs the Rust and WASM
   benchmarks. Found bug 91 on its first run. **Open:** properties and nesting in the generated
-  model, diff and query benchmarks (with 49, 23), the browser benchmark in CI once PERF-3/4 are met.
+  model, diff and query benchmarks (with 49, 23), the browser benchmark in CI once PERF-3/4 are met;
+  a steadier PERF-1 check: on 2026-10-19 one of four local runs failed with undo p99 5.26 ms (budget
+  5 ms; the others 3.1–3.7 ms), because p99 over 100 samples is one slow sample (a GC pause), so use
+  more samples or p95.
 
 ### 92 · Releases: process, notes and a release workflow · NF · P1 · [~]
 - **Why:** the user asked to plan releases and release notes (2026-10-16); 0.1.0 is in the changelog

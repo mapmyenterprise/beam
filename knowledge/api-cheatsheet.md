@@ -280,8 +280,12 @@ in frischem Prozess (kein Read-Back-Artefakt). Siehe error-log 2026-09-04.
 **Bestätigt (jArchi 1.11.0, GraalJS, 2026-09-04):** Ein zweiter Aufruf mit demselben
 `name`+`type`-Paar wirft `ArchiScriptException: "The specialization '…' already exists for
 concept type '…'"` — sowohl beim ersten Aufruf, wenn die Specialization schon (z. B. nativ im
-geladenen Modell) existiert, als auch bei jedem weiteren Aufruf danach. Es gibt **keine**
-Existenzprüfung über die Proxy-API (kein `model.getSpecializations()`/ähnliches exponiert).
+geladenen Modell) existiert, als auch bei jedem weiteren Aufruf danach.
+**Correction (2026-10-19, jArchi 1.12.0, error-log 2026-10-19):** existence *can* be checked:
+`model.specializations` lists the model's specializations (`ProfileProxy`: `name`, `type`, `image` = `{path, width, height}` or `null`;
+no `id`; verified headless), and `model.findSpecialization(name, kebabType)` returns one or `null`
+(`dom/model/ArchimateModelProxy.java`; from the source, not run yet). The try/catch rule below still holds
+for code that does not check first.
 **Regel:** `createSpecialization(...)` bei dynamischer/wiederholter Nutzung (z. B. bei jeder
 Element-/Relationship-Neuanlage in einer Import-Schleife) IMMER in `try { } catch (e) { /* existiert
 schon, Normalfall */ }` einpacken — nie ungeschützt aufrufen, sonst Skriptabbruch beim zweiten

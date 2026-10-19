@@ -60,6 +60,7 @@ Neu bauen: `tools/run-jarchi.ps1 -Script tests/build-broken-model.ajs` (ohne `-M
 ## Probe-Skripte (read-only, mit `-Model`)
 | Probe | Modell | Prüft |
 |---|---|---|
+| `tests/probe-release-check.ajs` | a model saved by Beam's release build and the fixture it came from (`web/tools/release-models.mjs`) | release checklist step 3 (`docs/RELEASES.md`): load diagnostics (EMF errors/warnings, ModelChecker), concepts, views, figures and connections by type, specializations with images, the image store, figures showing an image, the added "Release check goal", invalid relationships; plus one `DETAIL\|` line per object in document order, so the two runs diff line by line. Saves nothing. |
 | `tests/probe-model-info.ajs` | beliebig | Kennzahlen: Elemente/Relationen/Views nach Typ, Specializations, ID-Präfixe, Property-Keys, Composition-Self-Loops, Views mit Nesting, ungültige Relationen. Grundlage dieser Tabelle. |
 | `tests/probe-composition-cycles.ajs` | **broken-test** | findet alle Composition-Zyklen zwischen Capabilities (erwartet: 1 Self-Loop + 1 2er-Zyklus) |
 | `tests/probe-guarded-traversal.ajs` | **broken-test** | sucht dynamisch eine Capability mit Self-Loop und beweist, dass die Traversierung mit Visited-Set terminiert |

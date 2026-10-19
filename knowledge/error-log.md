@@ -1522,3 +1522,32 @@
   CRLF file in the index was already under a `-text` rule (`git ls-files --eol`). Check line endings of a fresh clone,
   not of the working tree, when a check depends on them.
 - **Tags:** #tooling #git #ci #windows
+
+### 2026-10-19 — Release-check probe: `useArchiveFormat()` is not "saves as ZIP"; `model.specializations` does exist
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/probe-release-check.ajs`)
+- **Symptom (wrong output, no exception):**
+  ```
+  Image store: 0 loaded, 0 referenced, would save as ZIP      <- tests/fixtures/notation.archimate, plain XML, no images
+  ```
+- **Triggering code:**
+  ```js
+  var am = modelEO.getAdapter(IArchiveManager.class);
+  console.log("would save as " + (am.useArchiveFormat() ? "ZIP" : "plain XML"));
+  ```
+- **Cause:** `ArchiveManager.useArchiveFormat()` only says "the model file has no `.git` folder beside it" (otherwise Archi
+  uses the folder format). `saveModel()` writes a ZIP only if `useArchiveFormat() && hasImages()`, and `hasImages()` is
+  true only if a loaded image is referenced by an image provider
+  (`sources/archi/com.archimatetool.editor/src/com/archimatetool/editor/model/impl/ArchiveManager.java`, `useArchiveFormat`,
+  `hasImages`, `saveModel`).
+- **Fix / rule:** predict the save format as `!useArchiveFormat() ? folder : (hasImages() ? ZIP : plain XML)`; read the
+  format of an existing file from its first two bytes (`PK` = ZIP). Read the Archi method before naming output after it.
+- **Second finding (knowledge base was wrong):** `api-cheatsheet.md` says there is no `model.getSpecializations()`. jArchi
+  1.12.0 has `model.specializations` (list of `ProfileProxy`) and `model.findSpecialization(name, kebabType)`
+  (`dom/model/ArchimateModelProxy.java`). Verified headless for `model.specializations` (`findSpecialization` from
+  the source only, not run): 3 specializations listed for
+  `tests/fixtures/expected/specializations.archimate`. `ProfileProxy` has no `id`; usage counts need the EMF profiles
+  (`eobj(concept).getProfiles()`). Not yet corrected in `api-cheatsheet.md` (out of scope of the release-check task):
+  the `createSpecialization` try/catch rule stays, but existence can now be checked with `findSpecialization`.
+- **Linked to:** api-cheatsheet ✔ (corrected the same day, "createSpecialization ist NICHT idempotent")
+- **Tags:** #images #archive #zip #specializations #api #knowledge-fix

@@ -14,6 +14,12 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-19
+
+Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label
+expressions, model templates and a German user interface; built on a new foundation that records every change and
+keeps large models fast. The first release published on GitHub, with the web app as a ZIP.
+
 ### Changed
 - Importing CSV into a model, merging another model and running a script now record exactly what they changed instead of
   a copy of the whole model: undo of a big import needs far less memory, and the change history (coming) will show the
@@ -101,5 +107,6 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/smartRes1/beam/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/smartRes1/beam/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/smartRes1/beam/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/smartRes1/beam/releases/tag/v0.1.0
