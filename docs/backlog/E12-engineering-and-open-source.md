@@ -16,8 +16,11 @@ change, measured performance, safe dependencies, clear releases, English documen
   (fmt, clippy for host and WASM, tests, scale benchmark with `BEAM_BUDGET_FACTOR=3`), job `web` on
   Windows (build, typecheck incl. tests, ESLint, Prettier, i18n, Playwright; screenshots and report
   as an artefact). The UI tests run on Windows because some check text layout that depends on the
-  fonts they were written with. **Open:** the first run on GitHub (the branch is not pushed yet);
-  branch protection once the repository is public.
+  fonts they were written with.
+- **First runs (2026-10-19):** the first run failed Prettier on every TypeScript file: the Windows
+  runner checks out with CRLF (`core.autocrlf`). Fixed with `* text=auto eol=lf` in `.gitattributes`
+  (error log 2026-10-19). Run 39284937994 green: Rust job (all tests, PERF-2 0.31 s) and web job
+  (105 UI tests in 3.7 min on Windows). **Open:** branch protection once the repository is public.
 
 ### 79 · Unit tests for the TypeScript side · NF · P2 · [~]
 - Unit tests in Node with the WASM package (`initSync`) for the `ModelSession` (48), command builders,

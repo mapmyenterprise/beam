@@ -51,7 +51,7 @@ accepted 2026-10-16).
 
 1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
 2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (Rust, WASM and browser benchmarks done; it found bug 91, fixed)
-3. **77** CI (workflow written, first run when pushed) and ~~**78** lint~~ (done 2026-10-16)
+3. **77** CI (green on GitHub since 2026-10-19; open: branch protection) and ~~**78** lint~~ (done 2026-10-16)
 4. ~~**46** Commands as data~~ (done 2026-10-16)
 5. ~~**47** Transaction log with author, time and version~~ (done 2026-10-16)
 6. ~~**48** One change funnel with change events~~ (done 2026-10-16)

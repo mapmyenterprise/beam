@@ -12,7 +12,9 @@ Last updated 2026-10-19. Start a new session by reading this file, then
 - All checks green at the last commit (the commands are in CLAUDE.md): `cargo test` (32 suites, all
   oracle tests), clippy and rustfmt, `npm run typecheck / lint / format:check / test:unit / test:e2e`
   (105 Playwright tests), the benchmarks (`cargo run --release --example scale`, `npm run bench`).
-  CI (`.github/workflows/ci.yml`): the first run started with the push of 2026-10-19.
+  CI (`.github/workflows/ci.yml`) green on GitHub since 2026-10-19 (run 39284937994).
+- Line endings: `* text=auto eol=lf` in `.gitattributes`, so every checkout is LF (Prettier needs it);
+  the Archi fixtures keep their bytes through their `-text` rules.
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -93,8 +95,9 @@ asked to fix 44 and 45, then to turn the review into a web page:
 
 - The user accepted **R1–R3** as recommended (`docs/DECISIONS.md`, section 2026-10-19): `v0.1.0`
   tagged on `543bbd6`, a MINOR release per roadmap phase, GitHub Releases with the web app as a ZIP.
-- Branch and tag pushed; the first CI run started (story 77).
-- Next: a green CI run, then cut **0.2.0** with the checklist in `docs/RELEASES.md` (the release
+- Branch and tag pushed. The first CI run failed Prettier on CRLF files of the Windows checkout; fixed
+  with an LF rule in `.gitattributes` (error log 2026-10-19). The second run is green (story 77).
+- Next: cut **0.2.0** with the checklist in `docs/RELEASES.md` (the release
   workflow of story 92 first, or by hand); then phase B (52 autosave first) or story 54 (large models
   in the browser), as the user prefers.
 
