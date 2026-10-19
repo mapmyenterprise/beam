@@ -1509,3 +1509,16 @@
   the lock file changes; Linux CI and MSVC are not affected. If a new dependency hits this again, look for the crate
   that pulls `windows-sys` ≥ 0.60 (`cargo tree -i windows-sys`) and pin it the same way.
 - **Tags:** #toolchain #windows #dependencies
+
+### 2026-10-19 — First CI run: Prettier failed on every TypeScript file of the Windows checkout
+- **Context:** the first push with `.github/workflows/ci.yml` (backlog 77); job `web` on `windows-latest`
+- **Symptom:** `prettier --check "**/*.ts"`: `Code style issues found in 54 files`, although `npm run format:check`
+  passes locally. The Rust job on Linux was green.
+- **Cause:** Git on GitHub's Windows runners has `core.autocrlf=true`, so the checkout wrote CRLF; Prettier's
+  `endOfLine` is `lf`. Locally the files were LF only because they had been written by tools after the clone, so a
+  fresh clone on this machine (also `autocrlf=true`) would have failed the same way.
+- **Fix / rule:** `* text=auto eol=lf` at the top of `.gitattributes`: every text file is LF in every checkout; the
+  Archi fixtures keep their bytes through the `-text`/`binary` rules below it. No renormalization was needed: every
+  CRLF file in the index was already under a `-text` rule (`git ls-files --eol`). Check line endings of a fresh clone,
+  not of the working tree, when a check depends on them.
+- **Tags:** #tooling #git #ci #windows
