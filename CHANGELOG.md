@@ -74,6 +74,10 @@ starts with one or two sentences saying what it is about.
   into text.
 - German user interface with a language picker in the header (English stays the default; the browser language decides
   on the first visit). ArchiMate terms stay English, as in Archi.
+- If Beam's core ever fails inside, editing stops for the rest of the session so the model cannot be damaged further,
+  and Beam offers to save a copy of the model as it is.
+- Releases on GitHub with the built web app as a ZIP (`beam-web-X.Y.Z.zip`, with a SHA-256 file) that runs from any
+  folder of a static web server.
 
 ## [0.1.0] - 2026-10-14
 

@@ -40,18 +40,23 @@ Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matte
 2. **Green:** CI green on the commit to be released (`.github/workflows/ci.yml`): Rust format,
    clippy, tests, scale benchmark; web build, WASM benchmark, typecheck, lint, format, i18n, UI
    tests. Browser benchmark (`npm run bench`) run and its numbers put into the notes.
-3. **Archi check (local until 87):** open a model saved by the release build in Archi 5.10
-   (`tests/probe-model-info.ajs`), one with images and one with every element type; Archi must
-   accept both with the expected contents.
+3. **Archi check (local until 87):** open a model saved by the release build in Archi 5.10, one with
+   images and one with every element type; Archi must accept both with the expected contents.
+   `cd web && npm run build && node tools/release-models.mjs` writes both to `tests/models/`, then
+   `tools/run-jarchi.ps1 -Script tests/probe-release-check.ajs -Model <file>` on each and on its fixture
+   (`tests/fixtures/notation.archimate`, `tests/fixtures/expected/specializations.archimate`): the
+   same contents plus the one added Goal.
 4. **Version:** bump `Cargo.toml` (workspace) and `web/package.json`; in `CHANGELOG.md` rename
    `[Unreleased]` to `[X.Y.Z] - date`, add its opening sentences, start a new empty `[Unreleased]`,
    and update the compare links at the bottom. `cargo test` checks the numbers agree.
 5. **Notes:** finish `docs/releases/X.Y.Z.md` from the changelog section: highlights, compatibility
-   (Archi version tested, formats and their `beamFormat` versions), known limitations, numbers.
+   (Archi version tested, formats and their `beamFormat` versions), known limitations, numbers. The
+   first line is `# Beam X.Y.Z` and links are absolute (`tests/version.rs` checks both).
 6. **Merge and tag:** merge the release branch into `main` (pull request), tag `vX.Y.Z` on `main`,
    push the tag.
-7. **Publish:** a GitHub Release from the tag with the notes and `beam-web-X.Y.Z.zip` (by the release
-   workflow once story 92 is done; by hand until then).
+7. **Publish:** the tag starts `.github/workflows/release.yml`: the full CI on the tagged commit, then
+   the GitHub Release with the notes (without their first heading) and `beam-web-X.Y.Z.zip` + its
+   `.sha256`, packed from the web app the UI tests ran against. Check the release page and the ZIP.
 8. **After:** the handoff and the backlog point to the next release.
 
 ## Decisions (accepted by the user on 2026-10-19, `docs/DECISIONS.md`)

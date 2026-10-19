@@ -6,6 +6,8 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
 
 export default defineConfig({
   define: { __BEAM_VERSION__: JSON.stringify(version) },
+  // Relative asset URLs: the release ZIP (beam-web-X.Y.Z.zip) runs from any folder of a static web server.
+  base: "./",
   // wasm-pack's `--target web` output loads its .wasm via `new URL(..., import.meta.url)`,
   // which Vite handles natively; keep it out of dependency pre-bundling.
   optimizeDeps: { exclude: ["./src/pkg"] },

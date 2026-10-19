@@ -19,6 +19,23 @@ fn workspace_web_app_and_changelog_agree() {
     assert!(CHANGELOG.contains(&format!("## [{cargo}] - ")), "CHANGELOG.md has no section for {cargo}");
 }
 
+/// The release notes of the version (docs/RELEASES.md) become the text of its GitHub Release
+/// (`.github/workflows/release.yml`): they must exist, be final, and link absolutely, because
+/// relative links do not resolve there. 0.1.0 predates release notes.
+#[test]
+fn release_notes_are_ready_for_the_version() {
+    let v = env!("CARGO_PKG_VERSION");
+    if v == "0.1.0" {
+        return;
+    }
+    let path = format!("{}/../../docs/releases/{v}.md", env!("CARGO_MANIFEST_DIR"));
+    let notes = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{path} is missing"));
+    assert_eq!(notes.lines().next(), Some(format!("# Beam {v}").as_str()), "{path}: first line, not a draft");
+    for target in notes.split("](").skip(1) {
+        assert!(target.starts_with("https://") || target.starts_with('#'), "{path}: relative link ]({}", target.chars().take(40).collect::<String>());
+    }
+}
+
 #[test]
 fn versions_are_pre_1_0_semver() {
     let v = env!("CARGO_PKG_VERSION");

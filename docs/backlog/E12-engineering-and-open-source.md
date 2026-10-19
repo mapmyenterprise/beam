@@ -55,17 +55,23 @@ change, measured performance, safe dependencies, clear releases, English documen
 - **Done (2026-10-16):** `docs/RELEASES.md` (what a release is, the plan 0.1.0 → 1.0.0 by roadmap
   phase, the checklist, decisions R1–R3 for the user); release notes drafted in
   `docs/releases/0.2.0.md`, kept up to date while phase A finishes.
-- **Open:** `.github/workflows/release.yml` on a `v*` tag: run the checks, build the web app, attach
-  `beam-web-X.Y.Z.zip`, create the GitHub Release with `docs/releases/X.Y.Z.md` as its text; a test
-  that the notes file and the changelog section exist for the version in `Cargo.toml`; then cut 0.2.0
-  with the checklist.
 - **Decided (2026-10-19):** the user accepted R1–R3; `v0.1.0` is tagged on `543bbd6` and pushed.
+- **Done (2026-10-19, the user chose "release workflow first"):** `.github/workflows/release.yml` on a
+  `v*` tag runs `ci.yml` (now also a called workflow; it keeps `web/dist` on a tag), checks the tag
+  against `Cargo.toml`, packs the tested web app as `beam-web-X.Y.Z.zip` + `.sha256`, and creates the
+  GitHub Release from `docs/releases/X.Y.Z.md`. `tests/version.rs` checks that the notes of the current
+  version exist, are final (`# Beam X.Y.Z`) and link absolutely. The web app builds with relative asset
+  URLs (`base: "./"`), so the ZIP runs from any folder. `web/tools/release-models.mjs` and
+  `tests/probe-release-check.ajs` make the Archi check (checklist step 3) repeatable.
+- **Open:** cut 0.2.0 with the checklist.
 
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),
   `cargo audit`, `npm audit`; Renovate or Dependabot; an SBOM (CycloneDX) per release; pinned
   versions (already the rule for scripts); signed release artefacts and container images later
-  (with 73); OpenSSF Scorecard once public.
+  (with 73); OpenSSF Scorecard once public. The release ZIP carries `LICENSE` and the Archi hints
+  attribution (92) but not yet the licence notices of the bundled npm and Rust dependencies (the
+  minifier drops their comments): generate a third-party notices file per release.
 
 ### 30 · Open-source readiness · NF · P2 · [ ]
 - Translate the remaining German parts of `knowledge/` to English; `CONTRIBUTING.md` (how to build,
