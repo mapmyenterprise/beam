@@ -1,17 +1,18 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-16. Start a new session by reading this file, then
+Last updated 2026-10-19. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~41 commits ahead of `main`, **not
-  merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
-  going public is the user's call).
+- Work is on branch **`workbench-inspector-palette-search`**, ~42 commits ahead of `main`, **pushed**
+  to `origin` on 2026-10-19, **not merged** (the merge comes with the 0.2.0 release; GitHub repo
+  `smartRes1/beam` is private, going public is the user's call).
+- Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.
 - All checks green at the last commit (the commands are in CLAUDE.md): `cargo test` (32 suites, all
   oracle tests), clippy and rustfmt, `npm run typecheck / lint / format:check / test:unit / test:e2e`
   (105 Playwright tests), the benchmarks (`cargo run --release --example scale`, `npm run bench`).
-  CI (`.github/workflows/ci.yml`) has never run: the branch is not pushed.
+  CI (`.github/workflows/ci.yml`): the first run started with the push of 2026-10-19.
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
@@ -87,6 +88,15 @@ asked to fix 44 and 45, then to turn the review into a web page:
 - Next: cut 0.2.0 once R1–R3 are decided and the branch is pushed (first CI run), with the checklist in
   `docs/RELEASES.md`; then phase B (52 autosave first) or story 54 (large models in the browser), as
   the user prefers.
+
+## Session 2026-10-19: release decisions, first push
+
+- The user accepted **R1–R3** as recommended (`docs/DECISIONS.md`, section 2026-10-19): `v0.1.0`
+  tagged on `543bbd6`, a MINOR release per roadmap phase, GitHub Releases with the web app as a ZIP.
+- Branch and tag pushed; the first CI run started (story 77).
+- Next: a green CI run, then cut **0.2.0** with the checklist in `docs/RELEASES.md` (the release
+  workflow of story 92 first, or by hand); then phase B (52 autosave first) or story 54 (large models
+  in the browser), as the user prefers.
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -179,9 +189,9 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 ## Waiting for the user
 
-The list is in `docs/BACKLOG.md` ("Waiting for the user"): releases R1–R3, the D4 design session,
+The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session,
 Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
-table export defaults, merge/push/public repo/tag `v0.1.0`.
+table export defaults, public repo.
 
 ## Working agreements (also in CLAUDE.md)
 

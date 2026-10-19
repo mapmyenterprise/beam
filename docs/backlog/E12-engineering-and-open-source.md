@@ -55,7 +55,8 @@ change, measured performance, safe dependencies, clear releases, English documen
 - **Open:** `.github/workflows/release.yml` on a `v*` tag: run the checks, build the web app, attach
   `beam-web-X.Y.Z.zip`, create the GitHub Release with `docs/releases/X.Y.Z.md` as its text; a test
   that the notes file and the changelog section exist for the version in `Cargo.toml`; then cut 0.2.0
-  with the checklist. Waits for R1–R3.
+  with the checklist.
+- **Decided (2026-10-19):** the user accepted R1–R3; `v0.1.0` is tagged on `543bbd6` and pushed.
 
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),

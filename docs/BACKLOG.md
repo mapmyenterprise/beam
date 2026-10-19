@@ -63,16 +63,14 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
 
 ## Waiting for the user
 
-- **R1–R3** releases (`docs/RELEASES.md`): tag the existing 0.1.0, a MINOR release per roadmap phase
-  (0.2.0 at the end of phase A), GitHub Releases with the web app as a ZIP.
-
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
   **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
 - Confirm the table export defaults of 2026-10-15 (ZIP by default, "ANSI" = Windows-1252, a partial
   export without the model row) and the Visualiser size limit (1,000 elements / 3,000 relationships).
-- Merge the branch into `main`, push, make the repository public, tag `v0.1.0`.
+- Merge the branch into `main` (with the 0.2.0 release), make the repository public. (R1–R3 decided
+  and `v0.1.0` tagged 2026-10-19; the branch is pushed.)
 
 ## All stories
 

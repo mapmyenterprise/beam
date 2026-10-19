@@ -1,8 +1,8 @@
 # Releases
 
 How Beam is released, what the next releases contain, and the checklist for cutting one. Written
-2026-10-16 at the user's request ("Release und Release Notes planen"). The three decisions at the end
-(R1–R3) wait for the user; nothing is tagged or pushed until then.
+2026-10-16 at the user's request ("Release und Release Notes planen"); the user accepted the three
+decisions at the end (R1–R3) on 2026-10-19.
 
 ## What a release is
 
@@ -24,8 +24,8 @@ How Beam is released, what the next releases contain, and the checklist for cutt
 
 | Version | Content | When | State |
 |---|---|---|---|
-| **0.1.0** | The first numbered version: Archi's files losslessly, editing with Archi's rules, canvas, workbench, jArchi scripts (`CHANGELOG.md`) | 2026-10-14, commit `543bbd6` | in the changelog; **not tagged** (R1) |
-| **0.2.0** | Everything under `[Unreleased]`: Visualiser, editor tabs and split panes, Validator, label expressions, templates, Analysis tab, table export (CSV/Excel), connections on connections, German UI; big models fast; fixes (images kept after scripts, Archi's anchors). Under the hood the foundation of roadmap phase A: model index, commands as data, transaction log, CI, lint, benchmarks | at the end of phase A (stories 48, 49, 51 still open), on a green first CI run | notes drafted: [`docs/releases/0.2.0.md`](releases/0.2.0.md) |
+| **0.1.0** | The first numbered version: Archi's files losslessly, editing with Archi's rules, canvas, workbench, jArchi scripts (`CHANGELOG.md`) | 2026-10-14, commit `543bbd6` | in the changelog; tagged `v0.1.0` on 2026-10-19 (R1); no GitHub Release |
+| **0.2.0** | Everything under `[Unreleased]`: Visualiser, editor tabs and split panes, Validator, label expressions, templates, Analysis tab, table export (CSV/Excel), connections on connections, German UI; big models fast; fixes (images kept after scripts, Archi's anchors). Under the hood the foundation of roadmap phase A: model index, commands as data, transaction log, change funnel, diff and patch, typed WASM boundary, CI, lint, benchmarks | phase A is done (2026-10-16); next on a green first CI run | notes drafted: [`docs/releases/0.2.0.md`](releases/0.2.0.md) |
 | **0.3.0** | Phase B, "local power": autosave and a local model library (52), history per object (24), query language (84, 23, 27), SQL (28), `beam-mcp` (66), CLI (67), import with conflict review (61, 60), compare (59), local releases of a model (56) | end of phase B | planned |
 | **0.4.0** | Phase C, "server": the team server with live collaboration, accounts, backup, REST API, `/mcp` (E8, E10, E11) | end of phase C | planned |
 | **0.5.0** | Phase D, "branches": branches, folder-scoped branches, coArchi2 bridge, history UI, comments (E9) | end of phase D | planned |
@@ -54,9 +54,9 @@ Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matte
    workflow once story 92 is done; by hand until then).
 8. **After:** the handoff and the backlog point to the next release.
 
-## Decisions for the user
+## Decisions (accepted by the user on 2026-10-19, `docs/DECISIONS.md`)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | R1 | Tag the existing 0.1.0? | **Yes:** tag `v0.1.0` on commit `543bbd6` (where the changelog says 0.1.0 started), so 0.2.0 has a base to compare with |
 | R2 | Release rhythm | **A MINOR release at the end of each roadmap phase** (0.2.0 = phase A, 0.3.0 = B, …), PATCH releases for fixes in between |

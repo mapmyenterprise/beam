@@ -49,13 +49,20 @@ session on the real use case before anything is built.
 | Transaction log (2026-10-16, story 47) | The editor logs every committed change, undo and redo included, with the applied ops and their inverses, the command, author, time and the id generator state. The log replays by ops or by commands. The time comes from a clock function the host gives (WASM: `Date.now`); the core stays free of clocks. Exported logs carry `beamFormat` 1 | Ops make replay and sync exact (clients apply the server's ops, concept §3.1); commands make history readable and allow rebasing. Logging undo/redo as transactions keeps "the log is the history" true. WebAssembly has no system clock, and tests stay deterministic without one |
 | Typed boundary (2026-10-16, story 51) | TypeScript types for the data crossing the WASM boundary are generated from the Rust types with `ts-rs` behind the core feature `ts`, committed in `web/src/generated/`, and checked in CI; `dispatch` returns a result object with the typed error instead of throwing; a Rust panic stops editing for the rest of the session | `ts-rs` needs no WASM dependency, so the core stays testable with plain `cargo test` (tsify would pull in wasm-bindgen). Committed types make the web build independent of a Rust feature build. After a panic the core's state cannot be trusted, so continuing to edit could damage the model |
 
+## 2026-10-19
+
+The user accepted the release recommendations R1–R3 of `docs/RELEASES.md` ("R1–R3 wie empfohlen,
+dann pushen").
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| The existing 0.1.0 (R1, 2026-10-19) | Tag `v0.1.0` on commit `543bbd6`, where the changelog's 0.1.0 starts | The changelog named a version that had no tag; 0.2.0 needs a base to compare with (the changelog's compare links point at it) |
+| Release rhythm (R2, 2026-10-19) | A MINOR release at the end of each roadmap phase (0.2.0 = phase A, 0.3.0 = B, 0.4.0 = C, 0.5.0 = D), PATCH releases for fixes in between; 1.0.0 when the user decides | Each phase ends with something usable (review §7); releases then mark real steps |
+| Where releases appear (R3, 2026-10-19) | GitHub Releases of `smartRes1/beam` with the built web app as a ZIP and the notes from `docs/releases/`; a hosted demo once the repository is public | One place with notes and download; the web app is static files that run anywhere |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
-(D1–D8 of the architecture review were decided on 2026-10-16.)
+(D1–D8 of the architecture review were decided on 2026-10-16, R1–R3 on 2026-10-19.)
 
-| # | Topic | Proposal | Reason |
-|---|---|---|---|
-| R1 | The existing 0.1.0 | Tag `v0.1.0` on commit `543bbd6`, where the changelog's 0.1.0 starts | The changelog names a version that has no tag; 0.2.0 needs a base to compare with |
-| R2 | Release rhythm | A MINOR release at the end of each roadmap phase (0.2.0 = phase A, 0.3.0 = B, 0.4.0 = C, 0.5.0 = D), PATCH releases for fixes in between; 1.0.0 when the user decides | Each phase ends with something usable (review §7); releases then mark real steps |
-| R3 | Where releases appear | GitHub Releases of `smartRes1/beam` with the built web app as a ZIP and the notes from `docs/releases/`; a hosted demo once the repository is public | One place with notes and download; the web app is static files that run anywhere |
+None at the moment.
