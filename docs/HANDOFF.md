@@ -7,8 +7,8 @@ Last updated 2026-10-20. Start a new session by reading this file, then
 
 - **`main`** holds everything: the old work branch `workbench-inspector-palette-search` was merged
   with the 0.2.0 release (PR #1, merge commit `acaf8a4`, 2026-10-20). New work starts on a branch
-  from `main` and comes back by pull request. GitHub repo `smartRes1/beam` is private; going public
-  is the user's call (story 30).
+  from `main` and comes back by pull request. GitHub repo **`mapmyenterprise/beam`** (moved from
+  `smartRes1/beam` on 2026-10-20) is private; going public is the user's call (story 30).
 - **Released: Beam 0.2.0** (2026-10-20), tag `v0.2.0` on `acaf8a4`, GitHub Release with
   `beam-web-0.2.0.zip` + `.sha256` published by `.github/workflows/release.yml`.
 - Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.
@@ -115,7 +115,7 @@ asked to fix 44 and 45, then to turn the review into a web page:
 - The user tested the packed release build (unzipped, served by `python -m http.server` from a
   subfolder), then said to merge: PR #1 merged into `main` (`acaf8a4`, same tree as the tested
   `6f90538`), tag `v0.2.0` pushed, release run 39399092829 green (CI, then Publish), the GitHub
-  Release https://github.com/smartRes1/beam/releases/tag/v0.2.0 checked: notes as in
+  Release https://github.com/mapmyenterprise/beam/releases/tag/v0.2.0 checked: notes as in
   `docs/releases/0.2.0.md`, the downloaded ZIP matches its `.sha256`, holds one folder
   `beam-web-0.2.0/` (index.html, assets, both licences) and, served from a subfolder, opens the sample
   model in headless Chromium without errors and without requests outside the folder.
@@ -123,7 +123,14 @@ asked to fix 44 and 45, then to turn the review into a web page:
   published 2026-10-20. Left as it is: the tagged files cannot change.
 - Windows tip: Git Bash's `tar` does not read ZIP files; `C:\Windows\System32\tar.exe` does.
 - Docs point to the next release: `docs/RELEASES.md` (0.3.0 next), `docs/BACKLOG.md` (Next up,
-  Waiting), story 92 done.
+  Waiting), story 92 done (PR #2).
+- **Repository moved** to the organisation `mapmyenterprise` (`docs/DECISIONS.md`, 2026-10-20): the
+  org's placeholder repo `beam` renamed to `beam-placeholder`, then `smartRes1/beam` transferred with
+  `gh api repos/smartRes1/beam/transfer -f new_owner=mapmyenterprise`. Releases, tags, PRs and Actions
+  history came along; the old URLs redirect. Links in the repository and the 0.2.0 release text now
+  name `mapmyenterprise/beam`; the placeholder's logo is `docs/images/logo.png` in the README.
+  A CI run that was in progress during the transfer was cancelled by it (annotation "repository
+  transferred", the push of the PR #2 merge): rerun such a run, there is nothing to fix.
 - Next: **phase B, release 0.3.0**, starting with **52 autosave**, or story **54** (large models in
   the browser) first, as the user prefers. Release notes for 0.3.0 start in `docs/releases/0.3.0.md`
   with its first user-visible change. Open from phase A: branch protection for `main` (story 77).

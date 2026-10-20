@@ -107,6 +107,6 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/smartRes1/beam/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/smartRes1/beam/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/smartRes1/beam/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mapmyenterprise/beam/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/mapmyenterprise/beam/releases/tag/v0.1.0
