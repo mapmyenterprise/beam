@@ -1,0 +1,64 @@
+# Publishes a release when a tag vX.Y.Z is pushed (backlog 92, docs/RELEASES.md):
+# 1. the full CI (ci.yml) on the tagged commit, which keeps the web app its UI tests ran against;
+# 2. the tag must match the version in Cargo.toml, and docs/releases/X.Y.Z.md must exist (cargo test in
+#    the CI already checks that Cargo.toml, web/package.json, CHANGELOG.md and the notes agree);
+# 3. the web app is packed as beam-web-X.Y.Z.zip (one folder with the licences; runs from any folder
+#    of a static web server) with a SHA-256 file;
+# 4. the GitHub Release is created with docs/releases/X.Y.Z.md as its text.
+# Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: The tag matches the version, the notes exist
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          [ "$version" = "$cargo" ] || { echo "::error::Tag $GITHUB_REF_NAME, but Cargo.toml says $cargo"; exit 1; }
+          [ -f "docs/releases/$version.md" ] || { echo "::error::docs/releases/$version.md is missing"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: web-dist
+          path: beam-web-${{ steps.version.outputs.version }}
+      - name: Pack the web app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Beam's licence and the attribution of Archi's hint texts (MIT) travel with the app.
+          cp LICENSE web/src/hints/LICENSE-archi-hints.txt "beam-web-$VERSION/"
+          zip -r -q "beam-web-$VERSION.zip" "beam-web-$VERSION"
+          sha256sum "beam-web-$VERSION.zip" > "beam-web-$VERSION.zip.sha256"
+          unzip -l "beam-web-$VERSION.zip" | tail -n 1
+      - name: Create the GitHub Release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The release has its own title: drop the notes' first heading.
+          sed '1{/^# /d}' "docs/releases/$VERSION.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" "beam-web-$VERSION.zip" "beam-web-$VERSION.zip.sha256" \
+            --title "Beam $VERSION" --notes-file notes.md --verify-tag

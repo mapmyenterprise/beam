@@ -34,4 +34,5 @@ All files are `-text` in `.gitattributes` (byte-identical).
 | `delete` | `delete.archimate` | delete cascades: concept, diagram object, group by id, view, folder with content |
 | `errors` | no | error message texts of host exceptions; `exit()` caught; `console.log` with several args. Model verified unchanged (`OUT|unchanged 13 9`, same counts as `select`) |
 | `style` | `style.archimate` | appearance getter defaults, setters, bounds edit, fillColor reset with `null` |
+| `viewpoint` | `viewpoint.archimate` | view viewpoint getter `{id, name}` (none, set, unknown id falls back to None), `isAllowedConceptForViewpoint`, `attr("viewpoint", id)` on a collection, `JSON.stringify` of the map (`{}`); saved with `layered` on Main View, Second View untouched |
 | `load-exit` | `load-exit.archimate` | `load()` into global scope, `__DIR__`, `exit()` after save (rename after save is not in the file; `OUT|not reached` absent; Archi prints `Exited` on stdout) |

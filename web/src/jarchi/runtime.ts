@@ -44,6 +44,10 @@ export interface ScriptModel {
   setPurpose(text: string): void;
   setRelationshipEnd(relationship: string, concept: string, sourceEnd: boolean): void;
   setBounds(changes: { id: string; x: number; y: number; width: number; height: number }[]): void;
+  setViewpoint(view: string, viewpoint: string): void;
+  setFeature(id: string, name: string, value?: string): void;
+  labelExpression(id: string): string | undefined;
+  labelValue(id: string): string;
   toXml(): string;
 }
 
@@ -74,11 +78,22 @@ export interface RunResult {
 /** `ModelUtil.getKebabCase`: `BusinessActor` → `business-actor`. */
 export const kebab = (s: string) => s.replace(/([a-z])([A-Z]+)/g, "$1-$2").toLowerCase();
 /** `ModelUtil.getCamelCase`: `business-actor` → `BusinessActor`. */
-export const camel = (s: string) => s.split("-").map((p) => (p ? p[0].toUpperCase() + p.slice(1) : p)).join("");
+export const camel = (s: string) =>
+  s
+    .split("-")
+    .map((p) => (p ? p[0].toUpperCase() + p.slice(1) : p))
+    .join("");
 
 const DIAGRAM_MODELS = new Set(["ArchimateDiagramModel", "SketchModel", "CanvasModel"]);
 const isRelationshipClass = (c: string) => c.endsWith("Relationship");
-const COMPONENT = new Set(["DiagramModelArchimateObject", "DiagramModelArchimateConnection", "DiagramModelNote", "DiagramModelGroup", "DiagramModelReference", "DiagramModelConnection"]);
+const COMPONENT = new Set([
+  "DiagramModelArchimateObject",
+  "DiagramModelArchimateConnection",
+  "DiagramModelNote",
+  "DiagramModelGroup",
+  "DiagramModelReference",
+  "DiagramModelConnection",
+]);
 
 const ACCESS = ["write", "read", "access", "readwrite"];
 
@@ -140,8 +155,9 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
   // ── what an object "is" for selectors and proxies ──
 
   /** The concept a diagram component shows, else the object itself. */
-  const referenced = (o: Obj): Obj => (o.concept ? get(o.concept) ?? o : o);
-  const isConcept = (o: Obj) => !COMPONENT.has(o.class) && o.class !== "Folder" && o.class !== "ArchimateModel" && !DIAGRAM_MODELS.has(o.class) && (o.parent !== null);
+  const referenced = (o: Obj): Obj => (o.concept ? (get(o.concept) ?? o) : o);
+  const isConcept = (o: Obj) =>
+    !COMPONENT.has(o.class) && o.class !== "Folder" && o.class !== "ArchimateModel" && !DIAGRAM_MODELS.has(o.class) && o.parent !== null;
   const typeName = (o: Obj) => kebab(referenced(o).class);
   const nameOf = (o: Obj): string => {
     const r = referenced(o);
@@ -240,7 +256,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
         return Coll.of2(out);
       }
       if (typeof sel !== "string" || !sel || !KNOWN.test(sel)) return new Coll();
-      const hits = this.filter((p: ObjectProxy) => matches(p.obj, sel as string) === true) as Coll;
+      const hits = this.filter((p: ObjectProxy) => matches(p.obj, sel) === true) as Coll;
       return sel.startsWith("#") ? Coll.of2(hits.slice(0, 1)) : hits;
     }
     // @ts-expect-error jArchi's find(selector) replaces Array.prototype.find(predicate).
@@ -290,7 +306,10 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return sel === undefined ? c : c.filter(sel);
     }
     parent(sel?: string) {
-      const c = Coll.of2(this.map((p) => p.parentProxy()), false);
+      const c = Coll.of2(
+        this.map((p) => p.parentProxy()),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     parents(sel?: string) {
@@ -306,15 +325,24 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return sel === undefined ? c : c.filter(sel);
     }
     rels(sel?: string) {
-      const c = Coll.of2(this.flatMap((p) => [...p.relations("out"), ...p.relations("in")]), false);
+      const c = Coll.of2(
+        this.flatMap((p) => [...p.relations("out"), ...p.relations("in")]),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     inRels(sel?: string) {
-      const c = Coll.of2(this.flatMap((p) => p.relations("in")), false);
+      const c = Coll.of2(
+        this.flatMap((p) => p.relations("in")),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     outRels(sel?: string) {
-      const c = Coll.of2(this.flatMap((p) => p.relations("out")), false);
+      const c = Coll.of2(
+        this.flatMap((p) => p.relations("out")),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     sourceEnds(sel?: string) {
@@ -330,11 +358,17 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return sel === undefined ? c : c.filter(sel);
     }
     objectRefs(sel?: string) {
-      const c = Coll.of2(this.flatMap((p) => p.refs()), false);
+      const c = Coll.of2(
+        this.flatMap((p) => p.refs()),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     viewRefs(sel?: string) {
-      const c = Coll.of2(this.flatMap((p) => [...Coll.of2(p.refs().map((r) => proxy(r.obj.view)))]), false);
+      const c = Coll.of2(
+        this.flatMap((p) => [...Coll.of2(p.refs().map((r) => proxy(r.obj.view)))]),
+        false,
+      );
       return sel === undefined ? c : c.filter(sel);
     }
     attr(name: string, value?: unknown): any {
@@ -343,7 +377,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return this;
     }
     prop(...args: unknown[]): any {
-      if (args.length === 0 || (args.length === 1) || (args.length === 2 && args[1] === true)) {
+      if (args.length === 0 || args.length === 1 || (args.length === 2 && args[1] === true)) {
         const f = this.first();
         return f ? (f.prop as (...a: unknown[]) => unknown)(...args) : null;
       }
@@ -477,7 +511,11 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       const c = x.obj;
       if (isRelationshipClass(c.class)) {
         const [src, tgt] = rest as ObjectProxy[];
-        return proxy(write(() => m.addRelationshipToView(c.id, src.id, tgt.id), { "ends-mismatch": "Invalid connection, source and target must match relationship source and target" }));
+        return proxy(
+          write(() => m.addRelationshipToView(c.id, src.id, tgt.id), {
+            "ends-mismatch": "Invalid connection, source and target must match relationship source and target",
+          }),
+        );
       }
       const [x0, y0, w = -1, h = -1, autoNest = false] = rest as [number, number, number?, number?, boolean?];
       if ((w !== -1 && w <= 0) || (h !== -1 && h <= 0)) throw new ScriptError("Width or height cannot be zero or less");
@@ -488,7 +526,9 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
         const nest = nestTarget(this.obj, bx, by, w, h, c.class);
         if (nest) ({ parent, x: bx, y: by } = nest);
       }
-      return proxy(write(() => m.addElementToView(parent, c.id, bx, by, Math.trunc(w), Math.trunc(h)), { "invalid-parent": "Cannot add to non-container object" }));
+      return proxy(
+        write(() => m.addElementToView(parent, c.id, bx, by, Math.trunc(w), Math.trunc(h)), { "invalid-parent": "Cannot add to non-container object" }),
+      );
     }
 
     // ── structure ──
@@ -508,7 +548,10 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
         const conns = descendants(o).filter((d) => d.class.includes("Connection"));
         return [...objects, ...conns].map((k) => proxy(k.id)!);
       }
-      if (COMPONENT.has(o.class) && !o.class.includes("Connection")) return kids(o.id).filter((k) => !k.class.includes("Connection")).map((k) => proxy(k.id)!);
+      if (COMPONENT.has(o.class) && !o.class.includes("Connection"))
+        return kids(o.id)
+          .filter((k) => !k.class.includes("Connection"))
+          .map((k) => proxy(k.id)!);
       return [];
     }
     parentProxy(): ObjectProxy | null {
@@ -517,12 +560,19 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
     relations(dir: "in" | "out"): ObjectProxy[] {
       const o = this.obj;
       const key = dir === "out" ? "source" : "target";
-      if (COMPONENT.has(o.class)) return all().filter((x) => x.class.includes("Connection") && x[key] === o.id).map((x) => proxy(x.id)!);
-      return all().filter((x) => isConcept(x) && isRelationshipClass(x.class) && x[key] === o.id).map((x) => proxy(x.id)!);
+      if (COMPONENT.has(o.class))
+        return all()
+          .filter((x) => x.class.includes("Connection") && x[key] === o.id)
+          .map((x) => proxy(x.id)!);
+      return all()
+        .filter((x) => isConcept(x) && isRelationshipClass(x.class) && x[key] === o.id)
+        .map((x) => proxy(x.id)!);
     }
     refs(): ObjectProxy[] {
       const id = this.obj.id;
-      return all().filter((x) => x.concept === id).map((x) => proxy(x.id)!);
+      return all()
+        .filter((x) => x.concept === id)
+        .map((x) => proxy(x.id)!);
     }
 
     // ── properties ──
@@ -534,7 +584,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       const k = String(key);
       if (value === undefined || value === true || value === false) {
         const values = props.filter((p) => (p.key ?? "") === k).map((p) => p.value ?? "");
-        return value === true ? javaList(values) : values[0] ?? null;
+        return value === true ? javaList(values) : (values[0] ?? null);
       }
       if (value === null) return this;
       if (typeof value !== "string") throw new ScriptError("Unsupported property value type");
@@ -556,12 +606,57 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       return o.class === "DiagramModelArchimateObject" || o.class === "DiagramModelArchimateConnection" ? referenced(o) : o;
     }
     attr(name: string, value?: unknown): any {
-      const key = { "access-type": "accessType", "influence-strength": "influenceStrength", "association-directed": "associationDirected", "junction-type": "junctionType" }[name] ?? name;
+      const key =
+        {
+          "access-type": "accessType",
+          "influence-strength": "influenceStrength",
+          "association-directed": "associationDirected",
+          "junction-type": "junctionType",
+        }[name] ?? name;
       if (arguments.length < 2) return (this as any)[key] ?? null;
       (this as any)[key] = value;
       return this;
     }
 
+    // ── ArchiMate views: viewpoint (jArchi ArchimateDiagramModelProxy) ──
+    /** `{id, name}` as a Java map; an unknown stored id reads as None (ViewpointManager falls back). */
+    get viewpoint(): any {
+      if (this.obj.class !== "ArchimateDiagramModel") return undefined;
+      const id = this.stored("viewpoint") ?? "";
+      const vp = VIEWPOINTS.find((v) => v.id === id) ?? VIEWPOINTS[0];
+      return javaMap({ id: vp.id, name: vp.name });
+    }
+    /** By id; an unknown id silently becomes None (`setViewpoint` stores `getViewpoint(id).getID()`). */
+    set viewpoint(v: unknown) {
+      if (this.obj.class !== "ArchimateDiagramModel") return;
+      const id = VIEWPOINTS.some((p) => p.id === String(v)) ? String(v) : "";
+      write(() => m.setViewpoint(this.id, id));
+    }
+    /** jArchi `isAllowedConceptForViewpoint("business-actor")`: false for an unknown type name. */
+    isAllowedConceptForViewpoint(name: string): boolean {
+      const kind = camel(String(name));
+      if (!ELEMENT_TYPES.has(kind) && !RELATIONSHIP_TYPES.has(kind)) return false;
+      return allowedInViewpoint(this.stored("viewpoint") ?? "", kind);
+    }
+
+    // ── label expressions (jArchi EObjectProxy, Archi TextRenderer.isSupportedObject) ──
+    private labelSupported(): boolean {
+      const o = this.obj;
+      if (o.class === "DiagramModelArchimateObject") return referenced(o).class !== "Junction";
+      return ["DiagramModelArchimateConnection", "DiagramModelNote", "DiagramModelGroup", "DiagramModelReference", "DiagramModelConnection", "Folder"].includes(
+        o.class,
+      );
+    }
+    get labelExpression(): string | null {
+      return this.labelSupported() ? (m.labelExpression(this.id) ?? null) : null;
+    }
+    set labelExpression(v: unknown) {
+      if (!this.labelSupported()) throw new ScriptError(`Label expressions are not supported for ${this}`);
+      write(() => m.setFeature(this.id, "labelExpression", v == null ? "" : String(v)));
+    }
+    get labelValue(): string {
+      return this.labelSupported() ? m.labelValue(this.id) : "";
+    }
     // ── relationship and junction attributes ──
     private stored(key: string): string | undefined {
       return this.obj.attrs.find(([k]) => k === key)?.[1];
@@ -578,7 +673,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       if (this.obj.class === "AccessRelationship" && i >= 0) this.store("accessType", i === 0 ? undefined : String(i));
     }
     get influenceStrength(): string | undefined {
-      return this.obj.class === "InfluenceRelationship" ? this.stored("strength") ?? "" : undefined;
+      return this.obj.class === "InfluenceRelationship" ? (this.stored("strength") ?? "") : undefined;
     }
     set influenceStrength(v: unknown) {
       if (this.obj.class === "InfluenceRelationship") this.store("strength", v ? String(v) : undefined);
@@ -610,19 +705,22 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
     get fillColor(): string | undefined {
       const o = this.obj;
       if (!o.bounds) return undefined;
-      return this.stored("fillColor") ?? defaultFill(o.concept ? referenced(o).class : null, o.class === "DiagramModelGroup" ? "Group" : o.class === "DiagramModelNote" ? "Note" : o.class);
+      return (
+        this.stored("fillColor") ??
+        defaultFill(o.concept ? referenced(o).class : null, o.class === "DiagramModelGroup" ? "Group" : o.class === "DiagramModelNote" ? "Note" : o.class)
+      );
     }
     set fillColor(v: unknown) {
       this.setColor("fillColor", v);
     }
     get fontColor(): string | undefined {
-      return COMPONENT.has(this.obj.class) ? this.stored("fontColor") ?? "#000000" : undefined;
+      return COMPONENT.has(this.obj.class) ? (this.stored("fontColor") ?? "#000000") : undefined;
     }
     set fontColor(v: unknown) {
       this.setColor("fontColor", v);
     }
     get lineColor(): string | undefined {
-      return COMPONENT.has(this.obj.class) ? this.stored("lineColor") ?? "#000000" : undefined;
+      return COMPONENT.has(this.obj.class) ? (this.stored("lineColor") ?? "#000000") : undefined;
     }
     set lineColor(v: unknown) {
       this.setColor("lineColor", v);
@@ -700,14 +798,19 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
       if (sel instanceof Coll) return sel;
       if (sel === selection) return selection;
       if (typeof sel !== "string" || sel === "") return new Coll();
-      const c = Coll.of2(all().slice(1).map((o) => proxy(o.id)));
+      const c = Coll.of2(
+        all()
+          .slice(1)
+          .map((o) => proxy(o.id)),
+      );
       const hits = c.filter(sel);
       return sel.startsWith("#") || sel === "*" ? hits : hits.filter("*");
     },
     {
       model: {
         isAllowedRelationship(rel: string, src: string, tgt: string): boolean {
-          const known = (t: string) => /^[a-z]+(-[a-z]+)*$/.test(t) && (ELEMENT_TYPES.has(camel(t)) || camel(t).endsWith("Relationship") && RELATIONSHIP_TYPES.has(camel(t)));
+          const known = (t: string) =>
+            /^[a-z]+(-[a-z]+)*$/.test(t) && (ELEMENT_TYPES.has(camel(t)) || (camel(t).endsWith("Relationship") && RELATIONSHIP_TYPES.has(camel(t))));
           if (!known(rel) || !known(src) || !known(tgt)) throw new ScriptError("Invalid type name.");
           return allowed(camel(src), camel(tgt), camel(rel));
         },
@@ -759,13 +862,38 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
     TEXT_ALIGNMENT: Object.freeze({ LEFT: 1, CENTER: 2, RIGHT: 4 }),
     TEXT_POSITION: Object.freeze({ TOP: 0, CENTER: 1, BOTTOM: 2 }),
     CONNECTION_TEXT_POSITION: Object.freeze({ SOURCE: 0, MIDDLE: 1, TARGET: 2 }),
-    CONNECTION_STYLE: Object.freeze({ LINE_SOLID: 0, ARROW_FILL_TARGET: 1, LINE_DASHED: 2, LINE_DOTTED: 4, ARROW_NONE: 0, ARROW_FILL_SOURCE: 8, ARROW_HOLLOW_TARGET: 16, ARROW_HOLLOW_SOURCE: 32, ARROW_LINE_TARGET: 64, ARROW_LINE_SOURCE: 128 }),
+    CONNECTION_STYLE: Object.freeze({
+      LINE_SOLID: 0,
+      ARROW_FILL_TARGET: 1,
+      LINE_DASHED: 2,
+      LINE_DOTTED: 4,
+      ARROW_NONE: 0,
+      ARROW_FILL_SOURCE: 8,
+      ARROW_HOLLOW_TARGET: 16,
+      ARROW_HOLLOW_SOURCE: 32,
+      ARROW_LINE_TARGET: 64,
+      ARROW_LINE_SOURCE: 128,
+    }),
     LINE_STYLE: Object.freeze({ SOLID: 0, DASHED: 1, DOTTED: 2, NONE: 3 }),
     BORDER: Object.freeze({ TABBED: 0, DOGEAR: 0, RECTANGLE: 1, NONE: 2 }),
     GRADIENT: Object.freeze({ NONE: -1, TOP: 0, LEFT: 1, RIGHT: 2, BOTTOM: 3 }),
     SHOW_ICON: Object.freeze({ IF_NO_IMAGE: 0, ALWAYS: 1, NEVER: 2 }),
     IMAGE_SOURCE: Object.freeze({ SPECIALIZATION: 0, CUSTOM: 1 }),
-    IMAGE_POSITION: Object.freeze({ TOP_LEFT: 0, TOP_CENTRE: 1, TOP_CENTER: 1, TOP_RIGHT: 2, MIDDLE_LEFT: 3, MIDDLE_CENTRE: 4, MIDDLE_CENTER: 4, MIDDLE_RIGHT: 5, BOTTOM_LEFT: 6, BOTTOM_CENTRE: 7, BOTTOM_CENTER: 7, BOTTOM_RIGHT: 8, FILL: 9 }),
+    IMAGE_POSITION: Object.freeze({
+      TOP_LEFT: 0,
+      TOP_CENTRE: 1,
+      TOP_CENTER: 1,
+      TOP_RIGHT: 2,
+      MIDDLE_LEFT: 3,
+      MIDDLE_CENTRE: 4,
+      MIDDLE_CENTER: 4,
+      MIDDLE_RIGHT: 5,
+      BOTTOM_LEFT: 6,
+      BOTTOM_CENTRE: 7,
+      BOTTOM_CENTER: 7,
+      BOTTOM_RIGHT: 8,
+      FILL: 9,
+    }),
     CONNECTION_ROUTER: Object.freeze({ BENDPOINT: 0, MANHATTAN: 1 }),
     Java: {
       type: (name: string) => {
@@ -803,6 +931,14 @@ function javaList<T>(items: T[]): T[] {
 let ELEMENT_TYPES = new Set<string>();
 let RELATIONSHIP_TYPES = new Set<string>();
 let allowed: (src: string, tgt: string, rel: string) => boolean = () => false;
+let VIEWPOINTS: { id: string; name: string }[] = [{ id: "", name: "None" }];
+let allowedInViewpoint: (viewpoint: string, kind: string) => boolean = () => true;
+
+/** Archi's viewpoints ("None" first) and its `isAllowedConcept` (the worker passes them once). */
+export function setViewpointInfo(list: { id: string; name: string }[], isAllowed: (viewpoint: string, kind: string) => boolean) {
+  VIEWPOINTS = list;
+  allowedInViewpoint = isAllowed;
+}
 
 /** Type tables from the core (the worker passes them once). */
 export function setTypeInfo(elements: string[], relationships: string[], isAllowed: (src: string, tgt: string, rel: string) => boolean) {

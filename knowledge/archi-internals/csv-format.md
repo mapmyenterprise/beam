@@ -283,6 +283,26 @@ status dialog.
 7. Lowercasing: Java `toLowerCase()` with the default locale. Use Unicode lowercase and compare as UTF-16 code
    units (not as Rust `str` byte order) to match `String.compareTo` for non-BMP text.
 
+## 6. Beam's table export (beyond Archi)
+Archi only exports the whole model as these three files. Beam builds them from a table view of the model
+(`crates/archimate-core/src/tables.rs`); Archi's export is that view with Archi's columns, so the oracle above
+still covers it byte for byte (`exchange_csv.rs`). What Beam adds:
+- **More columns** after Archi's, so Archi's columns stay a prefix: elements `Folder` (path such as
+  `Business/Actors`), `Views` (how many views show it); relations also `Source Name/Type`, `Target Name/Type`,
+  `Access Type`, `Directed`, `Strength`; properties `Owner Type`, `Owner Name`. Archi's importer accepts a
+  shorter header than its own but throws on a longer one (§4.2), so only Archi's columns re-import.
+- **More tables**: `views`, `view_objects` (absolute bounds, `-1` sizes resolved to 120 x 55 as drawn, parent,
+  element or referenced view), `view_connections`, `folders` (parent, path). properties.csv also gets the
+  properties of views and folders, but only when those tables are exported, in the same eAllContents order.
+- **Scope**: folder, element, relationship and view ids. A folder brings everything in it, a view the concepts it
+  shows; optionally the relationships whose both ends are exported. The folders table keeps the folders above
+  everything exported. A partial export has **no model row** (an Archi import would set the target model's
+  name and purpose from it, §4.3).
+- **Formats**: CSV in Archi's byte format (numbers unquoted by the Excel option), one ZIP, or an `.xlsx` workbook
+  (`xlsx.rs`: inline strings, bold frozen header row, auto filter, numbers as numbers, cells cut at 32 767
+  characters, XML-illegal control characters dropped). Encoding "Windows-1252" is real ANSI (`?` for missing
+  characters, as Java's encoder); Archi 5.10's own "ANSI" writes UTF-8 (§2).
+
 ## Verified with the oracle (2026-10-14, Archi 5.10.0, CLI providers)
 Fixtures: `tests/fixtures/exchange/{basic,properties-edits,notation}-csv/`, `basic-csv-variant/`, `csv-import-*.archimate`.
 - Default export: UTF-8 **without BOM**, every field quoted, CRLF **between** records, **no trailing newline**.

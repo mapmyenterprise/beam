@@ -85,7 +85,8 @@ fn containers_bring_their_children_and_only_inner_connections() {
     assert_eq!(clip.objects.len(), 1, "Shop App is inside App Server: copied with it, not twice");
     // Only connections with both ends copied (Shop App -> Order Service is left out).
     assert!(clip.connections.iter().all(|c| {
-        let ids: Vec<String> = clip.objects.iter().flat_map(|o| std::iter::once(o.common.id.clone()).chain(o.children.iter().map(|c| c.common.id.clone()))).collect();
+        let ids: Vec<String> =
+            clip.objects.iter().flat_map(|o| std::iter::once(o.common.id.clone()).chain(o.children.iter().map(|c| c.common.id.clone()))).collect();
         ids.contains(&c.source) && ids.contains(&c.target)
     }));
     let new_view = ed.create_view("Copy target", None).unwrap();
@@ -103,7 +104,8 @@ fn snapshot_survives_deleting_the_originals_and_pastes_into_another_model() {
     let clip = ed.copy(&[object(&m, &main, "Customer"), object(&m, &main, "Buyer")]).unwrap();
 
     // Cut: delete the originals from the model; the clip still pastes (as new concepts).
-    let ids: Vec<String> = ["Customer", "Buyer"].iter().map(|n| m.elements().find(|e| e.common.name.as_deref() == Some(*n)).unwrap().common.id.clone()).collect();
+    let ids: Vec<String> =
+        ["Customer", "Buyer"].iter().map(|n| m.elements().find(|e| e.common.name.as_deref() == Some(*n)).unwrap().common.id.clone()).collect();
     ed.delete_from_model(&ids).unwrap();
     ed.paste(&main, &clip, 0, 0).unwrap();
     assert!(ed.model().elements().any(|e| e.common.name.as_deref() == Some("Customer (copy)")));

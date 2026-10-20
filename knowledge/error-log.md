@@ -1132,3 +1132,422 @@
      Tests that read the `.archimate` must normalise line endings (entry 2026-10-13 "Archi schreibt CRLF").
 - **Linked to:** archi-internals/diagram-model.md §9.1 ✔, archi-internals/rendering.md §3.3 ✔, tests/MODELS.md ✔
 - **Tags:** #oracle #viewpoint #jarchi-api #silent-fallback #git #crlf #fixture
+
+### 2026-10-14 — GEF tag names are not bundle versions; a shell's cwd locks a folder on Windows; snapping in UI tests
+- **Context:** Item 16 (zoom, pan, grid, snap). Cloning GEF Classic as a reference source; Playwright canvas tests.
+- **Findings (verbatim):**
+  ```
+  R_3_26_1: org.eclipse.gef Bundle-Version: 3.24.0.qualifier   (Archi 5.10 ships gef_3.26.100)
+  R_3_29:   Bundle-Version: 3.26.100.qualifier / draw2d 3.23.100.qualifier
+  rm: cannot remove 'sources/gef': Device or resource busy
+  Expected: 100  Received: 104      (drag tests after snap-to-grid became the default)
+  ```
+- **Causes:**
+  1. gef-classic tags name the Eclipse release train, not the bundle version.
+  2. The Bash tool keeps its working directory between calls; a folder that is some shell's cwd cannot be deleted
+     on Windows (the contents go, the folder stays).
+  3. Archi snaps to the 12 px grid by default (`gridSnap` true) and to alignment guides; tests that assert exact
+     positions after a drag broke, and one test's figure snapped to a Junction edge 3 px away instead of the grid.
+  4. Two more test-only traps: a press on the same figure within 400 ms of a click is a double click (rename), and a
+     connection drawn across a figure's centre catches the pointer (connections lie on top of figures).
+- **Fix / rule:**
+  1. Match the source tag by `META-INF/MANIFEST.MF` `Bundle-Version` against the jars in `C:\Program Files\Archi\plugins`.
+  2. `cd` out of a folder (or use absolute paths from another cwd) before deleting it.
+  3. Position-exact drag tests switch snapping off via `localStorage["beam.canvas"]` in `beforeEach`; snapping has
+     its own tests (`canvas.spec.ts`). When choosing drag targets, check every sibling's edges and centres within 5 px.
+  4. Wait past the double-click time after a click, and grab figures away from lines that cross them.
+  Also fixed in the app: a drag now resets the double-click detection.
+- **Linked to:** archi-internals/canvas.md ✔, tools/clone-sources.ps1 ✔
+- **Tags:** #sources #gef #windows #playwright #snapping
+
+### 2026-10-14 — Assumed ArchiMate figures can be locked; only Canvas objects can
+- **Context:** Item 17 (layout commands). Archi's layout policy and actions check `ILockable.isLocked()`, so the
+  first version of `edit/layout.rs` skipped figures with `locked="true"`, with a test that set the attribute on an
+  ArchiMate figure.
+- **Finding:** `grep "extends[^{]*ILockable"` over `sources/archi` hits only `com.archimatetool.canvas`
+  (`ICanvasModelBlock`, `ICanvasModelSticky`, `ICanvasModelImage`, `ICanvasModelConnection`). The ecore class
+  `Lockable` exists, but no `IDiagramModel*` interface of the ArchiMate model extends it.
+- **Cause:** read the checks (`instanceof ILockable && isLocked()`) without checking which classes implement the
+  interface.
+- **Fix / rule:** removed the lock logic and its test; backlog 39 is now "Canvas views". Before porting a guard
+  that tests an interface, grep for the classes that implement it.
+- **Linked to:** archi-internals/canvas.md §6 ✔, archi-internals/commands-and-editing.md §6 ✔
+- **Tags:** #archi-model #lock #canvas #assumption
+
+### 2026-10-14 — Connection-to-connection oracle: draw2d autoscale scales anchor reference points by the display zoom
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 (draw2d 3.23.100) | **Context:** Headless
+  (`tests/build-fixture-conn-to-conn.ajs`, Windows display at 150 %)
+- **Error messages / findings (verbatim):**
+  ```
+  bendpoint for access-relationship at (280,340): srcRef=(690,640) tgtRef=(150,640)     <- Process centre is (460,427)
+  OUT|geom|...association...|points=(260,220) (280,66)      <- midpoint of (160,67)-(400,67) is (280,67)
+  ENABLED|DISABLED|DISABLED_INHERITED: lws root=org.eclipse.draw2d.AutoscaleFreeformViewport (same numbers in all three)
+  TypeError: invokeMember (getLightweightSystem) on org.eclipse.swt.widgets.Canvas failed due to: Unknown identifier: getLightweightSystem
+  TypeError: Access to host class com.archimatetool.editor.diagram.ArchimateDiagramEditPartFactory is not allowed or does not exist.
+  ```
+- **Triggering code:**
+  ```js
+  var viewer = DiagramUtils.createViewer(getEO(view), new Shell());   // same viewer renderViewToFile uses
+  var r1 = fig.getSourceAnchor().getReferencePoint();                  // absolute = x display zoom
+  conn.addRelativeBendpoint({ startX: x - r1.x, ... }, 0);              // offsets 1.5x too large
+  ```
+- **Causes:**
+  1. draw2d 3.23 on win32 puts every viewer under an `AutoscaleFreeformViewport` that scales by the monitor zoom.
+     `getReferencePoint()`/`getLocation()` are in absolute (scaled) coordinates, so they come back x1.5, and every
+     anchor computed in absolute space is rounded through it (a connection end at (280,67) lands on (280,66)). SWT's
+     `Control.setAutoscalingMode` does not change this. The switch is the system property `draw2d.enableAutoscale`,
+     read once in `org.eclipse.draw2d.internal.InternalDraw2dUtils`' static initializer.
+  2. `GraphicalViewerImpl.getControl()` is a plain SWT `Canvas`, not a `FigureCanvas`.
+  3. Wrong package: the factory is `com.archimatetool.editor.diagram.editparts.ArchimateDiagramEditPartFactory`.
+- **Fix / rule:**
+  1. Scripts that read Archi's geometry or render PNGs meant as pixel truth call
+     `Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false")` as their FIRST statement (before
+     any viewer/render), then check that the viewer root is `FreeformViewport`. Convert anchor points with
+     `fig.translateToRelative(p.getCopy())` as Archi's `ManualBendpointEditPolicy` does. Without the property, PNGs
+     from this machine carry 1 px HiDPI rounding at anchors (e.g. `viewpoint-main-view.png`).
+  2. Validate figures with `viewer.getRootEditPart().getFigure().validate()`; no update manager needed.
+  3. Before `Java.type`, grep the class in `sources/archi` for its package.
+- **Linked to:** patterns.md "Archi's computed geometry from an off-screen viewer" ✔, api-cheatsheet.md (renderViewToFile) ✔,
+  archi-internals/diagram-model.md §5.1 ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #rendering #hidpi #draw2d #java-interop #connections #bendpoints
+
+### 2026-10-14 — Anchor oracle: shapes are ignored, Junction lines slant, FanRouter adds points that are not in the file
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-anchors.ajs`, draw2d autoscale off)
+- **Findings (no script error; all 184 end points matched a JS port of the anchors on the first run):**
+  ```
+  OUT|geom|G04-group-tab-row-to-actor|points=1080,3607 1160,3607          <- ends in the air right of the group's tab
+  OUT|geom|J05-actor-to-junction-v-offset|points=1827,3295 1825,3390     <- element -> junction is slanted
+  OUT|geom|R14-touching|points=580,707 640,707                           <- touching boxes: target end is its centre
+  OUT|geom|FAN01-h-2-same-direction-b|points=160,5187 225,5177 290,5187  <- 3 points, the model has no bendpoint
+  ```
+- **Triggering code:** reading `connFigure.getPoints()` for figures of every shape (see the script).
+- **Causes:**
+  1. With the default preference `orthogonalAnchor = true`, `AbstractConnectedEditPart` gives *every* figure an
+     `OrthogonalAnchor` on its bounding box; only the corner arc (20×20, service type 1, ellipse = size) is honoured.
+     `GroupFigureConnectionAnchor` (tab shift), Note dog-ear, Process/Function type 1 outlines play no role.
+  2. Junction is a `LeafEditPart` (`canUseOrthogonalAnchor() = false`) → `EllipseAnchor`, which aims at the other
+     figure's centre, while the element side uses the overlap middle.
+  3. Overlap rule: when the boxes touch or overlap, the reference lands inside a box and `getLocation` falls through to
+     the box centre.
+  4. Archi's bendpoint router is `FanRouter` → `BendpointConnectionRouter`: from the 2nd connection between the same two
+     anchors (either direction) on, a perpendicular middle point (separation 10) is inserted at route time.
+- **Fix / rule:** don't "improve" on Archi when porting: anchor on the bounding box, Junction via EllipseAnchor
+  (including its −1/+1 box adjustment and float maths), and emulate FanRouter in the renderer. Use a duplicate-free
+  prefix per case group in fixtures (first run had "F01" both for Function and FanRouter cases; renamed to FAN01…, rerun).
+- **Linked to:** archi-internals/diagram-model.md §5.2 ✔, tests/MODELS.md ✔, patterns.md (private Archi method via
+  reflection, JS port as self-check) ✔
+- **Tags:** #oracle #anchors #connections #junction #rendering #draw2d
+
+### 2026-10-14 — Validator oracle: hammer classes need OSGi; a failed `setType` leaves an orphan; Archi creates relationships its Validator calls illegal
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-validator.ajs`, `tests/probe-validator.ajs`)
+- **Error messages / findings (verbatim):**
+  ```
+  Java.type FAIL: TypeError: Access to host class com.archimatetool.hammer.validation.Validator is not allowed or does not exist.
+  state before loadClass 8
+  loadClass OK: com.archimatetool.hammer.validation.Validator, state after loadClass 32
+  javax.script.ScriptException: com.archimatetool.script.ArchiScriptException: Attempt to set source of AssignmentRelationship to business-role: JI Converted Role will create invalid relationship between business-role: JI Converted Role and junction: Junction Invalid
+  	at com.archimatetool.script.dom.model.ArchimateRelationshipProxy.setSource(ArchimateRelationshipProxy.java:69)
+  	at com.archimatetool.script.dom.model.ArchimateElementProxy.setType(ArchimateElementProxy.java:71)
+  el business-actor 'Conv' (old id) rels=1
+  el business-role 'Conv'  rels=0          <- left behind by the failed conversion
+  OUT|Errors|ErrorType|Illegal relation|Realization relation is not allowed between 'Junction Invalid' and 'JI Object'|...
+  ```
+- **Triggering code:**
+  ```js
+  Java.type("com.archimatetool.hammer.validation.Validator");          // not visible to jArchi
+  // actor -assignment-> junction -assignment-> role, then:
+  actor.type = "business-role";      // meant to make Role->Role through the junction invalid
+  ```
+- **Causes:**
+  1. jArchi's bundle does not import `com.archimatetool.hammer`, so `Java.type` cannot see it. The bundle is lazy
+     (state 8 = STARTING); `Bundle.loadClass` activates it (state 32), which runs the activator that
+     `ArchiHammerPlugin.getInstance()` (preference store) needs.
+  2. `ModelUtil.isAllowedSetType` checks only the classes (`isValidRelationship(EClass, EClass, EClass)`), but
+     `ArchimateElementProxy.setType` then creates the new element and moves each relationship end with
+     `setSource/setTarget`, which apply the full `isValidRelationship(concept, concept, class)` incl. junction rules.
+     When that throws, the new element already exists: the model keeps the old element (with its relationships)
+     **and** an orphan new element with the same name.
+  3. Junction rules are checked only at creation time, and Location/Grouping aggregation/composition into a junction
+     skips them. Create `junction -realization-> Business Object` first, then `Location -composition-> junction`:
+     both are accepted, but the Validator re-checks the realization against the Location behind the junction and
+     reports it as illegal (and the JunctionsChecker reports the mixed types, since it has no Location/Grouping skip).
+  4. Side note: Git Bash `grep -c $'\r'` reported 0 for a CRLF file (CR stripped in text mode); `tr -cd '\r' < f | wc -c`
+     counts correctly.
+- **Fix / rule:**
+  1. Classes of other Archi bundles: `Platform.getBundle(id).loadClass(name)` + reflection
+     (`getConstructor(...).newInstance(...)`, `getMethod(...).invoke(...)`); patterns.md "Class from another Archi bundle".
+  2. Before `concept.type = X`, check the relationships with the full rules (or catch the exception and delete the
+     orphan: find the element of type X with the same name and no relationships). Fixtures should not rely on
+     `setType` to produce invalid models.
+  3. To get a relationship that Archi created but the Validator rejects, use the creation-order route above; for a
+     plainly invalid one, create it on the EMF objects (`IArchimateFactory`, `rel.connect(s, t)`,
+     `model.getDefaultFolderForObject(rel).getElements().add(rel)`); `view.add(rel, s, t)` draws it without checks.
+  4. Count CR bytes with `tr`, not `grep -c`.
+- **Linked to:** archi-internals/validator.md ✔, api-cheatsheet.md (Typkonvertierung) ✔, patterns.md ✔, tests/MODELS.md ✔
+- **Tags:** #oracle #validator #osgi #java-interop #settype #junction #relationship-rules #git-bash
+
+### 2026-10-15 — Label oracle: `prop(k, v)` on a note overwrote the duplicate; null property values do not exist after reload; `${if:}` splits on colons in rendered values
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-labels.ajs`)
+- **Findings (verbatim output, first run):**
+  ```
+  OUT|label|...|DiagramModelNote|${properties} / ${property:Topic}|Topic: Again / Again        <- meant two "Topic" properties
+  OUT|label|...|BusinessObject|${property:Before} ${property:NullValue}|set                     <- expected "*** Error in Label Expression ***"
+  OUT|label|...|BusinessObject|${if:${name}:has name}| 3                                        <- element "Ratio: 3"
+  OUT|label|...|BusinessObject|${nvl:${name}:no name}|${nvl:Ratio: 3:no name}
+  INFO|concept labelExpression refused: com.archimatetool.script.ArchiScriptException: Label expressions are not supported for business-actor: Customer
+  ```
+- **Triggering code:**
+  ```js
+  n.prop("Topic", "Labels"); n.prop("Topic", "Again");      // second call updates the first
+  var p = Factory.createProperty(); p.setKey("NullValue"); getEO(el).getProperties().add(p);   // value never set
+  customer.labelExpression = "${name}";                      // concept, not a diagram object
+  ```
+- **Causes:**
+  1. `prop(key, value)` = add-or-update; duplicates need `prop(key, value, true)` (known for elements, applies to notes too).
+  2. `Property.value` has the ecore default `""`: an unset value is saved as `<property key="NullValue"/>` and is `""`
+     in memory, so `String.replace(token, null)` never happens. Beam must read a missing `value` as `""`.
+  3. `IfRenderer` runs after Name/Properties in the same pass and its parts may not contain `:`; a rendered name
+     with a colon turns `${if:c:t}` into `${if:c:t:e}` or into no match (literal).
+  4. `TextRenderer.isSupportedObject` excludes concepts, views and Junction figures; jArchi throws.
+- **Fix / rule:** use `prop(k, v, true)` for duplicate keys on any object; treat missing property values as `""`;
+  label expressions go on diagram objects, connections and folders only (concepts get labels through their folder in
+  the model tree). Port the if/nvl colon behaviour as is.
+- **Linked to:** archi-internals/labels.md ✔, tests/MODELS.md ✔, api-cheatsheet.md ✔
+- **Tags:** #oracle #labels #properties #textrenderer #markdown
+
+### 2026-10-15 — Beam vs. label oracle: regex Markdown approximation wrong in 20 of 161 cases; a view's own `$view`/`${viewpoint}` empty
+- **Context:** `labels_oracle` in `crates/archimate-core/tests/labels.rs` against `tests/fixtures/expected/labels.txt`
+  (first run: 22 of 161 lines differed).
+- **Findings:** Archi separates blocks by a blank line (`SEPARATE_BLOCKS`), writes inline code as `"x"`,
+  strikethrough as `/x/`, block quotes as `«x»`, `---` as `***`, tables as `A| B`, keeps nested list indentation and
+  drops HTML; the line-based regex approximation did none of that. In the model tree, a view label
+  `${viewpoint} [$view{name}] [$vfolder{name}]` gave `"" [] []` in Beam but the view's own values in Archi.
+- **Causes:** (1) Markdown was approximated instead of porting `MarkdownConverter.toText` (commonmark-java
+  `TextContentRenderer`). (2) Beam treated only figures and connections as "in a view"; in Archi a view is an
+  `IDiagramModelComponent` whose `getDiagramModel()` is itself.
+- **Fix / rule:** `crates/archimate-core/src/markdown.rs` ports the text renderer on top of pulldown-cmark (writer
+  with lazy block separators and a tight-list stack, Archi's link/HTML rules); `Index::view_containing` returns the
+  view itself for a view. All 161 oracle lines match. Port renderers from the source, never approximate output that
+  an oracle can check.
+- **Linked to:** archi-internals/labels.md ✔
+- **Tags:** #oracle #labels #markdown #commonmark
+
+### 2026-10-15 — Conn-from-conn oracle: Python stub again; a GUI policy "ok" that the editor can never reach
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/build-fixture-conn-from-conn.ajs`) and agent tooling (Git Bash)
+- **Error messages / findings (verbatim):**
+  ```
+  Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut ...
+  OUT|gui|plain-connection|note|diagram-model-connection|ok
+  plain plain-connection -> note: Cannot create plain connection to another plain connection
+  ```
+- **Triggering code:**
+  ```sh
+  python - <<'EOF' ... EOF        # in the agent's Git Bash, to patch the .ajs
+  ```
+  ```js
+  isSrc.invoke(null, plainConnEO, dmcEClass) && isConn.invoke(null, plainConnEO, noteEO, dmcEClass)   // true
+  ```
+- **Causes:**
+  1. Repeat of 2026-10-14 "Git Bash: `python` ist nur der Microsoft-Store-Alias": the agent's Bash shell still resolves
+     `python` to the WindowsApps stub even though Python is installed (old PATH in the shell). The patch did not run,
+     but the Archi run was a separate later call, so no fixture was built from the unpatched script.
+  2. `ArchimateDiagramConnectionPolicy.isValidConnection` only looks at the end types (a Note end makes any plain line
+     valid). Whether an object can be an end at all is decided earlier by its edit part: only
+     `ArchimateRelationshipEditPart` implements `NodeEditPart` and installs the `GRAPHICAL_NODE_ROLE` policy; the plain
+     `DiagramConnectionEditPart` does neither, so the editor can never start or end a line on a plain connection.
+- **Fix / rule:**
+  1. Edit `.ajs` files with the Edit tool (or `node`), not `python` in Git Bash.
+  2. A policy static's verdict is only half the GUI rule: also check that the edit part of each end is a
+     `NodeEditPart` with a connection policy. Recorded in `archi-internals/diagram-model.md` §5.1a and
+     `relationship-rules.md` §3.
+- **Linked to:** archi-internals/diagram-model.md §5.1a ✔, archi-internals/relationship-rules.md ✔, tests/MODELS.md ✔
+- **Tags:** #tooling #bash #python #oracle #gui-policy #connections
+
+### 2026-10-15 — Table export UI: a CSS `display` rule beat `hidden`; a tree regex had lost its backslashes
+- **Context:** Web UI (`web/src/table-export.ts`, `web/src/main.ts`), Playwright `table-export.spec.ts`
+- **Findings:**
+  1. `toBeHidden()` failed for the "Files" row of the export dialog with an Excel profile: the row had `hidden`,
+     but `.app-dialog label.opt { display: flex }` wins over the browser's `[hidden] { display: none }`
+     (author style beats the user-agent rule).
+  2. While wiring the tree's folder menu: `name.replace(/ (d+)$/, "")` was meant to strip the count from
+     "Business (4)", but the backslashes were lost when an earlier edit went through a shell heredoc, so it
+     matched nothing and folder names kept their count (Rename… in the same menu had the correct `/ \(\d+\)$/`).
+  3. In the full Playwright run (94 tests in parallel) `editing.spec.ts` "invalid relationships … drawn red" failed
+     once and passed alone: it called `setInputFiles("#file")` right after `goto`, before `main()` had attached the
+     input's `change` listener (after the WASM load), so under load the file went into a deaf input.
+- **Fix / rule:**
+  1. `.app-dialog [hidden] { display: none !important; }`. When a component sets `display`, add a `[hidden]`
+     rule next to it (as `#analysis[hidden]` already does).
+  2. Fixed the regex. Code with backslashes goes through the Edit/Write tools, never a heredoc or `sed`
+     (already a tooling lesson in docs/HANDOFF.md); grep for `(d+)` / `\bd+\b` patterns after such edits.
+  3. Every UI test waits for the status "Ready." after `goto` before it touches the page.
+- **Linked to:** docs/HANDOFF.md tooling lessons ✔
+- **Tags:** #ui #css #hidden #regex #tooling #playwright #flaky
+
+### 2026-10-15 — Visualiser: dblclick after a redraw, a layered layout that crossed its own chain, CRLF from Python
+- **Context:** Web UI (`web/src/visualiser.ts`), core layout (`crates/archimate-core/src/visualiser.rs`), editing
+  files with Python in Git Bash
+- **Findings:**
+  1. Double-clicking a node did nothing (Playwright `dblclick` timed out waiting for the result): the first click
+     selects the node and redraws the SVG, so the second click lands on a new element and the browser fires no
+     `dblclick` (it needs both clicks on the same element).
+  2. The screenshot of the layered layout showed Customer → Buyer drawn straight through Place Order: the barycentre
+     sweep swapped the ends of a chain inside one layer, and a force layout with fixed rows did too (nodes on one
+     line cannot pass each other). A test asserting the chain order caught both attempts.
+  Then moving Junctions into their neighbour's row (to shorten their lines) made Place Order → Junction run
+     through Buyer: a row node with three row neighbours cannot have all of them adjacent. The full Playwright run
+     caught it (a double-click on Buyer hit the line's click target instead).
+  3. A Python edit (`open(p, 'w')`) rewrote `visualiser.ts` with CRLF line ends: Python's text mode on Windows
+     writes `os.linesep`.
+- **Fix / rule:**
+  1. Double-click detection by hand (same node id within 450 ms) when the first click redraws; main.ts does the
+     same for the view canvas.
+  2. Rows are ordered by connected groups laid out from one end (Cuthill–McKee); groups follow the force layout's
+     left to right. Look at the screenshots of every layout, and test what a layout must guarantee.
+  3. Python file edits use `io.open(p, encoding='utf8', newline='')` to keep the line ends.
+- **Linked to:** archi-internals/visualiser.md ✔
+- **Tags:** #ui #dblclick #layout #python #crlf #tooling
+
+### 2026-10-15 — Visualiser froze the browser on a big whole-model graph
+- **Context:** Web UI, `crates/archimate-core/src/visualiser.rs`; reported by the user ("der Browser arbeitet und
+  reagiert nicht mehr")
+- **Symptom:** "Whole Model" (or depth "All") on a big model: the page stopped responding. Reopening the tab after a
+  reload hung again, because the settings (whole model) are remembered.
+- **Cause:** the force layout and the overlap removal compared every node with every other (O(n²) per step, up to 300
+  steps and 60 passes), the tests used the 13-element fixture only, and nothing bounded the size. Measured with a
+  synthetic model: 3,200 elements took 3.8 s native for the layout alone; WebAssembly (and above all a dev build)
+  and drawing thousands of SVG figures add a lot to that.
+- **Fix / rule:**
+  1. Layouts compare only nodes in neighbouring grid cells and run on a counted work budget (deterministic).
+  2. A size limit before layout (user setting, default 1,000 elements / 3,000 relationships) with Draw Anyway,
+     Change Limits… and Reset Visualiser; the counted size is shown.
+  3. Every feature whose cost grows with the model gets a test on a synthetic model of thousands of elements
+     (`synthetic(n)` in `tests/visualiser.rs`) and a measured limit, not just the small fixture.
+- **Linked to:** archi-internals/visualiser.md ✔, docs/DECISIONS.md ✔
+- **Tags:** #performance #ui #layout #limits
+
+### 2026-10-15 — Editor tabs: a redraw under the pointer lost clicks; a model switch drew the old view; UI tests raced the start
+- **Context:** Web UI, `web/src/editor-tabs.ts`, `web/src/main.ts`, Playwright
+- **Symptoms:**
+  1. The ▾ menu of the inactive pane did not open: the pane's pointerdown (capture) made it active and redrew its tab
+     strip, so the button under the pointer was replaced before the click.
+  2. "New Model from Template" failed with "no view with id …": `openModel` called `setTool`, which draws, while
+     `viewId` still held the old model's view (the old code reset `viewId` first).
+  3. Three UI tests failed only under full parallel load: `#status` stayed "Ready."/empty because the test clicked
+     "Load sample" before `main()` had attached the handlers (the WASM module was still loading). This is the
+     intermittent `toContainText` failure seen once before.
+- **Fix / rule:**
+  1. Only a press in a pane *body* activates the pane; never rebuild DOM under a pointer between pointerdown and click
+     (see also the visualiser's dblclick entry above).
+  2. Reset every reference into the old model before anything can draw.
+  3. Every test waits for `#status` "Ready." after `page.goto` (added to the seven tests that did not).
+- **Linked to:** archi-internals/workbench.md ✔
+- **Tags:** #ui #tabs #playwright #flaky
+
+### 2026-10-16 — Script runs dropped archive images (found in the architecture review)
+- **Context:** `crates/archimate-wasm/src/lib.rs` `replaceWithXml`, `crates/archimate-core/src/edit.rs`
+  `replace_with`, `archive.rs::save`; found by reading the code, not reported by a user
+- **Symptom:** after a jArchi script that changed an archive-format model (one with images), the canvas still showed
+  the images (the UI's blob URLs were cached from the open), but Save wrote plain XML without them. Undo brought them
+  back, so the loss showed only in the saved file.
+- **Cause:** the script's result comes back as XML and is read with `from_archimate_xml`; images are not part of the
+  XML (`Model.images` is `#[serde(skip)]` and lives beside the tree). `replace_with` swapped in that model, so the
+  image store was empty. Also, every script run counted as a change, since the empty image store made the models
+  unequal.
+- **Fix / rule:** replacing the whole model keeps the current model's images it has no bytes for; the UI rebuilds its
+  image cache whenever the set of image paths changes. Rule: data that lives beside the XML tree (images today; history
+  and Beam metadata later) needs a test on every path that rebuilds a model from XML.
+- **Linked to:** archi-internals/file-format.md §4 ✔, docs/requirements/non-functional.md COMP-4 ✔
+- **Tags:** #images #archive #scripts #data-loss
+
+### 2026-10-16 — The model tree laid the page out once per row (found by the browser benchmark)
+- **Context:** `web/src/palette.ts` `fitIcons`, called after every refresh of the model tree; found by
+  `web/bench/browser.spec.ts` (backlog 80, bug 91)
+- **Symptom:** with 5,000 elements every edit took about 4 s before the screen updated; the 50,000-element model did
+  not open within 10 minutes. Dragging itself was smooth: the time went into the refresh after the drop.
+- **Cause:** for each tree row `fitIcons` read the icon's bounds (`getBBox`) and then wrote its `viewBox` and a tile.
+  A read after a write forces the browser to lay the page out again, so the work grew with the square of the rows.
+  The UI tests use 13 elements, where this costs nothing.
+- **Fix / rule:** read everything first, then write; cache measurements that are the same for every row of a type.
+  Every UI path that runs per row or per figure gets checked with the benchmark model (`npm run bench`), not only with
+  the small fixtures.
+- **Linked to:** docs/backlog/E07-platform-foundation.md (54, 91) ✔, docs/requirements/non-functional.md PERF-3/4 ✔
+- **Tags:** #performance #ui #layout #benchmark
+
+### 2026-10-16 — Deleting a figure left stale ids in `targetConnections` (found by the model diff)
+- **Context:** `crates/archimate-core/src/edit.rs` `view_removal_ops`; found by `tests/transaction_log.rs` once script
+  runs were committed as a diff (backlog 49)
+- **Symptom:** after a delete with cascade, a script run that changed only the model's name also changed a figure's
+  `targetConnections`.
+- **Cause:** connections owned by a removed figure went with it (`RemoveObject` removes the subtree) without their own
+  `RemoveConnection`, so their ids stayed in the `targetConnections` of the figures they pointed to. The file never
+  showed it: the writer lists only connections that exist. A round trip through XML cleaned it, which the diff then
+  reported as a change.
+- **Fix / rule:** every dead connection gets its own `RemoveConnection` before the figures go. State that the writer
+  hides is still state: the diff test (`patch(a, diff(a, b)) == b` on whole models) catches it.
+- **Linked to:** docs/backlog/E07-platform-foundation.md (49) ✔
+- **Tags:** #model #connections #diff
+
+### 2026-10-16 — `git checkout -- <file>` to undo debug lines threw away the story's uncommitted work
+- **Context:** timing the model diff: temporary `eprintln!` lines in `edit.rs`, removed with `git checkout -- edit.rs`
+- **Symptom:** `edit.rs` went back to the last commit, losing the new ops, the diff hookup and a fix made since.
+- **Fix / rule:** before adding throw-away lines, copy the file (`cp file /tmp/…`) and restore from that copy, as done
+  for `diff.rs` in the same step; never use `git checkout -- <file>` on a file with uncommitted work. The work was
+  re-applied from the step scripts kept in the scratchpad and checked with the full test suite.
+- **Tags:** #tooling #git
+
+### 2026-10-16 — `ts-rs` did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `ts-rs` 12 (backlog 51) on this machine's `stable-x86_64-pc-windows-gnu` toolchain
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found`, while compiling `windows-sys`.
+- **Cause:** `ts-rs-macros` → `termcolor` → `winapi-util` 0.1.11 → `windows-sys` 0.61, which links with raw-dylib and
+  needs `dlltool` on the GNU toolchain (the same reason `cargo install wasm-pack` fails here, see CLAUDE.md).
+- **Fix / rule:** `cargo update -p winapi-util --precise 0.1.9` (→ `windows-sys` 0.59, which ships import libraries). Only
+  the lock file changes; Linux CI and MSVC are not affected. If a new dependency hits this again, look for the crate
+  that pulls `windows-sys` ≥ 0.60 (`cargo tree -i windows-sys`) and pin it the same way.
+- **Tags:** #toolchain #windows #dependencies
+
+### 2026-10-19 — First CI run: Prettier failed on every TypeScript file of the Windows checkout
+- **Context:** the first push with `.github/workflows/ci.yml` (backlog 77); job `web` on `windows-latest`
+- **Symptom:** `prettier --check "**/*.ts"`: `Code style issues found in 54 files`, although `npm run format:check`
+  passes locally. The Rust job on Linux was green.
+- **Cause:** Git on GitHub's Windows runners has `core.autocrlf=true`, so the checkout wrote CRLF; Prettier's
+  `endOfLine` is `lf`. Locally the files were LF only because they had been written by tools after the clone, so a
+  fresh clone on this machine (also `autocrlf=true`) would have failed the same way.
+- **Fix / rule:** `* text=auto eol=lf` at the top of `.gitattributes`: every text file is LF in every checkout; the
+  Archi fixtures keep their bytes through the `-text`/`binary` rules below it. No renormalization was needed: every
+  CRLF file in the index was already under a `-text` rule (`git ls-files --eol`). Check line endings of a fresh clone,
+  not of the working tree, when a check depends on them.
+- **Tags:** #tooling #git #ci #windows
+
+### 2026-10-19 — Release-check probe: `useArchiveFormat()` is not "saves as ZIP"; `model.specializations` does exist
+- **Engine:** GraalJS (js-scriptengine 24.1.2) | **jArchi:** 1.12.0 / Archi 5.10.0 | **Context:** Headless
+  (`tests/probe-release-check.ajs`)
+- **Symptom (wrong output, no exception):**
+  ```
+  Image store: 0 loaded, 0 referenced, would save as ZIP      <- tests/fixtures/notation.archimate, plain XML, no images
+  ```
+- **Triggering code:**
+  ```js
+  var am = modelEO.getAdapter(IArchiveManager.class);
+  console.log("would save as " + (am.useArchiveFormat() ? "ZIP" : "plain XML"));
+  ```
+- **Cause:** `ArchiveManager.useArchiveFormat()` only says "the model file has no `.git` folder beside it" (otherwise Archi
+  uses the folder format). `saveModel()` writes a ZIP only if `useArchiveFormat() && hasImages()`, and `hasImages()` is
+  true only if a loaded image is referenced by an image provider
+  (`sources/archi/com.archimatetool.editor/src/com/archimatetool/editor/model/impl/ArchiveManager.java`, `useArchiveFormat`,
+  `hasImages`, `saveModel`).
+- **Fix / rule:** predict the save format as `!useArchiveFormat() ? folder : (hasImages() ? ZIP : plain XML)`; read the
+  format of an existing file from its first two bytes (`PK` = ZIP). Read the Archi method before naming output after it.
+- **Second finding (knowledge base was wrong):** `api-cheatsheet.md` says there is no `model.getSpecializations()`. jArchi
+  1.12.0 has `model.specializations` (list of `ProfileProxy`) and `model.findSpecialization(name, kebabType)`
+  (`dom/model/ArchimateModelProxy.java`). Verified headless for `model.specializations` (`findSpecialization` from
+  the source only, not run): 3 specializations listed for
+  `tests/fixtures/expected/specializations.archimate`. `ProfileProxy` has no `id`; usage counts need the EMF profiles
+  (`eobj(concept).getProfiles()`). Not yet corrected in `api-cheatsheet.md` (out of scope of the release-check task):
+  the `createSpecialization` try/catch rule stays, but existence can now be checked with `findSpecialization`.
+- **Linked to:** api-cheatsheet ✔ (corrected the same day, "createSpecialization ist NICHT idempotent")
+- **Tags:** #images #archive #zip #specializations #api #knowledge-fix

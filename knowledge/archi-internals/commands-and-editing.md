@@ -273,6 +273,8 @@ Details that matter when porting:
 `ILockable` (`MD/ILockable.java`, attribute `locked`) is a **UI guard only**: checked in
 `PartComponentEditPolicy`, `DiagramLayoutPolicy.isChildEditPartLocked`, `AbstractBaseEditPart`,
 and many actions (`FillColorAction`, `FontAction`, …). Model code and jArchi ignore it.
+**Only Canvas-plugin objects implement it** (`com.archimatetool.canvas` `ICanvasModelBlock`, `-Sticky`, `-Image`,
+`-Connection`); ArchiMate view figures and connections are never lockable (checked 2026-10-14, see canvas.md §6).
 
 ---
 

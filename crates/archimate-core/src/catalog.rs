@@ -42,8 +42,7 @@ const OTHER: [ElementType; 3] = types!("other": Grouping, Location, Junction);
 
 /// All 61 element types (60 ArchiMate elements + Junction), in Archi's palette order per layer.
 pub fn element_types() -> impl Iterator<Item = &'static ElementType> {
-    STRATEGY.iter().chain(&BUSINESS).chain(&APPLICATION).chain(&TECHNOLOGY).chain(&MOTIVATION)
-        .chain(&IMPLEMENTATION).chain(&OTHER)
+    STRATEGY.iter().chain(&BUSINESS).chain(&APPLICATION).chain(&TECHNOLOGY).chain(&MOTIVATION).chain(&IMPLEMENTATION).chain(&OTHER)
 }
 
 pub fn element_type(kind: &str) -> Option<&'static ElementType> {

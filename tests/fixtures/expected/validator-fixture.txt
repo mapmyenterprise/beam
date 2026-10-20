@@ -1,0 +1,40 @@
+OUT|Errors|ErrorType|Illegal relation|Realization relation is not allowed between 'Junction Invalid' and 'JI Object'|id-c9558b69efc144958279d087a04b650b
+OUT|explain|<p>The <b>Realization relation</b> type is not allowed between the <b>Junction</b> and <b>Business Object</b> concepts.</p><p>Delete this relation and use a vaild relation instead.</p>
+OUT|Errors|ErrorType|Illegal relation|Triggering relation is not allowed between 'Invalid Object' and 'Invalid Actor'|id-47699f0e8eb94106b4c00169e056c77b
+OUT|explain|<p>The <b>Triggering relation</b> type is not allowed between the <b>Business Object</b> and <b>Business Actor</b> concepts.</p><p>Delete this relation and use a vaild relation instead.</p>
+OUT|Errors|ErrorType|Illegal relation|Association relation is not allowed between 'Self Ref Actor' and 'Self Ref Assignment'|id-98a6dd6704004230bcae3d71470caf3f
+OUT|explain|<p>The <b>Association relation</b> type is not allowed between the <b>Business Actor</b> and <b>Assignment relation</b> concepts.</p><p>Delete this relation and use a vaild relation instead.</p>
+OUT|Errors|ErrorType|Junction relationships|'Junction Mixed' has different relationship types|id-7daaa2e84f0e474592111b9ed397e37d
+OUT|explain|<p>The Junction '<b>Junction Mixed</b>' has different relationship types. Incoming and outgoing relationships should all be of the same type.</p>
+OUT|Errors|ErrorType|Junction relationships|'Junction Invalid' has different relationship types|id-5d687b311e0a4011a36681cfcb61f163
+OUT|explain|<p>The Junction '<b>Junction Invalid</b>' has different relationship types. Incoming and outgoing relationships should all be of the same type.</p>
+OUT|Warnings|WarningType|Unused Element|'Unused Actor' is not used in a View|id-e4ebf4ad0bfa459883600afbc93794ec
+OUT|explain|<p>The element, '<b>Unused Actor</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Unused Element|'Business Object' is not used in a View|id-70d00841e7ab41e1ac66383e512a0fc6
+OUT|explain|<p>The element, '<b>Business Object</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Unused Relation|'Unused Triggering' is not used in a View|id-9bfc4a986933409abbb25e2e44ba62aa
+OUT|explain|<p>The relation, '<b>Unused Triggering</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Concept in Viewpoint|'VP Forbidden Actor' does not belong in 'Viewpoint View' (Application Cooperation Viewpoint)|id-eed15213db074ce4b0eef03c18e289c1
+OUT|explain|<p>The <b>Business Actor</b> concept does not belong in the <b>Application Cooperation</b> Viewpoint.</p><p>Either change the Viewpoint or remove the element from the View.</p>
+OUT|Warnings|WarningType|Concept in Viewpoint|'VP Forbidden Process' does not belong in 'Viewpoint View' (Application Cooperation Viewpoint)|id-ebea7c1253f149b69e543e48c6110a45
+OUT|explain|<p>The <b>Business Process</b> concept does not belong in the <b>Application Cooperation</b> Viewpoint.</p><p>Either change the Viewpoint or remove the element from the View.</p>
+OUT|Warnings|WarningType|Possible duplicate|The name 'Dup Same Type' is used more than once for the type 'Business Actor'.|id-84deb2bc2d7f44d9b9a185b65f7480a4
+OUT|explain|<p>Although duplicate names for the same type of element are permitted, this may indicate that an element is a duplicate. Provide a unique name for the element or delete the duplicate..</p>
+OUT|Warnings|WarningType|Possible duplicate|The name 'Dup Same Type' is used more than once for the type 'Business Actor'.|id-b9a344b772484b59916080b85d964fe4
+OUT|explain|<p>Although duplicate names for the same type of element are permitted, this may indicate that an element is a duplicate. Provide a unique name for the element or delete the duplicate..</p>
+OUT|Warnings|WarningType|Possible duplicate|The name '' is used more than once for the type 'Business Object'.|id-13148e1c397c499d91168ef2f0d644e9
+OUT|explain|<p>Although duplicate names for the same type of element are permitted, this may indicate that an element is a duplicate. Provide a unique name for the element or delete the duplicate..</p>
+OUT|Warnings|WarningType|Possible duplicate|The name '' is used more than once for the type 'Business Object'.|id-70d00841e7ab41e1ac66383e512a0fc6
+OUT|explain|<p>Although duplicate names for the same type of element are permitted, this may indicate that an element is a duplicate. Provide a unique name for the element or delete the duplicate..</p>
+OUT|Advice|AdviceType|Empty View|'Empty View' is empty|id-ec64c7bfa46549ac97a6a869188a505b
+OUT|explain|<p>The ArchiMate View '<b>Empty View</b>' does not contain any elements or relationships.</p><p>If the View does not serve any purpose consider deleting it.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Nest NoRel Child' is nested inside of 'Nest NoRel Parent' but there is a non-nesting relationship between them or no relationship.|id-48ebb2f6cb4f4eda96ede3ae1150b1b3
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Nest Assoc Child' is nested inside of 'Nest Assoc Parent' but there is a non-nesting relationship between them or no relationship.|id-3db783c4d3ea469e9c90e542084cfc86
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Nest Reversed Child' is nested inside of 'Nest Reversed Parent' but there is a non-nesting relationship between them or no relationship.|id-b937959757604015abe2a1c9dac269a5
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Nest SpecWrong Child' is nested inside of 'Nest SpecWrong Parent' but there is a non-nesting relationship between them or no relationship.|id-ca348b10810444309fef821a73af499d
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Nest Mixed Child' is nested inside of 'Nest Mixed Parent' but there is a non-nesting relationship between them or no relationship.|id-7ac4bf1084154a0d8b5370be69b43b9a
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>

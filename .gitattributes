@@ -1,3 +1,7 @@
+# Text files are LF in the index and in every checkout, whatever core.autocrlf says: Prettier checks
+# for LF, and a Windows checkout with autocrlf turned every TypeScript file into a format error (first
+# CI run, 2026-10-19). Binary files are detected automatically; the rules below override this one.
+* text=auto eol=lf
 # Fixtures are written by real Archi and must stay byte-identical (CRLF on Windows).
 tests/fixtures/*.archimate -text
 tests/fixtures/*.csv -text
@@ -10,6 +14,16 @@ tests/fixtures/expected/specializations.archimate binary
 # Viewpoint matrix: LF on purpose (written by the script). Without -text, autocrlf would check it out as CRLF.
 # Index and worktree are both LF, so this rule needs no renormalize (error-log 2026-10-14, "Fixture-Unterordner").
 tests/fixtures/expected/viewpoint-matrix.csv -text
+# Anchor geometry (one line per connection): LF on purpose (written by build-fixture-anchors.ajs), same reason.
+tests/fixtures/expected/anchors-geometry.txt -text
+# Connection-from-connection oracle (geometry + OUT| lines written by tests/build-fixture-conn-from-conn.ajs): LF on purpose, same reason.
+tests/fixtures/expected/conn-from-conn.txt -text
+# Validator oracle output (OUT| lines filtered from tests/probe-validator.ajs): LF on purpose, same reason.
+tests/fixtures/expected/validator-*.txt -text
 # Test images and Archi view renders.
 tests/fixtures/images/** binary
 tests/fixtures/expected/*.png binary
+# Archi model templates (ZIP): byte-identical.
+tests/fixtures/templates/** binary
+# Label expression oracle output (OUT| lines written by tests/build-fixture-labels.ajs, UTF-8): LF on purpose, same reason.
+tests/fixtures/expected/labels.txt -text

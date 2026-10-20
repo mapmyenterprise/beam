@@ -2,7 +2,8 @@
 //!
 //! Bendpoint maths follows GEF's `RelativeBendpoint` as used by Archi: each bendpoint is the
 //! weighted mix of (source centre + start offset) and (target centre + end offset), weight
-//! `(i + 1) / (n + 1)`. Endpoints are clipped to the figure rectangle like GEF's `ChopboxAnchor`.
+//! `(i + 1) / (n + 1)`. Endpoints follow Archi's anchors (`crate::anchors`: OrthogonalAnchor, EllipseAnchor
+//! for Junctions, a connection's midpoint for connections that end on connections).
 //! Verify details against `knowledge/archi-internals/diagram-model.md`.
 
 use std::collections::HashMap;
@@ -12,6 +13,7 @@ use serde::Serialize;
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderNode {
     pub id: String,
     /// Diagram object EClass (`DiagramObject`, `Group`, `Note`, …).
@@ -45,6 +47,8 @@ pub struct RenderNode {
     pub image_position: u8,
     /// Pixel size of that image, if the model holds it.
     pub image_size: Option<(u32, u32)>,
+    /// The text drawn: the label expression's result if the figure has one, else `name`.
+    pub label: String,
     /// Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
     pub ghost: bool,
 }
@@ -76,6 +80,7 @@ pub fn image_size(b: &[u8]) -> Option<(u32, u32)> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderConnection {
     pub id: String,
     pub kind: String,
@@ -95,14 +100,20 @@ pub struct RenderConnection {
     pub directed: bool,
     /// Influence strength label (`+`, `++`, …).
     pub strength: Option<String>,
+    /// The label drawn on the line: empty when the name is hidden (`nameVisible` false), else the
+    /// label expression's result or the trimmed name.
+    pub label: String,
     /// Its relationship or one of its ends is not allowed by the viewpoint.
     pub ghost: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RenderView {
     pub id: String,
     pub name: String,
+    /// Viewpoint id as stored (`""` = none; an unknown id behaves as none).
+    pub viewpoint: String,
     pub nodes: Vec<RenderNode>,
     pub connections: Vec<RenderConnection>,
 }
@@ -113,26 +124,6 @@ struct Rect {
     y: f64,
     w: f64,
     h: f64,
-}
-
-impl Rect {
-    /// Draw2d `Rectangle.getCenter()`: integer division, as Archi's anchor reference point.
-    fn center(&self) -> (f64, f64) {
-        (self.x + (self.w / 2.0).floor(), self.y + (self.h / 2.0).floor())
-    }
-
-    /// Point where the line from the centre towards `toward` leaves the rectangle.
-    fn chop(&self, toward: (f64, f64)) -> (f64, f64) {
-        let (cx, cy) = self.center();
-        let (dx, dy) = (toward.0 - cx, toward.1 - cy);
-        if dx == 0.0 && dy == 0.0 {
-            return (cx, cy);
-        }
-        let sx = if dx != 0.0 { (self.w / 2.0) / dx.abs() } else { f64::INFINITY };
-        let sy = if dy != 0.0 { (self.h / 2.0) / dy.abs() } else { f64::INFINITY };
-        let s = sx.min(sy).min(1.0);
-        (cx + dx * s, cy + dy * s)
-    }
 }
 
 /// An attribute not modelled explicitly (kept in `extra_attrs`).
@@ -150,6 +141,17 @@ pub struct Preview {
     pub dw: f64,
     #[serde(default)]
     pub dh: f64,
+    /// For a connection: a bendpoint being dragged (absolute position), moved or newly inserted.
+    #[serde(default)]
+    pub bend: Option<BendPreview>,
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+pub struct BendPreview {
+    pub index: usize,
+    pub insert: bool,
+    pub x: f64,
+    pub y: f64,
 }
 
 pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
@@ -160,13 +162,13 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
 /// the dragged figures as in Archi, the model is not changed).
 pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
     let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
-    let rel_kinds: HashMap<&str, &Relationship> =
-        model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
+    let rel_kinds: HashMap<&str, &Relationship> = model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
 
     let mut nodes = Vec::new();
     let mut rects: HashMap<String, Rect> = HashMap::new();
     let mut pending: Vec<&Connection> = Vec::new();
 
+    #[allow(clippy::too_many_arguments)]
     fn walk<'a>(
         objs: &'a [DiagramObject],
         parent: Option<&str>,
@@ -212,6 +214,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 element_kind: element.map(|e| e.kind.clone()),
                 element_id: o.archimate_element.clone(),
                 parent_id: parent.map(str::to_string),
+                label: String::new(),
                 name,
                 x: rect.x,
                 y: rect.y,
@@ -235,13 +238,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         }
     }
     // Specialization images by profile id.
-    let profile_images: HashMap<&str, &str> = model
-        .common
-        .extra_children
-        .iter()
-        .filter(|n| n.name == "profile")
-        .filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?)))
-        .collect();
+    let profile_images: HashMap<&str, &str> =
+        model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?))).collect();
     let images = |o: &DiagramObject, element: Option<&Element>| -> Option<String> {
         let own = attr(&o.common, "imagePath");
         if o.kind == "DiagramModelImage" {
@@ -259,8 +257,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     // Archi hides connections between an object and its direct parent (nesting already shows the
     // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
     // and connections attached to hidden ones. They stay in the model.
-    let parent_of: HashMap<&str, &str> =
-        nodes.iter().filter_map(|n| Some((n.id.as_str(), n.parent_id.as_deref()?))).collect();
+    let parent_of: HashMap<&str, &str> = nodes.iter().filter_map(|n| Some((n.id.as_str(), n.parent_id.as_deref()?))).collect();
     let nested = |a: &str, b: &str| parent_of.get(a) == Some(&b) || parent_of.get(b) == Some(&a);
     let mut hidden: std::collections::HashSet<&str> = std::collections::HashSet::new();
     loop {
@@ -275,31 +272,110 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         }
     }
 
-    let connections: Vec<RenderConnection> = pending
-        .into_iter()
-        .filter(|c| !hidden.contains(c.common.id.as_str()))
-        .filter_map(|c| {
-            // Connections can also end on other connections; not supported yet.
-            let s = *rects.get(&c.source)?;
-            let t = *rects.get(&c.target)?;
-            let (sc, tc) = (s.center(), t.center());
-            let n = c.bendpoints.len() as f64;
-            let mids: Vec<(f64, f64)> = c
+    // Geometry as Archi computes it (crate::anchors): figure ends through Archi's OrthogonalAnchor
+    // (Junctions: EllipseAnchor), ends on connections at that connection's midpoint, relative
+    // bendpoints from the two reference points. A connection whose end is another connection is
+    // routed after it, so the loop below resolves them in dependency order.
+    use crate::anchors::{self, IRect};
+    let figure: HashMap<&str, (IRect, (i32, i32), bool)> = nodes
+        .iter()
+        .map(|n| {
+            let r = IRect { x: n.x.round() as i32, y: n.y.round() as i32, w: n.width.round() as i32, h: n.height.round() as i32 };
+            let corner = anchors::corner(n.element_kind.as_deref(), n.figure_type, r.w, r.h);
+            (n.id.as_str(), (r, corner, n.element_kind.as_deref() == Some("Junction")))
+        })
+        .collect();
+    let visible: Vec<&Connection> = pending.into_iter().filter(|c| !hidden.contains(c.common.id.as_str())).collect();
+    // FanRouter index: the n-th straight connection between the same two ends, in route order.
+    let mut fan_index: HashMap<&str, usize> = HashMap::new();
+    let mut pairs: HashMap<(&str, &str), usize> = HashMap::new();
+    for c in visible.iter().filter(|c| c.bendpoints.is_empty()) {
+        let key = if c.source <= c.target { (c.source.as_str(), c.target.as_str()) } else { (c.target.as_str(), c.source.as_str()) };
+        let n = pairs.entry(key).or_insert(0);
+        *n += 1;
+        fan_index.insert(c.common.id.as_str(), *n);
+    }
+    // Routed connections: id -> (points, figure bounds).
+    type Route = (Vec<(i32, i32)>, IRect);
+    let mut routed: HashMap<&str, Route> = HashMap::new();
+    let mut left: Vec<&Connection> = visible.clone();
+    loop {
+        let before = left.len();
+        left.retain(|c| {
+            enum End<'e> {
+                Figure(IRect, (i32, i32), bool),
+                Line(&'e [(i32, i32)], IRect),
+            }
+            let end = |id: &str| -> Option<End> {
+                if let Some(&(r, corner, junction)) = figure.get(id) {
+                    return Some(End::Figure(r, corner, junction));
+                }
+                routed.get(id).map(|(p, b)| End::Line(p.as_slice(), *b))
+            };
+            let (Some(s), Some(t)) = (end(&c.source), end(&c.target)) else { return true };
+            let reference = |e: &End| match e {
+                End::Figure(r, _, _) => r.center(),
+                End::Line(_, b) => b.center(),
+            };
+            let remote = |e: &End| match e {
+                End::Figure(r, _, _) => *r,
+                End::Line(_, b) => *b,
+            };
+            let locate = |e: &End, toward: (i32, i32), other: IRect| match e {
+                End::Figure(r, _, true) => anchors::ellipse(*r, toward),
+                End::Figure(r, corner, false) => anchors::orthogonal(*r, *corner, toward, Some(other)),
+                End::Line(p, _) => anchors::midpoint(p),
+            };
+            let (sref, tref) = (reference(&s), reference(&t));
+            // Draw2d RelativeBendpoint: weight (i + 1) / (n + 1), the point floored (PrecisionPoint).
+            let n = c.bendpoints.len();
+            let mids: Vec<(i32, i32)> = c
                 .bendpoints
                 .iter()
                 .enumerate()
                 .map(|(i, bp)| {
-                    let w = (i as f64 + 1.0) / (n + 1.0);
-                    let a = (sc.0 + bp.start_x as f64, sc.1 + bp.start_y as f64);
-                    let b = (tc.0 + bp.end_x as f64, tc.1 + bp.end_y as f64);
-                    ((1.0 - w) * a.0 + w * b.0, (1.0 - w) * a.1 + w * b.1)
+                    // `weight` is a float, `1.0 - weight` a double (RelativeBendpoint.getLocation).
+                    let w = ((i as f32 + 1.0) / (n as f32 + 1.0)) as f64;
+                    let k = 1.0 - w;
+                    let a = ((sref.0 + bp.start_x) as f64, (sref.1 + bp.start_y) as f64);
+                    let b = ((tref.0 + bp.end_x) as f64, (tref.1 + bp.end_y) as f64);
+                    ((a.0 * k + b.0 * w + 1e-9).floor() as i32, (a.1 * k + b.1 * w + 1e-9).floor() as i32)
                 })
                 .collect();
-            let first = s.chop(*mids.first().unwrap_or(&tc));
-            let last = t.chop(*mids.last().unwrap_or(&sc));
+            let mut mids = mids;
+            if let Some(b) = preview.get(c.common.id.as_str()).and_then(|p| p.bend) {
+                let at = (b.x.round() as i32, b.y.round() as i32);
+                if b.insert {
+                    mids.insert(b.index.min(mids.len()), at);
+                } else if let Some(m) = mids.get_mut(b.index) {
+                    *m = at;
+                }
+            }
+            let first = locate(&s, *mids.first().unwrap_or(&tref), remote(&t));
+            let last = locate(&t, *mids.last().unwrap_or(&sref), remote(&s));
             let mut points = vec![first];
             points.extend(mids);
             points.push(last);
+            if let Some(&i) = fan_index.get(c.common.id.as_str()) {
+                anchors::fan(&mut points, i);
+            }
+            let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
+            let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
+            let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");
+            let decorations = rel.map(|r| anchors::decorations(&r.kind, &points, access, directed)).unwrap_or_default();
+            let label = c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default();
+            let bounds = anchors::connection_bounds(&points, &decorations, &label);
+            routed.insert(&c.common.id, (points, bounds));
+            false
+        });
+        if left.len() == before {
+            break;
+        }
+    }
+    let connections: Vec<RenderConnection> = visible
+        .into_iter()
+        .filter_map(|c| {
+            let (points, _) = routed.get(c.common.id.as_str())?;
             let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
             Some(RenderConnection {
                 id: c.common.id.clone(),
@@ -310,7 +386,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 relationship_kind: rel.map(|r| r.kind.clone()),
                 relationship_id: c.archimate_relationship.clone(),
                 name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),
-                points,
+                label: String::new(),
+                points: points.iter().map(|&(x, y)| (x as f64, y as f64)).collect(),
                 line_color: attr(&c.common, "lineColor"),
                 access_type: rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0),
                 directed: rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true"),
@@ -326,17 +403,65 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         n.image_size = n.image.as_ref().and_then(|p| model.images.get(p)).and_then(|b| image_size(b));
         n.ghost = n.element_kind.as_deref().is_some_and(|k| !crate::viewpoints::is_allowed(viewpoint, k));
     }
-    let ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
+    let mut ghosted: std::collections::HashSet<String> = nodes.iter().filter(|n| n.ghost).map(|n| n.id.clone()).collect();
     let mut connections = connections;
     for c in connections.iter_mut() {
-        let kind_ok = c.relationship_kind.as_deref().map_or(true, |k| crate::viewpoints::is_allowed(viewpoint, k));
-        c.ghost = c.relationship_kind.is_some() && (!kind_ok || ghosted.contains(&c.source_id) || ghosted.contains(&c.target_id));
+        let kind_ok = c.relationship_kind.as_deref().is_none_or(|k| crate::viewpoints::is_allowed(viewpoint, k));
+        c.ghost = c.relationship_kind.is_some() && !kind_ok;
+    }
+    // An end can be another connection, and Archi checks ends recursively: spread to a fixed point.
+    loop {
+        let mut changed = false;
+        for c in connections.iter_mut().filter(|c| c.relationship_kind.is_some() && !c.ghost) {
+            if ghosted.contains(&c.source_id) || ghosted.contains(&c.target_id) {
+                c.ghost = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+        ghosted.extend(connections.iter().filter(|c| c.ghost).map(|c| c.id.clone()));
     }
 
-    RenderView {
-        id: diagram.common.id.clone(),
-        name: diagram.common.name.clone().unwrap_or_default(),
-        nodes,
-        connections,
+    // Labels as Archi draws them: label expressions, hidden connection names.
+    let mut objs: HashMap<&str, &DiagramObject> = HashMap::new();
+    let mut conns: HashMap<&str, &Connection> = HashMap::new();
+    fn collect<'a>(list: &'a [DiagramObject], objs: &mut HashMap<&'a str, &'a DiagramObject>, conns: &mut HashMap<&'a str, &'a Connection>) {
+        for o in list {
+            objs.insert(&o.common.id, o);
+            for c in &o.source_connections {
+                conns.insert(&c.common.id, c);
+            }
+            collect(&o.children, objs, conns);
+        }
     }
+    collect(&diagram.children, &mut objs, &mut conns);
+    let expr = |c: &Common| crate::labels::feature(c, "labelExpression").is_some();
+    let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
+    let renderer = crate::labels::shared();
+    for n in &mut nodes {
+        n.label = match (&ix, objs.get(n.id.as_str())) {
+            (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),
+            _ => n.name.clone(),
+        };
+    }
+    for c in connections.iter_mut() {
+        c.label = match conns.get(c.id.as_str()) {
+            Some(conn) => match &ix {
+                Some(ix) => crate::labels::connection_label(renderer, ix, conn, &c.name),
+                None if crate::labels::feature(&conn.common, "nameVisible") == Some("false") => String::new(),
+                None => c.name.trim().to_string(),
+            },
+            None => c.name.clone(),
+        };
+        // InfluenceConnectionFigure.setText: the strength after the label unless it shows already.
+        if let (Some(conn), Some(s)) = (conns.get(c.id.as_str()), c.strength.as_deref()) {
+            if !s.is_empty() && crate::labels::feature(&conn.common, "nameVisible") != Some("false") && !c.label.contains(s) {
+                c.label = format!("{} {s}", c.label);
+            }
+        }
+    }
+
+    RenderView { id: diagram.common.id.clone(), name: diagram.common.name.clone().unwrap_or_default(), viewpoint: viewpoint.to_string(), nodes, connections }
 }

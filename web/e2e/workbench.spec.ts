@@ -1,5 +1,6 @@
 // The workbench around the view: inspector (properties, documentation, appearance), palette,
 // search & filter, context menus, live connections while dragging, bendpoint editing.
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
@@ -26,7 +27,13 @@ async function connectionPoints(page: Page) {
 async function clickConnectionOf(page: Page, name: string, button: "left" | "right" = "left") {
   const bounds = (await node(page, name).getAttribute("data-bounds"))!.split(" ").map(Number);
   const hits = await page.locator("svg .conn-hit").evaluateAll((els) =>
-    els.map((e) => ({ id: e.getAttribute("data-id")!, pts: e.getAttribute("points")!.split(" ").map((p) => p.split(",").map(Number)) })),
+    els.map((e) => ({
+      id: e.getAttribute("data-id")!,
+      pts: e
+        .getAttribute("points")!
+        .split(" ")
+        .map((p) => p.split(",").map(Number)),
+    })),
   );
   const [x, y, w, h] = bounds;
   const touches = (p: number[]) => p[0] >= x - 1 && p[0] <= x + w + 1 && p[1] >= y - 1 && p[1] <= y + h + 1;
@@ -80,7 +87,7 @@ test("left click shows the element in the inspector; edit name, documentation an
 
   // Saved file carries them.
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  const xml = await (await import("node:fs/promises")).readFile((await download.path())!, "utf8");
+  const xml = await (await import("node:fs/promises")).readFile(await download.path(), "utf8");
   expect(xml).toContain("<documentation>Buys things</documentation>");
   expect(xml).toContain('<property key="Owner" value="Sales"/>');
 });
@@ -143,7 +150,14 @@ test("right click opens the context menu on elements, relationships, the view an
   await loadSample(page);
   await node(page, "Order").click({ button: "right" });
   const menu = page.locator(".menu");
-  await expect(menu.getByRole("menuitem")).toContainText(["Rename…", "Properties", "Select in Model Tree", "Connect from Here…", "Delete from View", "Delete from Model"]);
+  await expect(menu.getByRole("menuitem")).toContainText([
+    "Rename…",
+    "Properties",
+    "Select in Model Tree",
+    "Connect from Here…",
+    "Delete from View",
+    "Delete from Model",
+  ]);
   await page.screenshot({ path: `${SCREENS}/13-context-menu.png` });
   await menu.getByRole("menuitem", { name: "Delete from View" }).click();
   await expect(node(page, "Order")).toHaveCount(0);
@@ -272,7 +286,7 @@ test("right click anywhere in the app shows the main functions", async ({ page }
 
   await page.locator('#palette .palette-item[data-kind="Goal"]').click({ button: "right" });
   await expect(menu.getByRole("menuitem", { name: "Place on View…" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Save(?! As)/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Place on View…" }).click();
   await expect(page.locator("#hint")).toContainText("Click on the view to place a Goal");
   await page.keyboard.press("Escape");
@@ -305,4 +319,16 @@ test("hints: palette tooltip, Hints tab follows the selection and the palette (t
   await clickConnectionOf(page, "Customer");
   await expect(hints.locator("h3")).toHaveText(/Assignment relationship/i);
   await page.screenshot({ path: `${SCREENS}/19-hints-tab.png` });
+});
+
+test("the version from package.json shows in the header and in About Beam", async ({ page }) => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  await expect(page.locator("#beam-version")).toHaveText(version);
+  await page.locator("header").click({ button: "right", position: { x: 600, y: 10 } });
+  await page.getByRole("menuitem", { name: "About Beam" }).click();
+  await expect(page.locator("dialog.about h3")).toHaveText(`Beam ${version}`);
+  await page.locator("dialog.about").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("dialog.about")).toHaveCount(0);
 });

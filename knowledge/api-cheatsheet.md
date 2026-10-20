@@ -141,8 +141,14 @@ var b = dо.bounds; b.x*=2; b.y*=2; b.width*=2; dо.bounds = b;   // bounds = Sn
 dо.deleteAllBendpoints();
 dо.relativeBendpoints;                       // [{startX,startY,endX,endY}, ...]
 dо.addRelativeBendpoint({startX,startY,endX,endY}, index);
+v.viewpoint                                  // Java-Map {id, name}; ohne Viewpoint id "" name "None"; JSON.stringify -> "{}"
+v.viewpoint = "layered"                      // per id; unbekannte id -> still "None" (keine Exception) -> id zurücklesen
+$(".Main View").attr("viewpoint", "technology")  // attr-Form auf Collection; .attr("viewpoint").id liest
+v.isAllowedConceptForViewpoint("location")   // bool; unbekannter Typname -> false (tests/jarchi-oracle/viewpoint.ajs)
 connection.concept                           // View-Connection -> Modell-Relation
 connection.source.concept / connection.target.concept
+v.add(rel, srcDO, otherConnection)           // end on a connection (association to a relationship): the
+                                             // connection proxy is a valid end, bendpoints via addRelativeBendpoint
 $(view).find("relationship")                 // visuelle Verbindungen in Views
 ```
 
@@ -204,7 +210,11 @@ ref.fontStyle      = "normal"|"bold"|"italic"|"bold italic";
 ref.fontColor      = "#rrggbb";   // Font Colour
 ref.gradient       = -1|0|1|2|3;  // None | Richtungen
 ref.figureType     = 0|1;         // Figure-Tab: alternative Notation
-ref.labelExpression= "${name}";   // Label-Tab
+ref.labelExpression= "${name}";   // Label-Tab; also on notes, groups, view refs, connections, folders.
+                                  // Concepts and Junction figures throw "Label expressions are not supported for ...";
+                                  // "" removes the feature; ref.labelValue = Archi's rendered text
+                                  // (knowledge/archi-internals/labels.md, error-log 2026-10-15)
+conn.labelVisible  = false;       // connection label hidden (feature nameVisible=false); labelValue still rendered
 ref.imagePosition  = 0..;         // Image-Tab (imageSource = Bild im Image-Store, separat)
 ```
 
@@ -233,6 +243,9 @@ $.model.renderViewToFile(view, "x.png", "PNG", {scale: 1, margin: 10});
 - **`renderViewToFile` skaliert zusätzlich mit dem Display-Zoom** (Pref `scaleImageExport`, Default an
   auf Windows/Mac): bei 150 % Windows-Skalierung liefert `scale: 1` 1,5-fache Pixel. Für echte 100 %
   die Pref nur für den Render ausschalten und danach zurücksetzen (error-log 2026-10-14).
+- Even with `scaleImageExport` off, draw2d lays the figures out in display-zoom-scaled space, so anchors are
+  rounded at HiDPI (1 px). For pixel-exact renders/geometry set the system property `draw2d.enableAutoscale=false`
+  as the script's first statement (patterns.md "Archi's computed geometry", error-log 2026-10-14 "Connection-to-connection").
 
 ### Konnektoren (Diagramm-Verbindungen) stylen — Teilmenge!
 ```js
@@ -267,8 +280,12 @@ in frischem Prozess (kein Read-Back-Artefakt). Siehe error-log 2026-09-04.
 **Bestätigt (jArchi 1.11.0, GraalJS, 2026-09-04):** Ein zweiter Aufruf mit demselben
 `name`+`type`-Paar wirft `ArchiScriptException: "The specialization '…' already exists for
 concept type '…'"` — sowohl beim ersten Aufruf, wenn die Specialization schon (z. B. nativ im
-geladenen Modell) existiert, als auch bei jedem weiteren Aufruf danach. Es gibt **keine**
-Existenzprüfung über die Proxy-API (kein `model.getSpecializations()`/ähnliches exponiert).
+geladenen Modell) existiert, als auch bei jedem weiteren Aufruf danach.
+**Correction (2026-10-19, jArchi 1.12.0, error-log 2026-10-19):** existence *can* be checked:
+`model.specializations` lists the model's specializations (`ProfileProxy`: `name`, `type`, `image` = `{path, width, height}` or `null`;
+no `id`; verified headless), and `model.findSpecialization(name, kebabType)` returns one or `null`
+(`dom/model/ArchimateModelProxy.java`; from the source, not run yet). The try/catch rule below still holds
+for code that does not check first.
 **Regel:** `createSpecialization(...)` bei dynamischer/wiederholter Nutzung (z. B. bei jeder
 Element-/Relationship-Neuanlage in einer Import-Schleife) IMMER in `try { } catch (e) { /* existiert
 schon, Normalfall */ }` einpacken — nie ungeschützt aufrufen, sonst Skriptabbruch beim zweiten
@@ -446,6 +463,15 @@ bricht dagegen ab:
 ArchiScriptException: Cannot set type to business-object because it will result in invalid relations
 ```
 Die Skript-Variante ist also strenger. Vorher mit `isAllowedRelationship(...)` prüfen (s. u.).
+
+**Next to a Junction the class check is not enough, and a failure leaves an orphan** (verified 2026-10-14, jArchi
+1.12.0, error-log "Validator oracle"). The pre-check (`isAllowedSetType`) compares classes only, but the conversion
+then moves every relationship end with `setSource/setTarget`, which apply the full junction rules:
+```
+ArchiScriptException: Attempt to set source of AssignmentRelationship to business-role: Conv will create invalid relationship between business-role: Conv and junction: J
+```
+At that point the new element already exists: the model keeps the old element with its relationships **and** a new
+element of the target type with the same name and no relationships. Catch the exception and delete that orphan.
 
 ## `$.model.isAllowedRelationship(relType, srcType, tgtType)` — nimmt Typ-**Strings**
 Prüft eine Relation, **ohne** sie anzulegen — ideal für Vorabprüfungen vor einer Konvertierung:

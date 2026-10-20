@@ -36,9 +36,7 @@ fn object_id(m: &Model, view: &str, name: &str) -> String {
     let el = element_id(m, name);
     let d = m.diagrams().find(|d| d.common.id == view).unwrap();
     fn find(objs: &[archimate_core::DiagramObject], el: &str) -> Option<String> {
-        objs.iter().find_map(|o| {
-            if o.archimate_element.as_deref() == Some(el) { Some(o.common.id.clone()) } else { find(&o.children, el) }
-        })
+        objs.iter().find_map(|o| if o.archimate_element.as_deref() == Some(el) { Some(o.common.id.clone()) } else { find(&o.children, el) })
     }
     find(&d.children, &el).unwrap()
 }
@@ -70,14 +68,7 @@ fn delete_element_from_model_matches_archi() {
 fn delete_relationship_from_model_matches_archi() {
     check_scenario(include_str!("../../../tests/fixtures/expected/delete-model-realization.archimate"), |ed| {
         let app = element_id(ed.model(), "Shop App");
-        let rel = ed
-            .model()
-            .relationships()
-            .find(|r| r.kind == "RealizationRelationship" && r.source == app)
-            .unwrap()
-            .common
-            .id
-            .clone();
+        let rel = ed.model().relationships().find(|r| r.kind == "RealizationRelationship" && r.source == app).unwrap().common.id.clone();
         ed.delete_from_model(&[rel]).unwrap();
     });
 }

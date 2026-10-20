@@ -101,7 +101,7 @@ test("notes and groups from the palette, note text, plain connection from a note
 
   // Saved like Archi: Group with name and left alignment, plain line without xsi:type.
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  const xml = await (await import("node:fs/promises")).readFile((await download.path())!, "utf8");
+  const xml = await (await import("node:fs/promises")).readFile(await download.path(), "utf8");
   expect(xml).toMatch(/<child xsi:type="archimate:Group" [^>]*name="Group" textAlignment="1">/);
   expect(xml).toMatch(/<sourceConnection id="id-[0-9a-f]{32}" source="id-[0-9a-f]{32}" target="id-[0-9a-f]{32}"\/>/);
   expect(xml).toContain("<content>Remember the\nprice list</content>");
@@ -121,6 +121,6 @@ test("a model with images (Archi's ZIP archive) opens, shows the images and save
   await page.locator("#canvas svg").screenshot({ path: "test-results/screens/42-images.png" });
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  const bytes = await (await import("node:fs/promises")).readFile((await download.path())!);
+  const bytes = await (await import("node:fs/promises")).readFile(await download.path());
   expect(bytes.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
 });

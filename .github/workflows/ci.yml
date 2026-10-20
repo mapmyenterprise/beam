@@ -1,0 +1,116 @@
+# Checks on every push to a branch, every pull request, and every release tag through release.yml
+# (backlog 77, 92).
+# - Rust: format, clippy (host and WASM), all tests including the Archi oracle tests (they read
+#   committed fixtures, real Archi is not needed), and the scale benchmark against its budgets.
+# - Web: build, the WASM benchmark, typecheck (UI, tests, benchmarks), ESLint, Prettier, i18n check,
+#   Playwright UI tests. The browser benchmark (`npm run bench`) stays manual until PERF-3/4 are met.
+#   The UI tests run on Windows: they were written there, and some check text layout that
+#   depends on the installed fonts. Screenshots and the HTML report are kept as an artefact.
+# Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
+name: CI
+
+on:
+  push:
+    # Branches only: a release tag runs these checks through release.yml.
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (WASM)
+        run: cargo clippy -p archimate-wasm --target wasm32-unknown-unknown -- -D warnings
+      - name: Tests
+        run: cargo test
+      - name: TypeScript types generated from Rust are up to date (backlog 51)
+        run: |
+          cargo test -p archimate-core --features ts --lib export_bindings
+          test -z "$(git status --porcelain -- web/src/generated)" || { git status --porcelain -- web/src/generated; echo "Run: cargo test -p archimate-core --features ts"; exit 1; }
+      - name: Scale benchmark (PERF-1, PERF-2)
+        # Shared runners are slower and noisy: three times the budget.
+        env:
+          BEAM_BUDGET_FACTOR: "3"
+        run: cargo run --release --example scale
+
+  web:
+    name: Web
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.2
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Build (WASM release, TypeScript, Vite)
+        run: npm run build
+      - name: Unit tests (Node, no browser)
+        run: npm run test:unit
+      - name: WASM benchmark (PERF-1 in WASM)
+        env:
+          BEAM_BUDGET_FACTOR: "3"
+        run: node bench/wasm.mjs
+      - name: Typecheck
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Prettier
+        run: npm run format:check
+      - name: UI texts (i18n)
+        run: node tools/i18n-check.mjs
+      - name: Playwright browser
+        run: npx playwright install chromium
+      - name: UI tests
+        run: npx playwright test
+      - name: Keep the tested web app for the release
+        # Only on a release tag (release.yml): the release ZIP is exactly the build the UI tests ran against.
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: web-dist
+          path: web/dist/
+          retention-days: 7
+      - name: Keep screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ui-tests
+          path: |
+            web/test-results/
+            web/playwright-report/
+          retention-days: 14

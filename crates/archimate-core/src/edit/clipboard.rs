@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use super::*;
 
 /// A copied snapshot (plain data, kept by the UI).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Clip {
     /// Id of the model it was copied from.
     pub model: String,
@@ -59,7 +60,8 @@ impl Editor {
     /// ignored, connections between copied objects come along automatically).
     pub fn copy(&self, ids: &[String]) -> Result<Clip, EditError> {
         let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let first = ids.iter().find_map(|id| crate::arm::find_object(&self.model, id)).ok_or(EditError::Empty)?;
+        let at = self.indexed();
+        let first = ids.iter().find_map(|id| at.object(id)).ok_or(EditError::Empty)?;
         let d = first.0;
 
         // Top-level selected objects in document (z-) order, each with its absolute position.
@@ -104,10 +106,7 @@ impl Editor {
             walk_objects(std::slice::from_ref(o), &mut |x| wanted.extend(x.archimate_element.clone()));
         }
         wanted.extend(connections.iter().filter_map(|c| c.archimate_relationship.clone()));
-        let concepts: Vec<Item> = wanted
-            .iter()
-            .filter_map(|id| self.model.all_folders().into_iter().flat_map(|f| f.items.iter()).find(|i| item_id(i) == Some(id)).cloned())
-            .collect();
+        let concepts: Vec<Item> = wanted.iter().filter_map(|id| at.item(id).cloned()).collect();
         let profile_ids: HashSet<String> = concepts
             .iter()
             .filter_map(|i| match i {
@@ -117,23 +116,30 @@ impl Editor {
             })
             .flat_map(|c| c.extra_attrs.iter().filter(|(k, _)| k == "profiles").flat_map(|(_, v)| v.split_whitespace().map(str::to_string)))
             .collect();
-        let profiles = self.model.common.extra_children.iter().filter(|n| n.name == "profile" && n.attr("id").is_some_and(|id| profile_ids.contains(id))).cloned().collect();
+        let profiles = self
+            .model
+            .common
+            .extra_children
+            .iter()
+            .filter(|n| n.name == "profile" && n.attr("id").is_some_and(|id| profile_ids.contains(id)))
+            .cloned()
+            .collect();
 
         Ok(Clip { model: self.model.common.id.clone(), objects, connections, concepts, profiles })
     }
 
     /// Paste `clip` onto view `view`, moved by (`dx`, `dy`). One undo step "Paste". Returns the
     /// ids of the new top-level objects.
-    pub fn paste(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+    pub(crate) fn cmd_paste(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
         let target = self.diagram(view)?.clone();
         if clip.is_empty() {
             return Err(EditError::Empty);
         }
         let same_model = clip.model == self.model.common.id;
-        let concept_ids: HashSet<String> = clip.concepts.iter().filter_map(|i| item_id(i).map(str::to_string)).collect();
+        let concept_ids: HashSet<String> = clip.concepts.iter().filter_map(|i| i.id().map(str::to_string)).collect();
 
         // `needsNewArchimateConcepts`: another model, a deleted concept, or one already on the view.
-        let exists = |id: &str| self.model.element(id).is_some() || self.model.relationships().any(|r| r.common.id == id);
+        let exists = |id: &str| self.indexed().is_concept(id);
         let mut on_view = false;
         walk_objects(&target.children, &mut |o| {
             on_view |= o.archimate_element.as_ref().is_some_and(|e| concept_ids.contains(e))
@@ -160,7 +166,12 @@ impl Editor {
             if !same_model {
                 for p in &clip.profiles {
                     let key = (p.attr("conceptType"), p.attr("name").map(str::to_lowercase));
-                    let existing = self.model.common.extra_children.iter().find(|n| n.name == "profile" && (n.attr("conceptType"), n.attr("name").map(str::to_lowercase)) == key);
+                    let existing = self
+                        .model
+                        .common
+                        .extra_children
+                        .iter()
+                        .find(|n| n.name == "profile" && (n.attr("conceptType"), n.attr("name").map(str::to_lowercase)) == key);
                     let id = match existing {
                         Some(n) => n.attr("id").unwrap_or("").to_string(),
                         None => {
@@ -168,7 +179,7 @@ impl Editor {
                             let mut copy = p.clone();
                             let id = self.ids.next_id();
                             copy.set_attr("id", id.clone());
-                            ops.push(Op::InsertProfile { index: None, profile: copy });
+                            ops.push(Op::InsertProfile { index: None, profile: Box::new(copy) });
                             id
                         }
                     };
@@ -195,7 +206,7 @@ impl Editor {
                 if concept_map.contains_key(&id) {
                     continue;
                 }
-                let Some(Item::Element(e)) = clip.concepts.iter().find(|i| item_id(i) == Some(id.as_str())) else { continue };
+                let Some(Item::Element(e)) = clip.concepts.iter().find(|i| i.id() == Some(id.as_str())) else { continue };
                 let mut e = e.clone();
                 let new_id = self.ids.next_id();
                 concept_map.insert(id.clone(), new_id.clone());
@@ -224,7 +235,7 @@ impl Editor {
                 if concept_map.contains_key(rid) {
                     continue;
                 }
-                let Some(Item::Relationship(r)) = clip.concepts.iter().find(|i| item_id(i) == Some(rid.as_str())) else { continue };
+                let Some(Item::Relationship(r)) = clip.concepts.iter().find(|i| i.id() == Some(rid.as_str())) else { continue };
                 let (Some(s), Some(t)) = (concept_of_object.get(&c.source), concept_of_object.get(&c.target)) else { continue };
                 let mut r = r.clone();
                 let new_id = self.ids.next_id();
@@ -276,7 +287,7 @@ impl Editor {
             }
         }
         let top: Vec<String> = pasted.iter().map(|o| o.common.id.clone()).collect();
-        ops.extend(pasted.into_iter().map(|object| Op::InsertObject { parent: view.to_string(), index: None, object }));
+        ops.extend(pasted.into_iter().map(|object| Op::InsertObject { parent: view.to_string(), index: None, object: Box::new(object) }));
         self.commit("Paste", ops)?;
         Ok(top)
     }

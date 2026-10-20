@@ -1,0 +1,66 @@
+/*
+ * Probe: does Archi accept the view Beam's Visualiser "Generate View" wrote?
+ * Read-only. Prints, for the view "Generated View for Buyer": its viewpoint, every child
+ * diagram object (element name, type, bounds) and every connection (relationship type,
+ * source -> target), plus model totals so a partial load would show.
+ * Run: tools/run-jarchi.ps1 -Script tests/probe-generated-view.ajs -Model tests/models/visualiser-generated.archimate
+ * (that file is written by crates/archimate-core/tests/visualiser.rs::generate_view_stores_what_is_shown_in_one_step)
+ */
+console.log("=== probe-generated-view ===");
+
+var VIEW_NAME = "Generated View for Buyer";
+
+if (!model) {
+  console.error("No model loaded (--loadModel missing).");
+  exit();
+}
+
+function label(o) {
+  return o.name ? o.name : "(" + o.type + ")";
+}
+
+console.log("Model: " + model.name);
+console.log("Totals: elements=" + $("element").size() +
+  ", relationships=" + $("relationship").size() +
+  ", views=" + $("view").size());
+
+var views = $("view").filter(function (v) { return !!(v.name === VIEW_NAME); });
+console.log("Views named '" + VIEW_NAME + "': " + views.size());
+if (views.size() === 0) {
+  console.error("View not found.");
+  exit();
+}
+var view = views.first();
+
+// viewpoint is a Java map {id, name}; no viewpoint -> id "".
+var vp = view.viewpoint;
+var vpId = vp ? String(vp.id) : "";
+console.log("Viewpoint: " + (vpId ? vpId + " (" + vp.name + ")" : "none"));
+
+// Direct children: diagram objects only (connections are skipped defensively).
+var children = $(view).children().filter(function (o) {
+  return !!(o.type.indexOf("relationship") < 0 && o.type !== "diagram-model-connection");
+});
+console.log("Child diagram objects: " + children.size());
+children.each(function (o) {
+  var b = o.bounds;
+  console.log("  " + label(o) + " [" + o.type + "] x=" + b.x + " y=" + b.y +
+    " w=" + b.width + " h=" + b.height);
+});
+
+// All descendants of the view, so nested objects would show up in the count too.
+var allObjects = $(view).find().filter(function (o) {
+  return !!(o.type.indexOf("relationship") < 0 && o.type !== "diagram-model-connection");
+});
+console.log("All diagram objects (incl. nested): " + allObjects.size());
+
+// Connections: ArchiMate connections report their relationship type as type.
+var conns = $(view).find().filter(function (o) {
+  return !!(o.type.indexOf("relationship") >= 0 || o.type === "diagram-model-connection");
+});
+console.log("Connections: " + conns.size());
+conns.each(function (c) {
+  console.log("  " + c.type + ": " + label(c.source) + " -> " + label(c.target));
+});
+
+console.log("=== done ===");

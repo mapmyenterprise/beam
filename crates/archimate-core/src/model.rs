@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::xml::Node;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Property {
     pub key: Option<String>,
     pub value: Option<String>,
@@ -15,6 +16,7 @@ pub struct Property {
 
 /// Fields shared by every model object (EMF: Nameable, Identifier, Documentable, Properties).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Common {
     pub id: String,
     pub name: Option<String>,
@@ -39,6 +41,7 @@ pub struct Model {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Folder {
     pub common: Common,
     /// Archi `FolderType` literal for top-level folders (`business`, `relations`, `diagrams`, …);
@@ -48,16 +51,20 @@ pub struct Folder {
     pub items: Vec<Item>,
 }
 
+/// A folder entry. Boxed, so a folder's list holds pointers: inserting into or removing from a
+/// folder of 50,000 entries moves 8 bytes per entry, not the whole objects (backlog 45).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Item {
-    Element(Element),
-    Relationship(Relationship),
-    Diagram(Diagram),
+    Element(Box<Element>),
+    Relationship(Box<Relationship>),
+    Diagram(Box<Diagram>),
     /// Anything else stored in a folder (sketch models, canvas models, …), kept verbatim.
-    Other(Node),
+    Other(Box<Node>),
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Element {
     pub common: Common,
     /// EClass name without namespace prefix, e.g. `BusinessActor`, `Junction`.
@@ -65,6 +72,7 @@ pub struct Element {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Relationship {
     pub common: Common,
     /// EClass name, e.g. `CompositionRelationship`.
@@ -74,6 +82,7 @@ pub struct Relationship {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Diagram {
     pub common: Common,
     pub viewpoint: Option<String>,
@@ -82,6 +91,7 @@ pub struct Diagram {
 
 /// Archi stores `-1` for width/height meaning "use the figure's default size".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -96,6 +106,7 @@ impl Default for Bounds {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DiagramObject {
     pub common: Common,
     /// EClass name, e.g. `DiagramObject`, `Group`, `Note`, `DiagramModelReference` (xsi:type names).
@@ -113,6 +124,7 @@ pub struct DiagramObject {
 
 /// Bendpoint stored as offsets from the connection's source and target anchors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Bendpoint {
     pub start_x: i32,
     pub start_y: i32,
@@ -121,6 +133,7 @@ pub struct Bendpoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Connection {
     pub common: Common,
     /// EClass name: `Connection` (ArchiMate relationship) or `DiagramModelConnection` (plain line).
@@ -132,6 +145,18 @@ pub struct Connection {
     pub bendpoints: Vec<Bendpoint>,
     /// Connections attached to this connection (`targetConnections`), in Archi's list order.
     pub target_connections: Vec<String>,
+}
+
+impl Item {
+    /// The item's id (`None` for a kept-verbatim item without one).
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Item::Element(e) => Some(&e.common.id),
+            Item::Relationship(r) => Some(&r.common.id),
+            Item::Diagram(d) => Some(&d.common.id),
+            Item::Other(n) => n.attr("id"),
+        }
+    }
 }
 
 /// Default figure size Archi uses when width/height are `-1`.
@@ -155,21 +180,21 @@ impl Model {
 
     pub fn elements(&self) -> impl Iterator<Item = &Element> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Element(e) => Some(e),
+            Item::Element(e) => Some(e.as_ref()),
             _ => None,
         })
     }
 
     pub fn relationships(&self) -> impl Iterator<Item = &Relationship> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Relationship(r) => Some(r),
+            Item::Relationship(r) => Some(r.as_ref()),
             _ => None,
         })
     }
 
     pub fn diagrams(&self) -> impl Iterator<Item = &Diagram> {
         self.all_folders().into_iter().flat_map(|f| f.items.iter()).filter_map(|i| match i {
-            Item::Diagram(d) => Some(d),
+            Item::Diagram(d) => Some(d.as_ref()),
             _ => None,
         })
     }

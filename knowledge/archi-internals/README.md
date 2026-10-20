@@ -1,7 +1,7 @@
 # Archi internals: a knowledge base for porting Archi to Rust/WASM
 
 This is a source-cited study of **Archi 5.10.0** (`sources/archi`, tag `release_5.10.0`),
-**jArchi 1.12.0** (`sources/jarchi`) and coArchi (`sources/coarchi`). The goal is a web ArchiMate
+**jArchi 1.12.0** (`sources/jarchi`), coArchi (`sources/coarchi`) and GEF Classic/Draw2d (`sources/gef`, tag `R_3_29`). The goal is a web ArchiMate
 modeller: a Rust core compiled to WASM, a Vite+TS UI and an SVG canvas, with real Archi + jArchi
 (headless) as the **test oracle**.
 All paths in these files are relative to `sources/`. Where the source was unclear, the files say so.
@@ -21,6 +21,13 @@ Facts marked *verified* were confirmed by running the real Archi through `tools/
 | [csv-format.md](csv-format.md) | CSV export (3 files, quoting, BOM, sort order, special properties) and import (delimiter sniffing, ID matching, validation messages) |
 | [open-exchange-format.md](open-exchange-format.md) | Open Group exchange XML: byte-level JDOM output, type and viewpoint mapping, property definitions, organizations, views and styles, import rules and losses |
 | [model-importer.md](model-importer.md) | "Import Model" merge: ID and profile matching, update/updateAll, folder placement, view replacement, reconnection pass, status messages |
+| [analysis.md](analysis.md) | Archi's Navigator (Down/Up children rules) and Beam's depth neighbourhood |
+| [visualiser.md](visualiser.md) | Archi's Visualiser (depth-first walk, filters, drill down) and Generate View; Beam's visualiser and how it differs |
+| [validator.md](validator.md) | "Validate Model" (`com.archimatetool.hammer`): the eight checkers, their order, categories, exact texts and quirks (Archi-created relationships it calls illegal, nesting direction only checked for drawn connections) |
+| [labels.md](labels.md) | Label expressions (`TextRenderer`): render loop, recursion limit, escapes, every renderer and prefix, Markdown → text output per snippet, if/nvl colon trap, wordwrap, model tree labels (oracle: `labels.txt`) |
+| [templates.md](templates.md) | `.architemplate` format, Save As Template, New Model from Template, thumbnails, id regeneration |
+| [workbench.md](workbench.md) | Editor tabs (open, activate, close with the diagram, split) and the model tree's Expand / Collapse; Beam's tabs, split panes and live canvas |
+| [canvas.md](canvas.md) | Zoom levels and keys, panning, grid painting, snap to grid and alignment guides, selection and marquee, align/match/default size/z-order (from GEF/Draw2d in `sources/gef`) |
 
 ## How Archi is built (one screen)
 

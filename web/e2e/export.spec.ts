@@ -21,7 +21,7 @@ async function exportAs(page: Page, format: string, scale?: number) {
   await dlg.locator("#image-format").selectOption(format);
   if (scale) await dlg.locator("#image-scale").fill(String(scale));
   const [download] = await Promise.all([page.waitForEvent("download"), dlg.getByRole("button", { name: "Export" }).click()]);
-  return { name: download.suggestedFilename(), bytes: await fs.readFile((await download.path())!) };
+  return { name: download.suggestedFilename(), bytes: await fs.readFile(await download.path()) };
 }
 
 const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)];
@@ -67,6 +67,11 @@ test("JPEG, SVG and PDF exports", async ({ page }) => {
   const pdf = await exportAs(page, "pdf");
   expect(pdf.bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
   // One page, the size of the view (points).
-  const box = pdf.bytes.toString("latin1").match(/\/MediaBox \[([^\]]*)\]/)?.[1].trim().split(/\s+/).map(Number);
+  const box = pdf.bytes
+    .toString("latin1")
+    .match(/\/MediaBox \[([^\]]*)\]/)?.[1]
+    .trim()
+    .split(/\s+/)
+    .map(Number);
   expect(box).toEqual([0, 0, 880, 640]);
 });

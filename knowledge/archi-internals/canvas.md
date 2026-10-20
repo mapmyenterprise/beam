@@ -1,0 +1,144 @@
+# Canvas: zoom, pan, grid, snapping, alignment guides
+
+How Archi's diagram editor zooms, scrolls, draws its grid and snaps figures. Most of this lives in
+**GEF Classic / Draw2d**, not in Archi: `sources/gef` is the gef-classic repository at tag `R_3_29`,
+which holds exactly the bundles Archi 5.10.0 ships (`org.eclipse.gef_3.26.100`,
+`org.eclipse.draw2d_3.23.100`, seen in `C:\Program Files\Archi\plugins`). GEF tags are release
+trains, not bundle versions: `R_3_26_1` holds GEF 3.24 (check `META-INF/MANIFEST.MF`).
+
+Paths: `GEF/` = `gef/org.eclipse.gef/src/org/eclipse/gef`, `D2D/` = `gef/org.eclipse.draw2d/src/org/eclipse/draw2d`,
+`ED/` = `archi/com.archimatetool.editor/src/com/archimatetool/editor`.
+
+Nothing here is oracle-tested: jArchi cannot drive the GUI tools, so the rules come from the
+source. A saved result (bounds after a snapped move) could be compared with Archi by hand.
+
+## 1. Zoom
+
+- Levels (`ED/diagram/AbstractDiagramEditor.java#createActions`): **25, 50, 75, 100, 150, 200, 300, 400,
+  600, 800 %**, plus the contributions `FIT_ALL` ("Page"), `FIT_WIDTH`, `FIT_HEIGHT`.
+- Zoom in / out (`D2D/zoom/AbstractZoomManager#getNextZoomLevel/getPreviousZoomLevel`): the first level above
+  (below) the current zoom, so after a fit at 83 % "in" goes to 100 %. `setZoom` clamps to 25–800 %.
+- Keys: `M1+=` zoom in (`M1++` on a German keyboard), `M1+-` zoom out (`gef/org.eclipse.gef/plugin.xml`),
+  `M1+0` zoom normal = 100 % (`archi/com.archimatetool.editor/plugin.xml`).
+- **Ctrl+wheel** zooms (`AbstractDiagramEditor` sets `MouseWheelZoomHandler` for `SWT.MOD1`), Shift+wheel scrolls
+  horizontally (`MouseWheelHorizontalScrollHandler` for `MOD2`). Trackpad pinch zooms too (`PinchZoomGestureHandler`).
+- **The point under the mouse stays put** (`D2D/zoom/MouseLocationZoomScrollPolicy`):
+  `newView = (mouse + oldView) * newZoom / oldZoom - mouse`; when the mouse is outside the canvas the default
+  policy keeps the centre.
+- Fit (`AbstractZoomManager#getFitXZoomLevel`): the freeform extent **unioned with 0,0** (so the drawing from the
+  origin to its far corner) is fitted into the viewport's client area: `scaleX = available.width / desired.width`,
+  page = `min(scaleX, scaleY)`, capped at the maximum zoom.
+- Zoom is per editor (per open view) and not saved in the model.
+
+## 2. Panning
+
+`ED/diagram/tools/PanningSelectionExtendedTool` extends GEF's `PanningSelectionTool`: drag with the **middle mouse
+button**, or hold **Space** and drag with the left button, to scroll the canvas.
+
+## 3. Grid
+
+Preferences (`ED/preferences/PreferenceInitializer`): `gridSize` **12**, `gridVisible` **false**, `gridSnap`
+**true** (snap to grid is on by default even with the grid hidden), `gridShowGuidelines` **true** (= snap to
+alignment guides, `SnapToGeometry.PROPERTY_SNAP_ENABLED`). Origin 0,0.
+
+Painting: Archi replaces the grid layer with `GEF/editparts/HierarchicalGridLayer` (`AbstractDiagramEditor` line ~334):
+- **minor grid** = a 1 px dot at every grid point (vertical dashed lines, dash 1 / gap `grid - 1`), alpha **70**;
+  not drawn below **70 %** zoom;
+- **major grid** = solid lines every **10** grid cells, alpha **30**, drawn while `10 * grid * zoom > 5` px;
+- colour = the default foreground (black), so the dots are light grey on white.
+
+## 4. Snapping
+
+Which helpers (`ED/diagram/editparts/SnapEditPartAdapter`): ruler guides (rulers are never shown in Archi), then
+`SnapToGeometry` if guidelines are on, then `SnapToGrid` if snap is on, chained by `CompoundSnapToHelper`: each helper
+gets only the directions the previous ones left open. **Guides win over the grid.** The helper belongs to the
+**container** the figure is dropped into (diagram, group or element figure), and both helpers first convert the
+rectangle into that container's content-pane coordinates (`makeRelative`). In Archi a child's stored bounds are
+relative to its parent's top-left, so: snap in parent-relative model coordinates (zoom divided out).
+
+Holding **Alt** (Ctrl on macOS) switches snapping off for that drag (`AbstractTool.MODIFIER_NO_SNAPPING`).
+
+### 4.1 What snaps
+
+| Operation | Rectangle(s) | Directions |
+|---|---|---|
+| Move (`GEF/tools/DragEditPartsTracker#snapPoint`) | first the **grabbed figure** (`sourceRectangle`), then the union of all moved figures for what is still open | `HORIZONTAL \| VERTICAL` (location only) |
+| Resize (`GEF/tools/ResizeTracker`) | the figure with the new size | the dragged edges (`SOUTH_EAST` for the bottom-right handle) |
+| Create by dragging out a size (`GEF/tools/CreationTool#updateTargetRequest`) | the dragged rectangle | `NSEW` |
+| Create by a single click, palette or tree drop | — | **not snapped** (`setSnapToEnabled(false)`) |
+
+`ED/diagram/policies/ConstrainedResizableEditPolicy` (figures with a fixed aspect ratio) snaps only an `EAST` resize.
+
+### 4.2 SnapToGrid (`GEF/SnapToGrid#snapRectangle`)
+
+With `rem = Math.IEEEremainder` (nearest multiple, **ties to even**: 6 → 0, 18 → 24 for grid 12):
+- `HORIZONTAL`/`WEST`: `x -= rem(x, grid)` (a west resize also widens by the same amount);
+- `EAST`: `width -= rem(x + width - 1, grid)` — the **last pixel column** lands on a grid line, so a snapped width
+  is `12k + 1` when x is on the grid;
+- `VERTICAL`/`NORTH` and `SOUTH` the same for y / height.
+It clears every direction it handles, so a later helper never sees them.
+
+### 4.3 SnapToGeometry = alignment guides (`GEF/SnapToGeometry`)
+
+- Candidates: the **visible siblings** in the same container, minus the dragged figures (not minus them for a clone).
+  Per sibling three columns and three rows (`populateRowsAndCols`, integer bounds): left `x` (type −1),
+  centre `x + (w - 1) / 2` (type 0, integer division), right `x + w - 1` (type 1); the same for y.
+- `THRESHOLD = 5.0001` model units. The nearest candidate within it wins.
+- A **move** tries the figure's centre against centres first, then its left/top edge, then its right/bottom edge
+  (`right - 1`), each against edges of **either** side (a left edge can snap to a right edge). The centre uses
+  `(near + far - 1) / 2`, minus 1 more when the width is even (same integer rounding as the entries).
+- A **resize** snaps each dragged edge against edges (`right - 1` for EAST/SOUTH).
+- Feedback (`GEF/editpolicies/SnapFeedbackPolicy`): a line across the viewport at each matched position,
+  `ColorConstants.blue` for geometry (red is for ruler guides), fading in.
+
+## 5. Beam
+
+- Snapping maths: `crates/archimate-core/src/snap.rs` (unit tests), exposed as `ArchiModel.snapMove/snapResize`.
+- Canvas (`web/src/main.ts`): zoom levels, keys, Ctrl+wheel with the mouse-location policy, fit, per-view zoom,
+  middle-button and Space panning, `Grid ▾` menu (show grid, snap to grid, snap to alignment guides, grid size),
+  settings in `localStorage` `beam.canvas` with Archi's defaults. Grid and guides drawn by `web/src/render.ts`.
+- The container for a move is the one under the pointer (`containerAt`), as GEF asks the target edit part.
+- Resize handles on all eight sides (GEF `ResizableEditPolicy`); each snaps only its own edges.
+- Tests: `web/e2e/canvas.spec.ts`.
+
+## 6. Selection and layout commands
+
+**Selection** (`GEF/tools/SelectEditPartTracker`): a press on an unselected figure selects it at once (Shift appends,
+Ctrl/⌘ toggles). A press on a selected figure waits for the release, so a multi-selection can be dragged; released
+without a drag, no key selects only that figure, Shift makes it the **primary selection** (appended last), Ctrl
+deselects it. The primary selection is the last selected figure; GEF draws its handles black.
+
+**Marquee** (`GEF/tools/MarqueeSelectionTool`, Archi `AbstractDiagramEditor#createRootEditPart` with `MarqueeDragTracker`): a
+drag on the empty canvas selects every figure **fully inside** (default `BEHAVIOR_NODES_CONTAINED`, nested figures too,
+no connections). Ctrl/⌘ toggles, Shift appends, a plain click clears the selection. Archi draws the rectangle
+with black/white 3 px dashes (`MarqueeSelectionFigure`).
+
+| Command | Source | Rule |
+|---|---|---|
+| Align Left/Center/Right/Top/Middle/Bottom | `GEF/ui/actions/AlignmentAction`, `GEF/requests/AlignmentRequest#doPrecisionAlignment` | ≥ 2 figures, dependants (children of selected figures) dropped, **all with the same parent**, primary included. Reference = the primary's bounds, in doubles: left `x = r.x`, right `r.x + r.w - w`, center `r.x + r.w/2 - w/2` (top/bottom/middle alike); converted with `floor(d + 1e-9)` (`PrecisionRectangle.updateInts`) |
+| Match Width/Height/Size | `GEF/ui/actions/MatchWidthAction` etc. | every selected figure except the primary gets the primary's width/height; location stays; parents may differ |
+| Default Size | `ED/diagram/actions/DefaultEditPartSizeAction` | explicit default size per figure type (`IGraphicalObjectUIProvider.getDefaultSize`): elements 120×55 (preferences), **Functions and Principle 55×55 as ArchiMate shape (type 1)**, Junction 15×15, Grouping and Group 400×140, Note 185×80 (legend 210×320), image 200×150; figures already that size are skipped |
+| Bring To Front / Forward, Send Backward / To Back | `ED/diagram/actions/ObjectPositionAction` | one `PositionCommand` per selected figure **in selection order**; `canExecute` checked on the positions before the command (front/forward: not last; back/backward: not first), each move uses the list as the earlier moves left it (`children.move`) |
+
+**Locks do not apply to ArchiMate views.** `DiagramLayoutPolicy`, `DefaultEditPartSizeAction`, `ObjectPositionAction`,
+the appearance actions, copy and delete all skip `ILockable.isLocked()` objects, but in Archi 5.10 only the **Canvas
+plugin's** classes implement `ILockable` (`ICanvasModelBlock`, `ICanvasModelSticky`, `ICanvasModelImage`,
+`ICanvasModelConnection`); no `IDiagramModel*` interface of the ArchiMate model does. The ecore `Lockable` class has
+the `locked` attribute, but an ArchiMate figure never carries it.
+
+No default key bindings in Archi for these (`plugin.xml` defines the commands only).
+
+**Beam:** `crates/archimate-core/src/edit/layout.rs` (tests `tests/layout.rs`); menu `Arrange ▾` and the canvas
+context menu; beyond Archi: **Distribute Horizontally/Vertically** (≥ 3 figures, one parent, equal gaps, outer two
+stay), **arrow keys** move by 1 px (Shift: grid size; in Archi arrows walk the selection), draw.io shortcuts
+(Alt+Shift+L/C/R/T/M/B align, Alt+Shift+H/V distribute, Ctrl+Shift+F/B front/back), resize handles on all
+eight sides (GEF `ResizableEditPolicy`). Tests: `web/e2e/arrange.spec.ts`.
+
+## 7. Equal spacing (Beam only)
+
+Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:
+along each axis still open, the figure's row (column) is the set of siblings overlapping it across that axis.
+Candidates: its gap to the nearest neighbour equals a gap between two consecutive siblings of the row, on either
+side; or it sits exactly between its two neighbours (`floor` of half the free space). The nearest candidate within
+`THRESHOLD` (5) wins. Markers: a line with end ticks and the distance for each equal gap (magenta). Setting "Snap to
+Equal Spacing" in the Grid menu, on by default. Code: `snap.rs` `equal_spacing`; tests there and in `canvas.spec.ts`.

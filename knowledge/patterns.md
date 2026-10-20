@@ -544,3 +544,93 @@ m.save(target);
   Gültigkeit von Relationen). Nur für Fixtures/Orakel verwenden, nicht in Nutzer-Skripten.
 - Zurück zum Proxy: `$(eObject)` braucht ein *current model*; in selbst ladenden Skripten das Modell
   neu laden (`$.model.load(target)`) und über `m.find(...)`/`$(view).find()` suchen.
+
+## Archi's computed geometry from an off-screen viewer (polylines, anchors, figure bounds)
+**Purpose:** read what Archi actually draws (connection point lists, anchor reference points, figure bounds incl.
+decorations and labels) instead of re-deriving it, and create bendpoints exactly as the GUI would
+(`ManualBendpointEditPolicy`: offset = point - anchor reference point).
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0, draw2d 3.23.100), headless, Windows at 150 %.
+**Status:** 2026-10-14 (`tests/build-fixture-conn-to-conn.ajs`)
+
+```js
+// FIRST statement of the script: otherwise draw2d scales everything by the display zoom (error-log 2026-10-14).
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var shell = new Shell();                                  // fine headless (renderViewToFile does the same)
+try {
+  var viewer = DiagramUtils.createViewer(getEO(view), shell);   // getEO: "EMF-Objekt hinter einem Proxy"
+  var root = viewer.getRootEditPart().getFigure();
+  if (String(root.getClass().getSimpleName()) !== "FreeformViewport") { console.error("autoscale on"); exit(); }
+  root.validate();                                        // routes the connections
+  var fig = viewer.getEditPartRegistry().get(getEO(connProxy)).getFigure();
+  var pts = fig.getPoints();                              // PointList: pts.size(), pts.getPoint(i), pts.getMidpoint()
+  var ref = fig.getSourceAnchor().getReferencePoint().getCopy();
+  fig.translateToRelative(ref);                           // model coordinates
+  fig.getBounds();                                        // includes decorations, label, +10 for line jumps
+} finally {
+  shell.dispose();
+}
+```
+**Notes:**
+- `viewer.getControl()` is a plain `Canvas` (no `getLightweightSystem()`); `validate()` on the root figure is enough.
+- The viewer is live: model changes made through jArchi afterwards update its figures. Open a fresh viewer after
+  reloading a saved model to report what the file renders as.
+- Read-only use of Archi internals; nothing here goes through the command stack.
+- Private helpers of an Archi class are reachable by reflection, e.g. the corner size the anchor uses
+  (tested 2026-10-14, `tests/build-fixture-anchors.ajs`):
+  ```js
+  var OA = Java.type("com.archimatetool.editor.diagram.editparts.OrthogonalAnchor");
+  var getCorner = OA.class.getDeclaredMethod("getCornerDimension", Java.type("org.eclipse.draw2d.IFigure").class);
+  getCorner.setAccessible(true);
+  var anchor = connFig.getSourceAnchor();
+  if (anchor instanceof OA) { var d = getCorner.invoke(anchor, ownerFigure); /* d.width, d.height */ }
+  ```
+- Self-check for a port: compute the expected value in plain JS inside the oracle script (Java int semantics:
+  `trunc(v) = v < 0 ? Math.ceil(v) : Math.floor(v)`, no `Math.trunc` for Nashorn; Java floats via `Math.fround`, which is ES6 = GraalJS only) and print
+  a `CHECK n/m` summary next to Archi's numbers. A mismatch shows a misread rule before Beam is written.
+
+## Class from another Archi bundle (OSGi `loadClass` + reflection), e.g. the model Validator
+**Purpose:** call Archi code that jArchi's class loader cannot see (`Java.type` → "Access to host class … is not
+allowed or does not exist."), here `com.archimatetool.hammer.validation.Validator` ("Validate Model").
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. **Status:** 2026-10-14 (`tests/probe-validator.ajs`)
+```js
+var Platform = Java.type("org.eclipse.core.runtime.Platform");
+var bundle = Platform.getBundle("com.archimatetool.hammer");
+var V = bundle.loadClass("com.archimatetool.hammer.validation.Validator");   // also activates the lazy bundle
+var IArchimateModel = Java.type("com.archimatetool.model.IArchimateModel");   // visible: jArchi imports the model
+var validator = V.getConstructor(IArchimateModel.class).newInstance(getEO(model)); // getEO: "EMF-Objekt hinter einem Proxy"
+var result = validator.validate();                         // java.util.List: result.size(), result.get(i)
+var store = bundle.loadClass("com.archimatetool.hammer.ArchiHammerPlugin")
+                  .getMethod("getInstance").invoke(null).getPreferenceStore();
+var IIssueCategory = bundle.loadClass("com.archimatetool.hammer.validation.issues.IIssueCategory");
+if (IIssueCategory.isInstance(result.get(0))) { /* ... */ }  // instanceof needs the Class object
+```
+**Notes:**
+- Objects returned by such classes are ordinary host objects: their public methods (`getIssues()`, `getName()`)
+  can be called directly; only the *type* is unreachable by name.
+- Lazy bundles are in state 8 (STARTING) until the first class load; `loadClass` moves them to 32 (ACTIVE), so plugin
+  singletons (`getInstance()`) are set. `bundle.start(Bundle.START_TRANSIENT)` is a harmless fallback.
+- Read-only use. Check plugin preferences (`store.getBoolean(k)` vs `getDefaultBoolean(k)`) when the result depends
+  on them; a headless run uses the same workspace (and preferences) as the GUI unless `-data` is given.
+
+## Archi's GUI connection rule without a GUI (`ArchimateDiagramConnectionPolicy` statics by reflection)
+**Purpose:** ask the editor's own "may this line be drawn from A to B with type T?" (palette tools, incl. plain
+connections and connection ends) headlessly, e.g. to oracle-test Beam's canvas rules.
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. **Status:** 2026-10-15 (`tests/build-fixture-conn-from-conn.ajs`)
+```js
+var P = Java.type("com.archimatetool.editor.diagram.policies.ArchimateDiagramConnectionPolicy").class;  // visible to jArchi
+var IConnectable = Java.type("com.archimatetool.model.IConnectable").class;
+var EClassC = Java.type("org.eclipse.emf.ecore.EClass").class;
+var isSrc = P.getDeclaredMethod("isValidConnectionSource", IConnectable, EClassC);          // package-private static
+var isConn = P.getDeclaredMethod("isValidConnection", IConnectable, IConnectable, EClassC);
+isSrc.setAccessible(true); isConn.setAccessible(true);
+var pkg = Java.type("com.archimatetool.model.IArchimatePackage").eINSTANCE;
+var type = pkg.getEClassifier("AssociationRelationship");   // or pkg.getDiagramModelConnection() for a plain line
+var ok = isSrc.invoke(null, getEO(srcProxy), type) && isConn.invoke(null, getEO(srcProxy), getEO(tgtProxy), type);
+```
+**Notes:**
+- `getEO`: section "EMF-Objekt hinter einem Proxy" above. Read-only; works on a live, unsaved model.
+- The statics only judge the end *types*. In the editor an end must also be a `NodeEditPart`: figures and ArchiMate
+  connections are, plain connections are not (error-log 2026-10-15 "Conn-from-conn oracle").

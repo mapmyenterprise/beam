@@ -1,0 +1,102 @@
+// WASM scale benchmark (backlog 80; budgets in docs/requirements/non-functional.md).
+//
+// The same commands as crates/archimate-core/examples/scale.rs, but through the WebAssembly
+// package the browser uses (strings and objects cross the JS boundary), run in Node's V8, which
+// is also Chrome's engine. Builds the large model one command at a time, checks PERF-1 in WASM
+// (a command < 5 ms on average and at the 99th percentile), times the calls the UI makes after
+// every change (status, tree, validation, view, inspector), and writes the model to
+// bench/out/large.archimate for the browser benchmark (bench/browser.spec.ts).
+//
+//   npm run wasm && node bench/wasm.mjs [elements]       (default 50,000)
+//
+// BEAM_BUDGET_FACTOR scales the budgets for slower machines. Exits with 1 if a budget is missed.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { initSync, ArchiModel } from "../src/pkg/archimate.js";
+
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+initSync({ module: readFileSync(here("../src/pkg/archimate_bg.wasm")) });
+
+const n = Number(process.argv[2] ?? 50_000);
+const factor = Number(process.env.BEAM_BUDGET_FACTOR ?? 1);
+const PER_VIEW = 60;
+const views = Math.max(1, Math.floor((n * 30) / 50 / PER_VIEW));
+const TYPES = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
+
+const phases = [];
+function timed(name, count, f) {
+  const each = new Float64Array(count);
+  const out = new Array(count);
+  const start = performance.now();
+  for (let i = 0; i < count; i++) {
+    const t = performance.now();
+    out[i] = f(i);
+    each[i] = performance.now() - t;
+  }
+  phases.push({ name, count, total: performance.now() - start, each: [...each].sort((a, b) => a - b) });
+  return out;
+}
+function once(name, f) {
+  const t = performance.now();
+  const out = f();
+  phases.push({ name, count: 1, total: performance.now() - t });
+  return out;
+}
+
+const model = ArchiModel.newModel("Scale benchmark", 7n);
+const elements = timed("create element", n, (i) => model.createConcept(TYPES[i % TYPES.length], `Element ${i}`));
+const target = (i) => (i % 2 === 0 ? (i + 1) % n : (i * 7919 + 13) % n);
+const relationships = timed("create relationship", n, (i) => model.createRelationship("AssociationRelationship", "", elements[i], elements[target(i)]));
+const viewIds = timed("create view", views, (v) => model.createView(`View ${v}`));
+const objects = timed("add element to view", views * PER_VIEW, (k) => {
+  const j = k % PER_VIEW;
+  return model.addElementToView(viewIds[Math.floor(k / PER_VIEW)], elements[k % n], 20 + (j % 10) * 150, 20 + Math.floor(j / 10) * 90, -1, -1);
+});
+const pairs = [];
+for (let k = 0; k < objects.length; k++) if ((k % n) % 2 === 0 && k % PER_VIEW < PER_VIEW - 1 && (k % n) + 1 < n) pairs.push(k);
+timed("add relationship to view", pairs.length, (p) => model.addRelationshipToView(relationships[pairs[p] % n], objects[pairs[p]], objects[pairs[p] + 1]));
+timed("rename", 1000, (i) => model.rename(elements[(i * 37) % n], `Renamed ${i}`));
+timed("set properties", 1000, (i) => model.setProperties(elements[(i * 53) % n], [{ key: "owner", value: `team ${i}` }]));
+timed("move figure", 1000, (i) => model.setBounds([{ id: objects[(i * 29) % objects.length], x: 5, y: 5, width: 120, height: 55 }]));
+timed("delete element (cascade)", 100, (i) => model.deleteFromModel([elements[(i * 499) % n]]));
+timed("undo", 100, () => model.undo());
+timed("redo", 100, () => model.redo());
+
+// What the UI asks for after every change today (main.ts refresh); story 54 makes it incremental.
+once("ui: summary", () => model.summary());
+once("ui: validate", () => model.validate());
+once("ui: model tree", () => model.tree());
+once("ui: render one view", () => model.renderView(viewIds[0]));
+once("ui: inspector", () => model.inspect(elements[1]));
+const bytes = once("save file", () => model.toBytes());
+once("open file", () => ArchiModel.fromBytes(bytes, 1n).free());
+
+mkdirSync(here("out"), { recursive: true });
+writeFileSync(here("out/large.archimate"), bytes);
+
+const ms = (v) => v.toFixed(v < 10 ? 3 : 1);
+const pct = (p, q) => p.each[Math.round((p.each.length - 1) * q)];
+console.log(`WASM benchmark: ${n} elements, ${n} relationships, ${views} views, ${objects.length} objects; file ${(bytes.length / 1e6).toFixed(1)} MB`);
+console.log(`${"phase".padEnd(30)} ${"count".padStart(7)} ${"total ms".padStart(10)} ${"avg ms".padStart(9)} ${"p99 ms".padStart(9)} ${"max ms".padStart(9)}`);
+let ok = true;
+const results = [];
+for (const p of phases) {
+  if (!p.each) {
+    console.log(`${p.name.padEnd(30)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)}`);
+    results.push({ phase: p.name, totalMs: p.total });
+    continue;
+  }
+  const avg = p.total / p.count;
+  const p99 = pct(p, 0.99);
+  const max = p.each[p.each.length - 1];
+  // PERF-1 in WASM: a command < 5 ms (average and 99th percentile).
+  const within = avg < 5 * factor && p99 < 5 * factor;
+  ok &&= within;
+  console.log(
+    `${p.name.padEnd(30)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)} ${ms(avg).padStart(9)} ${ms(p99).padStart(9)} ${ms(max).padStart(9)}${within ? "" : "  ✗ PERF-1"}`,
+  );
+  results.push({ phase: p.name, count: p.count, totalMs: p.total, avgMs: avg, p99Ms: p99, maxMs: max });
+}
+writeFileSync(here("out/wasm.json"), JSON.stringify({ n, factor, results }, null, 2));
+if (!ok) process.exit(1);

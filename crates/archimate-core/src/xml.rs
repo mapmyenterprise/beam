@@ -9,6 +9,7 @@ use quick_xml::Reader;
 use crate::Error;
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Node {
     /// Qualified name as written, e.g. `archimate:model`, `element`.
     pub name: String,
@@ -75,8 +76,7 @@ pub fn parse(input: &str) -> Result<Node, Error> {
                 }
             }
             Event::End(_) => {
-                let mut node =
-                    stack.pop().ok_or_else(|| Error::Xml("unbalanced end tag".into()))?;
+                let mut node = stack.pop().ok_or_else(|| Error::Xml("unbalanced end tag".into()))?;
                 // Drop pretty-printing whitespace between child elements.
                 if node.text.trim().is_empty() && (!node.children.is_empty() || node.text.contains('\n')) {
                     node.text.clear();

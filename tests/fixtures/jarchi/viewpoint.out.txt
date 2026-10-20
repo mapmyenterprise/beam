@@ -1,0 +1,7 @@
+OUT|before id="" name="None"
+OUT|set id="application_cooperation" name="Application Cooperation"
+OUT|allowed business-actor=false,application-component=true,location=true,junction=true,grouping=true,serving-relationship=true,no-such-type=false
+OUT|attr "technology"
+OUT|unknown id="" name="None"
+OUT|json {}
+OUT|second id="" name="None"

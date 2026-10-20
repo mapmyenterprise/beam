@@ -1,0 +1,84 @@
+/*
+ * Runs Archi's real model Validator (com.archimatetool.hammer.validation.Validator, the "Validate Model" view)
+ * on the loaded model and prints every issue in Archi's order. Read-only, saves nothing.
+ *   tools/run-jarchi.ps1 -Script tests/probe-validator.ajs -Model tests/fixtures/validator.archimate -TimeoutSec 180
+ * Expected outputs (the OUT| lines only, LF):
+ *   tests/fixtures/expected/validator-basic.txt    (-Model tests/fixtures/basic.archimate)
+ *   tests/fixtures/expected/validator-fixture.txt  (-Model tests/fixtures/validator.archimate)
+ *
+ * Output per issue:
+ *   OUT|<category>|<issue type class>|<name>|<description>|<object id>
+ *   OUT|explain|<explanation>
+ * category = IIssueCategory.getName() (Errors, Warnings, Advice; in that order, empty ones are left out).
+ * If the Validator finds nothing it returns a single OKType: OUT|OK|OKType|<name>|<description>|
+ * Text fields escape "\" as "\\", CR as "\r", LF as "\n".
+ *
+ * The hammer bundle is not visible to jArchi's class loader (Java.type: "Access to host class
+ * com.archimatetool.hammer.validation.Validator is not allowed or does not exist."), so the classes are loaded
+ * through OSGi (Platform.getBundle(...).loadClass) and called by reflection. The Validator reads its eight
+ * checker switches from the hammer preference store; the probe stops if any of them differs from the default.
+ */
+console.log("=== probe-validator ===");
+if (!model) { console.error("no model: run with -Model"); exit(); }
+
+var Platform = Java.type("org.eclipse.core.runtime.Platform");
+var Bundle = Java.type("org.osgi.framework.Bundle");
+var IArchimateModel = Java.type("com.archimatetool.model.IArchimateModel");
+
+var getEObjectMethod = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+getEObjectMethod.setAccessible(true);
+var modelEO = getEObjectMethod.invoke(model);
+
+var bundle = Platform.getBundle("com.archimatetool.hammer");
+if (!bundle) { console.error("bundle com.archimatetool.hammer not found"); exit(); }
+// Lazy bundle (state 8 = STARTING until first class load): Bundle.loadClass activates it, which runs the
+// activator that sets ArchiHammerPlugin.getInstance(). start() is only a fallback.
+var validatorClass = bundle.loadClass("com.archimatetool.hammer.validation.Validator");
+if (bundle.getState() !== Bundle.ACTIVE) { bundle.start(Bundle.START_TRANSIENT); }
+console.log("hammer " + bundle.getVersion() + " state " + bundle.getState());
+
+// Preferences: the run must use Archi's defaults (all eight checkers on).
+var pluginClass = bundle.loadClass("com.archimatetool.hammer.ArchiHammerPlugin");
+var store = pluginClass.getMethod("getInstance").invoke(null).getPreferenceStore();
+var prefKeys = ["checkInvalidRelations", "checkUnusedElements", "checkUnusedRelations", "checkEmptyViews",
+                "checkViewpoint", "checkNesting", "checkDuplicateElements", "checkJunctions"];
+var prefsOk = true;
+prefKeys.forEach(function (k) {
+  var v = store.getBoolean(k), d = store.getDefaultBoolean(k);
+  console.log("pref " + k + "=" + v + " (default " + d + ")");
+  if (v !== d || !d) { prefsOk = false; }
+});
+if (!prefsOk) { console.error("hammer preferences differ from the defaults; reset them in Archi first"); exit(); }
+
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/\\/g, "\\\\").replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+}
+function objectId(o) {
+  if (o === null || o === undefined) return "";
+  try { return String(o.getId()); } catch (e) { return "<" + o.getClass().getName() + ">"; }
+}
+function printIssue(category, issue) {
+  console.log("OUT|" + esc(category) + "|" + issue.getClass().getSimpleName() + "|" + esc(issue.getName()) + "|" +
+              esc(issue.getDescription()) + "|" + objectId(issue.getObject()));
+  console.log("OUT|explain|" + esc(issue.getExplanation()));
+}
+
+var validator =validatorClass.getConstructor(IArchimateModel.class).newInstance(modelEO);
+var result = validator.validate();
+
+var IIssueCategory = bundle.loadClass("com.archimatetool.hammer.validation.issues.IIssueCategory");
+var counts = [];
+for (var i = 0; i < result.size(); i++) {
+  var entry = result.get(i);
+  if (IIssueCategory.isInstance(entry)) {
+    var issues = entry.getIssues();
+    counts.push(entry.getName() + "=" + issues.size());
+    for (var j = 0; j < issues.size(); j++) { printIssue(entry.getName(), issues.get(j)); }
+  } else {
+    counts.push(entry.getClass().getSimpleName());
+    printIssue("OK", entry);                     // OKType: the only entry when nothing was found
+  }
+}
+console.log("model '" + model.name + "': " + counts.join(", "));
+console.log("=== done ===");

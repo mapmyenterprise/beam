@@ -11,10 +11,22 @@ jArchi is the **test oracle**.
 ## Sources of truth
 - `knowledge/archi-internals/`: how Archi works, with citations into `sources/`. Read the
   relevant file **before** implementing a model, file-format, rendering or editing feature.
-- `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`: read-only
+- `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`, `sources/gef` (GEF Classic
+  + Draw2d at tag R_3_29 = the bundles Archi 5.10 ships; zoom, snapping, anchors): read-only
   shallow clones (gitignored, `tools/clone-sources.ps1`). Never edit them.
 - When the source and the knowledge files disagree, the source wins: fix the knowledge file.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
+
+## Planning documents
+- `docs/BACKLOG.md`: rules, epic list, "Next up", index of all stories; one file per epic in
+  `docs/backlog/`. New ideas get the next free story number in their epic, typed `F`, `NF` or `Bug`.
+- `docs/requirements/non-functional.md`: testable quality requirements (performance, security,
+  backup, …). Check the affected ones when a story is done.
+- `docs/architecture/`: the architecture review with the target architecture (one write path:
+  command → ops → transaction), and the technology research behind it.
+- `docs/DECISIONS.md`: decided, and "Proposed, waiting for the user".
+- `docs/RELEASES.md`: the release plan and checklist; release notes grow in `docs/releases/X.Y.Z.md`
+  while a release is built (user-visible changes still get their `CHANGELOG.md` line first).
 
 ## Rust/WASM rules
 - `archimate-core` stays free of WASM/JS dependencies, so it can be tested with plain `cargo test`.
@@ -24,7 +36,8 @@ jArchi is the **test oracle**.
 - Follow Archi's naming: xsi:type names (`DiagramObject`, `Note`, `Group`, `Connection`) and EMF
   feature order on write.
 - The JS boundary passes plain objects (serde-wasm-bindgen, maps as objects). Keep the model on
-  the Rust side.
+  the Rust side. Types crossing it get `#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]`;
+  `cargo test -p archimate-core --features ts` writes them to `web/src/generated/` (commit them; CI checks).
 - Toolchain on this machine: `stable-x86_64-pc-windows-gnu` (no Visual Studio), target
   `wasm32-unknown-unknown`. wasm-pack is an npm devDependency of `web/` (`cargo install wasm-pack` fails on GNU: no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
 
@@ -34,6 +47,11 @@ cargo test
 cd web && npm run dev        # wasm-pack (dev) + vite
 cd web && npm run build      # wasm-pack (release) + tsc + vite build
 cd web && npm run test:e2e   # release build + Playwright UI tests (Chromium, headless)
+cargo clippy --all-targets -- -D warnings && cargo fmt --check        # Rust lint and format
+cd web && npm run typecheck && npm run lint && npm run format:check   # TS: src + e2e, ESLint, Prettier
+cd web && npm run test:unit           # unit tests in Node (no browser), e.g. the ModelSession
+cargo run --release --example scale   # scale benchmark: the large model against PERF-1/PERF-2
+cd web && npm run bench            # WASM + browser benchmark on the large model (PERF-1 in WASM, PERF-3/4)
 ```
 
 ## UI tests (Playwright)
@@ -78,5 +96,7 @@ findings go into `knowledge/archi-internals/`.
   German parts are being translated, see `docs/BACKLOG.md`).
 - UI texts go through language files so other languages can be added by contributors; English is
   the source, German the first translation.
+- Versions: SemVer `0.MINOR.PATCH`, one number in `Cargo.toml` and `web/package.json`. Every user-visible change
+  gets a line under `[Unreleased]` in `CHANGELOG.md` in the same commit (`tests/version.rs` checks the numbers).
 - Beam is meant to be published as open source on GitHub (MIT). Record decisions in
   `docs/DECISIONS.md` with date, decision and reason, so others can follow them.

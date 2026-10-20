@@ -28,12 +28,7 @@ fn check_export(name: &str, input: &str, folders: bool) {
     if out != expected {
         let (a, e): (Vec<&str>, Vec<&str>) = (out.split("\r\n").collect(), expected.split("\r\n").collect());
         let line = a.iter().zip(&e).position(|(x, y)| x != y).unwrap_or(a.len().min(e.len()));
-        panic!(
-            "{file}: first difference at line {}\n beam: {:?}\narchi: {:?}",
-            line + 1,
-            a.get(line),
-            e.get(line)
-        );
+        panic!("{file}: first difference at line {}\n beam: {:?}\narchi: {:?}", line + 1, a.get(line), e.get(line));
     }
 }
 
@@ -226,7 +221,9 @@ fn importer_errors_use_archis_messages() {
         "View not found for reference: nope"
     );
     assert_eq!(
-        err(&view(r#"<node identifier="n" elementRef="a" xsi:type="Element" x="0" y="0" w="1" h="1"/><connection identifier="c" xsi:type="Line" source="n" target="q"/>"#)),
+        err(&view(
+            r#"<node identifier="n" elementRef="a" xsi:type="Element" x="0" y="0" w="1" h="1"/><connection identifier="c" xsi:type="Line" source="n" target="q"/>"#
+        )),
         "Target concept not found for id: q"
     );
 }
@@ -280,11 +277,7 @@ fn import_reads_styles_junctions_viewpoints_and_languages() {
 
 #[test]
 fn minimal_document_gives_the_default_folders() {
-    let m = import_oef(
-        r#"<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/"><elements/></model>"#,
-        &mut IdGen::new(5),
-    )
-    .unwrap();
+    let m = import_oef(r#"<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/"><elements/></model>"#, &mut IdGen::new(5)).unwrap();
     assert_eq!(m.folders.len(), 9);
     assert!(m.folders.iter().all(|f| f.items.is_empty() && f.folders.is_empty()));
     let out = export_oef(&m, &OefExportOptions { folders: true, lang: None });

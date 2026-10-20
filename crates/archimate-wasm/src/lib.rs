@@ -7,10 +7,11 @@ use wasm_bindgen::prelude::*;
 
 use archimate_core::catalog;
 use archimate_core::edit::{EditError, Editor};
-use archimate_core::rules::{self, Rules};
+use archimate_core::rules;
 use std::collections::HashMap;
 
 use archimate_core::query;
+use archimate_core::snap;
 use archimate_core::view::{render_view, render_view_preview, Preview};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Item};
 
@@ -20,11 +21,39 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
 }
 
+fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, JsError> {
+    serde_wasm_bindgen::from_value(value).map_err(|e| JsError::new(&e.to_string()))
+}
+
 /// Edit errors reach JS as `Error` objects whose message is JSON, e.g.
 /// `{"error":"not-allowed","violation":{"reason":"junction-mixed-types",...}}`, so the UI can
 /// explain *why*.
 fn edit_err(e: EditError) -> JsError {
     JsError::new(&serde_json::to_string(&e).unwrap_or_else(|_| e.to_string()))
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Date)]
+    fn now() -> f64;
+}
+
+/// Runs when the module loads: a Rust panic is logged with its message and place (backlog 51); the
+/// UI then stops editing (`ModelSession`, `RuntimeError`).
+#[wasm_bindgen(start)]
+pub fn start() {
+    console_error_panic_hook::set_once();
+}
+
+/// The browser's clock for the transaction log (the core has none).
+fn clock() -> i64 {
+    now() as i64
+}
+
+fn editor(model: archimate_core::Model, seed: u64) -> Editor {
+    let mut editor = Editor::new(model, seed);
+    editor.set_clock(clock);
+    editor
 }
 
 #[derive(Serialize)]
@@ -45,6 +74,9 @@ struct TreeNode {
     kind: String,
     /// Folders: Archi's folder type of the top-level folder this one is in (`business`, `diagrams`, …).
     folder_type: Option<String>,
+    /// Concepts and views: the text Archi shows when a folder above has a label expression.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
     /// Folders: a top-level folder (can't be renamed, moved or deleted).
     top: bool,
     children: Vec<TreeNode>,
@@ -63,11 +95,12 @@ fn folder_node(f: &archimate_core::Folder, folder_type: Option<&str>, top: bool)
             Item::Diagram(d) => (&d.common.id, &d.common.name, "view".to_string()),
             Item::Other(_) => continue,
         };
-        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), kind, folder_type: None, top: false, children: vec![] });
+        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), label: None, kind, folder_type: None, top: false, children: vec![] });
     }
     TreeNode {
         id: f.common.id.clone(),
         name: f.common.name.clone().unwrap_or_default(),
+        label: None,
         kind: "folder".into(),
         folder_type: folder_type.map(str::to_string),
         top,
@@ -123,7 +156,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromXml)]
     pub fn from_xml(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed) })
+        Ok(ArchiModel { editor: editor(model, seed) })
     }
 
     /// A new empty model as Archi creates it (nine top-level folders, no views).
@@ -131,7 +164,7 @@ impl ArchiModel {
     pub fn new_model(name: &str, seed: u64) -> ArchiModel {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::edit::empty_model(&mut ids, Some(name).filter(|n| !n.is_empty()));
-        ArchiModel { editor: Editor::new(model, seed.rotate_left(17)) }
+        ArchiModel { editor: editor(model, seed.rotate_left(17)) }
     }
 
     // ── scripting (jArchi API in web/src/jarchi) ──
@@ -261,7 +294,8 @@ impl ArchiModel {
             value: Option<String>,
         }
         let list: Vec<P> = serde_wasm_bindgen::from_value(properties)?;
-        let props = list.into_iter().map(|p| archimate_core::Property { key: p.key.filter(|k| !k.is_empty()), value: p.value.filter(|v| !v.is_empty()) }).collect();
+        let props =
+            list.into_iter().map(|p| archimate_core::Property { key: p.key.filter(|k| !k.is_empty()), value: p.value.filter(|v| !v.is_empty()) }).collect();
         match self.editor.set_properties(id, props) {
             Err(archimate_core::edit::EditError::Empty) => Ok(()),
             r => r.map_err(edit_err),
@@ -272,6 +306,38 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = setAttribute)]
     pub fn set_attribute(&mut self, id: &str, key: &str, value: Option<String>) -> Result<(), JsError> {
         self.editor.set_attribute(id, key, value.as_deref()).map_err(edit_err)
+    }
+
+    /// Run one command (backlog 46; the types are in web/src/commands.ts): `{ type, ...fields }` in,
+    /// the outcome out (`undefined`, an id, ids, or created `{ concept, diagram }` pairs). One
+    /// undo step. Errors are `EditError` JSON, as for the other edits.
+    pub fn execute(&mut self, command: JsValue) -> Result<JsValue, JsError> {
+        let command: archimate_core::edit::Command = from_js(command)?;
+        let outcome = self.editor.execute(command).map_err(edit_err)?;
+        to_js(&outcome)
+    }
+
+    /// The model's version: the number of the last logged change (backlog 47).
+    pub fn version(&self) -> f64 {
+        self.editor.version() as f64
+    }
+
+    /// What changed after `version` (backlog 48): `[{ seq, kind, label, touched }]`, oldest first.
+    #[wasm_bindgen(js_name = changesSince)]
+    pub fn changes_since(&self, version: f64) -> Result<JsValue, JsError> {
+        to_js(&self.editor.changes_since(version as u64))
+    }
+
+    /// Who the following changes are logged for.
+    #[wasm_bindgen(js_name = setAuthor)]
+    pub fn set_author(&mut self, author: &str) {
+        self.editor.set_author(author);
+    }
+
+    /// The transaction log as a JSON file (`beamFormat` 1).
+    #[wasm_bindgen(js_name = exportLog)]
+    pub fn export_log(&self) -> String {
+        self.editor.export_log()
     }
 
     /// Replace this model with another one (a script run), one undo step labelled `label`.
@@ -296,37 +362,73 @@ impl ArchiModel {
     pub fn from_oef(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::oef::import_oef(xml, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed.rotate_left(29)) })
+        Ok(ArchiModel { editor: editor(model, seed.rotate_left(29)) })
     }
 
-    /// Archi's CSV export: `[{ name, content }]` for elements, relations, properties.
-    /// `opts`: `{ delimiter: "," | ";" | "\t", prefix, bom, strip_newlines, excel_compatible }`.
-    #[wasm_bindgen(js_name = exportCsv)]
-    pub fn export_csv(&self, opts: JsValue) -> Result<JsValue, JsError> {
+    /// Table export (Archi's CSV and Beam's tables, CSV or Excel): `[{ name, data: Uint8Array }]`.
+    /// `request`: `{ tables: [{ table, columns?, headers? }], scope: { items, related },
+    /// format: "csv" | "csv-zip" | "xlsx", csv: { delimiter, prefix, encoding: "UTF-8" |
+    /// "UTF-8 BOM" | "Windows-1252", strip_newlines, excel_compatible } }`. "csv" gives one file
+    /// per table; "csv-zip" and "xlsx" one file (`tables.zip`, `tables.xlsx`).
+    #[wasm_bindgen(js_name = exportTables)]
+    pub fn export_tables(&self, request: JsValue) -> Result<JsValue, JsError> {
+        use archimate_core::tables::{self, Scope, TableSpec};
         #[derive(Deserialize, Default)]
         #[serde(default)]
-        struct Opts {
+        struct Csv {
             delimiter: Option<String>,
             prefix: String,
-            bom: bool,
+            encoding: String,
             strip_newlines: bool,
             excel_compatible: bool,
         }
-        let o: Opts = if opts.is_undefined() || opts.is_null() { Opts::default() } else { serde_wasm_bindgen::from_value(opts)? };
-        let options = archimate_core::csv::CsvOptions {
-            delimiter: o.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
-            prefix: o.prefix,
-            bom: o.bom,
-            strip_newlines: o.strip_newlines,
-            excel_compatible: o.excel_compatible,
-        };
+        #[derive(Deserialize)]
+        struct Request {
+            tables: Vec<TableSpec>,
+            #[serde(default)]
+            scope: Scope,
+            format: String,
+            #[serde(default)]
+            csv: Csv,
+        }
+        struct Bytes(Vec<u8>);
+        impl Serialize for Bytes {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_bytes(&self.0) // a Uint8Array on the JS side
+            }
+        }
         #[derive(Serialize)]
         struct File {
             name: String,
-            content: String,
+            data: Bytes,
         }
-        let files: Vec<File> = archimate_core::csv::export_csv(self.editor.model(), &options).into_iter().map(|(name, content)| File { name, content }).collect();
-        to_js(&files)
+        let r: Request = from_js(request)?;
+        let built = tables::build(self.editor.model(), &r.scope, &r.tables).map_err(|e| JsError::new(&e))?;
+        if r.format == "xlsx" {
+            return to_js(&[File { name: "tables.xlsx".into(), data: Bytes(archimate_core::xlsx::write_xlsx(&built)) }]);
+        }
+        let options = archimate_core::csv::CsvOptions {
+            delimiter: r.csv.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
+            prefix: r.csv.prefix,
+            bom: r.csv.encoding == "UTF-8 BOM",
+            strip_newlines: r.csv.strip_newlines,
+            excel_compatible: r.csv.excel_compatible,
+        };
+        let ansi = r.csv.encoding == "Windows-1252";
+        let files: Vec<(String, Vec<u8>)> = archimate_core::csv::tables_to_csv(&built, &options)
+            .into_iter()
+            .map(|(name, text)| (name, if ansi { archimate_core::csv::encode_windows_1252(&text) } else { text.into_bytes() }))
+            .collect();
+        if r.format == "csv-zip" {
+            return to_js(&[File { name: "tables.zip".into(), data: Bytes(tables::zip_files(&files)) }]);
+        }
+        to_js(&files.into_iter().map(|(name, data)| File { name, data: Bytes(data) }).collect::<Vec<_>>())
+    }
+
+    /// The exportable tables `{ name, columns, archi }` (the first `archi` columns are Archi's).
+    #[wasm_bindgen(js_name = tableCatalogue)]
+    pub fn table_catalogue() -> Result<JsValue, JsError> {
+        to_js(&archimate_core::tables::TABLES)
     }
 
     /// Archi's CSV import into this model (one undo step). Any file may be missing. Returns the
@@ -351,10 +453,38 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
         let model = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: Editor::new(model, seed) })
+        Ok(ArchiModel { editor: editor(model, seed) })
     }
 
     /// The file to save: a ZIP archive if the model has images (as Archi), else plain XML.
+    /// Archi's "New Model from Template": the `.architemplate`'s model, named "(new) …", new ids.
+    #[wasm_bindgen(js_name = fromTemplate)]
+    pub fn from_template(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::template::new_model(bytes, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(ArchiModel { editor: editor(model, seed.rotate_left(17)) })
+    }
+
+    /// `{name, description, key_thumbnail, thumbnails}` of an `.architemplate`.
+    #[wasm_bindgen(js_name = templateInfo)]
+    pub fn template_info(bytes: &[u8]) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::template::read(bytes).map_err(|e| JsError::new(&e.to_string()))?.info)
+    }
+
+    /// One file of an `.architemplate` (e.g. its key thumbnail).
+    #[wasm_bindgen(js_name = templateFile)]
+    pub fn template_file(bytes: &[u8], path: &str) -> Option<Vec<u8>> {
+        archimate_core::template::read(bytes).ok()?.files.remove(path)
+    }
+
+    /// Archi's "Save As Template": `thumbnails` = PNG byte arrays, the first is the key thumbnail.
+    #[wasm_bindgen(js_name = saveAsTemplate)]
+    pub fn save_as_template(&self, name: &str, description: &str, thumbnails: JsValue, timestamp_ms: f64, seed: u64) -> Result<Vec<u8>, JsError> {
+        let thumbs: Vec<Vec<u8>> = from_js(thumbnails)?;
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        Ok(archimate_core::template::write(self.editor.model(), name, description, &thumbs, timestamp_ms as u64, &mut ids))
+    }
+
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Vec<u8> {
         archimate_core::archive::save(self.editor.model())
@@ -395,17 +525,30 @@ impl ArchiModel {
 
     /// Model tree (folders → items) for the sidebar.
     pub fn tree(&self) -> Result<JsValue, JsError> {
-        to_js(&self.editor.model().folders.iter().map(folder_tree).collect::<Vec<_>>())
+        let model = self.editor.model();
+        let mut tree: Vec<TreeNode> = model.folders.iter().map(folder_tree).collect();
+        // Folder label expressions (Archi's TreeModelViewer.getAncestorFolderRenderText).
+        if model.all_folders().iter().any(|f| archimate_core::labels::feature(&f.common, "labelExpression").is_some()) {
+            let ix = archimate_core::labels::Index::new(model);
+            fn label(nodes: &mut [TreeNode], ix: &archimate_core::labels::Index) {
+                for n in nodes {
+                    if n.kind == "folder" {
+                        label(&mut n.children, ix);
+                    } else {
+                        n.label = archimate_core::labels::tree_label(archimate_core::labels::shared(), ix, &n.id);
+                    }
+                }
+            }
+            label(&mut tree, &ix);
+        }
+        to_js(&tree)
     }
 
     /// Absolute geometry of one view, ready to draw.
     #[wasm_bindgen(js_name = renderView)]
     pub fn render_view(&self, view_id: &str) -> Result<JsValue, JsError> {
         let m = self.editor.model();
-        let diagram = m
-            .diagrams()
-            .find(|d| d.common.id == view_id)
-            .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view(m, diagram))
     }
 
@@ -415,24 +558,21 @@ impl ArchiModel {
     pub fn render_view_preview(&self, view_id: &str, preview: JsValue) -> Result<JsValue, JsError> {
         let preview: HashMap<String, Preview> = serde_wasm_bindgen::from_value(preview)?;
         let m = self.editor.model();
-        let diagram = m
-            .diagrams()
-            .find(|d| d.common.id == view_id)
-            .ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
         to_js(&render_view_preview(m, diagram, &preview))
     }
 
     /// Relationships Archi would refuse to create as they stand (invalid type, junction rules,
     /// dangling references). Archi itself does not check this on load.
     pub fn validate(&self) -> Result<JsValue, JsError> {
-        let m = self.editor.model();
-        let names: std::collections::HashMap<&str, String> = m
-            .elements()
-            .map(|e| (e.common.id.as_str(), e.common.name.clone().unwrap_or_else(|| e.kind.clone())))
-            .chain(m.relationships().map(|r| (r.common.id.as_str(), r.kind.clone())))
-            .collect();
-        let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| format!("<missing {id}>"));
-        let issues: Vec<IssueView> = rules::validate(m)
+        let at = self.editor.indexed();
+        let name = |id: &str| {
+            at.element(id)
+                .map(|e| e.common.name.clone().unwrap_or_else(|| e.kind.clone()))
+                .or_else(|| at.relationship(id).map(|r| r.kind.clone()))
+                .unwrap_or_else(|| format!("<missing {id}>"))
+        };
+        let issues: Vec<IssueView> = rules::validate_with(&self.editor.rules())
             .into_iter()
             .map(|issue| IssueView { source_name: name(&issue.source), target_name: name(&issue.target), issue })
             .collect();
@@ -442,7 +582,7 @@ impl ArchiModel {
     /// Relationship types Archi would allow between two concepts (by id), in Archi's menu order.
     #[wasm_bindgen(js_name = validRelationships)]
     pub fn valid_relationships(&self, source_id: &str, target_id: &str) -> Result<JsValue, JsError> {
-        to_js(&Rules::new(self.editor.model()).valid_relationships(source_id, target_id))
+        to_js(&self.editor.rules().valid_relationships(source_id, target_id))
     }
 
     /// The 61 element types with their default folder, for the palette.
@@ -451,7 +591,144 @@ impl ArchiModel {
         to_js(&catalog::element_types().collect::<Vec<_>>())
     }
 
+    /// Viewpoints `{ id, name }` in Archi's menu order, "None" (`""`) first.
+    pub fn viewpoints() -> Result<JsValue, JsError> {
+        to_js(&archimate_core::viewpoints::all())
+    }
+
+    /// Whether a view with this viewpoint allows the concept type (EClass name).
+    #[wasm_bindgen(js_name = isAllowedInViewpoint)]
+    pub fn is_allowed_in_viewpoint(viewpoint: &str, kind: &str) -> bool {
+        archimate_core::viewpoints::is_allowed(viewpoint, kind)
+    }
+
+    /// Set or clear a feature (e.g. `labelExpression`); an empty value removes it (one undo step).
+    #[wasm_bindgen(js_name = setFeature)]
+    pub fn set_feature(&mut self, id: &str, name: &str, value: Option<String>) -> Result<(), JsError> {
+        self.editor.set_feature(id, name, value.as_deref()).map_err(edit_err)
+    }
+
+    /// A feature's value (`undefined` if not set), e.g. `nameVisible`.
+    #[wasm_bindgen(js_name = featureValue)]
+    pub fn feature_value(&self, id: &str, name: &str) -> Option<String> {
+        self.editor.indexed().common(id).and_then(|c| archimate_core::labels::feature(c, name)).map(str::to_string)
+    }
+
+    /// The label expression of an object (`undefined` if none).
+    #[wasm_bindgen(js_name = labelExpression)]
+    pub fn label_expression(&self, id: &str) -> Option<String> {
+        self.editor.indexed().common(id).and_then(|c| archimate_core::labels::feature(c, "labelExpression")).map(str::to_string)
+    }
+
+    /// jArchi `labelValue`: the label expression rendered for this object, `""` without one.
+    #[wasm_bindgen(js_name = labelValue)]
+    pub fn label_value(&self, id: &str) -> String {
+        let m = self.editor.model();
+        let ix = archimate_core::labels::Index::new(m);
+        match (ix.obj(id), self.label_expression(id)) {
+            (Some(o), Some(expr)) => archimate_core::labels::shared().render(&ix, o, &expr),
+            _ => String::new(),
+        }
+    }
+
+    /// Archi's model Validator: `[{severity, name, description, explanation, object, object_label}]`,
+    /// errors, then warnings, then advice.
+    pub fn validator(&self) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::validator::validate(self.editor.model()))
+    }
+
+    /// Archi's Navigator: the root node for a concept, `null` if it is not one.
+    #[wasm_bindgen(js_name = navigatorRoot)]
+    pub fn navigator_root(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::navigator_root(self.editor.model(), id, down))
+    }
+
+    /// Archi's Navigator children (`down` = show target relations).
+    pub fn navigator(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::navigator(self.editor.model(), id, down))
+    }
+
+    /// Neighbourhood by depth: `{start, depth, direction: "out"|"in"|"both", relationship_kinds,
+    /// exclude_element_kinds}` -> `{concepts: [{id, name, kind, depth, via, from}], relationships}`.
+    pub fn neighbourhood(&self, query: JsValue) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::analysis::neighbourhood(self.editor.model(), &from_js(query)?))
+    }
+
+    /// Visualiser graph (core `visualiser::VisualQuery`): `{nodes: [{id, name, kind, depth, fixed}],
+    /// edges: [{id, kind, source, target}], view}`; `view` is drawn like any view.
+    pub fn visualise(&self, query: JsValue) -> Result<JsValue, JsError> {
+        to_js(&archimate_core::visualiser::visualise(self.editor.model(), &from_js(query)?))
+    }
+
+    /// Names of the model's specializations, sorted.
+    #[wasm_bindgen(js_name = specializationNames)]
+    pub fn specialization_names(&self) -> Vec<String> {
+        archimate_core::visualiser::specialization_names(self.editor.model())
+    }
+
+    /// A new view with what the visualiser shows (one undo step). Returns its id.
+    #[wasm_bindgen(js_name = generateView)]
+    pub fn generate_view(&mut self, query: JsValue, name: &str, viewpoint: &str) -> Result<String, JsError> {
+        let query: archimate_core::visualiser::VisualQuery = from_js(query)?;
+        self.editor.generate_view(&query, name, viewpoint).map_err(edit_err)
+    }
+
+    /// Concept ids the model tree shows greyed while a view with this viewpoint is active.
+    #[wasm_bindgen(js_name = greyedInTree)]
+    pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {
+        archimate_core::viewpoints::greyed_in_tree(self.editor.model(), viewpoint)
+    }
+
+    /// Snap a move (GEF `SnapToGeometry` then `SnapToGrid`): rectangles `{x, y, width, height}`
+    /// in the target container's coordinates, settings `{grid: number | null, geometry: bool}`.
+    /// Returns `{correction: {x, y, width, height}, guides: [{vertical, at}]}`.
+    #[wasm_bindgen(js_name = snapMove)]
+    pub fn snap_move(primary: JsValue, joint: JsValue, siblings: JsValue, settings: JsValue) -> Result<JsValue, JsError> {
+        let siblings: Vec<snap::Rect> = from_js(siblings)?;
+        to_js(&snap::snap_move(from_js(primary)?, from_js(joint)?, &siblings, &from_js(settings)?))
+    }
+
+    /// Snap a resize; `direction` = draw2d `PositionConstants` of the dragged edges.
+    #[wasm_bindgen(js_name = snapResize)]
+    pub fn snap_resize(rect: JsValue, direction: u32, siblings: JsValue, settings: JsValue) -> Result<JsValue, JsError> {
+        let siblings: Vec<snap::Rect> = from_js(siblings)?;
+        to_js(&snap::snap_resize(from_js(rect)?, direction, &siblings, &from_js(settings)?))
+    }
+
     // ── editing (each call = one undo step) ──
+
+    /// Align figures to the last id (GEF primary selection): `left|center|right|top|middle|bottom`.
+    pub fn align(&mut self, ids: Vec<String>, how: &str) -> Result<(), JsError> {
+        self.editor.align(&ids, from_js(JsValue::from_str(how))?).map_err(edit_err)
+    }
+
+    /// Match `width|height|size` of the last id.
+    #[wasm_bindgen(js_name = matchSize)]
+    pub fn match_size(&mut self, ids: Vec<String>, what: &str) -> Result<(), JsError> {
+        self.editor.match_size(&ids, from_js(JsValue::from_str(what))?).map_err(edit_err)
+    }
+
+    /// Equal gaps between three or more figures of one parent.
+    pub fn distribute(&mut self, ids: Vec<String>, horizontal: bool) -> Result<(), JsError> {
+        self.editor.distribute(&ids, horizontal).map_err(edit_err)
+    }
+
+    /// Archi's "Default Size".
+    #[wasm_bindgen(js_name = defaultSize)]
+    pub fn default_size(&mut self, ids: Vec<String>) -> Result<(), JsError> {
+        self.editor.default_size(&ids).map_err(edit_err)
+    }
+
+    /// Z-order: `bring-to-front|bring-forward|send-backward|send-to-back`.
+    pub fn reorder(&mut self, ids: Vec<String>, how: &str) -> Result<(), JsError> {
+        self.editor.reorder(&ids, from_js(JsValue::from_str(how))?).map_err(edit_err)
+    }
+
+    /// Set a view's viewpoint (`""` = none).
+    #[wasm_bindgen(js_name = setViewpoint)]
+    pub fn set_viewpoint(&mut self, view: &str, viewpoint: &str) -> Result<(), JsError> {
+        self.editor.set_viewpoint(view, viewpoint).map_err(edit_err)
+    }
 
     /// `{ undo: label | null, redo: label | null, dirty }`
     pub fn history(&self) -> Result<JsValue, JsError> {
@@ -470,28 +747,13 @@ impl ArchiModel {
     /// `relation`: relationship type picked in the nesting dialog (parent -> new element), or null.
     /// Returns `{ concept, diagram }` ids.
     #[wasm_bindgen(js_name = createElement)]
-    pub fn create_element(
-        &mut self,
-        parent: &str,
-        kind: &str,
-        name: &str,
-        x: i32,
-        y: i32,
-        relation: Option<String>,
-    ) -> Result<JsValue, JsError> {
+    pub fn create_element(&mut self, parent: &str, kind: &str, name: &str, x: i32, y: i32, relation: Option<String>) -> Result<JsValue, JsError> {
         let created = self.editor.create_element(parent, kind, name, x, y, None, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
     }
 
     #[wasm_bindgen(js_name = addToView)]
-    pub fn add_to_view(
-        &mut self,
-        parent: &str,
-        element_id: &str,
-        x: i32,
-        y: i32,
-        relation: Option<String>,
-    ) -> Result<JsValue, JsError> {
+    pub fn add_to_view(&mut self, parent: &str, element_id: &str, x: i32, y: i32, relation: Option<String>) -> Result<JsValue, JsError> {
         let created = self.editor.add_to_view(parent, element_id, x, y, relation.as_deref()).map_err(edit_err)?;
         to_js(&created)
     }
@@ -511,12 +773,8 @@ impl ArchiModel {
     /// offers when nesting these elements (ids) into diagram object `parent`. Elements without options are left out.
     #[wasm_bindgen(js_name = nestingOptions)]
     pub fn nesting_options(&self, parent: &str, child_elements: Vec<String>) -> Result<JsValue, JsError> {
-        let options: Vec<NestOption> = self
-            .editor
-            .nesting_options(parent, &child_elements)
-            .into_iter()
-            .map(|(element, kinds)| NestOption { element, kinds })
-            .collect();
+        let options: Vec<NestOption> =
+            self.editor.nesting_options(parent, &child_elements).into_iter().map(|(element, kinds)| NestOption { element, kinds }).collect();
         to_js(&options)
     }
 
@@ -537,10 +795,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = setBounds)]
     pub fn set_bounds(&mut self, changes: JsValue) -> Result<(), JsError> {
         let changes: Vec<BoundsChange> = serde_wasm_bindgen::from_value(changes)?;
-        let changes: Vec<(String, Bounds)> = changes
-            .into_iter()
-            .map(|c| (c.id, Bounds { x: c.x, y: c.y, width: c.width, height: c.height }))
-            .collect();
+        let changes: Vec<(String, Bounds)> = changes.into_iter().map(|c| (c.id, Bounds { x: c.x, y: c.y, width: c.width, height: c.height })).collect();
         self.editor.set_bounds(&changes).map_err(edit_err)
     }
 

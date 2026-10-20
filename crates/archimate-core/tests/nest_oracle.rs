@@ -4,6 +4,7 @@
 
 use archimate_core::arm::{self, NEW_RELATION_KINDS};
 use archimate_core::edit::{EditError, Editor};
+use archimate_core::index::{Indexed, ModelIndex};
 use archimate_core::rules::Rules;
 use archimate_core::xml::{self, Node};
 use archimate_core::{from_archimate_xml, to_archimate_xml, DiagramObject, Model};
@@ -131,26 +132,26 @@ fn unnest_matches_archi() {
 fn offered_types_match_archi() {
     let m = from_archimate_xml(BASIC).unwrap();
     let rules = Rules::new(&m);
+    let ix = ModelIndex::build(&m);
+    let at = Indexed { model: &m, index: &ix };
     let mut checked = 0;
     for line in CHOICES.lines().filter(|l| !l.trim().is_empty()) {
         let parts: Vec<&str> = line.trim_end().split('|').collect();
         let (p, c) = (element_id(&m, parts[0]), element_id(&m, parts[1]));
-        let archi: Vec<String> =
-            parts[2].split(',').filter(|s| !s.is_empty()).map(|s| format!("{}{}Relationship", &s[..1].to_uppercase(), &s[1..])).collect();
-        let valid: Vec<String> =
-            NEW_RELATION_KINDS.iter().filter(|k| rules.check(&p, &c, k).is_ok()).map(|k| k.to_string()).collect();
+        let archi: Vec<String> = parts[2].split(',').filter(|s| !s.is_empty()).map(|s| format!("{}{}Relationship", s[..1].to_uppercase(), &s[1..])).collect();
+        let valid: Vec<String> = NEW_RELATION_KINDS.iter().filter(|k| rules.check(&p, &c, k).is_ok()).map(|k| k.to_string()).collect();
         assert_eq!(valid, archi, "{line}");
 
         // The dialog only opens if no relationship of an offered type exists yet.
         let blocked = m.relationships().any(|r| r.source == p && r.target == c && NEW_RELATION_KINDS.contains(&r.kind.as_str()));
-        let offered: Vec<String> = arm::offered_kinds(&m, &p, &c).into_iter().map(String::from).collect();
+        let offered: Vec<String> = arm::offered_kinds(at, &p, &c).into_iter().map(String::from).collect();
         assert_eq!(offered, if blocked { vec![] } else { valid }, "{line}");
         checked += 1;
     }
     assert_eq!(checked, 9);
     // Customer -> Buyer already has an Assignment, App Server -> Runtime a Composition.
-    assert!(arm::offered_kinds(&m, &element_id(&m, "Customer"), &element_id(&m, "Buyer")).is_empty());
-    assert!(arm::offered_kinds(&m, &element_id(&m, "App Server"), &element_id(&m, "Runtime")).is_empty());
+    assert!(arm::offered_kinds(at, &element_id(&m, "Customer"), &element_id(&m, "Buyer")).is_empty());
+    assert!(arm::offered_kinds(at, &element_id(&m, "App Server"), &element_id(&m, "Runtime")).is_empty());
 }
 
 #[test]

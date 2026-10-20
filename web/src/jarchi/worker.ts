@@ -3,7 +3,7 @@
 // finally the resulting model XML. One worker per run: scripts put globals on `globalThis`.
 
 import init, { ArchiModel } from "../pkg/archimate";
-import { runScript, setTypeInfo } from "./runtime";
+import { runScript, setTypeInfo, setViewpointInfo } from "./runtime";
 
 export interface RunRequest {
   xml: string;
@@ -24,6 +24,7 @@ self.onmessage = async (ev: MessageEvent<RunRequest>) => {
     await init();
     const elements = (ArchiModel.elementTypes() as { kind: string }[]).map((t) => t.kind);
     setTypeInfo(elements, ArchiModel.relationshipTypes(), (s, t, r) => ArchiModel.isAllowed(s, t, r));
+    setViewpointInfo(ArchiModel.viewpoints() as { id: string; name: string }[], (vp, kind) => ArchiModel.isAllowedInViewpoint(vp, kind));
     const model = ArchiModel.fromXml(req.xml, crypto.getRandomValues(new BigUint64Array(1))[0]);
     const result = runScript(model, req.code, {
       file: req.file,

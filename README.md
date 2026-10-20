@@ -4,7 +4,7 @@ A web-based **ArchiMate modeller**: a Rust core compiled to WebAssembly, with a 
 UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` format and uses
 [Archi](https://www.archimatetool.com/) as its reference implementation and test oracle.
 
-> Status: early. Opens `.archimate` files, shows the model tree, renders views (nesting,
+> Status: early (version 0.1.0, see `CHANGELOG.md` for everything it does). Opens `.archimate` files, shows the model tree, renders views (nesting,
 > bendpoints, layer colours, relationship notation) and saves them back without losing data.
 > Checks relationships against ArchiMate 3.2 rules exactly as Archi does (verified cell by cell
 > against real Archi) and lists invalid ones. Editing with undo/redo: create elements from a
@@ -14,6 +14,13 @@ UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` fo
 > Views use the ArchiMate notation as Archi draws it: all 60 element types in both figure types
 > and all relationship notations, compared side by side with renderings from real Archi.
 
+
+## Versions
+
+Beam follows [Semantic Versioning](https://semver.org/) as `0.MINOR.PATCH` until 1.0. The Rust crates and the
+web app share one version; [`CHANGELOG.md`](CHANGELOG.md) describes each one. The app shows its version in the
+header and under "About Beam". Files Beam writes besides the `.archimate` file carry a format version
+(`docs/DECISIONS.md`).
 ## Layout
 
 | Path | What it is |

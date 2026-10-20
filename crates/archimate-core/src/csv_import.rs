@@ -297,8 +297,11 @@ impl CsvImport<'_> {
                 }
                 Some(_) => return Err(CsvError(format!("Found concept with same id but different class: {id}"))),
                 None => {
-                    let e = Element { common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() }, kind: kind.clone() };
-                    self.top_folder_mut(t.folder)?.items.push(Item::Element(e));
+                    let e = Element {
+                        common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() },
+                        kind: kind.clone(),
+                    };
+                    self.top_folder_mut(t.folder)?.items.push(Item::Element(Box::new(e)));
                 }
             }
             self.add_profile(&id, kind, r.get(4).map_or("", String::as_str));
@@ -343,7 +346,7 @@ impl CsvImport<'_> {
                         source: String::new(),
                         target: String::new(),
                     };
-                    self.top_folder_mut(crate::catalog::FOLDER_RELATIONS)?.items.push(Item::Relationship(rel));
+                    self.top_folder_mut(crate::catalog::FOLDER_RELATIONS)?.items.push(Item::Relationship(Box::new(rel)));
                     self.new_relations.push((id.clone(), src.clone(), tgt.clone()));
                 }
             }
@@ -391,7 +394,9 @@ impl CsvImport<'_> {
             check_id(id)?;
             let model_id = self.model.common.id.clone();
             let target = if *id == model_id || self.model_aliases.contains(id) { model_id.clone() } else { id.clone() };
-            let kind = if target == model_id { "ArchimateModel".to_string() } else {
+            let kind = if target == model_id {
+                "ArchimateModel".to_string()
+            } else {
                 self.class_of(&target).ok_or_else(|| CsvError(format!("Could not locate concept from Property id: {id}")))?
             };
             let common = self.common_mut(&target, &kind);

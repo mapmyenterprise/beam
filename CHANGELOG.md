@@ -1,0 +1,112 @@
+# Changelog
+
+All notable changes to Beam. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and Beam uses [Semantic Versioning](https://semver.org/) in its pre-1.0 form `0.MINOR.PATCH`:
+
+- **MINOR** goes up for new features and for any change to a file format Beam writes besides the Archi
+  file (templates, history, settings); see "Format versions" in `docs/DECISIONS.md`.
+- **PATCH** goes up for fixes that change no feature and no format.
+- The `.archimate` file keeps Archi's own format and `version` attribute; Archi compatibility comes first.
+
+One version number for the whole project: `Cargo.toml` (workspace) and `web/package.json` must agree, and
+this file must have a section for it (`crates/archimate-core/tests/version.rs` checks both). Each version
+starts with one or two sentences saying what it is about.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-10-19
+
+Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label
+expressions, model templates and a German user interface; built on a new foundation that records every change and
+keeps large models fast. The first release published on GitHub, with the web app as a ZIP.
+
+### Changed
+- Importing CSV into a model, merging another model and running a script now record exactly what they changed instead of
+  a copy of the whole model: undo of a big import needs far less memory, and the change history (coming) will show the
+  single changes.
+- A label expression or "show name" set on several selected figures is one undo step, not one per figure.
+- A property edit in the Properties view that names an entry someone or something else changed meanwhile (for example a
+  script) is refused with a message, and the current values are shown again, instead of changing another entry.
+- Large models stay fast: creating, deleting and checking relationships no longer slows down as the model grows. A
+  model with 50,000 elements and 50,000 relationships is built one command at a time in a third of a second (before:
+  about 20 ms per relationship); deleting an element with its relationships and view references takes well under a
+  millisecond. Scripts, imports and the relationship checks while drawing connections benefit.
+
+### Fixed
+- Big models no longer freeze the browser after every change: the model tree measured its icons one row at a time,
+  which made the browser lay the page out again for every row. With 5,000 elements an edit took about 4 seconds to
+  show, now about half a second; a model with 50,000 elements opens in about 8 seconds instead of not at all.
+- A jArchi script run no longer loses the model's images: saving after a script that changed the model wrote the file
+  without them (plain XML instead of Archi's archive). Images also show again after undoing an import or a script run.
+- A fully collapsed model tree no longer reopens its small folders after every change.
+- Connection ends follow Archi's default anchor (OrthogonalAnchor: straight lines through the overlap of two figures,
+  corner to corner otherwise, arcs on rounded figures; Junctions elliptic) instead of pointing at the figure centres.
+  Checked against points computed by real Archi.
+
+### Added
+- Editor tabs: several views open at once, each with its own zoom, scroll position and selection; the Visualiser is a
+  tab like the views. Close with ×, the middle mouse button or the tab menu (Close Others, Close Tabs to the Right,
+  Close All); drag tabs to reorder them. Split the area into two panes, side by side or stacked, to compare views (tab
+  menu, or drag a tab or a view from the model tree to a pane edge); the same view can be open in both. Tabs of deleted
+  views close, as in Archi.
+- Model tree: Expand All / Collapse All buttons; "Expand" and "Collapse" for a folder's whole branch or the whole model
+  in the context menu (Archi's), with Ctrl+Numpad* / Ctrl+Shift+Numpad/ and Alt+click on a folder.
+- Visualiser, a tab next to the open view: the model as a graph around the selection (Archi's Visualiser) with any
+  depth, or the whole model; filters by viewpoint, element and relationship types, text, property and specialization;
+  force-directed, layered and radial layouts; drill down (Go Into, Back, Home), hide and pin nodes, presets (Settings ▸
+  Visualiser, shareable as a file), export as image, and "Generate View" that stores the graph as a new view.
+  A size limit (Settings ▸ Visualiser, default 1,000 elements / 3,000 relationships) keeps the page responsive: bigger
+  graphs are counted, not drawn, with "Draw Anyway", "Change Limits…" and "Reset Visualiser".
+- jArchi scripts: `view.viewpoint` (read, set by id, `attr("viewpoint")`) and `view.isAllowedConceptForViewpoint()`,
+  same results as real Archi.
+- Analysis tab: Archi's Navigator (Down/Up, pin) and a depth analysis (neighbours N1–N5 by direction, relationship
+  and element types), with "Select on View" and "Analyse Relations" in the context menus.
+- Model templates as in Archi: "New Model from Template…" (`.architemplate`, also Archi's own) and "Save As Template…"
+  with view thumbnails; new ids like Archi.
+- Connections that end on or start from other connections (associations to and from relationships, notes attached to
+  relationships) are drawn exactly as Archi computes them, and can be created and reconnected on the canvas.
+- CSV and Excel export with export profiles: Archi's three CSV files (still byte-identical) or Beam's extra tables
+  (views, view objects, view connections, folders, more columns), as one ZIP, separate files, into a folder, or as an
+  Excel workbook; the whole model or a folder, view, concept or the selection on a view. Settings ▸ Export chooses
+  tables, columns, their order and header texts; profiles can be shared as a file. CSV encoding also as real
+  Windows-1252 (ANSI).
+- Settings dialog (⚙ in the header, "Settings…" in every context menu): language, canvas grid and snapping, export
+  profiles.
+- Several straight connections between the same two figures fan out like in Archi (Draw2d FanRouter).
+- Validator like Archi's: errors, warnings and advice from the same eight checks, with explanations and "Reveal Object".
+- Label expressions like Archi's (`${name}`, `${property:key}`, `${if:…}`, prefixes such as `$parent`, `$view`, `$triggering:source`):
+  on figures, connections and folders (model tree), editable in the inspector and from jArchi scripts; connection names
+  can be hidden. Checked against 161 labels rendered by real Archi, including how Archi turns Markdown documentation
+  into text.
+- German user interface with a language picker in the header (English stays the default; the browser language decides
+  on the first visit). ArchiMate terms stay English, as in Archi.
+- If Beam's core ever fails inside, editing stops for the rest of the session so the model cannot be damaged further,
+  and Beam offers to save a copy of the model as it is.
+- Releases on GitHub with the built web app as a ZIP (`beam-web-X.Y.Z.zip`, with a SHA-256 file) that runs from any
+  folder of a static web server.
+
+## [0.1.0] - 2026-10-14
+
+The first numbered version: a web ArchiMate modeller that opens, edits and saves Archi models without
+losing data, checked feature by feature against real Archi.
+
+### Added
+- Files: Archi's `.archimate` XML and archive (ZIP with images), lossless round trip; CSV export and import,
+  Open Exchange Format export and import (byte-identical with Archi), model import/merge like Archi's
+  Model Importer; view export as PNG, JPEG, SVG and PDF.
+- Model: ArchiMate 3.2 relationship rules exactly as Archi (cell by cell), invalid relationships listed;
+  specializations with images; viewpoints (Archi's 25 plus None) with ghosted figures, a restricted palette
+  and a greyed model tree.
+- Editing with undo/redo: create, move, resize, nest with Archi's nested-relationship dialog, connect with only
+  the allowed relationship types, reconnect ends, bendpoints, copy/cut/paste, notes, groups, folders, views,
+  properties, documentation, appearance, delete from view or model with Archi's cascade.
+- Canvas: Archi's notation for all element and relationship types; zoom (25–800 %, Ctrl+wheel, fit), panning,
+  grid, snap to grid and to alignment guides like Archi; align, match size, distribute, default size,
+  z-order; marquee selection, resize handles on all sides, arrow-key nudging; equal-spacing snapping.
+- Workbench: model tree with search and filters, palette with Archi's icons and hints, inspector, resizable
+  panels, context menus everywhere.
+- jArchi scripts run in the browser with the same results as real Archi for the tested API.
+
+[Unreleased]: https://github.com/smartRes1/beam/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/smartRes1/beam/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/smartRes1/beam/releases/tag/v0.1.0

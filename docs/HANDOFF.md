@@ -1,19 +1,24 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-14, end of a long session. Start a new session by reading this file, then
-`CLAUDE.md`, `docs/BACKLOG.md` and `docs/DECISIONS.md`.
+Last updated 2026-10-19. Start a new session by reading this file, then
+`CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~20 commits ahead of `main`, **not
-  merged and not pushed** (the user has not decided yet; GitHub repo `smartRes1/beam` is private,
-  going public is the user's call).
-- All tests green at `3a3ca03`: `cargo test` (all oracle tests) and `cd web && npm run test:e2e`
-  (61 Playwright tests; one test failed once by timing, see `knowledge/error-log.md`).
+- Work is on branch **`workbench-inspector-palette-search`**, ~42 commits ahead of `main`, **pushed**
+  to `origin` on 2026-10-19, **not merged** (the merge comes with the 0.2.0 release; GitHub repo
+  `smartRes1/beam` is private, going public is the user's call).
+- Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.
+- All checks green at the last commit (the commands are in CLAUDE.md): `cargo test` (32 suites, all
+  oracle tests), clippy and rustfmt, `npm run typecheck / lint / format:check / test:unit / test:e2e`
+  (105 Playwright tests), the benchmarks (`cargo run --release --example scale`, `npm run bench`).
+  CI (`.github/workflows/ci.yml`) green on GitHub since 2026-10-19 (run 39284937994).
+- Line endings: `* text=auto eol=lf` in `.gitattributes`, so every checkout is LF (Prettier needs it);
+  the Archi fixtures keep their bytes through their `-text` rules.
 
 ## What Beam can do now (all checked against real Archi where Archi has the feature)
 
-Backlog items 1–14, 18, 26 are done, 15 is half done. In short:
+The "All stories" index in `docs/BACKLOG.md` shows what is done. In short:
 
 - **Workbench**: model tree with search/filter (left), palette with Archi icons + Note/Group
   (right), inspector / Scripts / Hints tabs (bottom), resizable panels, context menu everywhere.
@@ -22,40 +27,174 @@ Backlog items 1–14, 18, 26 are done, 15 is half done. In short:
   connections, folders and views from the tree ("New ▸"), drag to move in the tree, delete
   view/folder, properties, documentation, appearance, specialization images, undo/redo.
 - **Files**: `.archimate` plain XML and Archi's ZIP archive with images; CSV export/import
-  (byte-identical), Open Exchange export/import (byte-identical), model merge (Archi's Model
+  (byte-identical) plus a configurable table export (CSV, ZIP, folder, Excel; export profiles in
+  Settings), Open Exchange export/import (byte-identical), model merge (Archi's Model
   Importer), view export PNG/JPEG/SVG/PDF.
 - **jArchi scripts** run in the browser (Web Worker), same output and model as real Archi for
   the oracle scripts in `tests/jarchi-oracle/`.
+- **Editor tabs**: several views and the Visualiser as tabs, close, reorder, split into two panes
+  (`web/src/editor-tabs.ts`); model tree Expand / Collapse.
+- **Visualiser** (tab next to the open view): graph around the selection with any depth or the whole
+  model, filters, three layouts, drill down, hide/pin, presets, Generate View.
 
-## In progress: viewpoints (backlog 15)
+## Session 2026-10-16: architecture review, backlog as epics and stories
 
-Done in the core (`crates/archimate-core/src/viewpoints.rs`, `view.rs` `ghost` flags,
-`Editor::set_viewpoint`), oracle test `viewpoints_oracle.rs` passes (all 1872 cells of Archi's
-matrix). **Still to do:**
+The user asked to consolidate the state, review the architecture against the coming goals (graph
+queries, API, MCP for language models, live collaboration, releases / branches / versioning per
+folder, import with conflict detection, compatibility with the formats), research technologies,
+and write functional and non-functional requirements (operations, security, backup) into the
+backlog as epics and stories. **Not to implement them.** Results:
 
-1. WASM (`crates/archimate-wasm/src/lib.rs`): `viewpoints()` (list), `isAllowedInViewpoint(vp,
-   kind)`, `setViewpoint(view, id)`; add the view's viewpoint to `query::inspect` for views.
-2. Inspector: a "Viewpoint" select for views (Archi's ViewpointSection).
-3. Palette: hide types the open view's viewpoint does not allow (Archi does this).
-4. Renderer: draw `ghost` figures/connections faded. Archi: object alpha `min(100, alpha)` and
-   line alpha 100 (of 255), icon and text grey (#a0a0a0); measured colours in
-   `knowledge/archi-internals/diagram-model.md` §9.1 and `rendering.md`; compare with
-   `tests/fixtures/expected/viewpoint-main-view.png` (Main View with "application_cooperation").
-5. Playwright test; mark backlog 15 done.
+- `docs/architecture/review-2026-10-16.md`: state, findings, target architecture (one write path:
+  command → ops → transaction), technology proposals, roadmap (phases A–D), decisions D1–D8 for the
+  user. Behind it: `review-2026-10-16-web.md` (web UI review with `file:line` evidence) and two
+  research reports with sources (`research-2026-10-16-*.md`).
+- `docs/BACKLOG.md` + `docs/backlog/E01…E12`: 12 epics; old items 1–43 kept their numbers; new
+  stories 44–90. `docs/requirements/non-functional.md`: testable quality requirements with status.
+- `docs/DECISIONS.md`: the backlog organisation and D1–D8 (accepted by the user the same day).
+- Found: **bug 44** (a script run that changes a model drops its archive images; Save then writes
+  the file without them) and **G2** (no index: 25,000 relationships took 500 s to create; `Rules::new`
+  rebuilds a full index per command). Both are first in "Next up".
+- Proposed next: phase A (foundation): 44, 45 + 80, 77 + 78, 46, 47, 48, 49, 51 (decision D1).
 
-## Agreed order after that
+Later the same day the user accepted all eight recommendations ("wir folgen der Empfehlung") and
+asked to fix 44 and 45, then to turn the review into a web page:
 
-1. **16** Zoom, pan, grid/snap. 2. **27 + 23 + 28** as one "Analysis" area (navigator by
-depth N1/N2/N3 with filters that generate a graph query; graph query language; SQL over a shared
-relational view of the model). 3. **14b Property Workbench** once the user has reviewed the
-prototype. 4. Collaboration **P0** (commands as data), then history (24). Other items: 17, 19–33.
+- **D1–D8 decided** (`docs/DECISIONS.md`, section 2026-10-16). D4 still starts with a short design
+  session on the user's real use case before story 58.
+- **44 fixed** (commit `23b4ee6`): `Editor::replace_with` keeps the current images; the UI rebuilds its
+  image cache when the set of image paths changes.
+- **45 done** (commit `ab4f712`): `crates/archimate-core/src/index.rs`, the id index the editor keeps
+  beside its model and every op updates (`apply` in `edit.rs` now navigates only through it).
+  `Rules` reads concept types and relationship ends from it (`Rules::indexed`, `editor.rules()`;
+  `Rules::new(model)` builds a throwaway index). Folder entries are boxed (`Item::Element(Box<…>)`).
+  `tests/index.rs` compares the index with a fresh one after 5,400 random commands. Large model:
+  50k + 50k created in 0.33 s, a delete with cascade 0.17 ms. Still walking the model: the
+  inspector (`query::inspect`), search, analysis, Visualiser (stories 54, 84).
+- **80 started**: `crates/archimate-core/examples/scale.rs`; open: browser benchmark, CI check.
+- **Web page** of the review for the user (German): https://claude.ai/artifact/6uvrLrHnnwS7aCC9fo9pJu
+  (private; built from the files above, not part of the repository).
+- Then the user said "ok Phase A - commite immer" (work through phase A, commit every step) and asked
+  to plan releases and release notes. Done the same day, one commit per step:
+  - **78** lint: clippy `-D warnings`, rustfmt (`rustfmt.toml`), ESLint with type information,
+    Prettier for TypeScript; **77** CI workflow (not run yet: needs a push).
+  - **80** benchmarks for Rust, WASM and the browser; the browser run found **bug 91** (the model tree
+    laid the page out once per row: 4 s per edit at 5,000 elements), fixed. Large models in the
+    browser are still slow (rename 5.6 s at 50k): story 54, diagnosed in its text.
+  - **46** commands as data (`edit/command.rs`, `Editor::execute`, UI `dispatch`), **47** transaction
+    log (`edit/log.rs`), **48** `ModelSession` change funnel (`web/src/session.ts`), **49** model diff
+    and patch (`edit/diff.rs`; imports, merges and script runs commit their difference), **51** typed
+    boundary (`web/src/generated/` from `ts-rs`), typed refusals, panic hook.
+  - **92** release plan (`docs/RELEASES.md`) and draft notes for 0.2.0 (`docs/releases/0.2.0.md`);
+    decisions R1–R3 wait for the user.
+- Next: cut 0.2.0 once R1–R3 are decided and the branch is pushed (first CI run), with the checklist in
+  `docs/RELEASES.md`; then phase B (52 autosave first) or story 54 (large models in the browser), as
+  the user prefers.
+
+## Session 2026-10-19: release decisions, first push
+
+- The user accepted **R1–R3** as recommended (`docs/DECISIONS.md`, section 2026-10-19): `v0.1.0`
+  tagged on `543bbd6`, a MINOR release per roadmap phase, GitHub Releases with the web app as a ZIP.
+- Branch and tag pushed. The first CI run failed Prettier on CRLF files of the Windows checkout; fixed
+  with an LF rule in `.gitattributes` (error log 2026-10-19). The second run is green (story 77).
+- Next: cut **0.2.0** with the checklist in `docs/RELEASES.md` (the release
+  workflow of story 92 first, or by hand); then phase B (52 autosave first) or story 54 (large models
+  in the browser), as the user prefers.
+
+## Session 2026-10-14 (evening): working autonomously
+
+The user said: do 16, then 17, then the further items, and will review everything the next day.
+Log of what was done in this run (newest last):
+
+1. **Viewpoints (15)** done: inspector select, ghosting (matches Archi's render
+   `tests/fixtures/expected/viewpoint-main-view.png`), palette filter, grey model tree. jArchi
+   `view.viewpoint` followed later (oracle `viewpoint.ajs`, item 6 below).
+2. **Zoom, pan, grid, snap (16)** done. GEF Classic/Draw2d is now a reference source
+   (`sources/gef`, tag `R_3_29`); facts in `knowledge/archi-internals/canvas.md`. Snapping (grid +
+   alignment guides) is ported from GEF into `crates/archimate-core/src/snap.rs` and **on by default
+   like Archi**; Alt drags freely. Tests that check exact drag positions switch it off in
+   `beforeEach` (see `editing.spec.ts`).
+3. **Layout tools (17)** done: `edit/layout.rs` (align and match to the primary selection, distribute,
+   default size per figure type, z-order, all from the GEF/Archi source),
+   `Arrange ▾` menu + canvas context menu + draw.io shortcuts, GEF click-selection rules (Shift =
+   append/primary, Ctrl = toggle, a press on a selected figure decides on release), marquee
+   selection, eight resize handles, arrow-key nudging. New backlog: 39 (Archi Canvas views: the only
+   lockable objects; ArchiMate figures have no lock), 40 (equal-spacing
+   hints, distance labels).
+4. **Equal spacing (40)** done (beyond Archi): row/column gap matching and centring with measured
+   markers, "Snap to Equal Spacing" in the Grid menu. Correction on the way: ArchiMate figures are
+   never lockable in Archi (only Canvas-plugin objects), so the layout code has no lock check;
+   backlog 39 is now "Canvas views".
+5. **Versioning (34)** done: `CHANGELOG.md` with 0.1.0 = everything up to here, one version in
+   `Cargo.toml` + `web/package.json` (checked by `tests/version.rs`), header + "About Beam",
+   format-version rule (`beamFormat`) in `docs/DECISIONS.md`. **Not done on purpose:** the git tag
+   `v0.1.0` (a release is the user's call). From now on, changes go under `[Unreleased]`.
+6. **jArchi `view.viewpoint`** done: getter/setter/`attr` and `isAllowedConceptForViewpoint` in
+   `web/src/jarchi/runtime.ts`; oracle `tests/jarchi-oracle/viewpoint.ajs` run in real Archi by the
+   jarchi-specialist (`tests/fixtures/jarchi/viewpoint.*`), Beam matches (`scripts.spec.ts`).
+7. **Analysis tab (27, first part)**: Archi's Navigator + depth analysis (`analysis.rs`,
+   `web/src/analysis.ts`, knowledge `archi-internals/analysis.md`). The generated/editable query
+   waits for the language choice (23, **user decision**).
+8. **Templates (35, Archi part)**: `.architemplate` read/write, New Model from Template, Save As
+   Template with Archi-style thumbnails (`template.rs`, knowledge `templates.md`). The CI/colour-scheme
+   part needs a design decision with the user (how the scheme is stored and applied).
+9. **Connections to connections (38) + Archi's OrthogonalAnchor**: the jarchi-specialist built
+   `conn-to-conn.archimate` with Archi's own computed geometry; `anchors.rs` ports OrthogonalAnchor,
+   EllipseAnchor (Junction), LineConnectionAnchor and the connection-figure bounds. **Important
+   finding:** Archi's default `orthogonalAnchor` preference means lines run straight through the
+   overlap of two figures, not centre to centre as Beam drew them before. A broader anchor oracle
+   (`tests/build-fixture-anchors.ajs`, many shapes and positions) followed, see 10.
+10. **Anchor oracle** (92 cases, `anchors.archimate` + `anchors-geometry.txt`, built by the
+    jarchi-specialist): Beam matches Archi's points in all 92 after adding Draw2d's FanRouter
+    (several straight connections between the same two figures get an offset middle point that is
+    not stored in the file; the UI only offers "new bendpoint" there).
+11. **Validator (20)**: Archi's eight checkers ported (`validator.rs`; explanations HTML-escape model
+    text), Validator tab and "Validate Model". An oracle run of Archi's own Validator (reflection on
+    the hammer plugin) by the jarchi-specialist: Beam's output is identical for both fixtures
+    (`tests/validator.rs` `matches_archis_validator`).
+12. **Label expressions (31)**: `labels.rs` (all ten Archi renderers, prefixes, recursion limit,
+    escapes), rendering on figures/connections/tree, `nameVisible`, inspector field, jArchi
+    `labelExpression`/`labelValue`. Oracle: real Archi renders 153 expressions + 8 tree labels
+    (`build-fixture-labels.ajs`); Beam matches all 161 (`labels_oracle`). Markdown → text is a port of
+    Archi's `MarkdownConverter.toText` in `markdown.rs` (pulldown-cmark).
+13. **UI languages (29)**: `web/src/i18n.ts` (`t("English text", {param})`), `web/src/i18n/de.json`
+    complete, language picker in the header, `web/tools/i18n-check.mjs` (missing keys, `--unwrapped`
+    literals), `e2e/i18n.spec.ts`. New UI text: wrap it in `t()` and add the German line, or the test
+    fails. ArchiMate terms stay English (DECISIONS).
+14. **Relationships to/from relationships (38)**: create and reconnect on the canvas, either end on a
+    connection. Archi nests connections that start on connections; Beam keeps them flat in the owning
+    figure's list (`io.rs`, `connection_owner` in `edit.rs`). Oracle `conn-from-conn.archimate`; all
+    edits reproduce Archi's XML. Copy/paste of such connections is still skipped.
+15. **Table export (41, 2026-10-15, asked for by the user)**: `tables.rs` is the relational view of
+    the model (Archi's three tables + views, view_objects, view_connections, folders, extra columns);
+    `csv::export_csv` now runs on it and is still byte-identical to Archi. `xlsx.rs` writes Excel
+    without a library (checked with openpyxl). UI: `web/src/table-export.ts` (export dialog: profile,
+    scope = whole model / tree item / current view / selection on the view, ZIP / separate files /
+    folder via `showDirectoryPicker`), `web/src/settings.ts` (Settings dialog: General, Canvas,
+    Export profile editor; profile files with `beamFormat` 1). Tree context menu "Export to CSV/Excel…".
+    SQL (28) can build on `tables.rs`.
+16. **Visualiser (42, 2026-10-15, asked for by the user)**: Archi's Visualiser read from the source
+    (`knowledge/archi-internals/visualiser.md`), built beyond it with the user's choices: a tab in the
+    canvas area (`#canvas-tabs`: the open view | Visualiser), around the selection (follows it unless
+    pinned) or the whole model, any depth, viewpoint/type/text/property/specialization filters, force /
+    layered / radial layouts, Go Into / Back / Home, hide and pin nodes, presets (Settings ▸ Visualiser,
+    preset files `beamFormat` 1), export image, Generate View (one undo step; Archi loads the result with
+    the same bounds, probe `tests/probe-generated-view.ajs`). Core `visualiser.rs` (graph + deterministic
+    layouts, drawn as a `Diagram` outside the model), UI `web/src/visualiser.ts`. After the user froze
+    the browser with a big whole-model graph: grid-based layouts on a work budget and a size limit
+    (default 1,000 elements / 3,000 relationships) with Draw Anyway / Change Limits / Reset Visualiser.
+
+## Order of work
+
+"Next up" in `docs/BACKLOG.md` (roadmap in the review, §7). The earlier order (Analysis area 27 + 23 +
+28, then the Property Workbench 14b, then collaboration P0 and history) is kept inside the roadmap:
+P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 ## Waiting for the user
 
-- Feedback on the clickable **Property Workbench prototype**:
-  https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ (property matrix with column statistics and
-  transformations, specializations with property schemas, insights; every change previewed).
-- Merge the branch into `main` and push? Make the repo public?
+The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session,
+Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
+table export defaults, public repo.
 
 ## Working agreements (also in CLAUDE.md)
 
@@ -69,11 +208,14 @@ prototype. 4. Collaboration **P0** (commands as data), then history (24). Other 
 
 ## Tooling lessons from this session
 
-- No Python on this machine; use Node for scripts.
+- Python 3.14 is installed (since 2026-10-14, per-user via winget, with pip and the `py`
+  launcher). Shells opened before the install still resolve `python` to the Microsoft Store
+  stub; open a new terminal. Node still works for scripts.
 - Editing files with `node -e` / heredoc template strings mangles `\x..`, `\\` and `` $` ``
   (JS replace patterns). For code with escapes or backticks, use the Edit tool.
 - Files are checked out with CRLF; Archi fixtures must stay byte-identical, so fixture folders
   are `-text`/`binary` in `.gitattributes`. "LF will be replaced by CRLF" warnings are harmless.
+- Python's text mode on Windows writes CRLF: edit files with `io.open(p, encoding='utf8', newline='')`.
 - Playwright needs `npm run build` first (it serves `web/dist`); the test window is 1400×1100.
 - Archi quirks that look like bugs but are Archi's own nondeterminism (compare as sets): merge
   connection order, ZIP image order, "first instance" of a concept in a view.
@@ -82,8 +224,10 @@ prototype. 4. Collaboration **P0** (commands as data), then history (24). Other 
 
 | What | Where |
 |---|---|
-| Backlog with status and proof per item | `docs/BACKLOG.md` |
-| Decisions | `docs/DECISIONS.md` |
+| Backlog: rules, epics, next up, index of all stories | `docs/BACKLOG.md`, epics in `docs/backlog/` |
+| Quality requirements (performance, security, backup, …) | `docs/requirements/non-functional.md` |
+| Architecture review, target architecture, technology research | `docs/architecture/` |
+| Decisions (decided and proposed) | `docs/DECISIONS.md` |
 | Collaboration concept (decided parameters §8, history §9) | `docs/collaboration-concept.md` |
 | How Archi works (formats, rules, rendering, importer, CSV, OEF, viewpoints) | `knowledge/archi-internals/` |
 | jArchi API and how Beam implements it | `knowledge/jarchi-in-beam.md`, `knowledge/api-cheatsheet.md` |

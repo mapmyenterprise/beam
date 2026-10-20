@@ -45,7 +45,8 @@ All paths are relative to `sources/archi/com.archimatetool.model/` unless they s
   `Relationship → Relationship`, `Junction → Relationship`.
 - Relationship-to-relationship as stored in the file: from any element to `Relationship` the value is
   usually `o` (association to a relationship). `Grouping`, `Location` and `Plateau → Relationship`
-  allow `cgo`. `Relationship → <element>` is mostly `o`.
+  allow `cgo`. `Relationship → <element>` is exactly `o` for all 60 element types and `""` for `Junction` and
+  `Relationship` (checked in the file and against `createRelationship`, see §3 "Relationship as source").
 - All letters in the shipped file are lowercase. The loader reads the case: lowercase means
   "derived" and uppercase means "direct"
   (`relations.relationships().put(rel, Character.isLowerCase(key))`), so every entry currently
@@ -102,6 +103,18 @@ connection drag may *start* at a source
 `getValidRelationships(src, tgt)` filters `getRelationsClasses()` (a fixed order of 11 types) with the
 concept-level check. The Magic Connector menu uses it.
 
+### Relationship as source, oracle-verified (Archi 5.10.0, jArchi 1.12.0, 2026-10-15)
+`tests/build-fixture-conn-from-conn.ajs` → `tests/fixtures/expected/conn-from-conn.txt`, lines
+`OUT|rule|<source rel type>|<new type>|<target type>|ok|refused`: source relationships of type association, access
+and serving × all 11 new types × 61 element types (incl. junction) and one relationship of each of the three types =
+2112 `createRelationship` calls. Result, identical for all three source types:
+- **ok (180):** association to each of the 60 non-junction element types.
+- **refused:** every other type (composition … specialization) to anything; association to a Junction; association to
+  a relationship (relationship → relationship, "Invalid relationship of type association-relationship").
+- `OUT|rule-own-endpoint`: association from a relationship to its own source or target element is refused
+  (`hasDirectRelationship`, rule 1 above), 6/6.
+The source relationship's type does not matter (the matrix folds every relationship onto `Relationship`).
+
 ### Additional diagram-level rules (editor, not model)
 `ArchimateDiagramConnectionPolicy.isValidConnection` (l.323):
 - A plain `DiagramModelConnection` is allowed only when at least one end is a Note, Group or
@@ -109,6 +122,13 @@ concept-level check. The Magic Connector menu uses it.
 - An ArchiMate connection needs two `IDiagramModelArchimateComponent` ends. It is **not allowed
   connection→connection**, even where the matrix might permit relationship-to-relationship.
   Element→connection (for example an association to a relationship) is allowed if the matrix says so.
+  Verified by calling the package-private statics `isValidConnectionSource && isValidConnection` by reflection
+  (`OUT|gui` lines in `tests/fixtures/expected/conn-from-conn.txt`): connection→Requirement and Requirement→connection
+  only association; connection→connection refused for all 11 types; plain connection note↔relationship connection ok,
+  relationship connection→relationship connection or element refused. A plain connection can never be an end in the
+  editor (its `DiagramConnectionEditPart` is no `NodeEditPart`), and jArchi's `createConnection` refuses it too.
+- **Loading checks nothing:** a file with an association relationship → relationship (built on the EMF objects) loads
+  and draws (diagram-model.md §5.1a).
 - Viewpoints (`model/viewpoints.xml`, `viewpoints/Viewpoint.isAllowedConcept`) restrict which
   **elements** a view should contain (palette and ghosting). They do **not** restrict relationships.
 
@@ -194,3 +214,5 @@ Oracle tests (`crates/archimate-core/tests/rules_oracle.rs`):
   `tests/build-fixture-junctions.ajs`: 16 concept-level verdicts from `createRelationship`, all identical.
   Notable verdicts: Grouping `serving` into a junction is allowed (the indirect check passes, so the
   exemption doesn't matter); `X -composition-> J` on a serving junction is rejected (mixed types).
+- Not yet a Rust test: `tests/fixtures/expected/conn-from-conn.txt` (2112 `OUT|rule` + 6 `OUT|rule-own-endpoint`
+  verdicts with a relationship as source, from `tests/build-fixture-conn-from-conn.ajs`, §3).

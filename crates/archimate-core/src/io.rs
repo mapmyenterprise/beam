@@ -26,11 +26,7 @@ fn local_type(node: &Node) -> String {
 
 /// Read the shared fields; `known_attrs` / `known_children` are handled by the caller.
 fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Common {
-    let mut c = Common {
-        id: node.attr("id").unwrap_or_default().to_string(),
-        name: node.attr("name").map(str::to_string),
-        ..Default::default()
-    };
+    let mut c = Common { id: node.attr("id").unwrap_or_default().to_string(), name: node.attr("name").map(str::to_string), ..Default::default() };
     for (k, v) in &node.attrs {
         if !matches!(k.as_str(), "id" | "name" | "xsi:type") && !known_attrs.contains(&k.as_str()) {
             c.extra_attrs.push((k.clone(), v.clone()));
@@ -39,10 +35,7 @@ fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Co
     for child in &node.children {
         match child.name.as_str() {
             "documentation" => c.documentation = Some(child.text.clone()),
-            "property" => c.properties.push(Property {
-                key: child.attr("key").map(str::to_string),
-                value: child.attr("value").map(str::to_string),
-            }),
+            "property" => c.properties.push(Property { key: child.attr("key").map(str::to_string), value: child.attr("value").map(str::to_string) }),
             n if known_children.contains(&n) => {}
             _ => c.extra_children.push(child.clone()),
         }
@@ -51,11 +44,7 @@ fn read_common(node: &Node, known_attrs: &[&str], known_children: &[&str]) -> Co
 }
 
 fn read_folder(node: &Node) -> Folder {
-    let mut folder = Folder {
-        common: read_common(node, &["type"], &["folder", "element"]),
-        kind: node.attr("type").map(str::to_string),
-        ..Default::default()
-    };
+    let mut folder = Folder { common: read_common(node, &["type"], &["folder", "element"]), kind: node.attr("type").map(str::to_string), ..Default::default() };
     for child in &node.children {
         match child.name.as_str() {
             "folder" => folder.folders.push(read_folder(child)),
@@ -70,27 +59,24 @@ fn read_item(node: &Node) -> Item {
     let xsi = node.attr("xsi:type").unwrap_or("");
     let kind = local_type(node);
     if !xsi.starts_with("archimate:") {
-        return Item::Other(node.clone());
+        return Item::Other(Box::new(node.clone()));
     }
     if kind == "ArchimateDiagramModel" {
-        let mut d = Diagram {
-            common: read_common(node, &["viewpoint"], &["child"]),
-            viewpoint: node.attr("viewpoint").map(str::to_string),
-            ..Default::default()
-        };
+        let mut d =
+            Diagram { common: read_common(node, &["viewpoint"], &["child"]), viewpoint: node.attr("viewpoint").map(str::to_string), ..Default::default() };
         d.children = node.children.iter().filter(|c| c.name == "child").map(read_object).collect();
-        Item::Diagram(d)
+        Item::Diagram(Box::new(d))
     } else if kind == "SketchModel" {
-        Item::Other(node.clone())
+        Item::Other(Box::new(node.clone()))
     } else if kind.ends_with("Relationship") {
-        Item::Relationship(Relationship {
+        Item::Relationship(Box::new(Relationship {
             common: read_common(node, &["source", "target"], &[]),
             source: node.attr("source").unwrap_or_default().to_string(),
             target: node.attr("target").unwrap_or_default().to_string(),
             kind,
-        })
+        }))
     } else {
-        Item::Element(Element { common: read_common(node, &[], &[]), kind })
+        Item::Element(Box::new(Element { common: read_common(node, &[], &[]), kind }))
     }
 }
 
@@ -113,7 +99,7 @@ fn read_object(node: &Node) -> DiagramObject {
                 })
             }
             "child" => o.children.push(read_object(child)),
-            "sourceConnection" => o.source_connections.push(read_connection(child)),
+            "sourceConnection" => read_connections(child, &mut o.source_connections),
             _ => {}
         }
     }
@@ -125,9 +111,20 @@ fn id_list(value: Option<&str>) -> Vec<String> {
     value.map(|v| v.split_whitespace().map(str::to_string).collect()).unwrap_or_default()
 }
 
+/// A connection and the connections that start on it. Archi nests those (`<sourceConnection>` inside
+/// `<sourceConnection>`, any depth); Beam keeps them flat in the owning figure's list, each right
+/// after its source connection (document order), with `source` = that connection's id.
+/// `write_object` nests them again.
+fn read_connections(node: &Node, out: &mut Vec<Connection>) {
+    out.push(read_connection(node));
+    for child in node.children.iter().filter(|c| c.name == "sourceConnection") {
+        read_connections(child, out);
+    }
+}
+
 fn read_connection(node: &Node) -> Connection {
     Connection {
-        common: read_common(node, &["source", "target", "archimateRelationship", "targetConnections"], &["bendpoint"]),
+        common: read_common(node, &["source", "target", "archimateRelationship", "targetConnections"], &["bendpoint", "sourceConnection"]),
         kind: local_type(node),
         target_connections: id_list(node.attr("targetConnections")),
         source: node.attr("source").unwrap_or_default().to_string(),
@@ -199,9 +196,7 @@ fn write_common_children(node: &mut Node, c: &Common) {
         node.children.push(d);
     }
     for p in &c.properties {
-        node.children.push(
-            Node::new("property").with_attr("key", p.key.as_deref()).with_attr("value", p.value.as_deref()),
-        );
+        node.children.push(Node::new("property").with_attr("key", p.key.as_deref()).with_attr("value", p.value.as_deref()));
     }
     node.children.extend(rest.into_iter().cloned());
 }
@@ -259,7 +254,7 @@ fn write_item(item: &Item) -> Node {
             n.children.extend(other);
             n
         }
-        Item::Other(node) => node.clone(),
+        Item::Other(node) => (**node).clone(),
     }
 }
 
@@ -320,7 +315,9 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     // Archi writes bounds first, then connections, then content/docs/properties, then children.
     let (features, rest): (Vec<_>, Vec<_>) = o.common.extra_children.iter().partition(|c| c.name == "feature");
     n.children.extend(features.into_iter().cloned());
-    n.children.extend(o.source_connections.iter().map(|c| write_connection(c, targets)));
+    // Connections that start on a connection of this list are written inside it.
+    let nested = |c: &&Connection| o.source_connections.iter().any(|s| s.common.id == c.source);
+    n.children.extend(o.source_connections.iter().filter(|c| !nested(c)).map(|c| write_connection(c, &o.source_connections, targets, 0)));
     let mut tail = Node::new("");
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
@@ -329,7 +326,7 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     n
 }
 
-fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> Node {
+fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<String, Vec<String>>, depth: usize) -> Node {
     // A plain line (DiagramModelConnection) is the declared type of sourceConnections: no xsi:type.
     let mut n = if c.kind.is_empty() { Node::new("sourceConnection") } else { typed("sourceConnection", &c.kind) };
     write_common_attrs(&mut n, &c.common);
@@ -342,6 +339,11 @@ fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> N
         n.set_attr("archimateRelationship", r.clone());
     }
     write_common_children(&mut n, &c.common);
+    // Connections starting on this one, before the bendpoints (Archi's feature order), in list order.
+    // The depth limit only guards against a malformed file whose sources form a cycle.
+    if depth < 64 {
+        n.children.extend(list.iter().filter(|x| x.source == c.common.id && x.common.id != c.common.id).map(|x| write_connection(x, list, targets, depth + 1)));
+    }
     for b in &c.bendpoints {
         let mut bn = Node::new("bendpoint");
         for (k, v) in [("startX", b.start_x), ("startY", b.start_y), ("endX", b.end_x), ("endY", b.end_y)] {

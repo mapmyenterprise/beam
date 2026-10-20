@@ -2,6 +2,8 @@
 //!
 //! Reference implementation is Archi (`sources/archi`, see `knowledge/archi-internals/`).
 
+pub mod analysis;
+pub mod anchors;
 pub mod archive;
 pub mod arm;
 pub mod catalog;
@@ -9,13 +11,22 @@ pub mod csv;
 pub mod csv_import;
 pub mod edit;
 pub mod importer;
+pub mod index;
+pub mod labels;
+pub mod markdown;
 pub mod model;
 pub mod oef;
 pub mod query;
 pub mod rules;
 pub mod script;
+pub mod snap;
+pub mod tables;
+pub mod template;
+pub mod validator;
 pub mod view;
 pub mod viewpoints;
+pub mod visualiser;
+pub mod xlsx;
 pub mod xml;
 
 mod io;

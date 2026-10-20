@@ -1,0 +1,323 @@
+/*
+ * Release check probe (docs/RELEASES.md, release checklist step 3): read-only inspection of a model
+ * saved by Beam's release build, printed so that it can be compared with the Archi-written fixture
+ * the model came from (run the probe on both and diff the output).
+ * Run WITH --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/probe-release-check.ajs -Model <file>.archimate -TimeoutSec 180
+ * Pairs for 0.2.0 (models written by web/tools/release-models.mjs):
+ *   tests/models/release-all-types.archimate  vs  tests/fixtures/notation.archimate
+ *   tests/models/release-images.archimate     vs  tests/fixtures/expected/specializations.archimate
+ *
+ * Prints:
+ *  - SUMMARY: model name/id/version/file format, load diagnostics (EMF resource errors/warnings,
+ *    Archi's ModelChecker), elements and relationships by type, views, figures and connections by
+ *    type, specializations (concept type, image path, image loadable, usage), the image store,
+ *    figures that show an image, the "Release check goal" Goal, relationships that
+ *    $.model.isAllowedRelationship rejects.
+ *  - DETAIL| lines: one per folder, concept, view, figure and connection in document order, so two
+ *    runs can be diffed line by line.
+ * Headless-safe: no selection, no dialogs. Saves nothing, changes nothing.
+ * Engine: GraalJS (jArchi 1.12.0); ES5 style, so it also parses on Nashorn.
+ */
+console.log("=== probe-release-check ===");
+
+var hasModel = false;
+try { hasModel = !!model; } catch (e) { hasModel = false; }   // GUI: `model` throws when nothing is selected
+if (!hasModel) {
+  console.error("No model loaded (start with --loadModel). Stop.");
+  exit();
+}
+
+// ------------------------------------------------------------------------------------------ helpers
+var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
+var getEObjectMethod = EObjectProxy.class.getDeclaredMethod("getEObject");   // protected, see patterns.md
+getEObjectMethod.setAccessible(true);
+function eobj(proxy) { return getEObjectMethod.invoke(proxy); }
+
+var IArchiveManager = Java.type("com.archimatetool.editor.model.IArchiveManager");
+var ModelChecker = Java.type("com.archimatetool.editor.model.ModelChecker");
+var IIdentifier = Java.type("com.archimatetool.model.IIdentifier");
+var IFolder = Java.type("com.archimatetool.model.IFolder");
+var IDiagramModelConnection = Java.type("com.archimatetool.model.IDiagramModelConnection");
+var IDiagramModelArchimateObject = Java.type("com.archimatetool.model.IDiagramModelArchimateObject");
+var IDiagramModelImageProvider = Java.type("com.archimatetool.model.IDiagramModelImageProvider");
+var IProperties = Java.type("com.archimatetool.model.IProperties");
+var IProfiles = Java.type("com.archimatetool.model.IProfiles");
+var IFeatures = Java.type("com.archimatetool.model.IFeatures");
+
+function isA(javaType, o) { return o !== null && o !== undefined && javaType.class.isInstance(o); }
+
+// One field of a DETAIL line: escape \, CR, LF and | so every line stays one line.
+function esc(v) {
+  if (v === null || v === undefined) return "";
+  return String(v).replace(/\\/g, "\\\\").replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\|/g, "\\|");
+}
+// Getter that may not exist or may throw for some object kinds.
+function safe(fn) {
+  try { var v = fn(); return (v === undefined) ? "" : v; } catch (e) { return "ERR(" + e + ")"; }
+}
+function jlist(list) {
+  var out = [];
+  if (list) { for (var i = 0; i < list.size(); i++) out.push(list.get(i)); }
+  return out;
+}
+function tally(items, keyFn) {
+  var t = {};
+  items.forEach(function (o) { var k = String(keyFn(o)); t[k] = (t[k] || 0) + 1; });
+  return t;
+}
+function printTally(title, count, t) {
+  console.log(title + ": " + count);
+  Object.keys(t).sort().forEach(function (k) { console.log("    " + k + ": " + t[k]); });
+}
+function idOf(eo) { return isA(IIdentifier, eo) ? String(eo.getId()) : ""; }
+function folderPath(eo) {
+  var parts = [], p = eo.eContainer();
+  while (p !== null && isA(IFolder, p)) { parts.unshift(String(p.getName())); p = p.eContainer(); }
+  return parts.join("/");
+}
+function propsOf(eo) {
+  if (!isA(IProperties, eo)) return "";
+  return jlist(eo.getProperties()).map(function (p) { return esc(p.getKey()) + "=" + esc(p.getValue()); }).join(";");
+}
+function featuresOf(eo) {
+  if (!isA(IFeatures, eo)) return "";
+  return jlist(eo.getFeatures()).map(function (f) { return esc(f.getName()) + "=" + esc(f.getValue()); }).join(";");
+}
+function profilesOf(eo) {
+  if (!isA(IProfiles, eo)) return "";
+  return jlist(eo.getProfiles()).map(function (p) { return esc(p.getName()); }).join(";");
+}
+function imageInfo(am, path) {
+  if (path === null || path === undefined || String(path) === "") return "none";
+  var loaded = am ? am.getLoadedImagePaths().contains(path) : false;
+  var dims = "";
+  try {
+    var data = am ? am.createImageData(path) : null;
+    dims = data ? (" " + data.width + "x" + data.height) : "";
+  } catch (e) { dims = " decode error " + e; }
+  return String(path) + (loaded && dims && dims.indexOf("error") < 0 ? " (loaded" + dims + ")" : " (NOT LOADED" + dims + ")");
+}
+
+// ------------------------------------------------------------------------------------------ model
+var modelEO = eobj(model);
+var am = modelEO.getAdapter(IArchiveManager.class);
+
+function fileFormat(path) {
+  if (!path) return "unknown (no file)";
+  var ins = new (Java.type("java.io.FileInputStream"))(path);
+  try {
+    var b0 = ins.read(), b1 = ins.read();
+    return (b0 === 0x50 && b1 === 0x4B) ? "ZIP archive" : "plain XML";
+  } finally { ins.close(); }
+}
+
+console.log("");
+console.log("--- SUMMARY ---");
+console.log("Model name     : " + model.name);
+console.log("Model id       : " + model.id);
+console.log("Model version  : " + modelEO.getVersion());
+console.log("File           : " + model.path);
+console.log("File format    : " + fileFormat(model.path));
+console.log("Purpose length : " + String(model.purpose || "").length);
+console.log("Model props    : " + propsOf(modelEO));
+
+// Load diagnostics: headless loading never shows Archi's compatibility dialogs, it only records
+// problems on the EMF resource. ModelChecker is the integrity check Archi runs before every save.
+var res = modelEO.eResource();
+var resErrors = res ? jlist(res.getErrors()) : [];
+var resWarnings = res ? jlist(res.getWarnings()) : [];
+console.log("EMF load errors: " + resErrors.length + ", warnings: " + resWarnings.length);
+resErrors.forEach(function (d) { console.log("    error: " + d.getMessage()); });
+resWarnings.forEach(function (d) { console.log("    warning: " + d.getMessage()); });
+var checker = new ModelChecker(modelEO);
+var checkOk = checker.checkAll();
+console.log("ModelChecker   : " + (checkOk ? "OK" : "FAILED"));
+if (!checkOk) jlist(checker.getErrorMessages()).forEach(function (m) { console.log("    " + m); });
+
+// ------------------------------------------------------------------------------------------ concepts
+var elements = [], relationships = [], views = [], folders = [];
+model.find("element").each(function (o) { elements.push(o); });          // model.find: concepts only, no figures
+model.find("relationship").each(function (o) { relationships.push(o); });
+model.find("view").each(function (o) { views.push(o); });
+model.find("folder").each(function (o) { folders.push(o); });
+
+console.log("");
+printTally("Elements", elements.length, tally(elements, function (e) { return e.type; }));
+printTally("Relationships", relationships.length, tally(relationships, function (r) { return r.type; }));
+printTally("Views", views.length, tally(views, function (v) { return v.type; }));
+console.log("Folders: " + folders.length);
+
+// ------------------------------------------------------------------------------------------ figures
+var figures = [], connections = [], perView = [];
+views.forEach(function (v) {
+  var nObj = 0, nConn = 0;
+  $(v).find().each(function (o) {                       // all descendants: nested figures and connections
+    if (isA(IDiagramModelConnection, eobj(o))) { connections.push({ view: v, o: o }); nConn++; }
+    else { figures.push({ view: v, o: o }); nObj++; }
+  });
+  perView.push("    " + v.name + " (" + v.type + "): " + nObj + " figures, " + nConn + " connections");
+});
+console.log("");
+console.log("Per view:");
+perView.forEach(function (l) { console.log(l); });
+printTally("Diagram objects (all views)", figures.length, tally(figures, function (f) { return f.o.type; }));
+printTally("Connections (all views)", connections.length, tally(connections, function (c) { return c.o.type; }));
+
+// ------------------------------------------------------------------------------------------ specializations
+console.log("");
+var usage = {};
+elements.concat(relationships).forEach(function (c) {
+  jlist(eobj(c).getProfiles()).forEach(function (p) { var id = String(p.getId()); usage[id] = (usage[id] || 0) + 1; });
+});
+// ProfileProxy has no id; match the EMF profile by name and camel-case concept type to count usage.
+function camelType(kebab) {
+  return String(kebab).split("-").map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join("");
+}
+var specs = jlist(model.specializations);              // ArchimateModelProxy.getSpecializations() (1.12.0)
+console.log("Specializations: " + specs.length);
+specs.forEach(function (p) {
+  var img = p.image;                                    // Map {path, width, height} or null
+  var imgText;
+  if (img === null || img === undefined) imgText = "image none";
+  else {
+    var w = img.get("width"), h = img.get("height");
+    imgText = "image " + img.get("path") + ((w !== null && w !== undefined)
+      ? " -> loaded " + w + "x" + h : " -> NOT LOADED (no image data)");
+  }
+  var pid = "";
+  jlist(modelEO.getProfiles()).forEach(function (q) {
+    if (String(q.getName()) === String(p.name) && String(q.getConceptType()) === camelType(p.type)) pid = String(q.getId());
+  });
+  console.log("    " + p.name + " | " + p.type + " | " + imgText + " | used by " + (usage[pid] || 0) + " concept(s)");
+});
+
+// ------------------------------------------------------------------------------------------ image store
+console.log("");
+if (!am) {
+  console.log("Image store: no ArchiveManager");
+} else {
+  var loadedPaths = jlist(new (Java.type("java.util.ArrayList"))(am.getLoadedImagePaths())).map(String).sort();
+  var referenced = jlist(new (Java.type("java.util.ArrayList"))(am.getImagePaths())).map(String).sort();
+  // ArchiveManager.saveModel: ZIP only if useArchiveFormat() (= no .git folder beside the file) AND hasImages().
+  console.log("Image store: " + loadedPaths.length + " loaded, " + referenced.length + " referenced, Archi would save as "
+    + (!am.useArchiveFormat() ? "folder format" : (am.hasImages() ? "ZIP" : "plain XML")));
+  loadedPaths.forEach(function (p) {
+    var bytes = am.getBytesFromEntry(p);
+    console.log("    loaded " + imageInfo(am, p) + " " + (bytes ? bytes.length : 0) + " bytes"
+      + (referenced.indexOf(p) < 0 ? " UNREFERENCED" : ""));
+  });
+  referenced.forEach(function (p) {
+    if (loadedPaths.indexOf(p) < 0) console.log("    referenced but MISSING: " + p);
+  });
+}
+
+// Figures that show an image, with Archi's rule (IconicDelegate.getImagePath): an ArchiMate figure
+// with imageSource PROFILE (0, default) shows its primary specialization's image, otherwise the
+// object's own image path (custom images, diagram-model-image objects).
+console.log("");
+var imageFigures = [];
+figures.forEach(function (f) {
+  var eo = eobj(f.o), path = null, source = "";
+  if (isA(IDiagramModelArchimateObject, eo) && eo.useProfileImage()) {
+    var prof = eo.getArchimateElement().getPrimaryProfile();
+    if (prof !== null && prof.getImagePath() !== null) { path = prof.getImagePath(); source = "specialization '" + prof.getName() + "'"; }
+  } else if (isA(IDiagramModelImageProvider, eo) && eo.getImagePath() !== null) {
+    path = eo.getImagePath(); source = "own image";
+  }
+  if (path !== null) {
+    imageFigures.push("    " + f.view.name + " | " + f.o.type + " '" + f.o.name + "' | " + source
+      + " | " + imageInfo(am, path) + " | imageSource=" + safe(function () { return f.o.imageSource; })
+      + " imagePosition=" + safe(function () { return f.o.imagePosition; }));
+  }
+});
+console.log("Figures showing an image: " + imageFigures.length);
+imageFigures.forEach(function (l) { console.log(l); });
+
+// ------------------------------------------------------------------------------------------ goal + rules
+console.log("");
+var goals = elements.filter(function (e) { return e.type === "goal" && e.name === "Release check goal"; });
+console.log("Goal 'Release check goal': " + (goals.length > 0 ? "FOUND" : "not found") + " (" + goals.length + ")");
+goals.forEach(function (g) {
+  console.log("    id=" + g.id + " folder=" + folderPath(eobj(g)) + " views=" + $(g).viewRefs().size()
+    + " relationships=" + $(g).rels().size() + " documentation='" + esc(g.documentation) + "' props=" + propsOf(eobj(g)));
+});
+
+var invalid = [];
+relationships.forEach(function (r) {
+  if (!$.model.isAllowedRelationship(r.type, r.source.type, r.target.type)) invalid.push(r);
+});
+console.log("Relationships with isAllowedRelationship == false: " + invalid.length);
+invalid.forEach(function (r) {
+  console.log("    " + r.type + " " + r.source.type + " '" + r.source.name + "' -> " + r.target.type + " '" + r.target.name + "' (" + r.id + ")");
+});
+
+// ------------------------------------------------------------------------------------------ details
+console.log("");
+console.log("--- DETAIL (document order) ---");
+folders.forEach(function (f) {
+  var eo = eobj(f);
+  console.log("DETAIL|folder|" + esc(f.id) + "|" + esc(eo.getType()) + "|" + esc(f.name) + "|path=" + esc(folderPath(eo))
+    + "|doc=" + esc(safe(function () { return eo.getDocumentation(); })) + "|props=" + propsOf(eo) + "|features=" + featuresOf(eo));
+});
+elements.concat(relationships).forEach(function (c) {
+  var eo = eobj(c);
+  var line = "DETAIL|concept|" + esc(c.id) + "|" + esc(c.type) + "|" + esc(c.name) + "|folder=" + esc(folderPath(eo))
+    + "|spec=" + profilesOf(eo) + "|doc=" + esc(c.documentation) + "|props=" + propsOf(eo) + "|features=" + featuresOf(eo);
+  if (c.source) {
+    line += "|src=" + esc(c.source.id) + "|tgt=" + esc(c.target.id)
+      + "|access=" + esc(safe(function () { return c.accessType; }))
+      + "|strength=" + esc(safe(function () { return c.influenceStrength; }))
+      + "|directed=" + esc(safe(function () { return c.associationDirected; }));
+  }
+  console.log(line);
+});
+views.forEach(function (v) {
+  var eo = eobj(v);
+  console.log("DETAIL|view|" + esc(v.id) + "|" + esc(v.type) + "|" + esc(v.name) + "|folder=" + esc(folderPath(eo))
+    + "|viewpoint=" + esc(safe(function () { return v.viewpoint ? v.viewpoint.id : ""; }))
+    + "|router=" + esc(safe(function () { return v.connectionRouter; }))
+    + "|doc=" + esc(v.documentation) + "|props=" + propsOf(eo) + "|features=" + featuresOf(eo));
+});
+figures.forEach(function (f) {
+  var o = f.o, eo = eobj(o), b = o.bounds;
+  console.log("DETAIL|figure|" + esc(f.view.id) + "|" + esc(o.id) + "|parent=" + esc(idOf(eo.eContainer()))
+    + "|" + esc(o.type) + "|concept=" + esc(safe(function () { return o.concept ? o.concept.id : ""; })) + "|name=" + esc(o.name)
+    + "|bounds=" + b.x + "," + b.y + "," + b.width + "," + b.height
+    + "|fill=" + esc(safe(function () { return o.fillColor; })) + "|alpha=" + esc(safe(function () { return o.opacity; }))
+    + "|outlineAlpha=" + esc(safe(function () { return o.outlineOpacity; }))
+    + "|line=" + esc(safe(function () { return o.lineColor; })) + "|lineWidth=" + esc(safe(function () { return o.lineWidth; }))
+    + "|deriveLine=" + esc(safe(function () { return o.deriveLineColor; })) + "|lineStyle=" + esc(safe(function () { return o.lineStyle; }))
+    + "|font=" + esc(safe(function () { return o.fontName; })) + "," + esc(safe(function () { return o.fontSize; }))
+    + "," + esc(safe(function () { return o.fontStyle; })) + "," + esc(safe(function () { return o.fontColor; }))
+    + "|textAlign=" + esc(safe(function () { return o.textAlignment; })) + "|textPos=" + esc(safe(function () { return o.textPosition; }))
+    + "|gradient=" + esc(safe(function () { return o.gradient; })) + "|figureType=" + esc(safe(function () { return o.figureType; }))
+    + "|iconColor=" + esc(safe(function () { return o.iconColor; })) + "|showIcon=" + esc(safe(function () { return o.showIcon; }))
+    + "|imageSource=" + esc(safe(function () { return o.imageSource; })) + "|imagePos=" + esc(safe(function () { return o.imagePosition; }))
+    + "|imagePath=" + esc(isA(IDiagramModelImageProvider, eo) ? eo.getImagePath() : "")
+    + "|label=" + esc(safe(function () { return o.labelExpression; }))
+    + "|text=" + esc(safe(function () { return o.text; })) + "|border=" + esc(safe(function () { return o.borderType; }))
+    + "|refView=" + esc(safe(function () { return o.refView ? o.refView.id : ""; }))
+    + "|doc=" + esc(safe(function () { return eo.getDocumentation ? eo.getDocumentation() : ""; }))
+    + "|props=" + propsOf(eo) + "|features=" + featuresOf(eo));
+});
+connections.forEach(function (c) {
+  var o = c.o, eo = eobj(o);
+  var bps = jlist(eo.getBendpoints()).map(function (bp) {
+    return bp.getStartX() + "," + bp.getStartY() + "," + bp.getEndX() + "," + bp.getEndY();
+  }).join(" ");
+  console.log("DETAIL|connection|" + esc(c.view.id) + "|" + esc(o.id) + "|" + esc(o.type)
+    + "|concept=" + esc(safe(function () { return o.concept ? o.concept.id : ""; })) + "|name=" + esc(o.name)
+    + "|src=" + esc(idOf(eo.getSource())) + "|tgt=" + esc(idOf(eo.getTarget()))
+    + "|line=" + esc(safe(function () { return o.lineColor; })) + "|lineWidth=" + esc(safe(function () { return o.lineWidth; }))
+    + "|font=" + esc(safe(function () { return o.fontName; })) + "," + esc(safe(function () { return o.fontSize; }))
+    + "," + esc(safe(function () { return o.fontStyle; })) + "," + esc(safe(function () { return o.fontColor; }))
+    + "|textPos=" + esc(safe(function () { return o.textPosition; })) + "|textAlign=" + esc(safe(function () { return o.textAlignment; }))
+    + "|labelVisible=" + esc(safe(function () { return o.labelVisible; })) + "|style=" + esc(safe(function () { return o.style; }))
+    + "|label=" + esc(safe(function () { return o.labelExpression; }))
+    + "|bendpoints=" + bps
+    + "|doc=" + esc(safe(function () { return eo.getDocumentation(); })) + "|props=" + propsOf(eo) + "|features=" + featuresOf(eo));
+});
+
+console.log("");
+console.log("=== done ===");

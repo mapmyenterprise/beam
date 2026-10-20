@@ -1,5 +1,7 @@
 // Popup menus (context menus, header drop-downs) with sections and fly-out submenus.
 
+import { t } from "./i18n";
+
 export interface MenuItem {
   label: string;
   action?: () => void;
@@ -7,6 +9,8 @@ export interface MenuItem {
   /** Keyboard shortcut shown on the right. */
   hint?: string;
   submenu?: MenuEntry[];
+  /** A toggle or choice: shows a check mark when true (`false` keeps the space). */
+  checked?: boolean;
 }
 /** `"-"` = separator; `{ heading }` = small section title. */
 export type MenuEntry = MenuItem | "-" | { heading: string };
@@ -48,9 +52,23 @@ function build(entries: MenuEntry[], level: number): HTMLElement {
     b.setAttribute("role", "menuitem");
     b.disabled = !!e.disabled;
     b.textContent = e.label;
+    if (e.checked !== undefined) {
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", String(e.checked));
+      const check = document.createElement("span");
+      check.className = "check";
+      check.textContent = e.checked ? "✓" : "";
+      b.prepend(check);
+    }
     if (e.hint || e.submenu) {
       const k = document.createElement("kbd");
-      k.textContent = e.submenu ? "▸" : e.hint!;
+      // Key names as the language shows them (Strg+Z in German): each part of the shortcut.
+      k.textContent = e.submenu
+        ? "▸"
+        : e
+            .hint!.split("+")
+            .map((part) => t(part))
+            .join("+");
       b.appendChild(k);
     }
     if (e.submenu) {

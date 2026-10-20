@@ -1,0 +1,10 @@
+# Prettier formats TypeScript only (backlog 78); CSS and HTML keep their compact hand-written layout.
+*.css
+*.html
+*.json
+*.md
+src/pkg
+src/generated
+dist
+test-results
+playwright-report

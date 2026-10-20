@@ -18,11 +18,7 @@ pub fn common<'a>(model: &'a Model, id: &str) -> Option<&'a Common> {
             if o.common.id == id {
                 return Some(&o.common);
             }
-            o.source_connections
-                .iter()
-                .find(|c| c.common.id == id)
-                .map(|c| &c.common)
-                .or_else(|| in_objects(&o.children, id))
+            o.source_connections.iter().find(|c| c.common.id == id).map(|c| &c.common).or_else(|| in_objects(&o.children, id))
         })
     }
     if model.common.id == id {
@@ -43,6 +39,7 @@ pub fn common<'a>(model: &'a Model, id: &str) -> Option<&'a Common> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Ref {
     pub id: String,
     pub name: String,
@@ -50,23 +47,27 @@ pub struct Ref {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Relation {
     pub id: String,
     pub kind: String,
     pub name: String,
     /// `out` = this concept is the source, `in` = the target.
+    #[cfg_attr(feature = "ts", ts(type = "\"in\" | \"out\""))]
     pub direction: &'static str,
     pub other: Ref,
 }
 
 /// Everything the inspector shows for one object.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Inspection {
     pub id: String,
     /// `model`, `folder`, `view`, a concept type (`BusinessActor`, `ServingRelationship`, …), or a
     /// diagram object/connection type (`Note`, `Group`, `DiagramModelConnection`, …).
     pub kind: String,
     /// `model`, `folder`, `element`, `relationship`, `view`, `diagram-object`.
+    #[cfg_attr(feature = "ts", ts(type = "\"model\" | \"folder\" | \"element\" | \"relationship\" | \"view\" | \"diagram-object\""))]
     pub category: &'static str,
     pub name: String,
     pub documentation: String,
@@ -84,6 +85,8 @@ pub struct Inspection {
     pub relations: Vec<Relation>,
     /// Concepts: views that show it ("Analysis" tab, `DiagramModelUtils.findReferencedDiagramsForArchimateConcept`).
     pub views: Vec<Ref>,
+    /// Views only: the viewpoint id as stored (`""` = none).
+    pub viewpoint: Option<String>,
 }
 
 fn concept_ref(model: &Model, id: &str) -> Ref {
@@ -123,6 +126,7 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         target: None,
         relations: Vec::new(),
         views: Vec::new(),
+        viewpoint: None,
     };
     let concept_extras = |mut i: Inspection| {
         i.relations = model
@@ -169,8 +173,10 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         i.target = Some(concept_ref(model, &r.target));
         return Some(i);
     }
-    if model.diagrams().any(|d| d.common.id == id) {
-        return Some(base("view".into(), "view"));
+    if let Some(d) = model.diagrams().find(|d| d.common.id == id) {
+        let mut i = base("view".into(), "view");
+        i.viewpoint = Some(d.viewpoint.clone().unwrap_or_default());
+        return Some(i);
     }
     // A diagram object or connection that is not an ArchiMate concept (note, group, plain line).
     let kind = crate::arm::find_object(model, id).map_or_else(|| "DiagramModelConnection".into(), |(_, o)| o.kind.clone());
@@ -232,13 +238,7 @@ pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
             if q.property_key.is_some() && props.is_empty() {
                 return None;
             }
-            let hit = |matched, detail: String| Hit {
-                id: c.id.clone(),
-                name: c.name.clone().unwrap_or_default(),
-                kind: kind.clone(),
-                matched,
-                detail,
-            };
+            let hit = |matched, detail: String| Hit { id: c.id.clone(), name: c.name.clone().unwrap_or_default(), kind: kind.clone(), matched, detail };
             if needle.is_empty() {
                 let detail = props.first().map(|p| prop_text(p)).filter(|_| q.property_key.is_some()).unwrap_or_default();
                 return Some(hit("", detail));
@@ -252,7 +252,9 @@ pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
                 }
             }
             if q.in_properties || q.property_key.is_some() {
-                if let Some(p) = props.iter().find(|p| contains(p.value.as_deref().unwrap_or("")) || (q.property_key.is_none() && contains(p.key.as_deref().unwrap_or("")))) {
+                if let Some(p) =
+                    props.iter().find(|p| contains(p.value.as_deref().unwrap_or("")) || (q.property_key.is_none() && contains(p.key.as_deref().unwrap_or(""))))
+                {
                     return Some(hit("property", prop_text(p)));
                 }
             }

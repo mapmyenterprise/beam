@@ -4,6 +4,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
 
+// These tests check exact positions after dragging, so snapping (on by default, as in Archi) is
+// switched off here; canvas.spec.ts covers snapping.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("beam.canvas", JSON.stringify({ snapToGrid: false, guides: false, spacing: false })));
+});
+
 async function loadSample(page: Page) {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");
@@ -113,7 +119,7 @@ test("drag to move and resize with the handle, each one undo step", async ({ pag
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Move (Ctrl+Z)");
 
   // The moved element is selected, so its resize handle is shown.
-  const handle = page.locator("svg .handle");
+  const handle = page.locator(`svg .handle[data-dir="se"]`);
   const h = await handle.boundingBox();
   await page.mouse.move(h!.x + 4, h!.y + 4);
   await page.mouse.down();
@@ -201,6 +207,7 @@ test("drag an element from the tree onto a view", async ({ page }) => {
 
 test("invalid relationships in a loaded file are listed and drawn red", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready."); // the file input listens only from then on
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Forged" id="m" version="5.0.0">
   <folder name="Business" id="f1" type="business">
@@ -238,7 +245,7 @@ test("save downloads the edited model and clears the unsaved marker", async ({ p
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   expect(download.suggestedFilename()).toBe("basic.archimate");
   const fs = await import("node:fs/promises");
-  const xml = await fs.readFile((await download.path())!, "utf8");
+  const xml = await fs.readFile(await download.path(), "utf8");
   expect(xml).toContain('xsi:type="archimate:Goal" name="Goal"');
   await expect(page).not.toHaveTitle(/^• /);
 });

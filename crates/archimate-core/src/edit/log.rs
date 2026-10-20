@@ -1,0 +1,295 @@
+//! Transaction log (backlog 47): every committed change in order, with author, time, the command
+//! and the ops it applied. History (24), sync (E8), versioning (E9) and audit build on it.
+//!
+//! - `seq` numbers the log from 1; the model's version is the `seq` of the last transaction.
+//! - Undo and redo are transactions too (`kind`), so the log alone replays the model's states.
+//! - A `do` transaction records the id generator's state it started from: executing its command
+//!   again on the same model with that state creates the same ids.
+//! - The core has no clock (WebAssembly has none): the editor's clock function gives the time,
+//!   `0` when none is set.
+//!
+//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions").
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+
+/// What a logged transaction did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub enum TxKind {
+    /// A command.
+    Do,
+    /// Undo of transaction `of`.
+    Undo,
+    /// Redo of transaction `of` (the undo it reverts).
+    Redo,
+    /// The model made equal to another one: an import, a merge, a script run (its ops are the
+    /// difference, backlog 49).
+    Replace,
+}
+
+/// One committed change. See the module documentation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LoggedTransaction {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    /// Unique id (`tx-…`), e.g. to recognise a transaction a server already has.
+    pub id: String,
+    /// Milliseconds since 1970 (`0` if the editor has no clock).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub time: i64,
+    pub author: String,
+    /// The undo label (`Rename`, `New Business Actor`, …).
+    pub label: String,
+    pub kind: TxKind,
+    /// The command (`do` transactions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Box<Command>>,
+    /// Undo and redo: the `seq` of the transaction they step back or forward.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
+    pub of: Option<u64>,
+    /// The id generator's state before the transaction (above 2^53: JavaScript reads it rounded).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub ids: u64,
+    /// The ops as applied, in order.
+    pub ops: Vec<Op>,
+    /// Their inverses, in the order they were produced: applied in reverse, they step back.
+    /// Shared with the undo stack.
+    pub inverse: Arc<Vec<Op>>,
+}
+
+/// What one logged transaction changed, for listeners that refresh only that (backlog 48, 54).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ChangeInfo {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    pub kind: TxKind,
+    pub label: String,
+    /// Ids the transaction inserted, removed or changed, and the containers it inserted into or
+    /// removed from (from its ops and their inverses), each once. The model's own id stands for
+    /// model-level fields (purpose, specializations, images).
+    pub touched: Vec<String>,
+}
+
+impl Op {
+    /// Ids this op inserts, removes or changes, with the container it inserts into.
+    fn touched(&self, model_id: &str, out: &mut Vec<String>) {
+        let mut add = |id: &str| out.push(id.to_string());
+        match self {
+            Op::InsertItem { folder, item, .. } => {
+                add(folder);
+                if let Some(id) = item.id() {
+                    add(id);
+                }
+            }
+            Op::InsertObject { parent, object, .. } => {
+                add(parent);
+                add(&object.common.id);
+            }
+            Op::MoveObject { id, parent, .. } => {
+                add(id);
+                add(parent);
+            }
+            Op::InsertConnection { owner, connection, .. } => {
+                add(owner);
+                add(&connection.common.id);
+                add(&connection.target);
+            }
+            Op::InsertFolder { parent, folder, .. } => {
+                add(parent);
+                add(&folder.common.id);
+            }
+            Op::MoveConnectionEnd { id, object, .. } => {
+                add(id);
+                add(object);
+            }
+            Op::SetEnds { id, source, target } => {
+                add(id);
+                add(source);
+                add(target);
+            }
+            Op::MoveItem { id, folder: parent, .. } | Op::MoveFolder { id, parent, .. } => {
+                add(id);
+                add(parent);
+            }
+            Op::RemoveItem { id }
+            | Op::RemoveObject { id }
+            | Op::RemoveConnection { id }
+            | Op::RemoveFolder { id }
+            | Op::SetBounds { id, .. }
+            | Op::SetName { id, .. }
+            | Op::SetDocumentation { id, .. }
+            | Op::SetProperties { id, .. }
+            | Op::SetViewpoint { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBendpoints { id, .. }
+            | Op::SetAttr { id, .. }
+            | Op::SetFeature { id, .. }
+            | Op::SetTargetConnections { id, .. }
+            | Op::SetAttrs { id, .. }
+            | Op::SetExtraChildren { id, .. } => add(id),
+            Op::SetPurpose { .. } | Op::InsertProfile { .. } | Op::RemoveProfile { .. } | Op::SetImage { .. } | Op::SetModelVersion { .. } => add(model_id),
+        }
+    }
+}
+
+impl LoggedTransaction {
+    pub fn change(&self, model_id: &str) -> ChangeInfo {
+        let mut touched = Vec::new();
+        for op in self.ops.iter().chain(self.inverse.iter()) {
+            op.touched(model_id, &mut touched);
+        }
+        let mut seen = std::collections::HashSet::new();
+        touched.retain(|id| seen.insert(id.clone()));
+        ChangeInfo { seq: self.seq, kind: self.kind, label: self.label.clone(), touched }
+    }
+}
+
+/// File format of an exported log.
+pub const LOG_FORMAT: u32 = 1;
+pub const LOG_KIND: &str = "beam-transaction-log";
+
+/// An exported log: the model it belongs to and its transactions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LogFile {
+    pub beam_format: u32,
+    pub kind: String,
+    /// Id of the model.
+    pub model: String,
+    pub transactions: Vec<LoggedTransaction>,
+}
+
+impl LogFile {
+    /// Read an exported log; refuses other files and newer formats.
+    pub fn from_json(json: &str) -> Result<LogFile, String> {
+        let file: LogFile = serde_json::from_str(json).map_err(|e| format!("not a Beam transaction log: {e}"))?;
+        if file.kind != LOG_KIND {
+            return Err(format!("not a Beam transaction log (kind '{}')", file.kind));
+        }
+        if file.beam_format > LOG_FORMAT {
+            return Err(format!("transaction log format {} is newer than this Beam ({LOG_FORMAT})", file.beam_format));
+        }
+        Ok(file)
+    }
+}
+
+/// The model after `log`, from the model the log started on: each transaction's ops in order.
+pub fn replay_ops(start: Model, log: &[LoggedTransaction]) -> Result<Model, EditError> {
+    let mut model = start;
+    let mut index = ModelIndex::build(&model);
+    for tx in log {
+        run(&mut model, &mut index, tx.ops.clone())?;
+    }
+    Ok(model)
+}
+
+impl IdGen {
+    /// The generator's state, to start another generator at the same point.
+    pub fn state(&self) -> u64 {
+        self.0
+    }
+
+    pub fn from_state(state: u64) -> Self {
+        IdGen(state)
+    }
+
+    fn next_tx_id(&mut self) -> String {
+        format!("tx-{:016x}{:016x}", self.next_u64(), self.next_u64())
+    }
+}
+
+impl Editor {
+    /// Every committed change since the editor was created, oldest first.
+    pub fn log(&self) -> &[LoggedTransaction] {
+        &self.log
+    }
+
+    /// The model's version: the `seq` of the last transaction, `0` before any change.
+    pub fn version(&self) -> u64 {
+        self.log.last().map_or(0, |t| t.seq)
+    }
+
+    /// What changed after `version`, oldest first.
+    pub fn changes_since(&self, version: u64) -> Vec<ChangeInfo> {
+        self.log.iter().filter(|t| t.seq > version).map(|t| t.change(&self.model.common.id)).collect()
+    }
+
+    /// Who the following changes are logged for (a local name until accounts exist).
+    pub fn set_author(&mut self, author: &str) {
+        self.author = author.to_string();
+    }
+
+    /// The clock for the log's times (milliseconds since 1970).
+    pub fn set_clock(&mut self, clock: fn() -> i64) {
+        self.clock = clock;
+    }
+
+    /// The log as a JSON file (`beamFormat` 1).
+    pub fn export_log(&self) -> String {
+        let file = LogFile { beam_format: LOG_FORMAT, kind: LOG_KIND.into(), model: self.model.common.id.clone(), transactions: self.log.clone() };
+        serde_json::to_string_pretty(&file).expect("log to JSON")
+    }
+
+    /// Run a log's transactions again on this editor (it must hold the model the log started
+    /// on): commands are executed with the id generator state they had, undo and redo step the
+    /// same way, replacements apply the same ops. The result has the same model and ids.
+    pub fn replay(&mut self, log: &[LoggedTransaction]) -> Result<(), EditError> {
+        for tx in log {
+            match tx.kind {
+                TxKind::Do => {
+                    let command = tx.command.clone().ok_or(EditError::Empty)?;
+                    self.ids = IdGen::from_state(tx.ids);
+                    self.execute(*command)?;
+                }
+                TxKind::Undo => {
+                    self.undo().ok_or(EditError::Empty)?;
+                }
+                TxKind::Redo => {
+                    self.redo().ok_or(EditError::Empty)?;
+                }
+                TxKind::Replace => {
+                    let ops = tx.ops.clone();
+                    self.commit(&tx.label, ops)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Record a committed transaction; returns its `seq`.
+    pub(super) fn record(&mut self, label: &str, kind: TxKind, of: Option<u64>, ops: Vec<Op>, inverse: Arc<Vec<Op>>) -> u64 {
+        let seq = self.version() + 1;
+        let (command, ids) = match (kind, self.pending.take()) {
+            (TxKind::Do, Some((command, ids))) => (Some(Box::new(command)), ids),
+            (_, _) => (None, self.ids.state()),
+        };
+        // A commit outside `execute` replaces the whole model (imports, merges, scripts).
+        let kind = if kind == TxKind::Do && command.is_none() { TxKind::Replace } else { kind };
+        let tx = LoggedTransaction {
+            seq,
+            id: self.tx_ids.next_tx_id(),
+            time: (self.clock)(),
+            author: self.author.clone(),
+            label: label.to_string(),
+            kind,
+            command,
+            of,
+            ids,
+            ops,
+            inverse,
+        };
+        self.log.push(tx);
+        seq
+    }
+}

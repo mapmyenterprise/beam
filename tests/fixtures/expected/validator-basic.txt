@@ -1,0 +1,10 @@
+OUT|Warnings|WarningType|Unused Element|'Order Record' is not used in a View|id-f6df34d8eadd475e94aabe265e3cfa4f
+OUT|explain|<p>The element, '<b>Order Record</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Unused Element|'Shop Rollout' is not used in a View|id-5160c21ad8a1407ca65846d0d2985d9c
+OUT|explain|<p>The element, '<b>Shop Rollout</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Unused Relation|'Realization relation' is not used in a View|id-316af66dfd9b43d28f8e5b28c2d44875
+OUT|explain|<p>The relation, '<b>Realization relation</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Warnings|WarningType|Unused Relation|'+' is not used in a View|id-2169291d69c44b14bd72a025562fbd73
+OUT|explain|<p>The relation, '<b>+</b>', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>
+OUT|Advice|AdviceType|Visual Nesting|'Shop App' is nested inside of 'App Server' but there is a non-nesting relationship between them or no relationship.|id-dce9333c0baf47ce841e5ce192753c4f
+OUT|explain|<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>

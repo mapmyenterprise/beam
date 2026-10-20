@@ -1,0 +1,161 @@
+OUT|label|id-fb222e5527954783a5dc754cd134bcd2|Folder|${type}: ${name}${if:${property:Owner}: (owner ${property:Owner})} in $parent{name} [$serving:source{name}]|Folder: Labelled Business (owner Team A) in Business []
+OUT|tree|id-14cd0311bfdf4933aad0aeb3c956f955|BusinessObject|${type}: ${name}${if:${property:Owner}: (owner ${property:Owner})} in $parent{name} [$serving:source{name}]|Business Object: Inner Object (owner Carol) in Inner []
+OUT|label|id-fecac4c1c66a43d4bbed8b15dc4f882a|Folder|${name} / ${documentation} / [$view{name}] / ${specialization} / [$view{properties}]|Own Expression / Own folder doc / [] /  / [$view{properties}]
+OUT|tree|id-c24a97aa43864ce99fc34b82dfe624c1|BusinessRole|${name} / ${documentation} / [$view{name}] / ${specialization} / [$view{properties}]|Own Role / Role doc / [] / Key Role / [$view{properties}]
+OUT|tree|id-b16369d56ab249929dfbe981f2480be3|BusinessActor|${type}: ${name}${if:${property:Owner}: (owner ${property:Owner})} in $parent{name} [$serving:source{name}]|Business Actor: Labelled Actor (owner Dana) in Labelled Business []
+OUT|tree|id-ad7a412b9ca245f88c3c0c81286afb03|BusinessEvent|${type}: ${name}${if:${property:Owner}: (owner ${property:Owner})} in $parent{name} [$serving:source{name}]|Business Event:  in Labelled Business []
+OUT|label|id-56d2bdafe73347f19726e4edc3a29476|Folder|${name} [${type}] ${strength}${accessType} [$source{name}] [$mfolder{name}]|Labelled Relations [Folder] ${strength}${accessType} [] [Relations]
+OUT|tree|id-11f2ff8e3db94a4dae9daa743abbd3fb|TriggeringRelationship|${name} [${type}] ${strength}${accessType} [$source{name}] [$mfolder{name}]|triggers [Triggering relation] ${strength}${accessType} [] [Labelled Relations]
+OUT|tree|id-409069d090e04bada2a6da4bd331d026|InfluenceRelationship|${name} [${type}] ${strength}${accessType} [$source{name}] [$mfolder{name}]|Pushes [Influence relation] +${accessType} [] [Labelled Relations]
+OUT|tree|id-68196a83840b48c3a39b4a5db1a74e93|AccessRelationship|${name} [${type}] ${strength}${accessType} [$source{name}] [$mfolder{name}]|reads [Access relation] ${strength}Read [] [Labelled Relations]
+OUT|label|id-79d676f3afae4c7b934f59ed88027f6f|Folder|${name} - ${viewpoint} - ${type} - ${documentation} - ${properties} - [$view{name}] [$vfolder{name}] [$mfolder{name}]|Labelled Views -  - Folder -  -  - [] [] [Views]
+OUT|tree|id-d1a3c16f2e6a42b082474c2a48d4cc83|ArchimateDiagramModel|${name} - ${viewpoint} - ${type} - ${documentation} - ${properties} - [$view{name}] [$vfolder{name}] [$mfolder{name}]|Second View - Application Cooperation - View - Second view doc - Status: Draft - [Second View] [Labelled Views] [Labelled Views]
+OUT|label|id-568c6d8fb71c484f9a9afc1e30c1683e|DiagramModelArchimateObject/ApplicationComponent|${viewpoint} / $vfolder{name} / $view{name}|Application Cooperation / Labelled Views / Second View
+OUT|label|id-847007597a5c4353ab3d9152acaaf6d2|DiagramModelArchimateObject/BusinessActor|${name}|Customer
+OUT|label|id-aa4cd921e0b24932a607d21f8819ca0b|DiagramModelArchimateObject/BusinessRole|${name}|
+OUT|label|id-48061af03c7e4f2c95f998242060aeec|DiagramModelArchimateObject/BusinessRole|${nvl:${name}:(unnamed)}|(unnamed)
+OUT|label|id-f2efb510b35546869ff79a1cd02809bd|DiagramModelArchimateObject/BusinessActor|${nvl:${name}:(unnamed)}|Customer
+OUT|label|id-73dfef7e0589400e81da4fe363efcf1f|DiagramModelArchimateObject/BusinessRole|${if:${name}:named:unnamed}|unnamed
+OUT|label|id-32f6c871c0e74efaa5f9d8b87123bd2e|DiagramModelArchimateObject/BusinessActor|${if:${name}:Name\\: ${name}}|Name: Customer
+OUT|label|id-82f366ed162c4544bfe62249a1cd3890|DiagramModelArchimateObject/BusinessRole|${if:${name}::no name}|no name
+OUT|label|id-2606990275f54545a77adebb2a10d14e|DiagramModelArchimateObject/BusinessActor|${if: :then:else}|else
+OUT|label|id-b0ad3875dde4410785ae934e27803d2b|DiagramModelArchimateObject/BusinessActor|[${if::then}]|[]
+OUT|label|id-63fbfba9fca54093a206ce1dacd9d6a1|DiagramModelArchimateObject/BusinessActor|${if:a:b:c:d}|${if:a:b:c:d}
+OUT|label|id-515b0b11ba664bf2a047f7e008bc74e5|DiagramModelArchimateObject/BusinessActor|${if:${property:Missing}:has:missing} ${if:${property:Owner}:has:missing}|missing has
+OUT|label|id-94de10df88ab418680a4f5e58eb4650a|DiagramModelArchimateObject/BusinessActor|${nvl:${property:Empty}:empty value}|empty value
+OUT|label|id-81d1d62562714f7cb37be42b60eb3016|DiagramModelArchimateObject/BusinessObject|${if:${name}:has name}| 3
+OUT|label|id-d09f58c0dcf04b57a7457ac49c0536a6|DiagramModelArchimateObject/BusinessObject|${nvl:${name}:no name}|${nvl:Ratio: 3:no name}
+OUT|label|id-646425b0948845b59c6c22d0dcddcb30|DiagramModelArchimateObject/BusinessObject|${property:Key:Colon}|colon key value
+OUT|label|id-b3248d2a477f4e7c95c6bebf809282dc|DiagramModelArchimateObject/BusinessObject|${name}|Name Business Object
+OUT|label|id-7f171193264b4080a7bec3ad738308f9|DiagramModelArchimateObject/BusinessActor| | 
+OUT|label|id-692879ee69e24fe3832c3727aa44ed48|DiagramModelArchimateObject/BusinessActor|${property:Missing}|
+OUT|label|id-120cddd491e149c982b0953d4ff06d6b|DiagramModelArchimateObject/BusinessActor|${type}|Business Actor
+OUT|label|id-0c1da1fcf5b54c229b345595a7120585|DiagramModelArchimateObject/BusinessActor|${specialization}|VIP
+OUT|label|id-6cfbb25718414d67ad38fb53c551d449|DiagramModelArchimateObject/BusinessRole|[${specialization}]|[]
+OUT|label|id-e04b1aa37f5f48238bcfc9c29f8d470f|DiagramModelArchimateObject/BusinessProcess|${type} / $model{type} / $view{type} / $mfolder{type} / $vfolder{type}|Business Process / ArchiMate Model / View / Folder / Folder
+OUT|label|id-fb82532fd00d49189ab6f40fe5d3b0e1|DiagramModelArchimateObject/BusinessActor|${documentation}|First line\nSecond line\n\nAfter a blank line
+OUT|label|id-904b7b9323cd4db38e86ec53a1e23a1f|DiagramModelArchimateObject/BusinessRole|[${doc}]|[]
+OUT|label|id-8a9118674b8a4592b9fd8fdb05f7be52|DiagramModelArchimateObject/BusinessObject|${documentation}|This is bold text
+OUT|label|id-a588e2a6af5645d89b2dd658e8d68ba6|DiagramModelArchimateObject/BusinessObject|${doc}|This is italic text
+OUT|label|id-82662f109c2f411f86aae689296b5618|DiagramModelArchimateObject/BusinessObject|${documentation}|This is under text
+OUT|label|id-426a4011054740648ec05be5e9a11b3e|DiagramModelArchimateObject/BusinessObject|${doc}|This is /strike/ text
+OUT|label|id-8bf744a563e347a9aace961cfa039de5|DiagramModelArchimateObject/BusinessObject|${documentation}|Use "code()" here
+OUT|label|id-d725af649a2c44bea2b66d4b52583a0a|DiagramModelArchimateObject/BusinessObject|${doc}|Heading One\n\nBody text
+OUT|label|id-5b07d0fabe424055b56badbd2c5e000d|DiagramModelArchimateObject/BusinessObject|${documentation}|Heading One\n\nHeading Two\n\nBody text
+OUT|label|id-d2ab7ca6d02b4780ab85cfd88798fbf7|DiagramModelArchimateObject/BusinessObject|${doc}|Title
+OUT|label|id-5e7bcdba4493441ca87eb2e6b2e223e2|DiagramModelArchimateObject/BusinessObject|${documentation}|See https://example.com here
+OUT|label|id-40f0297b5913488bac1812e8215c343e|DiagramModelArchimateObject/BusinessObject|${doc}|See https://example.com here
+OUT|label|id-42b5ac0dfb9e4cf299c1885b360ba45f|DiagramModelArchimateObject/BusinessObject|${documentation}|Visit https://example.org now
+OUT|label|id-bd2e58fedfc44dbab8c0285783239124|DiagramModelArchimateObject/BusinessObject|${doc}|Mail https://example.net
+OUT|label|id-46719336dcc840e6a9d5b454485c63cb|DiagramModelArchimateObject/BusinessObject|${documentation}|- one\n- two\n- three
+OUT|label|id-b24c003e7cc04060a179f708ac219020|DiagramModelArchimateObject/BusinessObject|${doc}|* alpha\n* beta
+OUT|label|id-9e0f01eb70ac4be0bb4696d0d91bc579|DiagramModelArchimateObject/BusinessObject|${documentation}|1. first\n2. second\n3. third
+OUT|label|id-b3f93334442e45e493da1441a7c04606|DiagramModelArchimateObject/BusinessObject|${doc}|3. three\n4. four
+OUT|label|id-67413e43ca464b84b4d7a948a483b71e|DiagramModelArchimateObject/BusinessObject|${documentation}|- outer\n  - inner\n- outer2
+OUT|label|id-bebf9fac2f134594b1c8a02a05d63489|DiagramModelArchimateObject/BusinessObject|${doc}|First paragraph\nstill first.\n\nSecond paragraph.
+OUT|label|id-1ef40db6ccc64e36a6dbfd2be0bf269a|DiagramModelArchimateObject/BusinessObject|${documentation}|Col A| Col B\na1| b1\na2| b2
+OUT|label|id-167ce8453d58489eb05ac2dc5d81f665|DiagramModelArchimateObject/BusinessObject|${doc}|«quoted text»\n\nafter
+OUT|label|id-62a6497534eb4e07a3ade319cd9dfa83|DiagramModelArchimateObject/BusinessObject|${documentation}|let x = 1;
+OUT|label|id-243a87bcb16143ae9a2a9e7a0914d409|DiagramModelArchimateObject/BusinessObject|${doc}|line one\nline two\nline three
+OUT|label|id-4eda2850f5aa492b9ef00b5e2914a3cf|DiagramModelArchimateObject/BusinessObject|${documentation}|above\n\n***\n\nbelow
+OUT|label|id-dc78b8a8b7c348d584d31c95a79ef394|DiagramModelArchimateObject/BusinessObject|${doc}|a bold b
+OUT|label|id-37066bf35c054f94addd24136508caa9|DiagramModelArchimateObject/BusinessObject|${documentation}|after
+OUT|label|id-173c8a91213f44b09e6c37a6c412ae48|DiagramModelArchimateObject/BusinessObject|${doc}|"alt text" (pic.png)
+OUT|label|id-da5ccb06f6974eaeb0525b9caf5ea70a|DiagramModelArchimateObject/BusinessObject|${documentation}|inserted text
+OUT|label|id-cfea4c8cf9214900aa9ee54465865f43|DiagramModelArchimateObject/BusinessObject|${doc}|*not italic* and snake_case_name
+OUT|label|id-baf5783108bd401fa1515a714cf07f34|DiagramModelArchimateObject/BusinessObject|${documentation}|Bold and italic with "code" and http://x.y
+OUT|label|id-10b813603ed44222a003f8b96112e6ec|DiagramModelArchimateObject/BusinessObject|${doc}|Windows line 1\nWindows line 2
+OUT|label|id-a9801196365140e48f95ca6739ea8a44|DiagramModelArchimateObject/BusinessObject|${documentation}|- a\n- b
+OUT|label|id-f69d9fce87504af8a75fe61f06bc6145|DiagramModelArchimateObject/BusinessObject|${doc}|padded
+OUT|label|id-943831c00ab74d748930aad84912a508|DiagramModelArchimateObject/BusinessObject|${documentation}|   
+OUT|label|id-f725ede4bfc44e8e8e39cb36ab9cbf59|DiagramModelArchimateObject/BusinessObject|${doc}|Doc of MD with-expression with bold
+OUT|label|id-c1bd11921c0346d28ac26931e9ccf465|DiagramModelArchimateObject/BusinessActor|${property:Owner}|Alice
+OUT|label|id-b8283c5b00224eb0ad83fc29aa54e0ee|DiagramModelArchimateObject/BusinessActor|${properties:, :Owner}|Alice, Bob
+OUT|label|id-0eee519d96cc425d9938dcd1dbf624eb|DiagramModelArchimateObject/BusinessActor|${properties:\\n:Owner}|Alice\nBob
+OUT|label|id-6761c9ab36684e5db5b7f7aba47bcee6|DiagramModelArchimateObject/BusinessActor|${properties}|Owner: Alice\nOwner: Bob\nEmpty: \nCost Center: CC 42\nEscaped: a\\nb : c \\ d
+OUT|label|id-7ee7a45279a849e9ab441ba78adef80b|DiagramModelArchimateObject/BusinessActor|${propertiesvalues}|Alice\nBob\n\nCC 42\na\\nb : c \\ d
+OUT|label|id-31fe86acadb34265aeb8acfd7b3f9e96|DiagramModelArchimateObject/BusinessActor|[${property:Empty}]|[]
+OUT|label|id-f10bc877184b42d0ad7932f6b9ddc08b|DiagramModelArchimateObject/BusinessActor|${property:Cost Center}|CC 42
+OUT|label|id-0f562e057271493187c64066cd00947b|DiagramModelArchimateObject/BusinessActor|${property:Escaped}|a\\nb : c \\ d
+OUT|label|id-9eb9b6bb485b4105bca5d85ad3507cc7|DiagramModelArchimateObject/BusinessRole|[${properties}]|[]
+OUT|label|id-9b23cb75ec5b4ffe9a3cef0776bea1c0|DiagramModelArchimateObject/BusinessRole|[${propertiesvalues}]|[]
+OUT|label|id-f8dcd64817ac45d5a3a79aff0616d4c5|DiagramModelArchimateObject/BusinessActor|[${properties:;:Nope}]|[]
+OUT|label|id-75f1e589b333460889dcec3eb777438a|DiagramModelArchimateObject/BusinessObject|${property:Before} ${property:NullValue}|set 
+OUT|label|id-86d143f572a84f46a153a4e647d409f4|DiagramModelArchimateObject/BusinessObject|${properties}|Before: set\nNullValue: \nKey:Colon: colon key value
+OUT|label|id-0545e6f6d7b54a5185e290d6c469ac91|DiagramModelArchimateObject/BusinessObject|${property:tmpl}|Recursion Host (Business Object)
+OUT|label|id-c36853e5034546888fa25d2a5ee37da7|DiagramModelArchimateObject/BusinessObject|${property:self}|${property:self}
+OUT|label|id-a708337bc36f459ab1a0757df3540203|DiagramModelArchimateObject/BusinessObject|${property:grow}|*** Recursion Error in Label Expression ***
+OUT|label|id-fe37a5f80b644e1f8f7a6ac6fe2dcc61|DiagramModelArchimateObject/BusinessObject|${property:ping}|${property:ping}
+OUT|label|id-ba626940fe01435091ad601603ec318c|DiagramModelArchimateObject/BusinessObject|${property:a1}|end of chain 8
+OUT|label|id-f9b3a30e430946c398f9501779fb5a77|DiagramModelArchimateObject/BusinessObject|${property:b1}|*** Recursion Error in Label Expression ***
+OUT|label|id-c698f19eb22d467baa3340da1fe76a42|DiagramModelArchimateObject/BusinessObject|$model{property:Banner}|Model says Recursion Host
+OUT|label|id-40cdfedd2b544a618a328a593751322b|DiagramModelArchimateObject/BusinessActor|\\${name}|\\Customer
+OUT|label|id-d8f0e3b8ef5b4e069289c5eb0acd3252|DiagramModelArchimateObject/BusinessActor|a\\:b c\\\\d e\\x|a:b c\\d e\\x
+OUT|label|id-164af4727687474aaa5234817917fda2|DiagramModelArchimateObject/BusinessActor|line1\\nline2|line1\nline2
+OUT|label|id-54a4ab2679f94985a80972261d60f651|DiagramModelArchimateObject/BusinessActor|a\\\\nb|a\\\nb
+OUT|label|id-69b005ec77184e06b75a43a12985a8b0|DiagramModelArchimateObject/BusinessActor|${name}\nreal LF|Customer\nreal LF
+OUT|label|id-61a0c2097d744ff8a171eeae513566a9|DiagramModelArchimateObject/BusinessActor|${foo} $foo{name} ${Name} ${NAME} $model{foo}|${foo} $foo{name} ${Name} ${NAME} $model{foo}
+OUT|label|id-29219e4448f54675a11d36ad59ccd9df|DiagramModelArchimateObject/BusinessActor|$source{name}[$target{name}] $view{viewpoint} $source{content} ${content}|[] $view{viewpoint} $source{content} 
+OUT|label|id-3e2e203950214cca8304f4866d2e1aaa|DiagramModelArchimateObject/BusinessActor|${strength} ${accessType}|${strength} ${accessType}
+OUT|label|id-5a4235a5ace442b5bc6ce15401edfbc1|DiagramModelArchimateObject/BusinessActor|${wordwrap:10:The quick brown fox jumps over the lazy dog}|The quick \nbrown fox \njumps over\nthe lazy \ndog
+OUT|label|id-f65dda9edc0e4aa58af4c323aa92fdb6|DiagramModelArchimateObject/BusinessActor|${wordwrap:5:${name} is a Supercalifragilistic word}|Customer \nis a \nSupercalifragilistic \nword
+OUT|label|id-01e29118a95c4decb3800b76f39dc6c6|DiagramModelArchimateObject/BusinessActor|${wordwrap:0:a b}|a \nb
+OUT|label|id-a166a08c3ae146439109375b398e1f40|DiagramModelArchimateObject/BusinessActor|${wordwrap:8:first line\\nsecond line here}|first \nline\nsecond \nline \nhere
+OUT|label|id-cdcb6fdb860c4482affe9732a849cf4d|DiagramModelArchimateObject/BusinessActor|${wordwrap:12:${documentation}}|First line\nSecond line\n\nAfter a \nblank line
+OUT|label|id-42e8f0b8eeb540b59ecde555defd29fa|DiagramModelArchimateObject/BusinessActor|$model{name}|Fixture Labels
+OUT|label|id-0302819ade884e10ae692d276ca28d66|DiagramModelArchimateObject/BusinessActor|$model{documentation}|The purpose of the\nfixture model.
+OUT|label|id-14f6cdf136134b71a14363b2daa2d244|DiagramModelArchimateObject/BusinessActor|$model{doc} / $model{property:Version}|The purpose of the\nfixture model. / 1.0
+OUT|label|id-4fd4404027934e08bc3234b304d49ed2|DiagramModelArchimateObject/BusinessActor|$model{properties}|Version: 1.0\nBanner: Model says Customer
+OUT|label|id-27d9cff828d248ef980f177de4768906|DiagramModelArchimateObject/BusinessActor|$view{name} / $view{documentation}|Labels View / View documentation
+OUT|label|id-24a5ca80af244cd489c524d328f53d60|DiagramModelArchimateObject/BusinessActor|$view{properties}|Audience: Architects
+OUT|label|id-cf290aa317074f56a62f290d5f2a2a31|DiagramModelArchimateObject/BusinessActor|$vfolder{name} / $mfolder{name}|Views / Business
+OUT|label|id-91a5b642a8c74d808712d9d4d6d2a7d7|DiagramModelArchimateObject/BusinessObject|$mfolder{name} / $mfolder{documentation}|Inner / 
+OUT|label|id-1849df3559c247b9b9004c95411f6356|DiagramModelArchimateObject/BusinessActor|$mfolder{name} / $mfolder{documentation} / $mfolder{property:Owner} / $mfolder{properties}|Labelled Business / Folder documentation / Team A / Owner: Team A
+OUT|label|id-abba0bfe99df462eba444f3f4a8633db|DiagramModelArchimateObject/BusinessActor|$parent{name} / $parent{type}|Labels View / View
+OUT|label|id-6f0a1f66dbe046258130728a22ecf543|DiagramModelArchimateObject/BusinessActor|${viewpoint}|Layered
+OUT|label|id-9ba6e343078e434eb030545d9222b45e|DiagramModelArchimateConnection/InfluenceRelationship|${name} ${strength}|Pushes +
+OUT|label|id-ed65a76a4f074301ab7aec9e3736dacb|DiagramModelArchimateConnection/InfluenceRelationship|[${strength}]|[]
+OUT|label|id-c465e077ac474bf0aafbeb679cb7b41f|DiagramModelArchimateConnection/AccessRelationship|${name}: ${accessType}|writes: Write
+OUT|label|id-5fc4a9de76904996b662e2e60fe012d2|DiagramModelArchimateConnection/AccessRelationship|${name}: ${accessType}|reads: Read
+OUT|label|id-343854ba10064408ba93a393a5d4d32f|DiagramModelArchimateConnection/AccessRelationship|${name}: ${accessType}|accesses: Access
+OUT|label|id-35e4a586304a4a7eb2322e3828393cd0|DiagramModelArchimateConnection/AccessRelationship|${name}: ${accessType}|reads and writes: Read/Write
+OUT|label|id-bf783c646b4e4de79603655ad9a0a781|DiagramModelArchimateConnection/TriggeringRelationship|$source{name} -> $target{name}|Order Received -> Handle Order
+OUT|label|id-94aa1f31a01540d699a8a8c312932e2a|DiagramModelArchimateConnection/TriggeringRelationship|${strength} ${type}|${strength} Triggering relation
+OUT|label|id-d6877bfec9304a06929d3a70943a13ba|DiagramModelArchimateConnection/ServingRelationship|$source{type} serves $target{type}|Application Service serves Business Process
+OUT|label|id-627456b7299e44558ddeb908a711ee49|DiagramModelArchimateConnection/AssignmentRelationship|${type} / $source{specialization} / ${documentation}|Assignment relation / VIP / Assignment doc
+OUT|label|id-ea1a18d9b54d41b8b422960ed8dd3092|DiagramModelArchimateConnection/AssignmentRelationship|${properties} / $view{name} / ${viewpoint} / $parent{name}|Since: 2020 / Labels View / Layered / Customer
+OUT|label|id-ff5d36a3ca004210bd682aaabf9bbdde|DiagramModelArchimateConnection/AssignmentRelationship|$mfolder{name} / $vfolder{name} / $model{name}|Relations / Views / Fixture Labels
+OUT|label|id-b93fa930c5c342c4bb0c188c545da69c|DiagramModelArchimateConnection/ServingRelationship|${name} (label hidden)|serves (label hidden)
+OUT|label|id-e01c473ab8804a0aa7a606d19a3a867d|DiagramModelArchimateObject/BusinessProcess|$triggering:source{name} / $triggering:source{documentation}|Order Received / Event doc
+OUT|label|id-029be5f384f84917a9317525bd438acd|DiagramModelArchimateObject/ApplicationService|$serving:target{name}|Handle Order
+OUT|label|id-a3d0d3fed0824a65917467501a9ebaef|DiagramModelArchimateObject/BusinessActor|$assignment:target{name} / $serving:source{name} / $flow:target{name}|Buyer / Hidden API / 
+OUT|label|id-d0fcc70927b34f6b828db4768fbb575c|DiagramModelArchimateObject/Goal|$influence:source{name} $influence:source{type}|Driver Driver
+OUT|label|id-ed40ee42a6a54e3bbc486358c0f8b8aa|DiagramModelArchimateObject/BusinessActor|$serving:source{name} / $assignment:target{name}|Hidden API / Buyer
+OUT|label|id-8208d68d3780466183dd4f77db8a45fa|DiagramModelArchimateObject/BusinessProcess|$access:target{name}|Order W
+OUT|label|id-f08b0ce00ad7492e8db6f232426101b1|DiagramModelArchimateConnection/AssociationRelationship|$target{name} / $target{type} / $source{name}|plays / Assignment relation / Shop App
+OUT|label|id-8efad92c8612467790e82cee6f757eeb|DiagramModelArchimateObject/ApplicationComponent|$association:target{name} / $association:target{type}|plays / Assignment relation
+OUT|label|id-388c6ad081904296bfcd962a79183155|DiagramModelArchimateObject/BusinessActor|$connection:source{content}|Note content\nline 2
+OUT|label|id-0d1b28d09a334925945f20b4f612d45d|DiagramModelArchimateObject/BusinessRole|$connection:target{content}|Note content\nline 2
+OUT|label|id-b134812b94c94a1d9abbf6ed4531dd12|DiagramModelArchimateObject/BusinessActor|[$connection:source{name}]|[]
+OUT|label|id-d440c15b3f9a40fa92b6273cd9cddedf|DiagramModelConnection|[${name}]|[]
+OUT|label|id-31bce63306cb4714888d642f386be17a|DiagramModelConnection|$source{content} / $connection:source{content} / [$source{type}] / $target{name}|$source{content} /  / [Note] / Customer
+OUT|label|id-98c825b6a7d742aa8d5fb4952fc3c04f|DiagramModelConnection|[$parent{name}]|[]
+OUT|label|id-a275d2fab76941d4bfe3549f06ed3507|DiagramModelConnection|[${documentation}] [${properties}] [${type}]|[] [] [Connection]
+OUT|label|id-c525ad44c5374733a9e8adf2ded51f1c|DiagramModelNote|${content}|Note text\nsecond line
+OUT|label|id-22124554ba37467a98359387027ee105|DiagramModelNote|${content}|Content says Note and : here
+OUT|label|id-60ff947e7005487b81c7509f39e3384d|DiagramModelNote|[${name}]|[]
+OUT|label|id-18f30baec1214328a933762d231335ab|DiagramModelNote|${properties} / ${property:Topic}|Topic: Labels\nTopic: Again / Labels
+OUT|label|id-2945124161af40b2a4adaec8ac881b7d|DiagramModelNote|[${documentation}] [${type}] [$mfolder{name}] $view{name} $vfolder{name} $parent{name}|[] [Note] [] Labels View Views Labels View
+OUT|label|id-d3cb6d485d5a40eebaad0e8ccc216216|DiagramModelNote|${viewpoint} / $model{name}|Layered / Fixture Labels
+OUT|label|id-2ac0e6ad1d2f422dbd7efef640eed111|DiagramModelGroup|${name}: ${documentation}|Team Group: Group doc\n\nsecond paragraph
+OUT|label|id-ae17a7fd3e0f4526ba924f30a3cf2820|DiagramModelGroup|${properties} / [${content}] / ${type}|Lead: Eve\nSize: 3 / [] / Group
+OUT|label|id-c76a9c5530d74ca0bfb3bb6d0e3295ce|DiagramModelArchimateObject/ApplicationComponent|$parent{name} / $parent{type}|Platform / Node
+OUT|label|id-66fc63f618ad4649ad3afce0e928c772|DiagramModelArchimateObject/Node|$parent{name} / $parent{type}|Labels View / View
+OUT|label|id-3aeba7d6c8694c94940ada4005d10862|DiagramModelArchimateObject/BusinessRole|$parent{name} / $parent{type} / $parent{documentation}|Nest Group / Group / Nest group doc
+OUT|label|id-b6fa5d78e03749c9935247f489fa7b2e|DiagramModelArchimateObject/BusinessRole|$parent{properties} / $parent{property:Lead}|Lead: Frank / Frank
+OUT|label|id-6b6138d76d9e44f49ea0685d23473a78|DiagramModelArchimateObject/ApplicationComponent|$parent{name} / $view{name}|Platform / Labels View
+OUT|label|id-b7e3d48dfd1c452897f615f3b725e13d|DiagramModelArchimateObject/Node|$parent{name} / $parent{type}|Outer Group / Group
+OUT|label|id-614cf14057bb4609858790c17f8d49da|DiagramModelReference|${name} / ${type}|Second View / View
+OUT|label|id-abc8d0e978d74d858c3f8059f33672af|DiagramModelReference|${documentation} / ${properties}|Second view doc / Status: Draft
+OUT|label|id-2ff5c8b112c7412ea015aea1f3a87eec|DiagramModelReference|$mfolder{name} / $vfolder{name} / ${viewpoint} / $parent{name}|Labelled Views / Views / Layered / Labels View
+OUT|label|id-3be6092a1cfc4ebbaa69cafa30be701e|DiagramModelArchimateObject/ApplicationComponent|[${viewpoint}] / $vfolder{name}|[None] / Views

@@ -1,0 +1,122 @@
+// Browser benchmark (backlog 80; budgets in docs/requirements/non-functional.md).
+//
+// Opens the large model that bench/wasm.mjs wrote (bench/out/large.archimate) in the real UI and
+// times what a user waits for: opening it (PERF-3), selecting a figure, an edit (rename in the
+// inspector) and a drag frame (PERF-4). Interaction times come from the browser's own
+// measurements: the Event Timing API (input event to the next paint after its handlers, events of
+// 16 ms or more) and the Long Animation Frames API (frames of 50 ms or more, which also catches
+// work an event schedules for later, such as the inspector's commit on blur). "< 16" means no
+// event or frame reached the threshold.
+//
+// A budget whose requirement is met is enforced; one still open (PERF-4, story 54) is reported,
+// not failed. Run: `npm run bench` (WASM benchmark, build, then this file).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FILE = path.join(HERE, "out/large.archimate");
+const factor = Number(process.env.BEAM_BUDGET_FACTOR ?? 1);
+
+interface Check {
+  id: string;
+  what: string;
+  ms: number | null;
+  budget: number;
+  /** Enforced (the requirement is met) or only reported (still open). */
+  enforced: boolean;
+}
+
+/** Longest event (input to paint) or long frame during `action`; `null` if none reached the thresholds. */
+async function slowestEvent(page: Page, action: () => Promise<void>): Promise<number | null> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __events: number[]; __observer?: PerformanceObserver };
+    w.__events = [];
+    w.__observer?.disconnect();
+    w.__observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) w.__events.push(e.duration);
+    });
+    w.__observer.observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
+    w.__observer.observe({ type: "long-animation-frame" });
+  });
+  await action();
+  await page.waitForTimeout(500);
+  const events = await page.evaluate(() => (window as unknown as { __events: number[] }).__events);
+  return events.length ? Math.max(...events) : null;
+}
+
+test("the large model in the browser", async ({ page }) => {
+  test.setTimeout(15 * 60_000);
+  expect(fs.existsSync(FILE), "run `node bench/wasm.mjs` first").toBe(true);
+  const elements = /(\d+) elements/;
+  const checks: Check[] = [];
+
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  const t0 = Date.now();
+  await page.setInputFiles("#file", FILE);
+  await expect(page.locator("#status")).toContainText(elements, { timeout: 10 * 60_000 });
+  await expect(page.locator("#canvas svg g.node").first()).toBeVisible({ timeout: 10 * 60_000 });
+  checks.push({ id: "PERF-3", what: "open the large model (file to tree and first view)", ms: Date.now() - t0, budget: 3000, enforced: false });
+
+  const figure = page.locator("#canvas svg g.node").nth(3);
+  checks.push({ id: "PERF-4", what: "select a figure", ms: await slowestEvent(page, () => figure.click()), budget: 50, enforced: false });
+
+  const name = page.locator('#inspector [data-field="name"]');
+  checks.push({
+    id: "PERF-4",
+    what: "edit: rename in the inspector",
+    ms: await slowestEvent(page, async () => {
+      await name.fill("Renamed in the benchmark");
+      await name.press("Enter");
+      await expect(page.locator("#undo")).toHaveAttribute("title", /Rename/, { timeout: 300_000 });
+    }),
+    budget: 100,
+    enforced: false,
+  });
+
+  const box = (await figure.boundingBox())!;
+  checks.push({
+    id: "PERF-4",
+    what: "drag a figure (slowest frame)",
+    ms: await slowestEvent(page, async () => {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + box.width / 2 + i * 5, box.y + box.height / 2 + i * 3);
+    }),
+    budget: 16,
+    enforced: false,
+  });
+  checks.push({
+    id: "PERF-4",
+    what: "edit: drop the dragged figure",
+    ms: await slowestEvent(page, async () => {
+      await page.mouse.up();
+      await expect(page.locator("#undo")).toHaveAttribute("title", /Move/, { timeout: 300_000 });
+    }),
+    budget: 100,
+    enforced: false,
+  });
+
+  const lines = checks.map((c) => {
+    const limit = c.budget * factor;
+    const value = c.ms === null ? "< 16 ms" : `${Math.round(c.ms)} ms`;
+    const within = c.ms === null || c.ms < limit;
+    return {
+      ...c,
+      within,
+      line: `${c.id.padEnd(7)} ${c.what.padEnd(52)} ${value.padStart(9)}  (budget ${limit} ms)${within ? "" : c.enforced ? "  ✗" : "  ✗ open"}`,
+    };
+  });
+  console.log("Browser benchmark:\n" + lines.map((l) => l.line).join("\n"));
+  fs.writeFileSync(
+    path.join(HERE, "out/browser.json"),
+    JSON.stringify(
+      { factor, checks: lines.map((l) => ({ id: l.id, what: l.what, ms: l.ms, budget: l.budget, enforced: l.enforced, within: l.within })) },
+      null,
+      2,
+    ),
+  );
+  for (const l of lines) if (l.enforced) expect(l.within, l.line).toBe(true);
+});
