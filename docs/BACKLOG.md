@@ -42,7 +42,7 @@ label or milestone, the fields below as labels).
 | [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | **new**; open |
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
-| [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning done; CI open |
+| [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
 
 ## Next up
 
@@ -58,8 +58,8 @@ accepted 2026-10-16).
 7. ~~**49** Model diff and patch~~ (done 2026-10-16)
 8. ~~**51** Typed WASM boundary, panic hook~~ (done 2026-10-16)
 
-Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then phase B: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
-56, 28.
+~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+56, 28. Story 54 (large models in the browser) could come first instead: the user's call.
 
 ## Waiting for the user
 
@@ -69,8 +69,9 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
   **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
 - Confirm the table export defaults of 2026-10-15 (ZIP by default, "ANSI" = Windows-1252, a partial
   export without the model row) and the Visualiser size limit (1,000 elements / 3,000 relationships).
-- Merge the branch into `main` (with the 0.2.0 release), make the repository public. (R1–R3 decided
-  and `v0.1.0` tagged 2026-10-19; the branch is pushed.)
+- Phase B: start with 52 autosave, or with 54 (large models in the browser) first.
+- Make the repository public (story 30). (The branch is merged into `main` and 0.2.0 is released,
+  2026-10-20.)
 
 ## All stories
 
@@ -173,4 +174,4 @@ Release **0.2.0** at the end of phase A (story 92, `docs/RELEASES.md`). Then pha
 | 89 | Webhooks | E10 | F | P3 | [ ] |
 | 90 | Archi parity: the remaining editor actions | E1 | F | P2 | [ ] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
-| 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [~] |
+| 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |

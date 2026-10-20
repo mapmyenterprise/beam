@@ -52,7 +52,7 @@ change, measured performance, safe dependencies, clear releases, English documen
   5 ms; the others 3.1–3.7 ms), because p99 over 100 samples is one slow sample (a GC pause), so use
   more samples or p95.
 
-### 92 · Releases: process, notes and a release workflow · NF · P1 · [~]
+### 92 · Releases: process, notes and a release workflow · NF · P1 · [x]
 - **Why:** the user asked to plan releases and release notes (2026-10-16); 0.1.0 is in the changelog
   but was never tagged, and 0.2.0 collects a lot of work.
 - **Done (2026-10-16):** `docs/RELEASES.md` (what a release is, the plan 0.1.0 → 1.0.0 by roadmap
@@ -66,7 +66,9 @@ change, measured performance, safe dependencies, clear releases, English documen
   version exist, are final (`# Beam X.Y.Z`) and link absolutely. The web app builds with relative asset
   URLs (`base: "./"`), so the ZIP runs from any folder. `web/tools/release-models.mjs` and
   `tests/probe-release-check.ajs` make the Archi check (checklist step 3) repeatable.
-- **Open:** cut 0.2.0 with the checklist.
+- **Done (2026-10-20):** 0.2.0 cut with the checklist: PR #1 merged into `main` (`acaf8a4`), tag
+  `v0.2.0`, release run 39399092829 published the GitHub Release with `beam-web-0.2.0.zip`; the
+  downloaded ZIP checked (checksum, contents, opens from a subfolder).
 
 ### 81 · Dependency and supply-chain hygiene · NF · P2 · [ ]
 - `cargo-deny` (licences compatible with MIT, advisories, duplicate versions, sources),
