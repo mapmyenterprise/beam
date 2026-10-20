@@ -1551,3 +1551,13 @@
   the `createSpecialization` try/catch rule stays, but existence can now be checked with `findSpecialization`.
 - **Linked to:** api-cheatsheet ✔ (corrected the same day, "createSpecialization ist NICHT idempotent")
 - **Tags:** #images #archive #zip #specializations #api #knowledge-fix
+
+### 2026-10-20 — Checking the release ZIP: Git Bash's `tar` cannot read ZIP files
+- **Context:** checklist step 7 of `docs/RELEASES.md`, the downloaded `beam-web-0.2.0.zip` (story 92)
+- **Symptom:** `tar -x -f beam-web-0.2.0.zip` in Git Bash: `This does not look like a tar archive`; the ZIP itself
+  was fine (`sha256sum -c` OK).
+- **Cause:** Git Bash ships GNU tar, which reads tar archives only. Windows' own `C:\Windows\System32\tar.exe` is
+  bsdtar (libarchive) and reads and writes ZIP (`-a -c -f x.zip` creates one).
+- **Fix / rule:** on this machine list or unpack a ZIP with `C:\Windows\System32\tar.exe -t|-x -f …` (PowerShell or the
+  full path in bash); the release workflow packs with `zip` on Linux and is not affected.
+- **Tags:** #tooling #windows #release

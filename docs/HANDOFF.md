@@ -1,13 +1,16 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-19. Start a new session by reading this file, then
+Last updated 2026-10-20. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
 
-- Work is on branch **`workbench-inspector-palette-search`**, ~42 commits ahead of `main`, **pushed**
-  to `origin` on 2026-10-19, **not merged** (the merge comes with the 0.2.0 release; GitHub repo
-  `smartRes1/beam` is private, going public is the user's call).
+- **`main`** holds everything: the old work branch `workbench-inspector-palette-search` was merged
+  with the 0.2.0 release (PR #1, merge commit `acaf8a4`, 2026-10-20). New work starts on a branch
+  from `main` and comes back by pull request. GitHub repo `smartRes1/beam` is private; going public
+  is the user's call (story 30).
+- **Released: Beam 0.2.0** (2026-10-20), tag `v0.2.0` on `acaf8a4`, GitHub Release with
+  `beam-web-0.2.0.zip` + `.sha256` published by `.github/workflows/release.yml`.
 - Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.
 - All checks green at the last commit (the commands are in CLAUDE.md): `cargo test` (32 suites, all
   oracle tests), clippy and rustfmt, `npm run typecheck / lint / format:check / test:unit / test:e2e`
@@ -100,6 +103,30 @@ asked to fix 44 and 45, then to turn the review into a web page:
 - Next: cut **0.2.0** with the checklist in `docs/RELEASES.md` (the release
   workflow of story 92 first, or by hand); then phase B (52 autosave first) or story 54 (large models
   in the browser), as the user prefers.
+- The user chose the release workflow first. Done the same day (story 92): `release.yml` (a `v*` tag
+  runs the full CI, then publishes the tested `web/dist` as `beam-web-X.Y.Z.zip`), relative asset
+  URLs (`base: "./"`), a notes check in `tests/version.rs`, the repeatable Archi check of the release
+  build (`web/tools/release-models.mjs`, `tests/probe-release-check.ajs`: Archi 5.10 opens both saved
+  models without errors and reads the same contents plus the added Goal), version 0.2.0, the
+  changelog section and the final notes.
+
+## Session 2026-10-20: Beam 0.2.0 released
+
+- The user tested the packed release build (unzipped, served by `python -m http.server` from a
+  subfolder), then said to merge: PR #1 merged into `main` (`acaf8a4`, same tree as the tested
+  `6f90538`), tag `v0.2.0` pushed, release run 39399092829 green (CI, then Publish), the GitHub
+  Release https://github.com/smartRes1/beam/releases/tag/v0.2.0 checked: notes as in
+  `docs/releases/0.2.0.md`, the downloaded ZIP matches its `.sha256`, holds one folder
+  `beam-web-0.2.0/` (index.html, assets, both licences) and, served from a subfolder, opens the sample
+  model in headless Chromium without errors and without requests outside the folder.
+- The changelog and the notes say 2026-10-19 (the day the version was cut); the release was
+  published 2026-10-20. Left as it is: the tagged files cannot change.
+- Windows tip: Git Bash's `tar` does not read ZIP files; `C:\Windows\System32\tar.exe` does.
+- Docs point to the next release: `docs/RELEASES.md` (0.3.0 next), `docs/BACKLOG.md` (Next up,
+  Waiting), story 92 done.
+- Next: **phase B, release 0.3.0**, starting with **52 autosave**, or story **54** (large models in
+  the browser) first, as the user prefers. Release notes for 0.3.0 start in `docs/releases/0.3.0.md`
+  with its first user-visible change. Open from phase A: branch protection for `main` (story 77).
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -194,7 +221,7 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session,
 Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
-table export defaults, public repo.
+table export defaults, public repo, where phase B starts (52 or 54).
 
 ## Working agreements (also in CLAUDE.md)
 
