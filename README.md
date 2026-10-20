@@ -1,26 +1,32 @@
 # Beam
 
+Better enterprise architecture modeling
+
+<p align="center">
+  <img src="docs/images/logo.png" alt="Beam logo" width="200"/>
+</p>
+
 A web-based **ArchiMate modeller**: a Rust core compiled to WebAssembly, with a Vite + TypeScript
 UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` format and uses
 [Archi](https://www.archimatetool.com/) as its reference implementation and test oracle.
 
-> Status: early (version 0.1.0, see `CHANGELOG.md` for everything it does). Opens `.archimate` files, shows the model tree, renders views (nesting,
-> bendpoints, layer colours, relationship notation) and saves them back without losing data.
-> Checks relationships against ArchiMate 3.2 rules exactly as Archi does (verified cell by cell
-> against real Archi) and lists invalid ones. Editing with undo/redo: create elements from a
-> palette, connect (only relationship types Archi allows are offered), move, resize, nest into or
-> out of containers (with Archi's nested-relationship dialog, ARM), rename, delete
-> from view or from model (same cascade as Archi, verified against real Archi).
-> Views use the ArchiMate notation as Archi draws it: all 60 element types in both figure types
-> and all relationship notations, compared side by side with renderings from real Archi.
-
+> Status: early, version 0.2.0 ([release notes](docs/releases/0.2.0.md); everything it does is in
+> [`CHANGELOG.md`](CHANGELOG.md)). Reads and writes Archi's files without losing data, edits models
+> and views with Archi's rules (checked against real Archi), draws the ArchiMate notation as Archi
+> does, runs jArchi scripts in the browser, and brings Archi's analysis tools: the Visualiser, the
+> Navigator and the Validator. English and German user interface.
+>
+> **Try it:** download `beam-web-X.Y.Z.zip` from the
+> [latest release](https://github.com/mapmyenterprise/beam/releases/latest), unzip it and serve the
+> folder from any static web server (for example `python -m http.server`); models stay in the browser.
 
 ## Versions
 
 Beam follows [Semantic Versioning](https://semver.org/) as `0.MINOR.PATCH` until 1.0. The Rust crates and the
 web app share one version; [`CHANGELOG.md`](CHANGELOG.md) describes each one. The app shows its version in the
 header and under "About Beam". Files Beam writes besides the `.archimate` file carry a format version
-(`docs/DECISIONS.md`).
+(`docs/DECISIONS.md`). Releases and how they are cut: [`docs/RELEASES.md`](docs/RELEASES.md).
+
 ## Layout
 
 | Path | What it is |

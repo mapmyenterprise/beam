@@ -58,7 +58,13 @@ dann pushen").
 |---|---|---|
 | The existing 0.1.0 (R1, 2026-10-19) | Tag `v0.1.0` on commit `543bbd6`, where the changelog's 0.1.0 starts | The changelog named a version that had no tag; 0.2.0 needs a base to compare with (the changelog's compare links point at it) |
 | Release rhythm (R2, 2026-10-19) | A MINOR release at the end of each roadmap phase (0.2.0 = phase A, 0.3.0 = B, 0.4.0 = C, 0.5.0 = D), PATCH releases for fixes in between; 1.0.0 when the user decides | Each phase ends with something usable (review §7); releases then mark real steps |
-| Where releases appear (R3, 2026-10-19) | GitHub Releases of `smartRes1/beam` with the built web app as a ZIP and the notes from `docs/releases/`; a hosted demo once the repository is public | One place with notes and download; the web app is static files that run anywhere |
+| Where releases appear (R3, 2026-10-19) | GitHub Releases of `smartRes1/beam` (since 2026-10-20 `mapmyenterprise/beam`, see below) with the built web app as a ZIP and the notes from `docs/releases/`; a hosted demo once the repository is public | One place with notes and download; the web app is static files that run anywhere |
+
+## 2026-10-20
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Home of the repository | Beam moved from the personal account `smartRes1` to the GitHub organisation **`mapmyenterprise`**: `mapmyenterprise/beam`, still private. Moved with GitHub's transfer, so history, tags, the 0.2.0 release, pull requests and the Actions history came along. The organisation's earlier placeholder repository `beam` (README with the logo, MIT licence naming mapMyEnterprise) was renamed to `beam-placeholder`; its logo and tagline are now in Beam's README | The user's decision. GitHub redirects the old URLs, but links in the repository name the new place. The licence holder stays Peter Steinbacher (the user's choice) |
 
 ## Proposed, waiting for the user
 

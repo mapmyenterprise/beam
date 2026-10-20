@@ -65,4 +65,4 @@ Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matte
 |---|---|---|
 | R1 | Tag the existing 0.1.0? | **Yes:** tag `v0.1.0` on commit `543bbd6` (where the changelog says 0.1.0 started), so 0.2.0 has a base to compare with |
 | R2 | Release rhythm | **A MINOR release at the end of each roadmap phase** (0.2.0 = phase A, 0.3.0 = B, …), PATCH releases for fixes in between |
-| R3 | Where releases appear | **GitHub Releases** of `smartRes1/beam` (private until the repository goes public, story 30), with the web app as a ZIP; a hosted demo once the repository is public |
+| R3 | Where releases appear | **GitHub Releases** of `mapmyenterprise/beam` (moved from `smartRes1/beam` on 2026-10-20; private until the repository goes public, story 30), with the web app as a ZIP; a hosted demo once the repository is public |
