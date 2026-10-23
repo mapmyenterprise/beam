@@ -38,8 +38,14 @@ jArchi is the **test oracle**.
 - The JS boundary passes plain objects (serde-wasm-bindgen, maps as objects). Keep the model on
   the Rust side. Types crossing it get `#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]`;
   `cargo test -p archimate-core --features ts` writes them to `web/src/generated/` (commit them; CI checks).
-- Toolchain on this machine: `stable-x86_64-pc-windows-gnu` (no Visual Studio), target
-  `wasm32-unknown-unknown`. wasm-pack is an npm devDependency of `web/` (`cargo install wasm-pack` fails on GNU: no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+- Toolchains: target `wasm32-unknown-unknown`; wasm-pack is an npm devDependency of `web/`, so it
+  is never installed through cargo.
+  - Windows: `stable-x86_64-pc-windows-gnu` (no Visual Studio; `cargo install wasm-pack` fails on GNU:
+    no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+  - Linux: rustup stable (`rustup-init -y --profile minimal -c clippy -c rustfmt -t wasm32-unknown-unknown`,
+    in `~/.cargo`; a fresh shell has it on PATH). A fresh checkout also needs `cd web && npm ci`
+    and `npx playwright install chromium`. TS typecheck, lint and unit tests need `npm run wasm` first
+    (`web/src/pkg` is generated, not committed).
 
 ## Commands
 ```sh
