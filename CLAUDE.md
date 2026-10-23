@@ -13,7 +13,7 @@ jArchi is the **test oracle**.
   relevant file **before** implementing a model, file-format, rendering or editing feature.
 - `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`, `sources/gef` (GEF Classic
   + Draw2d at tag R_3_29 = the bundles Archi 5.10 ships; zoom, snapping, anchors): read-only
-  shallow clones (gitignored, `tools/clone-sources.ps1`). Never edit them.
+  shallow clones (gitignored, `tools/clone-sources.ps1`, on Linux `tools/clone-sources.sh`). Never edit them.
 - When the source and the knowledge files disagree, the source wins: fix the knowledge file.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
 
@@ -73,6 +73,12 @@ cd web && npm run bench            # WASM + browser benchmark on the large model
 powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
   -Script "tests\<name>.ajs" [-Model "<file>.archimate"] -TimeoutSec 180
 ```
+```sh
+tools/run-jarchi.sh -s tests/<name>.ajs [-m <file>.archimate] -t 180   # Linux
+```
+- Linux setup (Archi, jArchi in `~/.archi/dropins`, the scripts folder): `knowledge/headless-cli.md`,
+  section "Linux". Archi on Linux saves `.archimate` with LF, the committed fixtures are CRLF: check
+  `git diff --stat` before committing a regenerated fixture (error-log 2026-10-23).
 - To add a fixture, write a `tests/build-fixture-*.ajs` that builds the case with the jArchi API and
   saves to `tests/fixtures/`, run it, commit the output, and add a Rust test that reads it.
 - To verify output, have Beam write a file, then load it in Archi with a probe script. Archi must
