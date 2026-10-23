@@ -127,8 +127,12 @@ test("two tabs never write the same copy; it opens elsewhere once its tab is clo
   await autosaved(page, 2);
   await page.close();
 
-  await twin.click("#recent-menu");
-  await expect(menuItem(twin, "basic.archimate — Fixture Basic")).toBeEnabled();
+  // The browser lets go of the closed tab's lock a moment later; the menu shows the state when it opens.
+  await expect(async () => {
+    await twin.keyboard.press("Escape");
+    await twin.click("#recent-menu");
+    await expect(menuItem(twin, "basic.archimate — Fixture Basic")).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await menuItem(twin, "basic.archimate — Fixture Basic").click();
   await expect(twin.locator("#status")).toHaveText("Restored basic.archimate");
   await expect(node(twin, "Purchaser")).toHaveCount(1);
