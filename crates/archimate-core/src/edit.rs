@@ -760,6 +760,9 @@ pub struct Editor {
     ids: IdGen,
     /// Every committed change in order (`edit/log.rs`, backlog 47).
     log: Vec<LoggedTransaction>,
+    /// The version the model had when this editor took it over (a restored working copy, 52):
+    /// the log continues after it.
+    base_version: u64,
     /// Who the changes are logged for: a local name until accounts exist (71).
     author: String,
     /// Time for the log, milliseconds since 1970.
@@ -785,6 +788,7 @@ impl Editor {
             save_point: Some(0),
             ids: IdGen::new(seed),
             log: Vec::new(),
+            base_version: 0,
             author: "local".into(),
             clock: no_clock,
             tx_ids: IdGen::new(seed.rotate_left(29) ^ 0x7478),

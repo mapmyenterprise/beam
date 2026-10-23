@@ -58,7 +58,7 @@ accepted 2026-10-16).
 7. ~~**49** Model diff and patch~~ (done 2026-10-16)
 8. ~~**51** Typed WASM boundary, panic hook~~ (done 2026-10-16)
 
-~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: 52 autosave, 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), 24 history, 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
 56, 28. Story 54 (large models in the browser) could come first instead: the user's call.
 
 ## Waiting for the user
@@ -69,7 +69,6 @@ accepted 2026-10-16).
   **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
 - Confirm the table export defaults of 2026-10-15 (ZIP by default, "ANSI" = Windows-1252, a partial
   export without the model row) and the Visualiser size limit (1,000 elements / 3,000 relationships).
-- Phase B: start with 52 autosave, or with 54 (large models in the browser) first.
 - Make the repository public (story 30). (The branch is merged into `main` and 0.2.0 is released,
   2026-10-20.)
 
@@ -134,7 +133,7 @@ accepted 2026-10-16).
 | 49 | Model diff and patch | E7 | NF | P1 | [x] |
 | 50 | Script results as commands | E7 | NF | P2 | [ ] |
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [x] |
-| 52 | Autosave and a local model library | E7 | F | P2 | [ ] |
+| 52 | Autosave and a local model library | E7 | F | P2 | [x] |
 | 53 | Several models open at once | E2 | F | P2 | [ ] |
 | 54 | Responsive at 50,000 objects | E7 | NF | P2 | [ ] |
 | 55 | Split `main.ts` into modules | E7 | NF | P2 | [ ] |

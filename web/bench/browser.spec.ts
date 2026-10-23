@@ -99,6 +99,17 @@ test("the large model in the browser", async ({ page }) => {
     enforced: false,
   });
 
+  // Autosave (backlog 52): the rename and the move (versions 1 and 2) are kept in the browser
+  // within REL-2's 5 s; a reload opens the model again from the working copy.
+  const kept = Date.now();
+  await expect(page.locator("#autosave")).toHaveAttribute("data-version", "2", { timeout: 300_000 });
+  checks.push({ id: "REL-2", what: "autosave: the last edit kept in the browser", ms: Date.now() - kept, budget: 5000, enforced: true });
+  const t1 = Date.now();
+  await page.reload();
+  await expect(page.locator("#status")).toHaveText(/^Restored /, { timeout: 10 * 60_000 });
+  await expect(page.locator("#canvas svg g.node").first()).toBeVisible({ timeout: 10 * 60_000 });
+  checks.push({ id: "PERF-3", what: "reload: the model opened again from autosave", ms: Date.now() - t1, budget: 3000, enforced: false });
+
   const lines = checks.map((c) => {
     const limit = c.budget * factor;
     const value = c.ms === null ? "< 16 ms" : `${Math.round(c.ms)} ms`;

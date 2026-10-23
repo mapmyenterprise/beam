@@ -189,6 +189,47 @@ export function resetTabs(views: string[], visualiser: boolean) {
   update();
 }
 
+/** The open tabs per pane, kept with a working copy (autosave, backlog 52). */
+export interface TabsState {
+  panes: { tabs: ({ view: string; zoom: number; left: number; top: number } | { visualiser: true })[]; selected: number }[];
+  current: number;
+}
+
+export function tabsState(): TabsState {
+  leaveActive();
+  return {
+    panes: panes.map((p) => ({
+      tabs: p.tabs.map((tab) => (tab.kind === "view" ? { view: tab.id, zoom: tab.zoom, left: tab.left, top: tab.top } : { visualiser: true as const })),
+      selected: Math.max(
+        0,
+        p.tabs.findIndex((tab) => tab.key === p.selected),
+      ),
+    })),
+    current,
+  };
+}
+
+/** Open a working copy's tabs again; views that no longer exist are left out. */
+export function restoreTabs(state: TabsState, exists: (id: string) => boolean) {
+  const restored: Pane[] = [];
+  for (const saved of state.panes.slice(0, 2)) {
+    const p: Pane = { tabs: [], selected: null, recent: [] };
+    saved.tabs.forEach((s, i) => {
+      if ("view" in s && !exists(s.view)) return;
+      const tab: Tab = "view" in s ? { ...newViewTab(s.view), zoom: s.zoom, left: s.left, top: s.top } : { kind: "visualiser", key: nextKey++ };
+      p.tabs.push(tab);
+      if (i === saved.selected) selectIn(p, tab.key);
+    });
+    if (p.tabs.length === 0) continue;
+    if (p.selected === null) selectIn(p, p.tabs[0].key);
+    restored.push(p);
+  }
+  if (restored.length === 0) return;
+  panes = restored;
+  current = Math.min(state.current, panes.length - 1);
+  update();
+}
+
 /** Close tabs; the closed active tab hands over to the tab used before it. */
 export function close(keys: number[]) {
   if (!keys.length) return;

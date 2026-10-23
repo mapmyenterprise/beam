@@ -154,8 +154,9 @@ test("Settings: an export profile with chosen tables, columns and header texts",
   await page.screenshot({ path: `${SCREENS}/77-settings-export-profile.png` });
   await settings.getByRole("button", { name: "Close" }).click();
 
-  // Kept in the browser.
-  await loadSample(page);
+  // Kept in the browser (the reload opens the model again from its working copy, backlog 52).
+  await page.reload();
+  await expect(page.locator("#status")).toHaveText("Restored basic.archimate");
   const dlg = await exportDialog(page, "Model to CSV…");
   await dlg.locator("select[name=profile]").selectOption({ label: "Element list" });
   await expect(dlg.locator("p.summary")).toHaveText("CSV · Semicolon (;) · UTF-8: elements (3)");

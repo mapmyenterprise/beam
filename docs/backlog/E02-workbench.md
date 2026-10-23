@@ -25,7 +25,7 @@ languages.
   both themes; an automated check (axe) in the UI tests.
 
 ### 43b · Editor tab ideas · F · P3 · [ ]
-- Keep open tabs per model across a reload (needs 52); Ctrl+PageUp/PageDown between tabs (the
+- ~~Keep open tabs across a reload~~ (done with 52, 2026-10-24; per model once 53 opens several); Ctrl+PageUp/PageDown between tabs (the
   browser takes these keys); more than two panes; maximise a pane by double-clicking its tab.
 
 ## Done

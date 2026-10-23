@@ -490,6 +490,32 @@ impl ArchiModel {
         archimate_core::archive::save(self.editor.model())
     }
 
+    /// The base of a working copy in the browser (autosave, backlog 52): like `toBytes`, but with
+    /// every loaded image. `restore` reads it.
+    #[wasm_bindgen(js_name = workingCopyBytes)]
+    pub fn working_copy_bytes(&self) -> Vec<u8> {
+        archimate_core::archive::save_with_all_images(self.editor.model())
+    }
+
+    /// The transactions after `version`, each as JSON, for the working copy's journal. Kept as
+    /// text: a transaction's `ids` can be above 2^53, which a JavaScript number would round.
+    #[wasm_bindgen(js_name = transactionsSince)]
+    pub fn transactions_since(&self, version: f64) -> Vec<String> {
+        let after = version as u64;
+        self.editor.log().iter().filter(|t| t.seq > after).map(|t| serde_json::to_string(t).expect("transaction to JSON")).collect()
+    }
+
+    /// A working copy after a reload or crash: `base` (from `workingCopyBytes`) at `baseVersion`,
+    /// then `log`, a JSON array of the journal's transactions in order. `saved` is the version last
+    /// saved, if any. Model, log, undo and redo come back as they were.
+    pub fn restore(base: &[u8], base_version: f64, log: &str, saved: Option<f64>, seed: u64) -> Result<ArchiModel, JsError> {
+        let model = archimate_core::archive::load(base).map_err(|e| JsError::new(&e.to_string()))?;
+        let log: Vec<archimate_core::edit::LoggedTransaction> = serde_json::from_str(log).map_err(|e| JsError::new(&format!("journal: {e}")))?;
+        let mut editor = Editor::restore(model, base_version as u64, &log, saved.map(|v| v as u64), seed).map_err(|e| JsError::new(&e))?;
+        editor.set_clock(clock);
+        Ok(ArchiModel { editor })
+    }
+
     /// Archive paths of all images the model holds.
     #[wasm_bindgen(js_name = imagePaths)]
     pub fn image_paths(&self) -> Vec<String> {

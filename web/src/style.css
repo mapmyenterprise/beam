@@ -29,6 +29,9 @@ button, .button {
 button:disabled { opacity: 0.5; cursor: default; }
 button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 #status { color: var(--muted); margin-left: auto; }
+/* Autosave state next to Save (backlog 52): quiet when all is well, a warning when it stopped. */
+.autosave { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.autosave.warn { color: #b3261e; font-weight: 600; }
 header .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .hint { color: var(--muted); padding: 24px; }
 .muted { color: var(--muted); }

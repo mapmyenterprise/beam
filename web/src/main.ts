@@ -20,6 +20,8 @@ import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette,
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
 import { ModelSession, type Change, type Refusal } from "./session";
+import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
+import { idbStore, webLocks } from "./autosave-browser";
 
 interface TreeNode {
   id: string;
@@ -147,6 +149,18 @@ const deleteModelBtn = $<HTMLButtonElement>("delete-model");
 
 /** The open model and the one funnel for every change to it (backlog 48). */
 const session = new ModelSession();
+/** The open model kept in the browser as a working copy (backlog 52). */
+const autosave = new Autosave(session, {
+  store: idbStore(),
+  locks: webLocks(),
+  restore: (base, baseVersion, log, saved, seed) => ArchiModel.restore(base, baseVersion, log, saved ?? undefined, seed),
+  seed: () => randomSeed(),
+  newId: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""),
+  now: () => Date.now(),
+  tabs: () => (model ? tabs.tabsState() : null),
+  failed: (e) => void autosaveFailed(e),
+  written: (meta) => autosaveWritten(meta),
+});
 /** `session.model`, for reading; changes go through `session`. */
 let model: ArchiModel | null = null;
 let modelId: string | null = null;
@@ -1569,7 +1583,7 @@ function registerSettings() {
       const picker = document.createElement("select");
       picker.name = "language";
       for (const [code, name] of Object.entries(LANGUAGES)) picker.add(new Option(name, code, false, code === lang));
-      picker.addEventListener("change", () => setLanguage(picker.value));
+      picker.addEventListener("change", () => switchLanguage(picker.value));
       const row = document.createElement("label");
       row.className = "opt row";
       row.append(Object.assign(document.createElement("span"), { textContent: t("Language") }), picker);
@@ -2505,6 +2519,10 @@ function save() {
   // A model with images is saved as Archi's ZIP archive, otherwise as XML.
   download(session.fileName, model.toBytes(), "application/octet-stream");
   session.markSaved();
+  autosave.noteSaved();
+  // Ask the browser not to evict the kept copies under storage pressure (Chromium decides
+  // itself, Firefox may ask the user): after a save, when the user cares about the model.
+  void navigator.storage?.persist?.().catch(() => undefined);
   updateButtons();
 }
 
@@ -2634,7 +2652,143 @@ function newModel() {
 
 /** Make `next` the open model. */
 function openModel(next: ArchiModel, name: string) {
+  // The last changes of the model that goes are kept first (taken from it right now).
+  void autosave.flush();
   session.open(next, name);
+}
+
+// ───────────────────────── autosave and recent models (backlog 52) ─────────────────────────
+
+const COPY_KEY = "beam.copy";
+
+/** The copy this tab has open, so a reload of the tab opens it again (sessionStorage is per tab). */
+function rememberCopy(id: string) {
+  try {
+    sessionStorage.setItem(COPY_KEY, id);
+  } catch {
+    // Storage blocked: a reload offers the copy instead.
+  }
+}
+
+/** The page reloads in the new language; the model comes back from its working copy, written first. */
+function switchLanguage(code: string) {
+  void autosave.flush().finally(() => setLanguage(code));
+}
+
+const shortTime = (ms: number) => new Date(ms).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" });
+
+function autosaveWritten(meta: CopyMeta) {
+  if (meta.id !== autosave.copyId) return;
+  rememberCopy(meta.id);
+  const el = $("autosave");
+  el.classList.remove("warn");
+  el.textContent = t("Autosaved");
+  el.title = t("Kept in this browser at {time}. Recent ▾ lists the models kept here.", { time: new Date(meta.updated).toLocaleTimeString(lang) });
+  el.dataset.version = String(meta.version);
+}
+
+async function autosaveFailed(e: AutosaveError) {
+  const el = $("autosave");
+  el.classList.add("warn");
+  el.textContent = t("Autosave stopped");
+  el.title = e.message;
+  const quota = e.kind === "quota";
+  await dialog(
+    quota ? t("Browser storage is full") : t("Autosave failed"),
+    [
+      para(t("Autosave has stopped: changes from now on are not kept in this browser.")),
+      para(
+        quota
+          ? t("Save the model as a file to keep them. Clearing the list under Recent ▾ frees space.")
+          : t("Save the model as a file to keep them. Error: {error}", { error: e.message }),
+      ),
+    ],
+    [{ label: t("OK"), value: "ok", primary: true }],
+    "autosave-failed",
+  );
+}
+
+/** Open a kept copy with its tabs; `waitMs` for a reloading page to let go of it. */
+async function openKept(id: string, waitMs = 0): Promise<boolean> {
+  let result: "ok" | "locked" | "missing";
+  try {
+    result = await autosave.open(id, waitMs);
+  } catch (e) {
+    hint.textContent = t("Could not restore the kept model: {error}", { error: describeError(e) });
+    return false;
+  }
+  if (result === "locked") hint.textContent = t("This model is open in another tab.");
+  if (result !== "ok") return false;
+  const kept = autosave.meta;
+  if (kept?.tabs) tabs.restoreTabs(kept.tabs, (view) => viewNames.has(view));
+  if (kept) autosaveWritten(kept);
+  rememberCopy(id);
+  status.textContent = t("Restored {name}", { name: session.fileName });
+  return true;
+}
+
+/**
+ * At start: a reload opens this tab's copy again (also after a language switch or a crash of the
+ * tab). Otherwise unsaved changes that a closed or crashed tab left behind are offered.
+ */
+async function restoreAtStart() {
+  let last: string | null = null;
+  try {
+    last = sessionStorage.getItem(COPY_KEY);
+  } catch {
+    // Storage blocked.
+  }
+  // A duplicated tab finds the copy held by the tab it came from, and gets the offer instead.
+  if (last && (await openKept(last, 3000))) return;
+  let entries;
+  try {
+    entries = (await autosave.library()).filter((e) => !e.current && !e.elsewhere && unsaved(e.meta));
+  } catch (e) {
+    console.warn("Beam: the models kept in this browser cannot be read", e);
+    return;
+  }
+  const first = entries[0];
+  if (!first) return;
+  const body = [
+    para(t("Beam kept unsaved changes to {name} in this browser, last changed {time}.", { name: first.meta.fileName, time: shortTime(first.meta.updated) })),
+  ];
+  if (entries.length > 1) body.push(para(t("Recent ▾ lists {count} more models with unsaved changes.", { count: entries.length - 1 })));
+  const answer = await dialog(
+    t("Restore unsaved changes?"),
+    body,
+    [
+      { label: t("Discard Changes"), value: "discard" },
+      { label: t("Later"), value: "later" },
+      { label: t("Restore"), value: "restore", primary: true },
+    ],
+    "restore-dialog",
+  );
+  if (answer === "restore") await openKept(first.meta.id);
+  else if (answer === "discard") await autosave.discard(first.meta.id);
+}
+
+async function recentEntries(): Promise<MenuEntry[]> {
+  const entries = await autosave.library().catch(() => []);
+  if (entries.length === 0) return [{ label: t("No models kept in this browser yet"), disabled: true }];
+  const items: MenuEntry[] = entries.map((e) => ({
+    label: `${e.meta.fileName} — ${e.meta.modelName}${e.elsewhere ? " " + t("(open in another tab)") : ""}`,
+    hint: unsaved(e.meta) ? t("{time} · unsaved", { time: shortTime(e.meta.updated) }) : shortTime(e.meta.updated),
+    checked: e.current,
+    disabled: e.current || e.elsewhere,
+    action: () => {
+      if (mayReplace()) void openKept(e.meta.id);
+    },
+  }));
+  return [{ heading: t("Kept in this browser") }, ...items, "-", { label: t("Clear List…"), action: () => void clearLibrary() }];
+}
+
+/** Remove the kept copies no tab has open. */
+async function clearLibrary() {
+  const entries = (await autosave.library()).filter((e) => !e.current && !e.elsewhere);
+  if (entries.length === 0) return;
+  if (entries.some((e) => unsaved(e.meta)) && !confirm(t("Remove the models kept in this browser? Their unsaved changes are lost."))) return;
+  for (const e of entries) await autosave.discard(e.meta.id);
+  status.textContent = t("Removed {count} kept models", { count: entries.length });
 }
 
 /** Every change to the open model refreshes the UI; another model resets it first. */
@@ -2649,8 +2803,8 @@ function onChange(change: Change) {
 
 /**
  * The core failed inside (a Rust panic, backlog 51): its state can no longer be trusted, so editing
- * has stopped. Offer to save what it still holds, then reload. Autosave (52) will offer the last
- * saved state here.
+ * has stopped. Offer to save what it still holds, or to reload: the reload opens the working copy,
+ * which autosave (52) stopped writing at the failure.
  */
 async function showBroken(message: string) {
   console.error("Beam core failure:", message);
@@ -2659,7 +2813,7 @@ async function showBroken(message: string) {
     t("Internal error"),
     [
       para(t("Beam ran into an internal error and stopped editing, so the model cannot be damaged further.")),
-      para(t("Save a copy of the model as it is now, then reload the page and open the copy or your last saved file.")),
+      para(t("Reload the page to go on with the model as it was autosaved before the error, or save a copy of the model as it is now.")),
     ],
     [
       { label: t("Save a Copy"), value: "save", primary: true },
@@ -2710,7 +2864,7 @@ async function main() {
   translateStatic();
   const picker = $<HTMLSelectElement>("language");
   for (const [code, name] of Object.entries(LANGUAGES)) picker.add(new Option(name, code, false, code === lang));
-  picker.addEventListener("change", () => setLanguage(picker.value));
+  picker.addEventListener("change", () => switchLanguage(picker.value));
   buildPalette(
     paletteEl,
     [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])],
@@ -2732,6 +2886,10 @@ async function main() {
     input.value = "";
   });
   $("sample").addEventListener("click", () => load(sampleXml, "basic.archimate"));
+  $("recent-menu").addEventListener("click", (ev) => {
+    const button = ev.currentTarget as HTMLElement;
+    void recentEntries().then((entries) => showMenuBelow(button, entries));
+  });
   saveBtn.addEventListener("click", save);
   $("import-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(importCommands)));
   $("export-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(exportCommands)));
@@ -2821,7 +2979,14 @@ async function main() {
   window.addEventListener("beforeunload", (ev) => {
     if (model && (model.history() as History).dirty) ev.preventDefault();
   });
+  // Leaving or hiding the page writes what autosave has not written yet; a crash loses at most
+  // the last two seconds (REL-2).
+  window.addEventListener("pagehide", () => void autosave.flush());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void autosave.flush();
+  });
   status.textContent = t("Ready.");
+  await restoreAtStart();
 }
 
 void main();

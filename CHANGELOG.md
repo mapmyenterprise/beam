@@ -14,6 +14,12 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- Autosave: the open model is kept in the browser a second or two after each change. A reload, a language switch or a
+  crashed tab brings it back with its open views, undo and redo; unsaved changes left in a closed tab are offered at
+  the next start. **Recent ▾** lists the models kept in this browser (Clear List removes them). Two tabs never write the
+  same copy; a full browser storage stops autosave with a message, and the model can still be saved.
+
 ## [0.2.0] - 2026-10-19
 
 Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label
