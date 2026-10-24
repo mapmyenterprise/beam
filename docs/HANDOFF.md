@@ -160,6 +160,16 @@ asked to fix 44 and 45, then to turn the review into a web page:
   autosave journal now keeps every transaction (the entries before a base are the history). Open
   follow-up: 24b (history across reopening a file, loading a saved history). When PR #5 is merged,
   rebase `change-history` onto `main`.
+- After the user's test (2026-10-24, commit `d5d975a` on `change-history`): the History tab now has
+  the bottom panel's height (it grew with its content and could not be resized), scrolls under a
+  sticky head, and filters by kind of change, undo steps and text. Fixed on the way: the bottom
+  splitter measured the hidden Properties panel when another tab was shown.
+- **Open question from the user: restoring.** Restoring single values can override later changes
+  and break combined changes; the user wants it consistent, with a restore as a new change and a mark
+  on the old one, and asked about retention, deleting, switching off and a central log. Analysis and
+  proposed rules: E09 ("Restoring from the history: rules"), proposal in `docs/DECISIONS.md`
+  ("Proposed"), stories **24c** (bug, P1), 24d (rollback), 24e (whole log view), 24f (retention),
+  24g (bring back deleted). **Wait for the user's decision on the rules before 24c.**
 - Serde-wasm-bindgen sends `None` as `undefined` while ts-rs types say `null`: compare with
   `== null` in the UI.
 

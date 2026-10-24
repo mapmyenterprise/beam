@@ -78,4 +78,6 @@ dann pushen").
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
 (D1–D8 of the architecture review were decided on 2026-10-16, R1–R3 on 2026-10-19.)
 
-None at the moment.
+| Topic (proposed) | Proposal | Reason / consequences |
+|---|---|---|
+| Restoring from the history (2026-10-24, asked by the user) | **The log is never changed; a restore is always a new change** that names the version it reverts, and the reverted change is marked "restored in version N". Restore without asking only on the newest change of a field; an older one asks and lists the later changes it overwrites; a single field of a change that touched several objects is not restored alone, only the whole change (24d), and only when no later change touched the same objects. Deleted elements come back only with their relationships and figures (24g); "created" is not reverted from the history (that is Delete) | A history that can be rewritten cannot be trusted and breaks merge and collaboration later (E8, E9); picking single values out of a combined change or over later changes yields states that never existed. The table is in `docs/backlog/E09-versioning-and-releases.md`, stories 24c–24g |

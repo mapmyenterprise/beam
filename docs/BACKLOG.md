@@ -39,7 +39,7 @@ label or milestone, the fields below as labels).
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
-| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24 done; open |
+| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24 done; 24c bug, 24b, 24d–24g open |
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
@@ -58,12 +58,14 @@ accepted 2026-10-16).
 7. ~~**49** Model diff and patch~~ (done 2026-10-16)
 8. ~~**51** Typed WASM boundary, panic hook~~ (done 2026-10-16)
 
-~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), ~~24 history~~ (done 2026-10-24), 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), ~~24 history~~ (done 2026-10-24; bug **24c** next, once the user has decided the restore rules), 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
 56, 28. Story 54 (large models in the browser) could come first instead: the user's call.
 
 ## Waiting for the user
 
 - **D4** versioning per folder: a short design session on the real use case before story 58.
+- **Restore rules** for the history (E9, analysis 2026-10-24; `docs/DECISIONS.md`, "Proposed"):
+  confirm or change them before 24c, 24d and 24g.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
   **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
@@ -102,6 +104,11 @@ accepted 2026-10-16).
 | 23 | Graph queries with a standard pattern language | E5 | F | P2 | [ ] |
 | 24 | Change history per object | E9 | F | P2 | [x] |
 | 24b | History across reopening a file; load a saved history | E9 | F | P3 | [ ] |
+| 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [ ] |
+| 24d | Revert a whole change (rollback) with a conflict check | E9 | F | P2 | [ ] |
+| 24e | The model's whole change log as a view | E9 | F | P2 | [ ] |
+| 24f | Keeping and deleting the history | E9 | F | P3 | [ ] |
+| 24g | Bring back a deleted element from the history | E9 | F | P3 | [ ] |
 | 25 | ArchiMate 4 alongside 3.2 | E6 | F | P3 | [ ] |
 | 25a | ArchiMate 4 preparation | E6 | NF | P3 | [ ] |
 | 26 | Element hints | E2 | F | – | [x] |
