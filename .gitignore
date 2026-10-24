@@ -60,3 +60,5 @@ web/test-results/
 # Benchmark output (generated models and results)
 web/bench/out/
 web/playwright-report/
+# Local downloads (Archi, jArchi, exported files)
+/download/
