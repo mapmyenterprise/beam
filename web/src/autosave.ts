@@ -310,10 +310,10 @@ export class Autosave {
   /** Keep every unsaved copy; of the clean ones the newest per file name, at most `KEEP_CLEAN`. */
   async #prune() {
     const entries = await this.library();
-    const names = new Set<string>();
+    // The open copy is the newest of its file, also when another has the same time (a coarse clock).
+    const names = new Set<string>(entries.filter((e) => e.current).map((e) => e.meta.fileName));
     let kept = 0;
     for (const { meta, current, elsewhere } of entries) {
-      if (current) names.add(meta.fileName);
       if (current || elsewhere || unsaved(meta)) continue;
       if (!names.has(meta.fileName) && kept < KEEP_CLEAN) {
         names.add(meta.fileName);

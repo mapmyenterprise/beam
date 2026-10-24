@@ -70,7 +70,7 @@ function sharedLocks() {
 
 let ids = 0;
 /** A "tab": a session with its autosave. */
-function tab(store, locks) {
+function tab(store, locks, now = () => Date.now()) {
   const session = new ModelSession();
   const errors = [];
   const autosave = new Autosave(session, {
@@ -79,15 +79,15 @@ function tab(store, locks) {
     restore: (base, baseVersion, log, saved, seed) => ArchiModel.restore(base, baseVersion, log, saved ?? undefined, seed),
     seed: () => BigInt(++ids),
     newId: () => `copy-${++ids}`,
-    now: () => Date.now(),
+    now,
     tabs: () => null,
     failed: (e) => errors.push(e),
   });
   return { session, autosave, errors };
 }
 
-function opened(store, locks) {
-  const t = tab(store, locks);
+function opened(store, locks, now) {
+  const t = tab(store, locks, now);
   t.session.open(ArchiModel.fromXml(BASIC, 1n), "basic.archimate");
   return t;
 }
@@ -216,6 +216,23 @@ test("the library keeps unsaved copies and the newest clean copy of a file", asy
     ],
   );
   assert.equal(entries[1].meta.id, unsavedId);
+});
+
+test("the open copy counts as the newest of its file when the clock does not tell them apart", async () => {
+  const store = memoryStore();
+  // A coarse clock (Windows): every copy has the same time, so the list order is not by age.
+  const a = opened(store, sharedLocks(), () => 1000);
+  await a.autosave.flush();
+  for (let i = 0; i < 3; i++) {
+    a.session.open(ArchiModel.fromXml(BASIC, 1n), "basic.archimate");
+    await a.autosave.flush();
+  }
+  const entries = await a.autosave.library();
+  assert.deepEqual(
+    entries.map((e) => e.current),
+    [true],
+    "only the open copy is kept",
+  );
 });
 
 test("after a panic in the core the copy keeps the state before it (REL-3)", async () => {
