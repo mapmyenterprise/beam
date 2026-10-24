@@ -2,6 +2,7 @@ import init, { ArchiModel } from "./pkg/archimate";
 import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderAnalysis } from "./analysis";
+import { renderHistory } from "./history";
 import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
@@ -20,6 +21,7 @@ import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette,
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
 import { ModelSession, type Change, type Refusal } from "./session";
+import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
 
@@ -450,6 +452,7 @@ function showInspector() {
   markInspectedInTree();
   renderHint($("hints"), hintFor(hintKind(info)));
   showAnalysis();
+  showHistory();
   visualiserFollow(info?.id ?? null, info?.category === "element" || info?.category === "relationship");
 }
 
@@ -641,6 +644,7 @@ function showTab(tab: string) {
     $(b.dataset.tab!).hidden = !on;
   }
   if (tab === "analysis") showAnalysis();
+  if (tab === "history") showHistory();
   if (tab === "validator") showValidator();
 }
 
@@ -670,6 +674,50 @@ function showAnalysis() {
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
   });
+}
+
+/** The History tab (backlog 24): the changes to the inspected object, from the transaction log. */
+function showHistory() {
+  const host = $("history");
+  if (host.hidden) return;
+  renderHistory(host, {
+    history: () => {
+      if (!model || !inspected) return null;
+      const id = inspected;
+      let info: Inspection;
+      try {
+        info = model.inspect(id) as Inspection;
+      } catch {
+        return null;
+      }
+      const name = info.name || (info.category === "model" ? t("(unnamed model)") : `(${label(info.kind)})`);
+      return { id, name, isView: info.category === "view", entries: model.objectHistory(id) as HistoryEntry[] };
+    },
+    restore: (command) => dispatch(command),
+    showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
+    open: revealObject,
+    saveLog: () => model && download(session.fileName.replace(/\.archimate$/i, "") + ".history.json", model.exportLog(), "application/json"),
+  });
+}
+
+/** A view as it was after version `seq`, read-only in a dialog, the changed figure selected. */
+async function showViewAsItWas(viewId: string, seq: number, object: string | null) {
+  if (!model) return;
+  const then = model.renderViewAt(viewId, seq) as RenderView | null;
+  if (!then) {
+    hint.textContent = t("The view did not exist then");
+    return;
+  }
+  const svg = renderSvg(then, { imageUrl: (path) => session.imageUrl(path), selected: new Set(object ? [object] : []), invalid: new Set() });
+  const holder = document.createElement("div");
+  holder.className = "view-then";
+  holder.append(svg);
+  await dialog(
+    t("{name} after version {n}", { name: then.name || t("(unnamed)"), n: seq }),
+    [holder],
+    [{ label: t("Close"), value: "close", primary: true }],
+    "view-then-dialog",
+  );
 }
 
 function showValidator() {

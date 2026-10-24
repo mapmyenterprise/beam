@@ -25,13 +25,12 @@ transaction log (47), not on a separate versioned database (TerminusDB, Dolt) or
 
 ## Open
 
-### 24 · Change history per object · F · P2 · [ ]
-- Who changed what and when, before and after, for every element, relationship, view and folder.
-  "History" in the inspector (field-level before/after, author, time), "show the view as it was",
-  restore a value. Requested 2026-10-14; design in `docs/collaboration-concept.md` §9.
-- Built as an index over the transaction log (47): each op names the objects it touches and holds
-  the value before (ops are invertible). Before a server exists, the log is kept with the model in
-  the browser (52) and can be saved next to the `.archimate` file as JSON with `beamFormat`.
+### 24b · History across reopening a file; load a saved history · F · P3 · [ ]
+- **Why:** the history (24) starts when a model is opened from a file; opening the same file again
+  starts a new one, and a saved `<model>.history.json` cannot be read back yet.
+- **Acceptance:** Open offers the history file next to the model (or the working copy of the same
+  file) and shows its entries before the new ones, read-only; a history that does not belong to the
+  model (other model id, or the model differs from the log's end state) is refused with a message.
 
 ### 56 · Releases (baselines) · F · P2 · [ ]
 - **Why:** architecture boards approve a state of the model ("Target 2027, approved 2026-11-02");
@@ -76,5 +75,9 @@ transaction log (47), not on a separate versioned database (TerminusDB, Dolt) or
 
 ## Done
 
-Nothing yet. The basis exists: invertible ops (every op knows its before value), transactions,
-lossless XML (snapshots are real `.archimate` files).
+| # | Story | Proof |
+|---|---|---|
+| 24 | Change history per object (decision 2026-10-24). Read from the transaction log, nothing stored twice: `Editor::object_history(id)` (`crates/archimate-core/src/edit/history.rs`) pairs each op with its inverse and reports, newest first, who, when, the kind (do, undo, redo, replace) and each field change with before and after: created, deleted, added to or removed from a folder, name, documentation, purpose, viewpoint, note text, properties per key, attributes, features, bounds, bendpoints, source and target, folder (also a move in the tree, which is a remove and insert), parent figure, specializations, images, version. A view lists the changes to its figures and connections, deleted ones included (found through the log's insert ops); unnamed objects show their type. Each change carries the command that restores the value before while the object holds another value. `Editor::model_at(seq)` applies the inverses to a copy ("show the view as it was", WASM `renderViewAt`). The autosave journal now keeps every transaction; `Editor::restore` keeps those before the base as history. UI: **History** tab beside Analysis, **Restore**, **Show View as It Was** (the changed figure selected), **Save History…** (`<model>.history.json`, the log export with `beamFormat` 1). Found on the way: a new base skipped the journal entries written since the last write (harmless while they were deleted) | `tests/history.rs` (fields with before and after, author, time and order; restore of a name and of one property among others, nothing to restore once equal or deleted; a view with a figure moved and deleted, its type and the view as it was, `model_at(0)` equals the opened file; a folder's added and removed items and a move in the tree; undo, redo and a script run; a restored copy keeps the history before its base, with and without a gap); `web/unit/autosave.test.mjs` (a new base keeps the whole journal and the restored history equals the original); `e2e/history.spec.ts` (an element's history and Restore, a view's history with a deleted figure and the view as it was, the history after a reload and Save History…); 113 UI tests |
+
+The basis: invertible ops (every op knows its before value), transactions, lossless XML (snapshots
+are real `.archimate` files).

@@ -390,3 +390,17 @@ header #settings { padding: 2px 8px; }
 .vis-too-large { max-width: 560px; padding: 24px; }
 .vis-too-large p { color: var(--muted); }
 .vis-too-large p strong { color: var(--text); }
+
+/* History tab (backlog 24) */
+.hist-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.hist-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hist-table td { padding: 2px 6px; vertical-align: top; }
+.hist-entry td { padding-top: 8px; border-top: 1px solid var(--border); }
+.hist-table tbody:first-child .hist-entry td { border-top: none; padding-top: 2px; }
+.hist-field { white-space: nowrap; color: var(--muted); width: 1%; }
+.hist-value.before { text-decoration: line-through; text-decoration-color: var(--muted); }
+.hist-value.none { color: var(--muted); font-style: italic; text-decoration: none; }
+.hist-change { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hist-actions { width: 1%; white-space: nowrap; text-align: right; }
+.view-then-dialog { max-width: 92vw; }
+.view-then { max-width: calc(92vw - 40px); max-height: 70vh; overflow: auto; border: 1px solid var(--border); background: var(--bg); }

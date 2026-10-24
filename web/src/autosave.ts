@@ -1,8 +1,9 @@
 // Autosave and the local model library (backlog 52). The open model is kept in the browser as a
 // working copy, so a reload, a crash or a language switch loses at most a few seconds of work
 // (REL-2). A copy is its base (the model with every image, at `baseVersion`) and a journal of
-// the transactions after it, one entry per transaction, written about a second after a change.
-// `ArchiModel.restore` replays the journal: model, log, undo and redo come back as they were.
+// its transactions, one entry per transaction, written about a second after a change.
+// `ArchiModel.restore` replays the journal after the base: model, log, undo and redo come back as
+// they were; the entries before the base come back as history (backlog 24).
 // One tab at a time holds a copy, through a lock (REL-5). No DOM in here: the Node tests use a
 // store in memory; `autosave-browser.ts` has the IndexedDB store and the Web Locks.
 
@@ -12,7 +13,7 @@ import type { TabsState } from "./editor-tabs";
 
 export const COPY_FORMAT = 1;
 export const COPY_KIND = "beam-working-copy";
-/** A new base after this many journal entries, so a restore stays quick. */
+/** A new base after this many transactions, so a restore stays quick (it replays only those after it). */
 const REBASE_AFTER = 500;
 /** Clean copies (saved, or never changed) kept for the recent list. */
 const KEEP_CLEAN = 10;
@@ -42,14 +43,14 @@ export const unsaved = (m: CopyMeta) => m.savedVersion !== m.version;
 export interface StoredCopy {
   meta: CopyMeta;
   base: Uint8Array;
-  /** The journal after the base, in order: one transaction as JSON each. */
+  /** The journal in order, one transaction as JSON each; those up to `baseVersion` are history only. */
   journal: string[];
 }
 
 export interface CopyStore {
   list(): Promise<CopyMeta[]>;
   read(id: string): Promise<StoredCopy | null>;
-  /** One atomic write: the metadata, a new base (the journal up to its version goes), new journal entries. */
+  /** One atomic write: the metadata, a new base (the journal stays whole), new journal entries. */
   write(meta: CopyMeta, change: { base?: Uint8Array; journal?: { seq: number; json: string }[] }): Promise<void>;
   remove(id: string): Promise<void>;
 }
@@ -159,7 +160,8 @@ export class Autosave {
       baseVersion = version;
       modelName = (model.summary() as { name: string }).name;
     }
-    const from = Math.max(this.#written, baseVersion);
+    // Every transaction is written, those a new base already holds too (they are the history).
+    const from = Math.max(this.#written, meta.baseVersion);
     const journal = version > from ? model.transactionsSince(from).map((json, i) => ({ seq: from + 1 + i, json })) : [];
     const next: CopyMeta = {
       ...meta,

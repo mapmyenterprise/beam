@@ -287,8 +287,8 @@ the value before and after. Design:
   invertible ops (`crates/archimate-core/src/edit.rs`). With P0 (commands as data) each committed
   transaction is recorded as `{ seq, time, author, command, ops: [...] }`; each op names the
   object ids it touches, so a per-object history is an index over the log, not a second store.
-- **Storage:** JSON next to the model (`<model>.history.json`, one line per transaction, append
-  only), so the `.archimate` file stays exactly what Archi expects. Later the same records are
+- **Storage:** JSON next to the model (`<model>.history.json`, the transaction log export with
+  `beamFormat`; built in story 24), so the `.archimate` file stays exactly what Archi expects. Later the same records are
   kept per object (`history/<id>.json`) to distribute them (server, git) without one big file.
 - **Use in the UI:** a "History" tab in the inspector per object (field-level before/after,
   author, time, jump to the version), "show the view as it was", restore a value.

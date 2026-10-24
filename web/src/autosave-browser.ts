@@ -56,7 +56,7 @@ export function idbStore(): CopyStore {
         request(tx.objectStore(JOURNAL).getAll(journalRange(id, -Infinity, Infinity))),
       ])) as [CopyMeta | undefined, { bytes: Uint8Array } | undefined, { seq: number; json: string }[]];
       if (!meta || !base) return null;
-      return { meta, base: base.bytes, journal: entries.filter((e) => e.seq > meta.baseVersion).map((e) => e.json) };
+      return { meta, base: base.bytes, journal: entries.map((e) => e.json) };
     },
     async write(meta, change) {
       const tx = (await open()).transaction([COPIES, BASES, JOURNAL], "readwrite");
@@ -64,10 +64,8 @@ export function idbStore(): CopyStore {
       try {
         tx.objectStore(COPIES).put(meta);
         const journal = tx.objectStore(JOURNAL);
-        if (change.base) {
-          tx.objectStore(BASES).put({ id: meta.id, bytes: change.base });
-          journal.delete(journalRange(meta.id, -Infinity, meta.baseVersion));
-        }
+        // A new base leaves the journal whole: the entries before it are the history (24).
+        if (change.base) tx.objectStore(BASES).put({ id: meta.id, bytes: change.base });
         for (const e of change.journal ?? []) journal.put({ copy: meta.id, seq: e.seq, json: e.json });
       } catch (e) {
         tx.abort();

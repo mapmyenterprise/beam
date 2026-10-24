@@ -155,6 +155,13 @@ asked to fix 44 and 45, then to turn the review into a web page:
   `libicu74`, `libxml2`, `libflite1`): it is checked in CI only. Firefox passes locally.
 - The user said to pick the next fitting story without asking ("mit nächstem das am besten passt
   anfangen", 2026-10-24).
+- **24 done** (branch `change-history`, based on `autosave`; decision 2026-10-24): the History tab,
+  computed from the log (`crates/archimate-core/src/edit/history.rs`, `web/src/history.ts`). The
+  autosave journal now keeps every transaction (the entries before a base are the history). Open
+  follow-up: 24b (history across reopening a file, loading a saved history). When PR #5 is merged,
+  rebase `change-history` onto `main`.
+- Serde-wasm-bindgen sends `None` as `undefined` while ts-rs types say `null`: compare with
+  `== null` in the UI.
 
 ## Session 2026-10-14 (evening): working autonomously
 

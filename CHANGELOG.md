@@ -19,6 +19,10 @@ starts with one or two sentences saying what it is about.
   crashed tab brings it back with its open views, undo and redo; unsaved changes left in a closed tab are offered at
   the next start. **Recent ▾** lists the models kept in this browser (Clear List removes them). Two tabs never write the
   same copy; a full browser storage stops autosave with a message, and the model can still be saved.
+- History per object: the **History** tab lists who changed the selected element, relationship, view, folder or the
+  model, when, and what, field by field with the value before and after. **Restore** sets a value back (one undo step);
+  a view also lists the changes to its figures and connections and can be shown as it was after any change. The history
+  survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
 
 ## [0.2.0] - 2026-10-19
 
