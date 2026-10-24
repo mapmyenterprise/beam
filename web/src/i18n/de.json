@@ -539,5 +539,19 @@
   "The view as it was after this change": "Die View, wie sie nach dieser Änderung war",
   "The view did not exist then": "Die View gab es damals nicht",
   "{name} after version {n}": "{name} nach Version {n}",
-  "Connection": "Verbindung"
+  "Connection": "Verbindung",
+  "Structure": "Struktur",
+  "Created, deleted, added, removed, moved to another folder, reconnected": "Angelegt, gelöscht, hinzugefügt, entfernt, in anderen Ordner verschoben, neu verbunden",
+  "Name, documentation, purpose, viewpoint, note text, specialization, image": "Name, Dokumentation, Zweck, Viewpoint, Notiztext, Spezialisierung, Bild",
+  "Properties, attributes and appearance": "Eigenschaften, Attribute und Darstellung",
+  "Position, size, bendpoints, placed in another figure": "Position, Größe, Knickpunkte, in andere Figur gelegt",
+  "Others": "Sonstige",
+  "Changes without a field of their own": "Änderungen ohne eigenes Feld",
+  "No change matches the filter.": "Keine Änderung passt zum Filter.",
+  "{n} changes": "{n} Änderungen",
+  "{n} of {total} changes": "{n} von {total} Änderungen",
+  "Filter changes": "Änderungen filtern",
+  "Show the steps that undid or redid a change": "Schritte zeigen, die eine Änderung rückgängig gemacht oder wiederhergestellt haben",
+  "Undo and redo": "Rückgängig und Wiederholen",
+  "Search values…": "Werte durchsuchen…"
 }

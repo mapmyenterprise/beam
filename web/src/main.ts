@@ -2526,7 +2526,9 @@ function initResizers() {
       b.bar.setPointerCapture(ev.pointerId);
       b.bar.classList.add("dragging");
       const start = b.axis === "x" ? ev.clientX : ev.clientY;
-      const rect = b.panel.getBoundingClientRect();
+      // The inspector's height is shared by every bottom tab; measure the one that is shown.
+      const shown = b.axis === "y" ? (document.querySelector<HTMLElement>("#bottom-tabs ~ section:not([hidden])") ?? b.panel) : b.panel;
+      const rect = shown.getBoundingClientRect();
       const size0 = b.axis === "x" ? rect.width : rect.height;
       const move = (e: PointerEvent) => {
         const delta = ((b.axis === "x" ? e.clientX : e.clientY) - start) * b.dir;

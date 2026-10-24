@@ -55,6 +55,45 @@ const FIELD: Record<Field, string> = {
   other: t("Other parts"),
 };
 
+/** Kinds of change the filter tells apart; each field belongs to one. */
+type Group = "structure" | "content" | "properties" | "layout" | "other";
+
+const GROUP_OF: Record<Field, Group> = {
+  created: "structure",
+  deleted: "structure",
+  added: "structure",
+  removed: "structure",
+  folder: "structure",
+  source: "structure",
+  target: "structure",
+  name: "content",
+  documentation: "content",
+  purpose: "content",
+  viewpoint: "content",
+  text: "content",
+  specialization: "content",
+  image: "content",
+  property: "properties",
+  attribute: "properties",
+  feature: "properties",
+  bounds: "layout",
+  bendpoints: "layout",
+  parent: "layout",
+  version: "other",
+  other: "other",
+};
+
+const GROUPS: [Group, string, string][] = [
+  ["structure", t("Structure"), t("Created, deleted, added, removed, moved to another folder, reconnected")],
+  ["content", t("Text"), t("Name, documentation, purpose, viewpoint, note text, specialization, image")],
+  ["properties", t("Properties"), t("Properties, attributes and appearance")],
+  ["layout", t("Layout"), t("Position, size, bendpoints, placed in another figure")],
+  ["other", t("Others"), t("Changes without a field of their own")],
+];
+
+/** The filter outlives a re-render (another selection, a new change); it is not saved. */
+const filter = { off: new Set<Group>(), text: "", undo: true };
+
 function kindLabel(e: HistoryEntry): string {
   if (e.kind === "undo") return t("Undo {label}", { label: e.label });
   if (e.kind === "redo") return t("Redo {label}", { label: e.label });
@@ -107,6 +146,8 @@ function changeRow(c: FieldChange, entry: HistoryEntry, target: string, handlers
   const row = h("tr", {}, what, change, actions);
   row.dataset.seq = String(entry.seq);
   row.dataset.field = c.field;
+  row.dataset.group = GROUP_OF[c.field];
+  row.dataset.text = [c.objectName, c.key, c.before, c.after].join("\n").toLowerCase();
   return row;
 }
 
@@ -118,16 +159,73 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers) {
   save.disabled = shown === null;
   save.addEventListener("click", () => handlers.saveLog());
   const title = h("div", { className: "insp-title" }, shown ? t("History of {name}", { name: shown.name }) : t("History"));
-  const head = h("div", { className: "hist-head" }, title, save);
+  const top = h("div", { className: "hist-head" }, title, save);
   if (!shown) {
-    host.replaceChildren(head, h("p", { className: "hint" }, t("Nothing selected.")));
+    host.replaceChildren(top, h("p", { className: "hint" }, t("Nothing selected.")));
     return;
   }
   if (shown.entries.length === 0) {
-    host.replaceChildren(head, h("p", { className: "hint" }, t("No changes to it since the model was opened.")));
+    host.replaceChildren(top, h("p", { className: "hint" }, t("No changes to it since the model was opened.")));
     return;
   }
   const table = h("table", { className: "hist-table" });
+  const count = h("span", { className: "hist-count" });
+  const empty = h("p", { className: "hint", hidden: true }, t("No change matches the filter."));
+  const apply = () => {
+    const needle = filter.text.trim().toLowerCase();
+    let shownEntries = 0;
+    for (const body of table.tBodies) {
+      const [head, ...changes] = [...body.rows];
+      const undoRedo = body.dataset.kind === "undo" || body.dataset.kind === "redo";
+      const metaHit = needle !== "" && head.textContent!.toLowerCase().includes(needle);
+      let any = false;
+      for (const r of changes) {
+        const on = !filter.off.has(r.dataset.group as Group) && (needle === "" || metaHit || r.dataset.text!.includes(needle));
+        r.hidden = !on;
+        any ||= on;
+      }
+      body.hidden = !any || (undoRedo && !filter.undo);
+      if (!body.hidden) shownEntries++;
+    }
+    const total = shown.entries.length;
+    count.textContent = shownEntries === total ? t("{n} changes", { n: total }) : t("{n} of {total} changes", { n: shownEntries, total });
+    empty.hidden = shownEntries > 0;
+  };
+  const present = new Map<Group, number>();
+  for (const e of shown.entries) for (const g of new Set(e.changes.map((c) => GROUP_OF[c.field]))) present.set(g, (present.get(g) ?? 0) + 1);
+  const bar = h("div", { className: "hist-filter", role: "group", ariaLabel: t("Filter changes") });
+  for (const [g, name, tip] of GROUPS) {
+    const n = present.get(g);
+    if (!n) continue;
+    const b = h("button", { title: tip }, name, h("span", { className: "n" }, String(n)));
+    b.dataset.group = g;
+    b.setAttribute("aria-pressed", String(!filter.off.has(g)));
+    b.addEventListener("click", () => {
+      if (filter.off.has(g)) filter.off.delete(g);
+      else filter.off.add(g);
+      b.setAttribute("aria-pressed", String(!filter.off.has(g)));
+      apply();
+    });
+    bar.append(b);
+  }
+  if (shown.entries.some((e) => e.kind === "undo" || e.kind === "redo")) {
+    const b = h("button", { title: t("Show the steps that undid or redid a change") }, t("Undo and redo"));
+    b.dataset.group = "undo";
+    b.setAttribute("aria-pressed", String(filter.undo));
+    b.addEventListener("click", () => {
+      filter.undo = !filter.undo;
+      b.setAttribute("aria-pressed", String(filter.undo));
+      apply();
+    });
+    bar.append(b);
+  }
+  const search = h("input", { type: "search", placeholder: t("Search values…"), value: filter.text });
+  search.dataset.action = "history-search";
+  search.addEventListener("input", () => {
+    filter.text = search.value;
+    apply();
+  });
+  bar.append(count, search);
   for (const e of shown.entries) {
     const meta = h("td", { colSpan: 3 });
     meta.append(
@@ -145,7 +243,9 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers) {
     const head = h("tr", { className: "hist-entry" }, meta);
     head.dataset.seq = String(e.seq);
     const body = h("tbody", {}, head, ...e.changes.map((c) => changeRow(c, e, shown.id, handlers)));
+    body.dataset.kind = e.kind;
     table.append(body);
   }
-  host.replaceChildren(head, table);
+  apply();
+  host.replaceChildren(h("div", { className: "hist-top" }, top, bar), table, empty);
 }

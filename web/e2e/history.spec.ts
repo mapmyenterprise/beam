@@ -97,3 +97,72 @@ test("the history survives a reload and is saved as JSON next to the model", asy
   expect([file.beamFormat, file.kind]).toEqual([1, "beam-transaction-log"]);
   expect(file.transactions.map((t) => t.label)).toEqual(["Rename"]);
 });
+
+test("the History tab is sized like the other bottom tabs: it resizes and its changes scroll", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Customer").click();
+  for (let i = 1; i <= 12; i++) await edit(page, "name", `Customer ${i}`);
+  await expect(node(page, "Customer 12")).toHaveCount(1);
+  const inspector0 = (await page.locator("#inspector").boundingBox())!.height;
+  await bottomTab(page, "history");
+  await expect(history(page).locator(".hist-entry")).toHaveCount(12);
+  const height = async () => Math.round((await history(page).boundingBox())!.height);
+  expect(await height()).toBe(Math.round(inspector0));
+  expect(await history(page).evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+
+  // The splitter starts from the shown tab, not from the hidden Properties.
+  const bar = (await page.locator("#inspector-resize").boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 80, { steps: 5 });
+  await page.mouse.up();
+  expect(await height()).toBe(Math.round(inspector0 + 80));
+
+  // Scrolled down, the head and the filter stay at the top.
+  await history(page).evaluate((e) => (e.scrollTop = e.scrollHeight));
+  const top = (await history(page).locator(".hist-top").boundingBox())!;
+  expect(Math.round(top.y)).toBe(Math.round((await history(page).boundingBox())!.y));
+  await page.screenshot({ path: `${SCREENS}/h3-history-scrolled.png` });
+});
+
+test("the history is filtered by kind of change, undo steps and text", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Order").click();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Control+z");
+  await expect(node(page, "Order")).toHaveCount(1);
+  const b = (await node(page, "Customer").locator("rect").first().boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 6 });
+  await page.mouse.up();
+  await treeItem(page, "Main View").click();
+  await bottomTab(page, "history");
+
+  const entries = history(page).locator(".hist-entry:visible");
+  const chip = (group: string) => history(page).locator(`.hist-filter button[data-group="${group}"]`);
+  await expect(entries).toHaveCount(3);
+  await expect(history(page).locator(".hist-count")).toHaveText("3 changes");
+  await expect(chip("structure")).toContainText("2");
+  await expect(chip("layout")).toContainText("1");
+
+  await chip("structure").click();
+  await expect(chip("structure")).toHaveAttribute("aria-pressed", "false");
+  await expect(entries).toHaveCount(1);
+  await expect(rows(page).filter({ visible: true })).toHaveText([/^Customer · Position and size/]);
+  await expect(history(page).locator(".hist-count")).toHaveText("1 of 3 changes");
+  await page.screenshot({ path: `${SCREENS}/h4-history-filtered.png` });
+
+  await chip("structure").click();
+  await chip("undo").click();
+  await expect(entries).toHaveCount(2);
+  await chip("undo").click();
+
+  await history(page).locator('[data-action="history-search"]').fill("order");
+  await expect(entries).toHaveCount(2);
+  await history(page).locator('[data-action="history-search"]').fill("no such value");
+  await expect(entries).toHaveCount(0);
+  await expect(history(page).getByText("No change matches the filter.")).toBeVisible();
+  await history(page).locator('[data-action="history-search"]').fill("");
+  await expect(entries).toHaveCount(3);
+});
