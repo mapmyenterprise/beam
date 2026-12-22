@@ -24,6 +24,7 @@ use crate::index::{Indexed, Kind, ModelIndex, Spot};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
 
+mod change_type;
 mod clipboard;
 mod command;
 mod diff;
@@ -180,6 +181,12 @@ pub enum Op {
         id: String,
         source: String,
         target: String,
+    },
+    /// Make a figure show another element, or a connection another relationship (a concept that got
+    /// another type is a new concept, story 97).
+    SetConcept {
+        id: String,
+        concept: String,
     },
     /// Move one end of a connection to another diagram object (`index`: position in the new
     /// object's source/target list, `None` = append, as Archi's `connect`).
@@ -510,6 +517,19 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let old_target = std::mem::replace(&mut r.target, target.clone());
             ix.set_ends(&id, &source, &target);
             Ok(Op::SetEnds { id, source: old_source, target: old_target })
+        }
+        Op::SetConcept { id, concept } => {
+            let wanted = ix.kind(&concept);
+            let slot = match ix.spot_mut(model, &id) {
+                Some(Spot::Object(o)) if wanted == Some(Kind::Element) => &mut o.archimate_element,
+                Some(Spot::Connection(c)) if wanted == Some(Kind::Relationship) => &mut c.archimate_relationship,
+                Some(Spot::Object(_) | Spot::Connection(_)) => return Err(not_found(&concept)),
+                _ => return Err(not_found(&id)),
+            };
+            // Notes, groups and plain connections show no concept.
+            let old = slot.as_mut().map(|s| std::mem::replace(s, concept.clone())).ok_or_else(|| not_found(&id))?;
+            ix.set_shown(&id, &old, &concept);
+            Ok(Op::SetConcept { id, concept: old })
         }
         Op::MoveConnectionEnd { id, source_end, object, index } => {
             if source_end {

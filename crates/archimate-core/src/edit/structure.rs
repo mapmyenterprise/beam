@@ -16,7 +16,7 @@ struct TreeDeletion {
 impl Editor {
     /// Folder for a new object: `folder` if it is the top-level folder of `kind` or inside it,
     /// else that top-level folder (jArchi: a wrong folder silently means the default one).
-    fn folder_for(&self, folder: Option<&str>, kind: &str) -> Result<String, EditError> {
+    pub(super) fn folder_for(&self, folder: Option<&str>, kind: &str) -> Result<String, EditError> {
         let top = self.model.folders.iter().find(|f| f.kind.as_deref() == Some(kind)).ok_or_else(|| EditError::MissingFolder { folder: kind.to_string() })?;
         fn contains(f: &Folder, id: &str) -> bool {
             f.common.id == id || f.folders.iter().any(|s| contains(s, id))

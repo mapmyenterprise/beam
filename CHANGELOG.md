@@ -31,6 +31,10 @@ starts with one or two sentences saying what it is about.
 - Model tree: select several rows with Ctrl+click and Shift+click (or Shift+arrows); drag them onto a folder, or
   Cut (Ctrl+X) and Paste (Ctrl+V) them onto a folder, in one undo step; Delete takes them all. Keys: arrows,
   Left/Right on folders, Home/End, Ctrl+A, Enter opens a view.
+- Change Type (Archi's "Set Concept Type") in the menus of the canvas and the model tree, for one or several elements or
+  relationships, in one undo step: name, documentation, properties, figures and relationships are kept, the
+  specialization is not. Relationships offer only the types Archi allows. Relationships an element's new type makes
+  invalid become Associations, after a question that names them; Settings > Canvas can note their old type.
 - Names are edited in place, as in Archi: click the label of a selected figure or connection, double-click it, or press
   F2 (also in the model tree). Enter or a click elsewhere commits, Esc cancels; notes take several lines and commit with
   Ctrl+Enter. New figures and new objects in the tree open with their name in editing (Settings > Canvas switches it off

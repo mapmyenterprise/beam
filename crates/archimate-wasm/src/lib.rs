@@ -535,6 +535,18 @@ impl ArchiModel {
         self.editor.views_referencing(&ids)
     }
 
+    /// Relationships that would become Associations if the elements among `ids` got type `kind`.
+    #[wasm_bindgen(js_name = typeChangeConversions)]
+    pub fn type_change_conversions(&self, ids: Vec<String>, kind: &str) -> Vec<String> {
+        self.editor.type_change_conversions(&ids, kind)
+    }
+
+    /// The relationship types that at least one of the relationships among `ids` can change to.
+    #[wasm_bindgen(js_name = relationshipTypeChoices)]
+    pub fn relationship_type_choices(&self, ids: Vec<String>) -> Vec<String> {
+        self.editor.relationship_type_choices(&ids).into_iter().map(String::from).collect()
+    }
+
     /// Absolute geometry of one view, ready to draw.
     #[wasm_bindgen(js_name = renderView)]
     pub fn render_view(&self, view_id: &str) -> Result<JsValue, JsError> {

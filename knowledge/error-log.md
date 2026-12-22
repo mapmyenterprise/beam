@@ -1653,3 +1653,12 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
+- **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
+  `SetConceptTypeCommandFactory.isValidTypeForElement`.
+- **Error:** `UnsupportedOperationException: Unsupported operation identifier 'getSourceRelationships' and object
+  'DiagramModelArchimateObject…'`: the type selectors `element` and `relationship` match a figure or connection by its
+  concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
+- **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
+- **Tags:** #jarchi #selectors #oracle

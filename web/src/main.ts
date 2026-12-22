@@ -11,6 +11,7 @@ import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
+import { changeTypeEntry, type ChangeTypeHost } from "./change-type";
 import { afterPress } from "./inline-edit";
 import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
@@ -1250,10 +1251,20 @@ interface CanvasSettings {
   spacing: boolean;
   /** New figures open with their name in editing (Archi's EDIT_NAME_ON_NEW_OBJECT). */
   editNewName: boolean;
+  /** Note the old type of relationships that become Associations (Archi's ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE). */
+  changeTypeNote: boolean;
 }
 const CANVAS_KEY = "beam.canvas";
 /** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
-const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true, editNewName: true };
+const CANVAS_DEFAULTS: CanvasSettings = {
+  gridSize: 12,
+  gridVisible: false,
+  snapToGrid: true,
+  guides: true,
+  spacing: true,
+  editNewName: true,
+  changeTypeNote: false,
+};
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
   canvasSettings = { ...CANVAS_DEFAULTS, ...(JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") as Partial<CanvasSettings>) };
@@ -1914,7 +1925,7 @@ function registerSettings() {
     id: "canvas",
     label: t("Canvas"),
     render: (root) => {
-      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "editNewName") => {
+      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "editNewName" | "changeTypeNote") => {
         const l = document.createElement("label");
         l.className = "opt";
         const i = Object.assign(document.createElement("input"), { type: "checkbox", name: key, checked: canvasSettings[key] });
@@ -1936,6 +1947,7 @@ function registerSettings() {
         box(t("Snap to Equal Spacing"), "spacing"),
         row,
         box(t("Edit the name of a new object"), "editNewName"),
+        box(t("Note the old type of relationships changed to Association"), "changeTypeNote"),
       );
     },
   });
@@ -2008,6 +2020,7 @@ canvas.addEventListener("contextmenu", (ev) => {
   const many = selection.size > 1;
   showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
     { label: t("Rename"), action: () => renameOnCanvas(hitId), disabled: many || !canRename(hitId), hint: "F2" },
+    changeTypeEntry(typeHost, selectedConcepts()),
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
@@ -2081,6 +2094,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
         ]
       : []),
     { label: t("Rename"), action: () => editInTree(id), disabled: many, hint: "F2" },
+    ...(isConcept ? [changeTypeEntry(typeHost, treeSel.get())] : []),
     { label: t("Properties"), action: focusInspector },
     ...(isConcept
       ? [
@@ -2136,6 +2150,20 @@ function folderEntries(id: string, folderType: string, top: boolean): MenuEntry[
 function treeEditEntries(): MenuEntry[] {
   return [...cutPasteEntries(), { label: t("Delete"), action: () => void deleteFromTree(), disabled: treeTargets().length === 0, hint: "Del" }];
 }
+
+/** "Change Type ▸" (story 97); afterwards the new concepts are selected in the tree, as the old ones were. */
+const typeHost: ChangeTypeHost = {
+  inspect: (id) => model!.inspect(id) as Inspection,
+  groups: () => ArchiModel.magicGroups() as MagicGroup[],
+  conversions: (ids, kind) => model!.typeChangeConversions(ids, kind),
+  relationshipTypes: (ids) => model!.relationshipTypeChoices(ids),
+  dispatch,
+  note: () => canvasSettings.changeTypeNote,
+  changed: (ids) => {
+    inspect(ids[0]);
+    treeSel.set(ids);
+  },
+};
 
 /** Selected tree rows a tree command can take: not the model, not a top-level folder (Archi's canDelete). */
 function treeTargets(): string[] {

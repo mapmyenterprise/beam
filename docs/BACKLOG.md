@@ -204,7 +204,7 @@ accepted 2026-10-16).
 | 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [x] |
 | 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [ ] |
 | 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [ ] |
-| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [ ] |
+| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [x] |
 | 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [ ] |
 | 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
 | 100 | Legend: render, create, options | E1 | F | P1 | [ ] |

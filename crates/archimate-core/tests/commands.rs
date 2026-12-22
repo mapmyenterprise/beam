@@ -152,6 +152,7 @@ fn every_command_type_survives_json() {
         Command::DeleteFolder { id: s("f") },
         Command::DeleteModelObjects { ids: vec![s("e"), s("v"), s("f")] },
         Command::MoveItemsToFolder { ids: vec![s("e"), s("f")], folder: s("g") },
+        Command::ChangeType { ids: vec![s("e")], kind: s("Goal"), convert: Some(vec![s("r")]), note: true },
         Command::Rename { id: s("e"), name: s("n") },
         Command::SetDocumentation { id: s("e"), text: s("t") },
         Command::SetPurpose { text: s("t") },
@@ -211,6 +212,7 @@ fn every_command_type_survives_json() {
             | Command::DeleteFolder { .. }
             | Command::DeleteModelObjects { .. }
             | Command::MoveItemsToFolder { .. }
+            | Command::ChangeType { .. }
             | Command::Rename { .. }
             | Command::SetDocumentation { .. }
             | Command::SetPurpose { .. }
