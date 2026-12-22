@@ -87,6 +87,8 @@ export interface VisualiserHost {
   /** A view was generated: open it. */
   viewCreated: (id: string) => void;
   exportImage: (view: RenderView) => void;
+  /** Archi's "Copy As Image to Clipboard". */
+  copyImage: (view: RenderView) => void;
   openSettings: (section: string) => void;
   imageUrl: (path: string) => string | undefined;
   elementTypes: { kind: string; folder: string }[];
@@ -283,6 +285,11 @@ export function visualiseConcept(id: string) {
   focus = home = id;
   back.length = 0;
   selected = null;
+}
+
+/** The graph shown, as a view (for copying and printing it); null when there is none. */
+export function visualiserView(): RenderView | null {
+  return result?.nodes.length ? result.view : null;
 }
 
 /** Draw everything (pane shown, model changed). */
@@ -856,6 +863,12 @@ function backgroundMenu(ev: MouseEvent) {
     "-",
     { label: t("Generate View…"), action: () => void generateView(), disabled: !result?.nodes.length },
     { label: t("Export Image…"), action: () => result && host!.exportImage(result.view), disabled: !result?.nodes.length },
+    {
+      label: t("Copy as Image to Clipboard"),
+      action: () => result && host!.copyImage(result.view),
+      disabled: !result?.nodes.length,
+      hint: "Ctrl+Shift+C",
+    },
     "-",
     { label: t("Reset Visualiser"), action: resetVisualiserSettings },
   ]);

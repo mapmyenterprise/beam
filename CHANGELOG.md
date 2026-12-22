@@ -50,6 +50,12 @@ starts with one or two sentences saying what it is about.
 - Manhattan connection router per view, as in Archi: **Connection Router ▸ Manhattan** in the canvas context menu draws
   every connection of the view in horizontal and vertical lines, routed exactly as Archi routes them; saved in the file
   as Archi saves it.
+- **Paste Special** (Ctrl+Shift+V), as in Archi: shows the copied elements again on the view instead of making copies.
+- **Select Objects of Same Type** in the canvas context menu, as in Archi.
+- **Copy as Image to Clipboard** (Ctrl+Shift+C) for a view and for the Visualiser's graph, as in Archi.
+- **Print…** (Ctrl+P): the view on one page, fitted to the page's width or height, or tiled at its actual size, as
+  Archi's print modes; with paper size and orientation. From the print dialog also as a PDF.
+- **Full Screen** (F11): the view with its toolbar and the palette alone; the palette can be hidden. Esc or F11 closes it.
 - Appearance like Archi's Appearance tab (inspector): gradient, fill opacity, line width, line opacity, line style,
   icon colour, font (face, size, bold, italic), border colour of image objects, and for connections line width and font.
   The canvas draws them as Archi does, and files keep Archi's values and attribute order. **Reset Image Aspect Ratio**

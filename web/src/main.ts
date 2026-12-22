@@ -16,7 +16,16 @@ import { afterPress } from "./inline-edit";
 import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
-import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
+import {
+  initVisualiser,
+  renderVisualiserSettings,
+  renderVisualiser,
+  resetVisualiser,
+  visualiseConcept,
+  visualiserFollow,
+  visualiserKey,
+  visualiserView,
+} from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
@@ -33,6 +42,7 @@ import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
 import { rowInfo, TreeSelection } from "./tree-select";
+import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, sameTypeEntry, screenEntries, viewActionKey } from "./view-actions";
 import { confirmTreeDelete } from "./tree-delete";
 import { Collation, sortTree } from "./tree-model";
 import type { TreeNode } from "./generated/TreeNode";
@@ -373,6 +383,14 @@ initTreeActions({
   showProperties: () => showTab("inspector"),
   rename: editInTree,
   delete: () => void deleteFromTree(),
+  hint: (text) => (hint.textContent = text),
+});
+
+initViewActions({
+  view: () => (pane === "visualiser" ? visualiserView() : view),
+  selection: () => (pane === "visualiser" ? null : [...selection]),
+  select,
+  imageData: imageDataUrl,
   hint: (text) => (hint.textContent = text),
 });
 
@@ -1249,8 +1267,11 @@ function cutSelection() {
   if (copySelection()) deleteFromView();
 }
 
-/** Paste the clip on the open view: at `at` (view coordinates, top-left of the copied objects) or 10/10 further each time. */
-function pasteClip(at?: { x: number; y: number }) {
+/**
+ * Paste the clip on the open view: at `at` (view coordinates, top-left of the copied objects) or
+ * 10/10 further each time. `special`: Archi's Paste Special, never copies of the model's own concepts.
+ */
+function pasteClip(at?: { x: number; y: number }, special = false) {
   if (!clip || !viewId) return;
   let dx: number;
   let dy: number;
@@ -1263,7 +1284,7 @@ function pasteClip(at?: { x: number; y: number }) {
     pasteCount++;
     dx = dy = 10 * pasteCount;
   }
-  const ids = dispatch({ type: "paste", view: viewId, clip, dx, dy }) as string[] | undefined;
+  const ids = dispatch({ type: special ? "pasteSpecial" : "paste", view: viewId, clip, dx, dy }) as string[] | undefined;
   if (ids) select(ids);
 }
 
@@ -1368,6 +1389,8 @@ function zoomEntries(): MenuEntry[] {
     { label: t("Fit Page"), action: () => fitZoom("page") },
     { label: t("Fit Width"), action: () => fitZoom("width") },
     { label: t("Fit Height"), action: () => fitZoom("height") },
+    "-",
+    ...fullScreenEntries(),
   ];
 }
 
@@ -2055,11 +2078,14 @@ canvas.addEventListener("contextmenu", (ev) => {
     select([]);
     showMenu(ev.clientX, ev.clientY, null, [
       { label: t("Paste Here"), action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
+      { label: t("Paste Special Here"), action: () => pasteClip(p, true), disabled: !clip, hint: "Ctrl+Shift+V" },
+      copyAsImageEntry(),
       { label: t("Select All"), action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: t("View Properties"), action: () => (inspect(viewId), focusInspector()) },
       { label: t("Zoom and Grid"), submenu: viewEntries(ev) },
       { label: t("Connection Router"), submenu: routerEntries() },
       { label: t("Export View as Image…"), action: () => void exportViewDialog() },
+      ...screenEntries(),
       "-",
       ...commonEntries(),
     ]);
@@ -2075,6 +2101,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     changeTypeEntry(typeHost, selectedConcepts()),
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
+    sameTypeEntry(),
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
     { label: t("Show in Visualiser"), action: () => showInVisualiser(concept!), disabled: many || !concept },
     "-",
@@ -2098,6 +2125,8 @@ canvas.addEventListener("contextmenu", (ev) => {
     { label: t("Copy"), action: copySelection, disabled: !selection.size || (!n && [...selection].every((id) => !nodeById(id))), hint: "Ctrl+C" },
     { label: t("Cut"), action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
     { label: t("Paste"), action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
+    { label: t("Paste Special"), action: () => pasteClip(undefined, true), disabled: !clip, hint: "Ctrl+Shift+V" },
+    copyAsImageEntry(),
     "-",
     { label: t("Delete from View"), action: deleteFromView, hint: "Del" },
     { label: t("Delete from Model"), action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
@@ -2763,6 +2792,10 @@ document.addEventListener("keydown", (ev) => {
       return;
     }
   }
+  if (viewActionKey(ev)) {
+    ev.preventDefault();
+    return;
+  }
   // The visualiser has its own keys; undo, redo, save and search work everywhere.
   if (pane === "visualiser" && !(mod && "zysf".includes(ev.key.toLowerCase()))) {
     if (visualiserKey(ev)) ev.preventDefault();
@@ -2811,7 +2844,7 @@ document.addEventListener("keydown", (ev) => {
     cutSelection();
   } else if (mod && ev.key.toLowerCase() === "v") {
     ev.preventDefault();
-    pasteClip();
+    pasteClip(undefined, ev.shiftKey);
   } else if (mod && ev.key.toLowerCase() === "s") {
     ev.preventDefault();
     save();
@@ -3366,6 +3399,7 @@ async function main() {
       revealInTree(id);
     },
     exportImage: (v) => void exportViewDialog(v),
+    copyImage: (v) => void copyAsImage(v),
     openSettings: (section) => void openSettings(section),
     imageUrl: (path) => session.imageUrl(path),
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
