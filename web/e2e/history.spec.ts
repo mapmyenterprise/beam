@@ -42,12 +42,97 @@ test("an element's history: each change with before and after; a value set back"
   await expect(rows(page)).toHaveText([/^DocumentationLine one\s+Line two .* → Buys from usRestore$/, /^NameCustomer → ClientRestore$/]);
   await page.screenshot({ path: `${SCREENS}/h1-history-of-an-element.png` });
 
+  // The newest change of the name: set back at once, as a new change that names the version.
   await rows(page).filter({ hasText: "Customer → Client" }).getByRole("button", { name: "Restore" }).click();
   await expect(node(page, "Customer")).toHaveCount(1);
-  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Rename (Ctrl+Z)");
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Restore Name (Ctrl+Z)");
   await expect(history(page).locator(".hist-entry")).toHaveCount(3);
+  await expect(history(page).locator(".hist-entry").first()).toContainText(/^Restore Name · .* · version 3 · restores version 1$/);
   await expect(rows(page).first()).toHaveText(/^NameClient → Customer/);
-  await expect(rows(page).filter({ hasText: "Customer → Client" }).getByRole("button", { name: "Restore" })).toHaveCount(0);
+  const restored = rows(page).filter({ hasText: "Customer → Client" });
+  await expect(restored.getByRole("button", { name: "Restore" })).toHaveCount(0);
+  await expect(restored.getByRole("link", { name: "restored in version 3" })).toHaveCount(1);
+});
+
+test("an older change asks first and lists the later changes it overwrites; restore and restored link to each other", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Customer").click();
+  for (const name of ["Client", "Client 1", "Client 2", "Client 3"]) await edit(page, "name", name);
+  await expect(node(page, "Client 3")).toHaveCount(1);
+  await bottomTab(page, "history");
+  const oldest = rows(page).filter({ hasText: "Customer → Client" });
+  await expect(oldest.getByRole("button", { name: "Restore" })).toHaveAttribute("data-later", "3");
+
+  await oldest.getByRole("button", { name: "Restore" }).click();
+  const ask = page.locator("dialog.restore-older-dialog");
+  await expect(ask.locator("h3")).toHaveText("Restore an older value?");
+  await expect(ask).toContainText("Set Name back to its value before version 1: Customer");
+  await expect(ask).toContainText("This overwrites 3 later changes to Name:");
+  await expect(ask.locator("li")).toHaveText([/^version 4 · .*: Client 3$/, /^version 3 · .*: Client 2$/, /^version 2 · .*: Client 1$/]);
+  await page.screenshot({ path: `${SCREENS}/h5-restore-older-asks.png` });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(node(page, "Client 3")).toHaveCount(1);
+  await expect(history(page).locator(".hist-entry")).toHaveCount(4);
+
+  await oldest.getByRole("button", { name: "Restore" }).click();
+  await ask.getByRole("button", { name: "Restore" }).click();
+  await expect(node(page, "Customer")).toHaveCount(1);
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Restore Name (Ctrl+Z)");
+  const newest = history(page).locator(".hist-entry").first();
+  await expect(newest).toContainText(/^Restore Name · .* · version 5 · restores version 1$/);
+  await expect(history(page).locator(".hist-entry")).toHaveCount(5); // the log keeps the later changes
+
+  // The restored change says where it was restored, and both link to each other.
+  await oldest.getByRole("link", { name: "restored in version 5" }).click();
+  const current = history(page).locator('tbody[aria-current="true"]');
+  await expect(current).toHaveAttribute("data-seq", "5");
+  await newest.getByRole("link", { name: "restores version 1" }).click();
+  await expect(current).toHaveAttribute("data-seq", "1");
+  await page.screenshot({ path: `${SCREENS}/h6-restored-in-version.png` });
+
+  // A link to an entry the filter hides shows everything again.
+  await history(page).locator('[data-action="history-search"]').fill("Client 3");
+  await expect(history(page).locator("tbody[data-seq='1']")).toBeHidden();
+  await newest.getByRole("link", { name: "restores version 1" }).click();
+  await expect(history(page).locator("tbody[data-seq='1']")).toBeVisible();
+  await expect(current).toHaveAttribute("data-seq", "1");
+  await expect(history(page).locator('[data-action="history-search"]')).toHaveValue("");
+
+  // The restore is now the newest change of the name: set back at once, no question.
+  await rows(page).first().getByRole("button", { name: "Restore" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(node(page, "Client 3")).toHaveCount(1);
+});
+
+test("one value of a change to several objects is not set back alone; created is not reverted", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Customer").click();
+  await node(page, "Order").click({ modifiers: ["Shift"] });
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Move (Ctrl+Z)");
+  await page.click(`#palette .palette-item[data-kind="Goal"]`);
+  const svg = (await page.locator("#canvas svg").boundingBox())!;
+  await page.mouse.click(svg.x + 520, svg.y + 580); // empty space right of the Strategy group
+  await expect(node(page, "Goal")).toHaveCount(1);
+  await treeItem(page, "Main View").click();
+  await bottomTab(page, "history");
+
+  const moved = rows(page).filter({ hasText: "Position and size" });
+  await expect(moved).toHaveCount(2);
+  for (const row of await moved.all()) {
+    const b = row.getByRole("button", { name: "Restore" });
+    await expect(b).toBeDisabled();
+    await expect(b).toHaveAttribute("title", "Part of a change to several objects: one value is not set back alone");
+  }
+  const created = rows(page).filter({ hasText: "Goal · Created" });
+  await expect(created).toHaveCount(1);
+  await expect(created.getByRole("button")).toHaveCount(0);
+  await page.screenshot({ path: `${SCREENS}/h7-restore-not-offered.png` });
+  await node(page, "Goal").click();
+  await expect(history(page).locator(".insp-title")).toHaveText("History of Goal");
+  await expect(rows(page)).toHaveText([/^CreatedGoal$/]);
 });
 
 test("a view's history lists its figures, a deleted one too, and shows the view as it was", async ({ page }) => {

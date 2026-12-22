@@ -693,7 +693,7 @@ function showHistory() {
       const name = info.name || (info.category === "model" ? t("(unnamed model)") : `(${label(info.kind)})`);
       return { id, name, isView: info.category === "view", entries: model.objectHistory(id) as HistoryEntry[] };
     },
-    restore: (command) => dispatch(command),
+    restore: (command, seq) => dispatch(command, seq),
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
     open: revealObject,
     saveLog: () => model && download(session.fileName.replace(/\.archimate$/i, "") + ".history.json", model.exportLog(), "application/json"),
@@ -962,9 +962,9 @@ function describeError(e: unknown): string {
  * Run one command on the open model (backlog 46): the core checks it and commits it as one undo
  * step; the UI refreshes. On error the hint line explains it and the result is `undefined`.
  */
-function dispatch(command: Command): Outcome | undefined {
+function dispatch(command: Command, restores?: number): Outcome | undefined {
   if (!model) return undefined;
-  const result = session.dispatch(command);
+  const result = session.dispatch(command, restores);
   if (result.ok) {
     hint.textContent = "";
     return result.value;

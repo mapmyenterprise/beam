@@ -25,6 +25,12 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it
+  sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
+  once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and
+  asks. A single value of a change to several objects (Arrange, a script run, an import) is not restored alone, and
+  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the optional field
+  `restores`; older Beam versions read it as before.
 
 ## [0.2.0] - 2026-10-19
 
