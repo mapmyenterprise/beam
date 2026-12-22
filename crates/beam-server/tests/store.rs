@@ -236,7 +236,7 @@ async fn a_restart_replays_the_log_to_the_same_model() {
         ];
         for (i, (by_anna, command)) in steps.into_iter().enumerate() {
             let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
-            send(me, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, command: Box::new(command) }).await;
+            send(me, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(command) }).await;
             assert!(matches!(recv(me).await, ServerMsg::Ack { .. }), "step {i}");
             assert!(matches!(recv(other).await, ServerMsg::Applied { .. }), "step {i}");
         }
@@ -279,7 +279,11 @@ async fn a_transaction_is_stored_before_its_ack_and_never_acked_when_storing_fai
     let model = upload(addr, &admin, BASIC).await;
     let (mut a, _, state) = joined(addr, &model, &admin, None).await;
     let customer = element(&snapshot_model(&state).1, "Customer");
-    send(&mut a, &ClientMsg::Submit { tx: "tx-1".into(), base: 0, command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }) }).await;
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }) },
+    )
+    .await;
     let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!() };
     // When the ack arrives, the store has the transaction.
     let stored = store.transactions_after(&model, 0).unwrap();
@@ -288,7 +292,11 @@ async fn a_transaction_is_stored_before_its_ack_and_never_acked_when_storing_fai
 
     // The store fails: no ack; the model is closed and loads again without the change.
     store.set_failing(true);
-    send(&mut a, &ClientMsg::Submit { tx: "tx-2".into(), base: 1, command: Box::new(Command::Rename { id: customer.clone(), name: "Lost".into() }) }).await;
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-2".into(), base: 1, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Lost".into() }) },
+    )
+    .await;
     assert_eq!(recv(&mut a).await, ServerMsg::Refused { reason: "storage".into() });
     assert!(closed(&mut a).await);
     store.set_failing(false);
@@ -310,8 +318,16 @@ async fn snapshots_are_taken_every_k_transactions() {
     let (mut a, _, state) = joined(addr, &model, &admin, None).await;
     let customer = element(&snapshot_model(&state).1, "Customer");
     for i in 0..5 {
-        send(&mut a, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i, command: Box::new(Command::Rename { id: customer.clone(), name: format!("N{i}") }) })
-            .await;
+        send(
+            &mut a,
+            &ClientMsg::Submit {
+                tx: format!("tx-{i}"),
+                base: i,
+                ids: None,
+                command: Box::new(Command::Rename { id: customer.clone(), name: format!("N{i}") }),
+            },
+        )
+        .await;
         assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
     }
     settled(addr, &admin, &model).await;
@@ -319,7 +335,11 @@ async fn snapshots_are_taken_every_k_transactions() {
     // The model's new name reaches the list with the snapshot.
     let m = snapshot_model(&state).1;
     let model_id = m.common.id.clone();
-    send(&mut a, &ClientMsg::Submit { tx: "tx-n".into(), base: 5, command: Box::new(Command::Rename { id: model_id, name: "Renamed model".into() }) }).await;
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-n".into(), base: 5, ids: None, command: Box::new(Command::Rename { id: model_id, name: "Renamed model".into() }) },
+    )
+    .await;
     assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
     // The ack goes out before the snapshot is written (a snapshot never delays an ack); the model's
     // actor handles one message at a time, so a download through it returns after the snapshot.

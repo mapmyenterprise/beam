@@ -26,7 +26,7 @@ async fn team(config: Config) -> (beam_server::Running, String, String, String, 
 }
 
 fn submit(tx: &str, command: Command) -> ClientMsg {
-    ClientMsg::Submit { tx: tx.into(), base: 0, command: Box::new(command) }
+    ClientMsg::Submit { tx: tx.into(), base: 0, ids: None, command: Box::new(command) }
 }
 
 fn session(joined: &ServerMsg) -> String {
@@ -249,13 +249,28 @@ async fn too_many_commands_per_second_close_the_connection() {
     server.stop().await;
 }
 
+/// Per-user undo (19.6) through the server: Anna takes back and restores her own change; Bob's is not hers to undo.
 #[tokio::test]
-async fn undo_and_redo_are_refused_until_the_core_supports_them() {
-    let (server, model, _, anna, _) = team(config()).await;
-    let (mut a, _, _) = joined(server.addr, &model, &anna, None).await;
-    send(&mut a, &ClientMsg::Undo { tx: "tx-u".into(), base: 0, of: 1 }).await;
-    assert_eq!(recv(&mut a).await, ServerMsg::Reject { tx: "tx-u".into(), error: EditError::Empty });
-    send(&mut a, &ClientMsg::Redo { tx: "tx-r".into(), base: 0, of: 1 }).await;
-    assert_eq!(recv(&mut a).await, ServerMsg::Reject { tx: "tx-r".into(), error: EditError::Empty });
+async fn undo_and_redo_take_back_only_your_own_change() {
+    let (server, model, _, anna, bob) = team(config()).await;
+    let (mut a, _, state) = joined(server.addr, &model, &anna, None).await;
+    let customer = element(&snapshot_model(&state).1, "Customer");
+    send(&mut a, &submit("tx-a", Command::Rename { id: customer, name: "Client".into() })).await;
+    let ServerMsg::Ack { applied: renamed } = recv(&mut a).await else { panic!() };
+    let (mut b, _, _) = joined(server.addr, &model, &bob, None).await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::PeerJoined { .. }));
+
+    send(&mut b, &ClientMsg::Undo { tx: "tx-b".into(), base: 1, of: renamed.version }).await;
+    assert!(matches!(recv(&mut b).await, ServerMsg::Reject { tx, .. } if tx == "tx-b"));
+
+    send(&mut a, &ClientMsg::Undo { tx: "tx-u".into(), base: 1, of: renamed.version }).await;
+    let ServerMsg::Ack { applied: undone } = recv(&mut a).await else { panic!() };
+    assert_eq!((undone.version, undone.tx.as_str()), (2, "tx-u"));
+    assert_eq!(recv(&mut b).await, ServerMsg::Applied { applied: undone.clone() });
+
+    send(&mut a, &ClientMsg::Redo { tx: "tx-r".into(), base: 2, of: undone.version }).await;
+    let ServerMsg::Ack { applied: redone } = recv(&mut a).await else { panic!() };
+    assert_eq!((redone.version, redone.tx.as_str()), (3, "tx-r"));
+    assert_eq!(recv(&mut b).await, ServerMsg::Applied { applied: redone });
     server.stop().await;
 }

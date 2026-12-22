@@ -36,11 +36,15 @@ async fn health_readiness_and_security_headers() {
 async fn the_web_app_is_served_with_client_routes() {
     let dir = std::env::temp_dir().join(format!("beam-web-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
-    std::fs::write(dir.join("index.html"), "<!doctype html><title>Beam</title>").unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><head><title>Beam</title></head>").unwrap();
     std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
     let (server, _) = start_with(Config { web_dir: Some(dir.clone()), ..config() }).await;
     let addr = server.addr;
+    // The page says that a server sent it (bug 140); without that the app asks for none.
+    let marker = r#"<head><meta name="beam-server" content="1">"#;
+    assert!(http(addr, "GET", "/index.html", &[], "").await.text().contains(&format!("{marker}<title>")));
     let r = http(addr, "GET", "/", &[], "").await;
+    assert!(r.text().contains(&format!("{marker}<title>")), "no <base> at the root");
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.text().contains("<title>Beam</title>"));
     let r = http(addr, "GET", "/assets/app.js", &[], "").await;
@@ -50,6 +54,8 @@ async fn the_web_app_is_served_with_client_routes() {
     let r = http(addr, "GET", "/m/m-123", &[], "").await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.text().contains("<title>Beam</title>"));
+    assert!(r.text().contains(&format!(r#"{marker}<base href="../"><title>"#)));
+    assert!(http(addr, "GET", "/m/m-123/", &[], "").await.text().contains(r#"<base href="../../">"#));
     assert_eq!(http(addr, "GET", "/assets/missing.js", &[], "").await.status, StatusCode::NOT_FOUND);
     assert_eq!(http(addr, "GET", "/healthz", &[], "").await.text(), "ok");
     server.stop().await;
@@ -77,7 +83,7 @@ async fn start_open_a_model_run_commands_and_stop() {
         Command::SetDocumentation { id: customer.clone(), text: "Buys things".into() },
     ];
     for (i, c) in commands.into_iter().enumerate() {
-        send(&mut ws, &archimate_core::sync::ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, command: Box::new(c) }).await;
+        send(&mut ws, &archimate_core::sync::ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(c) }).await;
         match recv(&mut ws).await {
             ServerMsg::Ack { applied } => assert_eq!(applied.version, i as u64 + 1),
             other => panic!("{other:?}"),
@@ -109,6 +115,7 @@ async fn an_idle_model_is_unloaded_and_loads_again() {
         &archimate_core::sync::ClientMsg::Submit {
             tx: "tx-1".into(),
             base: 0,
+            ids: None,
             command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }),
         },
     )

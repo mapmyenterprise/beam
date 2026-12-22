@@ -188,14 +188,20 @@ async fn viewers_follow_but_their_submits_are_rejected() {
     assert!(matches!(recv(&mut owner).await, ServerMsg::PeerJoined { .. }));
     let customer = element(&snapshot_model(&state).1, "Customer");
 
-    send(&mut viewer, &ClientMsg::Submit { tx: "tx-v1".into(), base: 0, command: Box::new(Command::Rename { id: customer.clone(), name: "Mine".into() }) })
-        .await;
+    send(
+        &mut viewer,
+        &ClientMsg::Submit { tx: "tx-v1".into(), base: 0, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Mine".into() }) },
+    )
+    .await;
     assert_eq!(recv(&mut viewer).await, ServerMsg::Reject { tx: "tx-v1".into(), error: EditError::Forbidden });
     send(&mut viewer, &ClientMsg::Undo { tx: "tx-v2".into(), base: 0, of: 1 }).await;
     assert_eq!(recv(&mut viewer).await, ServerMsg::Reject { tx: "tx-v2".into(), error: EditError::Forbidden });
     // The owner's change reaches the viewer.
-    send(&mut owner, &ClientMsg::Submit { tx: "tx-o1".into(), base: 0, command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }) })
-        .await;
+    send(
+        &mut owner,
+        &ClientMsg::Submit { tx: "tx-o1".into(), base: 0, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }) },
+    )
+    .await;
     assert!(matches!(recv(&mut owner).await, ServerMsg::Ack { applied } if applied.version == 1));
     assert!(matches!(recv(&mut viewer).await, ServerMsg::Applied { applied } if applied.version == 1));
     // A viewer may download, not share.
@@ -243,7 +249,8 @@ async fn owners_share_and_role_changes_reach_open_connections() {
     let (mut b, _, state) = joined(addr, &model, &bob, None).await;
     let customer = element(&snapshot_model(&state).1, "Customer");
     assert_eq!(put(&anna, "bob", "viewer").await.status, StatusCode::NO_CONTENT);
-    send(&mut b, &ClientMsg::Submit { tx: "tx-b1".into(), base: 0, command: Box::new(Command::Rename { id: customer.clone(), name: "X".into() }) }).await;
+    send(&mut b, &ClientMsg::Submit { tx: "tx-b1".into(), base: 0, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "X".into() }) })
+        .await;
     assert_eq!(recv(&mut b).await, ServerMsg::Reject { tx: "tx-b1".into(), error: EditError::Forbidden });
     let r = http(addr, "DELETE", &format!("/api/models/{model}/grants/bob"), &[("cookie", &anna), ("origin", &o)], "").await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);

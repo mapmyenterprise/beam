@@ -40,7 +40,7 @@ fn inserted(applied: &Applied) -> (Vec<String>, Vec<String>) {
 async fn step(clients: &mut [Ws; 3], version: &mut u64, who: usize, command: Command) -> Applied {
     *version += 1;
     let n = *version;
-    send(&mut clients[who], &ClientMsg::Submit { tx: format!("tx-{n}"), base: n - 1, command: Box::new(command) }).await;
+    send(&mut clients[who], &ClientMsg::Submit { tx: format!("tx-{n}"), base: n - 1, ids: None, command: Box::new(command) }).await;
     let ServerMsg::Ack { applied } = recv(&mut clients[who]).await else { panic!("step {n} was not acknowledged") };
     for (i, c) in clients.iter_mut().enumerate() {
         if i != who {

@@ -438,7 +438,11 @@ impl Actor {
     /// Per-user undo and redo (19.6) are being built in the core (`Authority`); until they are
     /// there the server refuses them, and this is the one place to route them.
     fn undo(&mut self, author: &str, tx: &str, of: u64, redo: bool) -> Result<Applied, EditError> {
-        if redo { self.authority.redo(author, tx, of) } else { self.authority.undo(author, tx, of) }
+        if redo {
+            self.authority.redo(author, tx, of)
+        } else {
+            self.authority.undo(author, tx, of)
+        }
     }
 
     fn join(&mut self, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>>) {
