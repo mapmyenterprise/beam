@@ -50,4 +50,36 @@ label: string,
 /**
  * Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
  */
-ghost: boolean, };
+ghost: boolean, 
+/**
+ * SWT `FontData` string (`1|Arial|14.0|1|WINDOWS|…`); `None` = the default view font.
+ */
+font: string | null, 
+/**
+ * Outline width 1..3 (Archi's Normal, Medium, Heavy).
+ */
+line_width: number, 
+/**
+ * Fill opacity 0..255 (`alpha`).
+ */
+alpha: number, 
+/**
+ * Outline opacity 0..255 (feature `lineAlpha`).
+ */
+line_alpha: number, 
+/**
+ * Feature `gradient`: -1 none, 0 top, 1 left, 2 right, 3 bottom.
+ */
+gradient: number, 
+/**
+ * Feature `lineStyle` resolved with the figure's default: 0 solid, 1 dashed, 2 dotted, 3 none.
+ */
+line_style: number, 
+/**
+ * Feature `iconColor` (`None` = black).
+ */
+icon_color: string | null, 
+/**
+ * Image objects: the border colour (`None` = no border).
+ */
+border_color: string | null, };

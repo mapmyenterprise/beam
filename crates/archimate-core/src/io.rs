@@ -321,9 +321,64 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     let mut tail = Node::new("");
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
+    emf_attribute_order(&mut n.attrs, OBJECT_ATTRIBUTE_ORDER);
     n.children.extend(tail.children);
     n.children.extend(o.children.iter().map(|c| write_object(c, targets)));
     n
+}
+
+/// EMF feature order of the attributes of diagram objects (`eAllStructuralFeatures` of
+/// `DiagramModelArchimateObject`, `Group`, `Note`, `DiagramModelReference`, `DiagramModelImage`
+/// in `archimate.ecore`; one list fits all of them). Oracle: tests/fixtures/expected/appearance.archimate
+/// (`… font fontColor lineWidth lineColor textAlignment fillColor alpha textPosition archimateElement`).
+const OBJECT_ATTRIBUTE_ORDER: &[&str] = &[
+    "id",
+    "name",
+    "targetConnections",
+    "font",
+    "fontColor",
+    "lineWidth",
+    "lineColor",
+    "textAlignment",
+    "fillColor",
+    "alpha",
+    "borderColor",
+    "textPosition",
+    "borderType",
+    "imagePath",
+    "imagePosition",
+    "archimateElement",
+    "model",
+    "type",
+];
+
+/// The same for connections (`DiagramModelConnection`, `DiagramModelArchimateConnection`).
+const CONNECTION_ATTRIBUTE_ORDER: &[&str] = &[
+    "id",
+    "name",
+    "targetConnections",
+    "font",
+    "fontColor",
+    "lineWidth",
+    "lineColor",
+    "textAlignment",
+    "textPosition",
+    "source",
+    "target",
+    "type",
+    "archimateRelationship",
+];
+
+/// Put the attributes named in `order` into that order, in the places they already take; any
+/// others stay where they are. A file Archi wrote is already in this order and does not change.
+fn emf_attribute_order(attrs: &mut [(String, String)], order: &[&str]) {
+    let rank = |k: &str| order.iter().position(|o| *o == k);
+    let slots: Vec<usize> = attrs.iter().enumerate().filter(|(_, (k, _))| rank(k).is_some()).map(|(i, _)| i).collect();
+    let mut known: Vec<(String, String)> = slots.iter().map(|&i| attrs[i].clone()).collect();
+    known.sort_by_key(|(k, _)| rank(k));
+    for (slot, attr) in slots.into_iter().zip(known) {
+        attrs[slot] = attr;
+    }
 }
 
 fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<String, Vec<String>>, depth: usize) -> Node {
@@ -339,6 +394,7 @@ fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<Strin
         n.set_attr("archimateRelationship", r.clone());
     }
     write_common_children(&mut n, &c.common);
+    emf_attribute_order(&mut n.attrs, CONNECTION_ATTRIBUTE_ORDER);
     // Connections starting on this one, before the bendpoints (Archi's feature order), in list order.
     // The depth limit only guards against a malformed file whose sources form a cycle.
     if depth < 64 {
