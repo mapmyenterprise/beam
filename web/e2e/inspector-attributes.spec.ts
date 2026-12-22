@@ -67,7 +67,7 @@ test("access type on two relationships at once, one undo step", async ({ page })
   expect(elementTag(xml, "Access read")).toContain('accessType="1"');
 });
 
-test("influence strength, directed association and junction type", async ({ page }) => {
+test("influence strength and directed association", async ({ page }) => {
   await open(page, "notation.archimate", "Fixture Notation", "Relationships");
   await clickConn(page, "Influence");
   await expect(field(page, "strength")).toHaveValue("++");
@@ -88,7 +88,9 @@ test("influence strength, directed association and junction type", async ({ page
   expect(elementTag(await savedXml(page), "Association")).toContain('directed="true"');
   await field(page, "directed").uncheck();
   expect(elementTag(await savedXml(page), "Association")).not.toContain("directed");
+});
 
+test("junction type", async ({ page }) => {
   await open(page, "notation-extras.archimate", "Fixture Notation Extras", "Junctions");
   const and = page.locator('#canvas g.node[data-name="And 30"]');
   await and.locator("ellipse").click();
