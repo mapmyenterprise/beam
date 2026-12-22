@@ -410,6 +410,20 @@ impl Authority {
     }
 }
 
+impl Authority {
+    /// Take over a stored model after a restart (backlog 19.4): `base` is the model at
+    /// `base_version` (the latest snapshot), `log` the stored transactions. Those after the base
+    /// run again as [`Editor::restore`] runs them (same ids, authors and times); those up to the
+    /// base stay in the log as history, so `since` reaches back across the restart. Every logged
+    /// transaction id is remembered, so a resend after the restart gets the same answer. As before the
+    /// restart there are no undo stacks: a logged undo or redo applies its logged ops.
+    pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], seed: u64) -> Result<Self, String> {
+        let editor = Editor::restore_shared(base, base_version, log, seed)?;
+        let committed = editor.log().iter().map(|t| (t.id.clone(), t.seq)).collect();
+        Ok(Authority { editor, committed })
+    }
+}
+
 /// The server's answer to one transaction message (see [`Authority::handle`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {

@@ -3,14 +3,17 @@
 //! folders, paste, an unsupported script run, …), per-user undo and redo, and random interleavings,
 //! delays, disconnects and reconnects. When everything is delivered, every client must have exactly
 //! the server's model (the same XML), with a consistent index, and every acknowledgement must have
-//! matched what the client predicted (same code, same model, same ids: no ops replaced).
+//! matched what the client predicted (same code, same model, same ids: no ops replaced). A server
+//! restarted from its log, or from a snapshot and the log, must hold the same model and log.
 
 mod common;
 mod sync_net;
 
 use proptest::prelude::*;
 
+use archimate_core::archive;
 use archimate_core::edit::{Command, Editor};
+use archimate_core::sync::Authority;
 use common::{Rng, FIXTURES};
 use sync_net::Net;
 
@@ -71,7 +74,11 @@ fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
     let mut seen = Seen::default();
     let mut net = Net::new(FIXTURES[fixture], &["anna", "bob", "carol"]);
     let mut rng = Rng(seed | 1);
-    for s in steps {
+    let mut snapshots = vec![(0, archive::save_with_all_images(net.server.model()))];
+    for (i, s) in steps.iter().enumerate() {
+        if i == steps.len() / 2 {
+            snapshots.push((net.server.version(), archive::save_with_all_images(net.server.model())));
+        }
         match *s {
             Step::Edit(c) => {
                 net.local(c, |ed| common::step(ed, &mut rng));
@@ -106,6 +113,11 @@ fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
     }
     net.settle();
     net.assert_converged();
+    for (version, file) in snapshots {
+        let again = Authority::restore(archive::load(&file).unwrap(), version, net.server.editor().log(), 77).unwrap();
+        assert_eq!(again.editor().log(), net.server.editor().log(), "the log after a restart from version {version}");
+        assert_eq!(archive::save_with_all_images(again.model()), archive::save_with_all_images(net.server.model()), "restart from version {version}");
+    }
     for cl in &net.clients {
         assert_eq!(cl.sync.replaced_acks(), 0, "{}: an ack carried other ops than predicted", cl.user);
         assert_eq!(cl.resyncs, 0, "{}: lost track of the server", cl.user);
