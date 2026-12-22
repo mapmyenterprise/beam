@@ -31,7 +31,7 @@ export interface SharedOptions {
   session: ModelSession;
   board: PresenceBoard;
   /**
-   * A model whose sync client is started, empty until the first snapshot; `null` when this
+   * A shared model (`ArchiModel.forCollaboration`), empty until the first snapshot; `null` when this
    * build's core has no sync client (then the model comes from the snapshot and edits stay here).
    */
   placeholder(): ArchiModel | null;

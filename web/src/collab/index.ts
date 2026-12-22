@@ -15,7 +15,7 @@ import { ArchiModel } from "../pkg/archimate";
 import type { EditError } from "../generated/EditError";
 import type { Peer } from "../generated/Peer";
 import type { RenderView } from "../generated/RenderView";
-import type { ModelSession, SyncingModel, SyncNotice } from "../session";
+import type { ModelSession, SyncNotice } from "../session";
 import { ServerApi, type Account } from "./api";
 import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
@@ -234,15 +234,12 @@ export function initCollab(host: CollabHost): Collab {
 
   /** A model with the core's sync client started, empty until the first snapshot; `null` without one. */
   function placeholder(): ArchiModel | null {
-    const model = ArchiModel.newModel("", host.seed());
-    const core = model as unknown as Partial<SyncingModel>;
-    if (typeof core.syncStart !== "function") {
+    const shared = (ArchiModel as unknown as { forCollaboration?: (seed: bigint) => ArchiModel }).forCollaboration;
+    if (typeof shared !== "function") {
       console.warn("Beam: this build has no sync client; edits of the shared model stay in this window");
-      model.free();
       return null;
     }
-    core.syncStart(host.seed(), undefined);
-    return model;
+    return shared(host.seed());
   }
 
   function enter(id: string) {

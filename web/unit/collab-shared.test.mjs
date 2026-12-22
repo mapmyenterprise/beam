@@ -65,7 +65,7 @@ function fakeCore() {
     receives: [],
     flushes: [],
     freed: false,
-    syncStart: (seed, version) => core.calls.push(["start", typeof seed, version]),
+    isShared: () => true,
     syncJoin: (model) => (core.calls.push(["join", model]), JSON.stringify({ type: "join", model, protocol: 1, version: null })),
     syncDisconnected: () => core.calls.push(["disconnected"]),
     syncReceive: (text) => {
@@ -106,7 +106,6 @@ function setup({ sync = true } = {}) {
   session.subscribe((c) => changes.push(c));
   const board = new PresenceBoard();
   const core = fakeCore();
-  if (sync) core.syncStart(1n, undefined);
   const notices = [];
   let changed = 0;
   const shared = new SharedSession({

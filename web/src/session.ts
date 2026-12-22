@@ -56,9 +56,12 @@ export interface SyncReport {
   notices: SyncNotice[];
   status: SyncState;
 }
-/** The WASM model's sync methods (collab-core's binding). */
+/**
+ * The WASM model's sync methods (collab-core's binding, docs/architecture/collaboration-client.md);
+ * a shared model is made with `ArchiModel.forCollaboration(seed)`.
+ */
 export interface SyncingModel {
-  syncStart(seed: bigint, version?: number): void;
+  isShared(): boolean;
   syncJoin(model: string): string;
   syncDisconnected(): void;
   syncReceive(msg: string): SyncReport;
