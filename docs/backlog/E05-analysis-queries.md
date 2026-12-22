@@ -56,6 +56,16 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 - Edges to relationships (relationship-to-relationship), Archi's Manhattan router, auto-fit, a table
   of the graph, drawing big graphs on a canvas (WebGL) or in a worker instead of SVG.
 
+### 116 · Generate View For… from the tree and the canvas (Ctrl+G) · F · P2 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** Archi offers it in the tree and on the canvas (`ED/views/tree/actions/GenerateViewAction`, `ED/diagram/actions/GenerateViewAction`): Dialog (`ED/tools/GenerateViewDialog`): name, viewpoint, "Add all available connections"; Layout (`GenerateViewCommand`): selected elements at x = 20, neighbours in columns from x = 170 (`knowledge/archi-internals/visualiser.md` §2). Beam generates only from the Visualiser graph.
+- **Acceptance:** Menu entry and Ctrl+G for the selected elements; Archi's dialog; the view opens; Oracle: bounds and connections equal Archi's command (like `tests/probe-generated-view.ajs`).
+
+### 119 · Validator: choose the checks; act on several issues · F · P2 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** `HV/preferences/ValidatorPreferencePage` has 8 switches. The Validator view is multi-select, and Reveal selects every object of the chosen issues (`ValidatorView.selectObjects`). Beam always runs all checks (`validator.ts`) and handles one row.
+- **Acceptance:** Settings ▸ Validator with the 8 checkboxes; Output equals Archi's with the same switches (oracle: `tests/probe-validator.ajs` with the preferences set); Reveal on several issues selects all their objects, so all unused elements can be deleted at once (with 102).
+
 ## Done
 
 | # | Story | Proof |
