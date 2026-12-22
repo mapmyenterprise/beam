@@ -19,7 +19,10 @@ pub struct MemoryStore {
 #[derive(Default)]
 struct Data {
     users: Vec<User>,
+    /// Deleted accounts, the first is "former user #1".
+    former: Vec<String>,
     models: Vec<ModelInfo>,
+    invites: Vec<Invite>,
     /// (model, user) → role
     grants: BTreeMap<(String, String), Role>,
     log: HashMap<String, Vec<LoggedTransaction>>,
@@ -74,6 +77,26 @@ impl Store for MemoryStore {
         Ok(self.data().users.clone())
     }
 
+    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
+        let mut d = self.data();
+        let user = d.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        change.apply(user);
+        Ok(user.clone())
+    }
+
+    fn delete_user(&self, id: &str) -> Result<u64> {
+        let mut d = self.data();
+        let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.users.remove(at);
+        d.grants.retain(|(_, user), _| user != id);
+        d.former.push(id.to_string());
+        Ok(d.former.len() as u64)
+    }
+
+    fn former_users(&self) -> Result<Vec<(String, u64)>> {
+        Ok(self.data().former.iter().zip(1..).map(|(id, n)| (id.clone(), n)).collect())
+    }
+
     fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
         let mut d = self.data();
         if d.models.iter().any(|m| m.id == model.id) {
@@ -118,6 +141,35 @@ impl Store for MemoryStore {
         Ok(())
     }
 
+    fn create_invite(&self, invite: &Invite) -> Result<()> {
+        self.data().invites.push(invite.clone());
+        Ok(())
+    }
+
+    fn invites(&self, model: &str) -> Result<Vec<Invite>> {
+        Ok(self.data().invites.iter().filter(|i| i.model == model).cloned().collect())
+    }
+
+    fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>> {
+        Ok(self.data().invites.iter().find(|i| i.token_hash == token_hash).cloned())
+    }
+
+    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
+        let mut d = self.data();
+        let at = d.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.invites.remove(at);
+        Ok(())
+    }
+
+    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
+        let mut d = self.data();
+        let Some(invite) = d.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)) else { return Ok(false) };
+        invite.uses += 1;
+        let (model, role) = (invite.model.clone(), invite.role);
+        d.grants.insert((model, user.to_string()), role);
+        Ok(true)
+    }
+
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
         self.check_writable()?;
         let mut d = self.data();
@@ -133,6 +185,11 @@ impl Store for MemoryStore {
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
         Ok(self.data().log.get(model).map(|log| log.iter().filter(|t| t.seq > version).cloned().collect()).unwrap_or_default())
+    }
+
+    fn authors(&self, model: &str) -> Result<Vec<String>> {
+        let authors: std::collections::BTreeSet<String> = self.data().log.get(model).into_iter().flatten().map(|t| t.author.clone()).collect();
+        Ok(authors.into_iter().collect())
     }
 
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {

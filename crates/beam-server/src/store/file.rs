@@ -1,7 +1,7 @@
 //! Plain files in one folder, for machines where SQLite cannot be compiled (no C compiler):
 //!
 //! ```text
-//! <data_dir>/store.json                       users, models, grants (rewritten whole, atomically)
+//! <data_dir>/store.json                       users, models, grants, invites (rewritten whole, atomically)
 //! <data_dir>/models/<id>/log.jsonl            one transaction per line, appended and synced
 //! <data_dir>/models/<id>/snapshot-<v>.archimate
 //! ```
@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 
-/// Format of `store.json`.
-pub const FILE_FORMAT: u32 = 1;
+/// Format of `store.json`. 2 (0.3.0): disabled accounts, last sign-in, former users, invites; all of
+/// them are missing in format 1 and read as empty.
+pub const FILE_FORMAT: u32 = 2;
 const KIND: &str = "beam-server-store";
 
 pub struct FileStore {
@@ -40,6 +41,11 @@ struct Index {
     users: Vec<User>,
     models: Vec<ModelInfo>,
     grants: Vec<Grant>,
+    /// Ids of deleted accounts, the first is "former user #1".
+    #[serde(default)]
+    former_users: Vec<String>,
+    #[serde(default)]
+    invites: Vec<Invite>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,7 +79,15 @@ impl FileStore {
             }
             index
         } else {
-            Index { beam_format: FILE_FORMAT, kind: KIND.into(), users: Vec::new(), models: Vec::new(), grants: Vec::new() }
+            Index {
+                beam_format: FILE_FORMAT,
+                kind: KIND.into(),
+                users: Vec::new(),
+                models: Vec::new(),
+                grants: Vec::new(),
+                former_users: Vec::new(),
+                invites: Vec::new(),
+            }
         };
         let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()) };
         store.save(&store.index())?;
@@ -94,6 +108,16 @@ impl FileStore {
         f.sync_all().map_err(backend)?;
         drop(f);
         fs::rename(&tmp, self.dir.join("store.json")).map_err(backend)
+    }
+
+    /// Change `store.json`: written first, then valid here; an error changes nothing.
+    fn change<T>(&self, f: impl FnOnce(&mut Index) -> Result<T>) -> Result<T> {
+        let mut index = self.index();
+        let mut next = index.clone();
+        let out = f(&mut next)?;
+        self.save(&next)?;
+        *index = next;
+        Ok(out)
     }
 
     fn model_dir(&self, model: &str) -> Result<PathBuf> {
@@ -180,6 +204,28 @@ impl Store for FileStore {
         Ok(self.index().users.clone())
     }
 
+    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
+        self.change(|index| {
+            let user = index.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            change.apply(user);
+            Ok(user.clone())
+        })
+    }
+
+    fn delete_user(&self, id: &str) -> Result<u64> {
+        self.change(|index| {
+            let at = index.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            index.users.remove(at);
+            index.grants.retain(|g| g.user != id);
+            index.former_users.push(id.to_string());
+            Ok(index.former_users.len() as u64)
+        })
+    }
+
+    fn former_users(&self) -> Result<Vec<(String, u64)>> {
+        Ok(self.index().former_users.iter().zip(1..).map(|(id, n)| (id.clone(), n)).collect())
+    }
+
     fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
         let mut index = self.index();
         if index.models.iter().any(|m| m.id == model.id) {
@@ -233,6 +279,40 @@ impl Store for FileStore {
         Ok(())
     }
 
+    fn create_invite(&self, invite: &Invite) -> Result<()> {
+        self.change(|index| {
+            index.invites.push(invite.clone());
+            Ok(())
+        })
+    }
+
+    fn invites(&self, model: &str) -> Result<Vec<Invite>> {
+        Ok(self.index().invites.iter().filter(|i| i.model == model).cloned().collect())
+    }
+
+    fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>> {
+        Ok(self.index().invites.iter().find(|i| i.token_hash == token_hash).cloned())
+    }
+
+    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
+        self.change(|index| {
+            let at = index.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            index.invites.remove(at);
+            Ok(())
+        })
+    }
+
+    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
+        self.change(|index| {
+            let Some(invite) = index.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)) else { return Ok(false) };
+            invite.uses += 1;
+            let grant = Grant { model: invite.model.clone(), user: user.into(), role: role_name(invite.role).into() };
+            index.grants.retain(|g| !(g.model == grant.model && g.user == grant.user));
+            index.grants.push(grant);
+            Ok(true)
+        })
+    }
+
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
         let _guard = self.index();
         let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
@@ -261,6 +341,12 @@ impl Store for FileStore {
         let mut log = self.read_log(model)?;
         log.retain(|t| t.seq > version);
         Ok(log)
+    }
+
+    fn authors(&self, model: &str) -> Result<Vec<String>> {
+        let _guard = self.index();
+        let authors: std::collections::BTreeSet<String> = self.read_log(model)?.into_iter().map(|t| t.author).collect();
+        Ok(authors.into_iter().collect())
     }
 
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {

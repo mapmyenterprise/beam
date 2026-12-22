@@ -31,6 +31,13 @@ starts with one or two sentences saying what it is about.
   of the server. Sign-in with local accounts (created by the administrator),
   roles owner / editor / viewer per model, upload of an `.archimate` file as a shared model and download of the current
   file, which Archi opens. SQLite storage with snapshots; `docs/operations/server.md` explains install and upgrade.
+- Beam server, accounts: administrators reset passwords, disable, enable or delete accounts, grant and revoke
+  administrator rights and see the last sign-in (REST; the page follows). A deleted user's changes stay in the history
+  as "Former user #n". The server keeps at least one administrator.
+- Beam server: users change their own password; their other sessions and open connections end. Signing out closes the
+  connections of that session.
+- Beam server, invite links: an owner makes a link to a model for the role editor or viewer, valid 7 days unless chosen
+  otherwise, for one user or for anyone until it expires, and can revoke it. Only a hash of the link's token is stored.
 - History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it
   sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
   once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and

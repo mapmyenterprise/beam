@@ -10,7 +10,7 @@ use std::time::Duration;
 use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
 use archimate_core::sync::{ClientMsg, Role, ServerMsg};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
-use beam_server::store::{FileStore, MemoryStore, ModelInfo, Store, StoreError, User, KEEP_SNAPSHOTS};
+use beam_server::store::{FileStore, Invite, MemoryStore, ModelInfo, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
 use beam_server::{Config, StoreKind};
 use common::*;
 use hyper::StatusCode;
@@ -35,7 +35,16 @@ fn transactions(n: usize) -> Vec<LoggedTransaction> {
 }
 
 fn user(id: &str, name: &str) -> User {
-    User { id: id.into(), username: name.into(), name: name.to_uppercase(), admin: false, created: 1, password_hash: Some("$argon2id$x".into()) }
+    User {
+        id: id.into(),
+        username: name.into(),
+        name: name.to_uppercase(),
+        admin: false,
+        created: 1,
+        password_hash: Some("$argon2id$x".into()),
+        disabled: false,
+        last_sign_in: None,
+    }
 }
 
 /// The rules every store keeps.
@@ -94,7 +103,60 @@ fn conformance(store: &dyn Store) {
     let latest = store.latest_snapshot("m-1").unwrap().unwrap();
     assert_eq!((latest.version, latest.file.as_slice()), (6, b"file 6".as_slice()));
     assert_eq!(store.latest_snapshot("m-2").unwrap(), None);
-    let _ = KEEP_SNAPSHOTS;
+    accounts_and_invites(store);
+}
+
+/// Changed and deleted accounts, invite links (stories 137–139); leaves Anna and Bob behind.
+fn accounts_and_invites(store: &dyn Store) {
+    let change = UserChange { name: Some("Carl".into()), admin: Some(true), disabled: Some(true), password_hash: Some("$new".into()), last_sign_in: Some(9) };
+    store.create_user(&user("u-carl", "carl")).unwrap();
+    let changed = store.update_user("u-carl", &change).unwrap();
+    let expected =
+        User { name: "Carl".into(), admin: true, disabled: true, password_hash: Some("$new".into()), last_sign_in: Some(9), ..user("u-carl", "carl") };
+    assert_eq!(changed, expected);
+    assert_eq!(store.update_user("u-carl", &UserChange::default()).unwrap(), expected, "nothing given, nothing changed");
+    assert_eq!(store.user_by_id("u-carl").unwrap(), Some(expected));
+    assert!(matches!(store.update_user("u-none", &change), Err(StoreError::NotFound(_))));
+
+    let invite = |id: &str, role, once| Invite {
+        id: id.into(),
+        model: "m-1".into(),
+        role,
+        token_hash: format!("hash-{id}"),
+        created: 3,
+        created_by: "u-anna".into(),
+        expires: 99,
+        once,
+        uses: 0,
+    };
+    let (once, open) = (invite("i-1", Role::Editor, true), invite("i-2", Role::Viewer, false));
+    store.create_invite(&once).unwrap();
+    store.create_invite(&open).unwrap();
+    assert_eq!(store.invites("m-1").unwrap(), vec![once.clone(), open.clone()]);
+    assert_eq!(store.invites("m-2").unwrap(), vec![]);
+    assert_eq!(store.invite_by_token("hash-i-2").unwrap(), Some(open));
+    assert_eq!(store.invite_by_token("hash").unwrap(), None);
+    assert!(store.use_invite("i-1", "u-carl").unwrap());
+    assert_eq!(store.role("m-1", "u-carl").unwrap(), Some(Role::Editor));
+    assert!(!store.use_invite("i-1", "u-bob").unwrap(), "used up");
+    assert_eq!(store.role("m-1", "u-bob").unwrap(), None);
+    assert!(store.use_invite("i-2", "u-bob").unwrap() && store.use_invite("i-2", "u-carl").unwrap());
+    assert_eq!(store.role("m-1", "u-carl").unwrap(), Some(Role::Viewer));
+    assert_eq!(store.invites("m-1").unwrap().iter().map(|i| i.uses).collect::<Vec<_>>(), [1, 2]);
+    assert!(matches!(store.delete_invite("m-2", "i-1"), Err(StoreError::NotFound(_))), "another model's");
+    store.delete_invite("m-1", "i-1").unwrap();
+    assert!(!store.use_invite("i-1", "u-bob").unwrap());
+
+    assert_eq!(store.authors("m-1").unwrap(), ["u-anna"]);
+    assert_eq!(store.authors("m-2").unwrap(), Vec::<String>::new());
+    assert_eq!(store.delete_user("u-carl").unwrap(), 1);
+    assert!(matches!(store.delete_user("u-carl"), Err(StoreError::NotFound(_))));
+    assert_eq!((store.user_by_id("u-carl").unwrap(), store.user_by_name("carl").unwrap()), (None, None));
+    assert_eq!(store.role("m-1", "u-carl").unwrap(), None);
+    // The name is free again, for another person with another id.
+    store.create_user(&user("u-carl2", "carl")).unwrap();
+    assert_eq!(store.delete_user("u-carl2").unwrap(), 2);
+    assert_eq!(store.former_users().unwrap(), vec![("u-carl".to_string(), 1), ("u-carl2".to_string(), 2)]);
 }
 
 #[test]
@@ -109,6 +171,7 @@ fn the_file_store_keeps_the_rules_and_everything_survives_reopening() {
     let again = FileStore::open(&dir).unwrap();
     assert_eq!(again.users().unwrap().len(), 2);
     assert_eq!(again.model("m-1").unwrap().unwrap().name, "Renamed");
+    assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
     assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
     assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
     // Version 0 and the latest three snapshots are on disk.
@@ -142,10 +205,29 @@ fn the_file_store_drops_a_cut_off_last_line_and_refuses_a_newer_format() {
     assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
     drop(store);
 
-    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 1", "\"beamFormat\": 99");
+    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 2", "\"beamFormat\": 99");
     std::fs::write(dir.join("store.json"), text).unwrap();
     let err = FileStore::open(&dir).err().unwrap().to_string();
     assert!(err.contains("newer than this server"), "{err}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A `store.json` as the first server version wrote it.
+#[test]
+fn the_file_store_migrates_format_1_and_keeps_the_old_file() {
+    let dir = temp_dir("format1");
+    let old = r#"{"beamFormat":1,"kind":"beam-server-store",
+        "users":[{"id":"u-anna","username":"anna","name":"Anna","admin":true,"created":1,"password_hash":"$x"}],
+        "models":[{"id":"m-1","name":"Shared","created":7,"created_by":"u-anna"}],
+        "grants":[{"model":"m-1","user":"u-anna","role":"owner"}]}"#;
+    std::fs::write(dir.join("store.json"), old).unwrap();
+    let store = FileStore::open(&dir).unwrap();
+    let anna = store.user_by_name("anna").unwrap().unwrap();
+    assert_eq!((anna.admin, anna.disabled, anna.last_sign_in), (true, false, None));
+    assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
+    assert_eq!(store.invites("m-1").unwrap(), vec![]);
+    assert_eq!(std::fs::read_to_string(dir.join("store.json.v1.bak")).unwrap(), old);
+    assert!(std::fs::read_to_string(dir.join("store.json")).unwrap().contains("\"beamFormat\": 2"));
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -160,11 +242,36 @@ mod sqlite {
         conformance(&SqliteStore::open(&dir).unwrap());
         let again = SqliteStore::open(&dir).unwrap();
         assert_eq!(again.users().unwrap().len(), 2);
+        assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
         assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
         assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
         drop(again);
         let wal = std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with("-wal"));
         let _ = wal; // WAL files come and go with checkpoints; the journal mode is what counts.
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// A database of the first server version (schema 1) with an account, a model and its owner.
+    #[test]
+    fn a_schema_1_database_migrates_with_its_accounts_and_models() {
+        let dir = temp_dir("schema1");
+        let db = dir.join("beam.db");
+        drop(SqliteStore::open_file(&db, &SQLITE_MIGRATIONS[..1]).unwrap());
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users VALUES ('u-anna', 'anna', 'Anna', 1, 1, '$x');
+             INSERT INTO models VALUES ('m-1', 'Shared', 7, 'u-anna');
+             INSERT INTO grants VALUES ('m-1', 'u-anna', 'owner');",
+        )
+        .unwrap();
+        drop(conn);
+        let store = SqliteStore::open(&dir).unwrap();
+        let anna = store.user_by_name("anna").unwrap().unwrap();
+        assert_eq!((anna.name.as_str(), anna.admin, anna.disabled, anna.last_sign_in), ("Anna", true, false, None));
+        assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
+        assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len()), (0, 0));
+        assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("beam.db.v1-")), "backed up first");
+        drop(store);
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -184,7 +291,7 @@ mod sqlite {
         drop(store);
         let backups: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.to_string_lossy().ends_with(".bak")).collect();
         assert_eq!(backups.len(), 1, "{backups:?}");
-        assert!(backups[0].file_name().unwrap().to_string_lossy().starts_with("beam.db.v1-"));
+        assert!(backups[0].file_name().unwrap().to_string_lossy().starts_with(&format!("beam.db.v{}-", v1.len())));
         let backup = SqliteStore::open_file(&backups[0], v1).unwrap();
         assert_eq!(backup.user_by_name("anna").unwrap().unwrap().id, "u-anna");
         drop(backup);

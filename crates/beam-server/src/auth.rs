@@ -19,6 +19,8 @@ use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue};
+use blake2::{Blake2s256, Digest};
+use tokio::sync::broadcast;
 
 use crate::config::Config;
 
@@ -32,6 +34,12 @@ pub fn random_hex(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).expect("the operating system's random generator");
     buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What the store keeps of a random token (invite links). A fast hash is enough: the token has 256
+/// random bits, so unlike a password it cannot be guessed.
+pub fn token_hash(token: &str) -> String {
+    Blake2s256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 // ───────────────────────── passwords ─────────────────────────
@@ -93,8 +101,57 @@ struct Session {
     last_seen: Instant,
 }
 
+/// Sessions that ended before their time, for the connections opened with them.
+#[derive(Debug, Clone)]
+enum Ended {
+    Session(String),
+    /// Every session of `user` except `keep`.
+    User {
+        user: String,
+        keep: Option<String>,
+    },
+}
+
+/// Hears when the session a WebSocket was opened with ends (sign-out, a new password, the account
+/// disabled or deleted). A session that times out does not end its open connection.
+pub struct SessionWatch {
+    token: Option<String>,
+    rx: broadcast::Receiver<Ended>,
+}
+
+impl SessionWatch {
+    fn applies(&self, user: &str, ended: &Ended) -> bool {
+        match ended {
+            Ended::Session(token) => self.token.as_ref() == Some(token),
+            Ended::User { user: u, keep } => u == user && (keep.is_none() || *keep != self.token),
+        }
+    }
+
+    /// Completes when the session of `user` ended (or this watch fell behind: reconnecting tells).
+    pub async fn ended(&mut self, user: &str) {
+        loop {
+            match self.rx.recv().await {
+                Ok(e) if !self.applies(user, &e) => continue,
+                _ => return,
+            }
+        }
+    }
+
+    /// Did it end already?
+    pub fn has_ended(&mut self, user: &str) -> bool {
+        loop {
+            match self.rx.try_recv() {
+                Ok(e) if !self.applies(user, &e) => continue,
+                Err(broadcast::error::TryRecvError::Empty) => return false,
+                _ => return true,
+            }
+        }
+    }
+}
+
 /// Signed-in browsers, by cookie token.
 pub struct Sessions {
+    ended: broadcast::Sender<Ended>,
     map: Mutex<HashMap<String, Session>>,
     idle: Duration,
     absolute: Duration,
@@ -106,6 +163,7 @@ pub struct Sessions {
 impl Sessions {
     pub fn new(config: &Config) -> Sessions {
         Sessions {
+            ended: broadcast::channel(256).0,
             map: Mutex::new(HashMap::new()),
             idle: Duration::from_secs(config.session_idle_minutes * 60),
             absolute: Duration::from_secs(config.session_absolute_hours * 3600),
@@ -148,13 +206,22 @@ impl Sessions {
         Some(s.user.clone())
     }
 
+    /// End a session and the connections opened with it.
     pub fn remove(&self, token: &str) {
         self.map().remove(token);
+        let _ = self.ended.send(Ended::Session(token.to_string()));
     }
 
-    /// End every session of `user` (password changed, account removed).
-    pub fn remove_user(&self, user: &str) {
-        self.map().retain(|_, s| s.user != user);
+    /// End every session of `user` and their connections (password changed, account disabled or
+    /// deleted), except the session `keep`.
+    pub fn remove_user(&self, user: &str, keep: Option<&str>) {
+        self.map().retain(|token, s| s.user != user || Some(token.as_str()) == keep);
+        let _ = self.ended.send(Ended::User { user: user.to_string(), keep: keep.map(str::to_string) });
+    }
+
+    /// Watch the session of a request; call it before looking the session up, so no end is missed.
+    pub fn watch(&self, headers: &HeaderMap) -> SessionWatch {
+        SessionWatch { token: self.token(headers), rx: self.ended.subscribe() }
     }
 
     /// The session token in the request's cookies.

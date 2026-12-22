@@ -42,6 +42,63 @@ pub struct User {
     /// argon2id PHC string; none for accounts that sign in elsewhere (OIDC later).
     #[serde(default)]
     pub password_hash: Option<String>,
+    /// A disabled account cannot sign in; it keeps its roles and its name in the history.
+    #[serde(default)]
+    pub disabled: bool,
+    /// Milliseconds since 1970; none before the first sign-in.
+    #[serde(default)]
+    pub last_sign_in: Option<i64>,
+}
+
+/// What to change about an account; `None` leaves the field as it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UserChange {
+    pub name: Option<String>,
+    pub admin: Option<bool>,
+    pub disabled: Option<bool>,
+    pub password_hash: Option<String>,
+    pub last_sign_in: Option<i64>,
+}
+
+impl UserChange {
+    pub(crate) fn apply(&self, user: &mut User) {
+        if let Some(name) = &self.name {
+            user.name = name.clone();
+        }
+        if let Some(admin) = self.admin {
+            user.admin = admin;
+        }
+        if let Some(disabled) = self.disabled {
+            user.disabled = disabled;
+        }
+        if let Some(hash) = &self.password_hash {
+            user.password_hash = Some(hash.clone());
+        }
+        if let Some(time) = self.last_sign_in {
+            user.last_sign_in = Some(time);
+        }
+    }
+}
+
+/// An invite link to one model (story 139). The link's token is random and kept only as a hash.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invite {
+    pub id: String,
+    pub model: String,
+    pub role: Role,
+    /// `auth::token_hash` of the token.
+    pub token_hash: String,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    /// Id of the owner who made it.
+    pub created_by: String,
+    /// Milliseconds since 1970: no longer accepted from then on.
+    pub expires: i64,
+    /// Accepted by one user only; otherwise by anyone until it expires.
+    pub once: bool,
+    /// How many users got their role through it.
+    pub uses: u64,
 }
 
 /// A shared model.
@@ -93,6 +150,13 @@ pub trait Store: Send + Sync {
     fn user_by_name(&self, username: &str) -> Result<Option<User>>;
     fn user_by_id(&self, id: &str) -> Result<Option<User>>;
     fn users(&self) -> Result<Vec<User>>;
+    /// Change an account; returns it as it is now (`NotFound` if there is none).
+    fn update_user(&self, id: &str, change: &UserChange) -> Result<User>;
+    /// Delete an account with its roles and everything that names the person. The log keeps the
+    /// pseudonymous id, which counts as "former user #n" from now on; returns n.
+    fn delete_user(&self, id: &str) -> Result<u64>;
+    /// The deleted accounts: (id, n of "former user #n").
+    fn former_users(&self) -> Result<Vec<(String, u64)>>;
 
     /// Add a model with its first snapshot (version 0) and `owner` as its owner, all or nothing.
     fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()>;
@@ -111,10 +175,23 @@ pub trait Store: Send + Sync {
         Ok(self.grants(model)?.into_iter().find(|(u, _)| u == user).map(|(_, r)| r))
     }
 
+    fn create_invite(&self, invite: &Invite) -> Result<()>;
+    /// Every invite of `model`, oldest first, also expired and used ones.
+    fn invites(&self, model: &str) -> Result<Vec<Invite>>;
+    fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>>;
+    /// `NotFound` if `model` has no such invite.
+    fn delete_invite(&self, model: &str, id: &str) -> Result<()>;
+    /// Give `user` the invite's role and count the use, all or nothing; `false` (and nothing
+    /// changes) when the invite is gone or was for one use and is used.
+    fn use_invite(&self, id: &str, user: &str) -> Result<bool>;
+
     /// Store a committed transaction; durable when this returns. Its `seq` must follow the last one.
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()>;
     /// The stored transactions with `seq` > `version`, oldest first.
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>>;
+
+    /// The ids of everyone with a transaction in the model's log, sorted.
+    fn authors(&self, model: &str) -> Result<Vec<String>>;
 
     /// Store the model file at `version`; keeps version 0 and the latest [`KEEP_SNAPSHOTS`].
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()>;

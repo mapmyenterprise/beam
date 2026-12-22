@@ -40,7 +40,7 @@ You need Docker with the compose plugin, and for TLS a host name that points at 
 The container runs as a non-root user (UID 65532) on a distroless image without a shell, with a
 read-only root filesystem and all capabilities dropped. Everything it writes is in the `beam-data`
 volume (`/data`: `beam.db` and its WAL files, backups made before a migration). The admin password
-is read once, when the administrator is created; changing the file later changes nothing.
+is used only while the server has no administrator; changing the file later changes nothing.
 
 ### Upgrade
 
@@ -86,7 +86,7 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `data_dir` | `data` (image: `/data`) | where the store keeps its files |
 | `store` | `sqlite` if built with it, else `file` | `sqlite`, `file` or `memory` (nothing kept) |
 | `web_dir` | none (image: `/app/web`) | the built web app (`web/dist`); none: API only |
-| `admin_user`, `admin_password` | none | the first administrator, created at start if missing; give the password as `BEAM_ADMIN_PASSWORD_FILE` |
+| `admin_user`, `admin_password` | none | the first administrator, set up at start while the server has no active administrator; give the password as `BEAM_ADMIN_PASSWORD_FILE` |
 | `allowed_origins` | empty | origins allowed to open the WebSocket and send changing requests (comma-separated in the environment); empty: the `Origin` must be the host the request went to |
 | `behind_proxy` | `false` | the client address is the last `X-Forwarded-For` entry (set it behind Caddy) |
 | `cookie_secure` | `true` | `false` only for development over plain HTTP from another host: cookie `beam` without `Secure` instead of `__Host-beam` |
@@ -105,18 +105,37 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 
 ## Accounts and roles
 
-- The administrator creates accounts (`POST /api/users`). User names are lower case, 1–64 of
+- Administrators create accounts (`POST /api/users`), reset passwords, disable or delete accounts and
+  grant or revoke administrator rights. User names are lower case, 1–64 of
   `a–z 0–9 . - _ @`; passwords at least 8 characters. Passwords are stored as argon2id hashes.
 - Whoever uploads a model owns it. Owners give others the role `owner`, `editor` or `viewer`;
   a model keeps at least one owner. Viewers follow every change but cannot change anything.
   **Administrators act as owners of every model** (decision 2026-12-22).
+- **Disabling** an account signs the user out at once; roles and name stay, and it can be enabled
+  again. **Deleting** removes the name, the password and every role; the history keeps the
+  pseudonymous id, shown as "Former user #n". A model whose only owner is deleted stays with the
+  administrators. The user name can then be used for somebody else, who gets a new id.
+- The server keeps at least one administrator who can sign in (`409 last-admin`).
+- A user changes their own password with the current one; their other sessions end.
+- **Invite links:** an owner makes a link for the role `editor` or `viewer`, valid 7 days unless
+  they choose otherwise (1–365), for one user (default) or for anyone until it expires. Whoever opens
+  it signed in gets the role; a link never lowers a role. The server stores only a hash of the token.
+  The links of an owner who loses that role, or whose account is disabled or deleted, stop working.
+- When a session is ended (sign-out, new password, account disabled or deleted), the WebSockets
+  opened with it close with `refused: signed-out`.
+- **No administrator can sign in any more** (a forgotten password with nobody to reset it): stop the
+  server, take the administrator flag from every account in the store
+  (`sqlite3 beam.db "UPDATE users SET admin = 0"`, or `"admin": false` in `store.json`), set
+  `admin_user` and a new `admin_password`, start. The account becomes administrator again with that
+  password, or is created. Then give the others their rights back.
 - Sessions live in the server's memory: **a restart signs everyone out** (decision 2026-12-22).
 
 ## HTTP API
 
 JSON in camelCase. Errors: `{ "error": "<code>", "message": "…" }` with a fitting status
 (`unauthenticated` 401, `invalid-credentials` 401, `forbidden` 403, `origin` 403, `not-found` 404,
-`exists` 409, `last-owner` 409, `too-many-attempts` 429, `invalid-model` 422, `bad-request` 400,
+`wrong-password` 403, `invalid-invite` 404, `exists` 409, `last-owner` 409, `last-admin` 409,
+`invite-expired` 410, `invite-used` 410, `too-many-attempts` 429, `invalid-model` 422, `bad-request` 400,
 `unavailable` 503, `storage` 500). Requests that change something are refused (`403 origin`) when
 they carry an `Origin` header that is not allowed; requests without one (tools) are accepted.
 
@@ -127,8 +146,12 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `POST /api/login {username, password}` | anyone | `200` the user `{id, username, name, admin}` and `Set-Cookie: __Host-beam=…; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200; Secure` (a new token each time; the old session of that browser ends) |
 | `POST /api/logout` | signed in | `204`, the session ends on the server, the cookie is cleared |
 | `GET /api/me` | signed in | the user |
-| `GET /api/users` | admin | all users |
-| `POST /api/users {username, password, name?, admin?}` | admin | `201` the user |
+| `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end, this one stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
+| `GET /api/users` | admin | all accounts: `[{id, username, name, admin, disabled, created, lastSignIn}]` (`lastSignIn`: null before the first) |
+| `POST /api/users {username, password, name?, admin?}` | admin | `201` the account |
+| `PATCH /api/users/{id} {name?, admin?, disabled?}` | admin | `200` the account; open connections follow at once; `409 last-admin` |
+| `POST /api/users/{id}/password {password}` | admin | `204`; the user's sessions end; not for your own account (`400`) |
+| `DELETE /api/users/{id}` | admin | `204`; `409 last-admin` |
 | `GET /api/models` | signed in | `[{id, name, created, role}]`: the models the caller can open |
 | `POST /api/models?name=…` with the `.archimate` file as the body (plain XML or Archi's ZIP) | signed in | `201 {id, name, created, role: "owner"}`; the model starts at version 0 |
 | `GET /api/models/{id}` | any role | `{id, name, created, role}` |
@@ -136,9 +159,14 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `GET /api/models/{id}/grants` | owner | `[{user: {id, username, name, admin}, role}]` |
 | `PUT /api/models/{id}/grants/{username} {role}` | owner | `204`; open connections of that user follow at once |
 | `DELETE /api/models/{id}/grants/{username}` | owner | `204`; that user's open connections get `refused: no-access` |
+| `GET /api/models/{id}/authors` | any role | `[{id, name, former}]`: who the author ids in the history are; `former` is n for a deleted account ("Former user #n"), else null |
+| `GET /api/models/{id}/invites` | owner | the links that still work: `[{id, role, created, createdBy, expires, once, uses}]` (`createdBy`: a name) |
+| `POST /api/models/{id}/invites {role, days?, once?}` | owner | `201` the invite with `token` and `path` (`m/<id>#invite=<token>`, relative to the web app's root); the token is never shown again. Defaults: 7 days, `once: true` |
+| `DELETE /api/models/{id}/invites/{invite}` | owner | `204`, the link is revoked |
+| `POST /api/models/{id}/invites/accept {token}` | signed in | `200 {id, name, created, role}` with the caller's role now; `404 invalid-invite` (unknown, revoked, another model), `410 invite-expired`, `410 invite-used` |
 | `GET /api/models/{id}/ws` | any role | the WebSocket below |
 
-`created` is milliseconds since 1970; ids are `u-…` (users) and `m-…` (models). A model's `name` in
+Times are milliseconds since 1970; ids are `u-…` (users), `m-…` (models) and `i-…` (invites). A model's `name` in
 lists follows the model's own name with the next snapshot.
 
 ## The WebSocket
@@ -164,7 +192,8 @@ JSON text frame per message:
 5. When a connection ends, the others get `peerLeft {session}`.
 
 `refused {reason}` ends the connection: `protocol` (another protocol version), `not-found` (no such
-model), `no-access` (no role, or the role was taken away), `bad-request` (first message not a join,
+model), `no-access` (no role, or the role was taken away), `signed-out` (the session ended; connect
+again, a `401` then means: sign in), `bad-request` (first message not a join,
 unreadable JSON, a second join, another model than the URL), `rate-limit`, `timeout` (no join in
 30 s, or no sign of life for 90 s; the server pings every 30 s), `unavailable` (the model cannot be
 loaded), `storage` (the store failed; join again), `shutdown`. A message over `max_message_bytes`
@@ -193,5 +222,5 @@ root (`/m/<id>`) the page also gets a relative `<base>`, so its assets load from
 - Loading a model = the latest snapshot plus the stored transactions after it, run again and
   compared with the stored ops; up to 1,000 transactions before the snapshot are kept so a client
   that was away can catch up.
-- The SQLite database (`beam.db`, WAL mode) has the tables `users`, `models`, `grants`,
-  `transactions` and `snapshots`; its schema version is `PRAGMA user_version`.
+- The SQLite database (`beam.db`, WAL mode) has the tables `users`, `former_users`, `models`,
+  `grants`, `invites`, `transactions` and `snapshots`; its schema version is `PRAGMA user_version`.

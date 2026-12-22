@@ -106,7 +106,7 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; erasing a user is open | 76 |
+| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; deleting a user removes the name at once and leaves "Former user #n" (`tests/accounts.rs`). Names in backups made before stay until those are deleted | 76 |
 | PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout) | 76 |
 | PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | later | 74 |
 

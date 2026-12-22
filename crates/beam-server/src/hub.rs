@@ -41,6 +41,8 @@ pub mod reason {
     /// The first message was not a `join`, a message could not be read, or the `join` named
     /// another model than the URL.
     pub const BAD_REQUEST: &str = "bad-request";
+    /// The session ended while connected (sign-out, a new password, the account disabled or deleted).
+    pub const SIGNED_OUT: &str = "signed-out";
     /// More commands per second than allowed.
     pub const RATE_LIMIT: &str = "rate-limit";
     /// No `join` in time, or the client stopped answering.
@@ -155,6 +157,11 @@ impl Hub {
     /// Is `model` loaded now?
     pub fn is_loaded(&self, model: &str) -> bool {
         self.actors().get(model).is_some_and(|h| !h.tx.is_closed())
+    }
+
+    /// The ids of the loaded models.
+    pub fn loaded(&self) -> Vec<String> {
+        self.actors().keys().cloned().collect()
     }
 
     /// The actor of `model`, started if needed.

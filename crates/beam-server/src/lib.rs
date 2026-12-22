@@ -35,7 +35,7 @@ pub use config::{Config, LogFormat, StoreKind};
 
 use auth::{Authenticator, LoginLimiter, Passwords, Sessions};
 use hub::{Hub, HubSettings};
-use store::{Store, StoreError, User};
+use store::{Store, StoreError, User, UserChange};
 
 /// What every handler shares.
 #[derive(Clone)]
@@ -50,6 +50,9 @@ pub struct AppInner {
     pub auth: Arc<dyn Authenticator>,
     pub passwords: Passwords,
     pub limiter: LoginLimiter,
+    /// Held while an account changes, so that two administrators cannot remove each other's rights
+    /// at once and a password check still holds when the new password is stored.
+    pub accounts: tokio::sync::Mutex<()>,
 }
 
 impl std::ops::Deref for App {
@@ -69,6 +72,7 @@ impl App {
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
+            accounts: tokio::sync::Mutex::new(()),
             auth: sessions.clone(),
             sessions,
             hub,
@@ -80,7 +84,36 @@ impl App {
     /// The signed-in user of a request.
     pub fn user(&self, headers: &HeaderMap) -> Option<User> {
         let id = self.auth.authenticate(headers)?;
-        self.store.user_by_id(&id).ok().flatten()
+        self.active_user(&id).ok().flatten()
+    }
+
+    /// The account `id`, unless it is disabled or deleted.
+    pub fn active_user(&self, id: &str) -> Result<Option<User>, StoreError> {
+        Ok(self.store.user_by_id(id)?.filter(|u| !u.disabled))
+    }
+
+    /// The role `user` has on `model` right now; `None` also for a disabled or deleted account.
+    pub fn current_role(&self, user: &str, model: &str) -> Result<Option<Role>, StoreError> {
+        match self.active_user(user)? {
+            Some(user) => self.access(&user, model),
+            None => Ok(None),
+        }
+    }
+
+    /// Open connections of `user` to `model` get the role they have now, or are closed.
+    pub(crate) async fn follow_role(&self, user: &str, model: &str) {
+        let role = self.current_role(user, model).unwrap_or_else(|e| {
+            tracing::error!(error = %e, "cannot read a role; the connection is closed");
+            None
+        });
+        self.hub.set_role(model, user, role).await;
+    }
+
+    /// [`App::follow_role`] on every open model (administrator rights changed).
+    pub(crate) async fn follow_roles(&self, user: &str) {
+        for model in self.hub.loaded() {
+            self.follow_role(user, &model).await;
+        }
     }
 
     /// The user's role on `model` (an administrator owns every model); `None` also when the
@@ -103,21 +136,30 @@ impl App {
         1024
     }
 
-    /// Create the first administrator from the configuration, if they do not exist yet.
+    /// Create the administrator of the configuration if the server has no active one. An
+    /// administrator deleted or renamed later does not come back with the old password. If the
+    /// account exists but is no administrator (a rescue by hand, `docs/operations/server.md`), it
+    /// becomes one with the configured password.
     pub async fn ensure_admin(&self) -> Result<(), String> {
+        if self.store.users().map_err(|e| e.to_string())?.iter().any(|u| u.admin && !u.disabled) {
+            return Ok(());
+        }
         let Some(username) = self.config.admin_user.clone() else {
-            if self.store.users().map_err(|e| e.to_string())?.is_empty() {
-                tracing::warn!("no users and no BEAM_ADMIN_USER: nobody can sign in");
-            }
+            tracing::warn!("no administrator and no BEAM_ADMIN_USER: nobody can manage this server");
             return Ok(());
         };
         let username = username.trim().to_lowercase();
-        if self.store.user_by_name(&username).map_err(|e| e.to_string())?.is_some() {
+        let existing = self.store.user_by_name(&username).map_err(|e| e.to_string())?;
+        let Some(password) = self.config.admin_password.clone() else {
+            return Err(format!("there is no active administrator: to set up '{username}', give BEAM_ADMIN_PASSWORD_FILE (or BEAM_ADMIN_PASSWORD)"));
+        };
+        if let Some(user) = existing {
+            let hash = api::hash_password(self, password).await.map_err(|e| format!("setting up the administrator: {e:?}"))?;
+            let change = UserChange { admin: Some(true), disabled: Some(false), password_hash: Some(hash), ..UserChange::default() };
+            self.store.update_user(&user.id, &change).map_err(|e| e.to_string())?;
+            tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
             return Ok(());
         }
-        let Some(password) = self.config.admin_password.clone() else {
-            return Err(format!("the administrator '{username}' does not exist yet: give BEAM_ADMIN_PASSWORD_FILE (or BEAM_ADMIN_PASSWORD)"));
-        };
         let user = api::new_user(self, &username, password, None, true).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
         tracing::info!(user = %user.id, username = %user.username, "administrator created");
         Ok(())
