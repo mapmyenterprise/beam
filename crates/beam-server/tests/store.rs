@@ -314,12 +314,16 @@ async fn snapshots_are_taken_every_k_transactions() {
             .await;
         assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
     }
+    settled(addr, &admin, &model).await;
     assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 4);
     // The model's new name reaches the list with the snapshot.
     let m = snapshot_model(&state).1;
     let model_id = m.common.id.clone();
     send(&mut a, &ClientMsg::Submit { tx: "tx-n".into(), base: 5, command: Box::new(Command::Rename { id: model_id, name: "Renamed model".into() }) }).await;
     assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
+    // The ack goes out before the snapshot is written (a snapshot never delays an ack); the model's
+    // actor handles one message at a time, so a download through it returns after the snapshot.
+    settled(addr, &admin, &model).await;
     assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 6);
     assert_eq!(store.model(&model).unwrap().unwrap().name, "Renamed model");
     server.stop().await;

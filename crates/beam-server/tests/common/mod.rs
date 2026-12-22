@@ -104,6 +104,13 @@ pub async fn upload(addr: SocketAddr, cookie: &str, file: &str) -> String {
     r.json()["id"].as_str().unwrap().to_string()
 }
 
+/// Wait until the model's actor has finished what it was doing (a snapshot after an ack, say):
+/// it handles one message at a time, so a download through it answers after that.
+pub async fn settled(addr: SocketAddr, cookie: &str, model: &str) {
+    let r = http(addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", cookie)], "").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+}
+
 pub async fn grant(addr: SocketAddr, owner: &str, model: &str, username: &str, role: &str) {
     let body = serde_json::json!({ "role": role }).to_string();
     let r = http(
