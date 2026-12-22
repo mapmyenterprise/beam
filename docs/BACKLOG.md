@@ -115,7 +115,7 @@ accepted 2026-10-16).
 | 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |
 | 17 | Layout and design tools | E1 | F | – | [x] |
 | 18 | Export a view as PNG / JPEG / SVG / PDF | E3 | F | – | [x] |
-| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [ ] |
+| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [~] |
 | 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
 | 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
 | 22 | coArchi2 bridge | E10 | F | P3 | [ ] |

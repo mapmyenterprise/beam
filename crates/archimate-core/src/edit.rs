@@ -25,6 +25,7 @@ use crate::model::*;
 use crate::rules::{Rules, Violation};
 
 mod clipboard;
+mod collab;
 mod command;
 mod diff;
 mod history;
@@ -70,6 +71,17 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// An insert would add an id the model already has (collaboration concept §3.4): refused
+    /// instead of corrupting the model.
+    #[error("duplicate id: {id}")]
+    DuplicateId { id: String },
+    /// Undo or redo of a change that is not the sender's own, not of a kind that can be undone or
+    /// redone, or no longer in the log (collaboration concept §3.6).
+    #[error("cannot undo or redo change {seq}")]
+    NotUndoable {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
     /// A restore from the history that cannot run: its version is not in the past, or it holds
     /// another restore (24c).
     #[error("cannot restore: {reason}")]
@@ -381,6 +393,18 @@ fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(S
 
 fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
     let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
+    // An insert never adds an id the model has (two collaborators' ids colliding, or a command
+    // run again on a model that already has its result): refused, so the index stays one-to-one.
+    let new_id = match &op {
+        Op::InsertItem { item, .. } => item.id(),
+        Op::InsertObject { object, .. } => Some(object.common.id.as_str()),
+        Op::InsertConnection { connection, .. } => Some(connection.common.id.as_str()),
+        Op::InsertFolder { folder, .. } => Some(folder.common.id.as_str()),
+        _ => None,
+    };
+    if let Some(id) = new_id.filter(|id| !id.is_empty() && ix.kind(id).is_some()) {
+        return Err(EditError::DuplicateId { id: id.to_string() });
+    }
     match op {
         Op::InsertItem { folder, index, item } => {
             let id = item.id().unwrap_or_default().to_string();
@@ -778,6 +802,11 @@ pub struct Editor {
     tx_ids: IdGen,
     /// The command being executed and the id generator state it started from.
     pending: Option<(Command, u64)>,
+    /// Live collaboration (`edit/collab.rs`): each command starts its own id stream, drawn from
+    /// here, so re-running it on a changed model can never reuse another command's ids.
+    fresh_ids: Option<IdGen>,
+    /// Keep the undo and redo stacks; off in collaboration, where undo is per user (`sync`).
+    local_undo: bool,
     /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
     /// change it sets back, and its undo label.
     restoring: Option<(u64, &'static str)>,
@@ -803,6 +832,8 @@ impl Editor {
             clock: no_clock,
             tx_ids: IdGen::new(seed.rotate_left(29) ^ 0x7478),
             pending: None,
+            fresh_ids: None,
+            local_undo: true,
             restoring: None,
         }
     }
@@ -873,6 +904,9 @@ impl Editor {
         let inverses = Arc::new(inverses);
         let label = self.restoring.map_or(label, |(_, restore)| restore);
         let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
+        if !self.local_undo {
+            return Ok(());
+        }
         self.undo.push(Transaction { label: label.to_string(), ops: inverses, seq });
         // A save point in the discarded redo branch can never be reached again.
         if self.save_point.is_some_and(|p| p >= self.undo.len()) {

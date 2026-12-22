@@ -15,7 +15,8 @@
 use std::time::{Duration, Instant};
 
 use archimate_core::archive;
-use archimate_core::edit::{empty_model, Editor, IdGen};
+use archimate_core::edit::{empty_model, Command, Editor, IdGen};
+use archimate_core::sync::{Authority, ServerMsg, SyncClient};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Property};
 
 const ELEMENT_TYPES: [&str; 6] = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
@@ -95,6 +96,59 @@ fn main() {
     timed(&mut phases, "delete element (cascade)", 100, |i| ed.delete_from_model(&[elements[(i * 499) % n].clone()]).unwrap());
     timed(&mut phases, "undo", 100, |_| ed.undo().unwrap());
     timed(&mut phases, "redo", 100, |_| ed.redo().unwrap());
+
+    // Live collaboration (19.1, 19.6): one message on the large model, no model copies.
+    let mut server = Authority::new(ed.model().clone(), 0, 1);
+    let mut client = Editor::new(ed.model().clone(), 2);
+    let mut sync = SyncClient::new(&mut client, 3, Some(0));
+    sync.join("large");
+    sync.receive(&mut client, server.join(Some(0)));
+    let rename = |id: &str, name: String| Command::Rename { id: id.to_string(), name };
+    // Elements the delete phase above left alone, and figures showing them.
+    let deleted: std::collections::HashSet<usize> = (0..100).map(|i| (i * 499) % n).collect();
+    let next_live = |mut k: usize, len: usize| {
+        while deleted.contains(&(k % len % n)) {
+            k += 1;
+        }
+        k % len
+    };
+    let live = |k: usize| &elements[next_live(k, n)];
+    let live_figure = |k: usize| &objects[next_live(k, objects.len())];
+    timed(&mut phases, "sync: someone else's change", 1000, |i| {
+        let a = server.submit("bob", &format!("tx-b{i}"), rename(live(i * 41), format!("Bob {i}"))).unwrap();
+        sync.receive(&mut client, ServerMsg::Applied { applied: a })
+    });
+    // Rounds as in real use: three own edits pending, someone else's change arrives (rebase),
+    // then the three acks.
+    let (mut rebase, mut ack) = (Vec::new(), Vec::new());
+    for i in 0..300 {
+        client.rename(live(i * 43), &format!("Anna {i}")).unwrap();
+        client.set_properties(live(i * 47), vec![Property { key: Some("by".into()), value: Some(format!("anna {i}")) }]).unwrap();
+        client.set_bounds(&[(live_figure(i * 31).clone(), Bounds { x: 9, y: 9, width: 120, height: 55 })]).unwrap();
+        let mine = sync.flush(&mut client).send;
+        let a = server.submit("bob", &format!("tx-c{i}"), rename(live(i * 59), format!("Bob {i}"))).unwrap();
+        let t = Instant::now();
+        sync.receive(&mut client, ServerMsg::Applied { applied: a });
+        rebase.push(t.elapsed());
+        for m in &mine {
+            let reply = server.handle("anna", &serde_json::from_str(m).unwrap()).unwrap().reply();
+            let t = Instant::now();
+            sync.receive(&mut client, reply);
+            ack.push(t.elapsed());
+        }
+    }
+    phases.push(Phase { name: "sync: rebase of 3 pending", count: rebase.len(), total: rebase.iter().sum(), each: rebase });
+    phases.push(Phase { name: "sync: ack as predicted", count: ack.len(), total: ack.iter().sum(), each: ack });
+    assert_eq!((sync.state().pending, sync.replaced_acks(), client.version()), (0, 0, server.version()));
+    let mut undo = Vec::new();
+    for i in 0..100 {
+        client.delete_from_model(&[live(i * 997 + 250).clone()]).unwrap();
+        sync.flush(&mut client);
+        let t = Instant::now();
+        sync.undo(&mut client).unwrap();
+        undo.push(t.elapsed());
+    }
+    phases.push(Phase { name: "sync: own undo of a delete", count: undo.len(), total: undo.iter().sum(), each: undo });
 
     // A script run: the model comes back from XML with one change and is committed as its diff.
     let mut changed = ed.model().clone();
