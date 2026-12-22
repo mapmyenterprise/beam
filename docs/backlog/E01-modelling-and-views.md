@@ -17,8 +17,8 @@ source and are checked against real Archi (oracle).
   - **Format Painter** (`FormatPainterTool`): copy the appearance of one figure onto others.
   - **Find / Replace** in names, documentation and properties (`FindReplaceAction`).
   - **Duplicate** elements and views from the tree (`DuplicateAction`); **Sort folder**.
-  - Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
-    opacity, gradient, border colour, reset aspect ratio of images.
+  - ~~Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
+    opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
   - **Connection router** per view (Manhattan, `ConnectionRouterAction`); **Select same type**;
     **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
   - **Specializations Manager** (`ProfilesManagerDialog`): see 14 in E6.
@@ -65,3 +65,4 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
+| 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, derived or own line colour, icon colour, font and font colour, image border colour, Group/Note border type; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |

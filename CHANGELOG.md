@@ -25,6 +25,16 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- Appearance like Archi's Appearance tab (inspector): gradient, fill opacity, line width, line opacity, line style,
+  "Derive from fill colour" with a line colour of its own, icon colour, font (face, size, bold, italic), border colour of
+  image objects, Group and Note border types, and for connections line width and font. The canvas draws them as Archi
+  does, and files keep Archi's values and attribute order. **Reset Image Aspect Ratio** (Arrange menu) gives image
+  objects and figures filled by their image the image's aspect ratio.
+
+### Fixed
+- Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Figures
+  now ignore a stored line colour while their line colour is derived from the fill, as Archi does, and groups, notes and
+  view references show their own images.
 
 ## [0.2.0] - 2026-10-19
 

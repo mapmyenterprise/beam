@@ -29,4 +29,12 @@ label: string,
 /**
  * Its relationship or one of its ends is not allowed by the viewpoint.
  */
-ghost: boolean, };
+ghost: boolean, 
+/**
+ * SWT `FontData` string of the label; `None` = the default view font.
+ */
+font: string | null, font_color: string | null, 
+/**
+ * Line width 1..3.
+ */
+line_width: number, };

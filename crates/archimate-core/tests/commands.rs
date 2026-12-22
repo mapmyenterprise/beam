@@ -138,6 +138,7 @@ fn every_command_type_survives_json() {
         Command::CreateNote { parent: s("v"), x: 1, y: 2, width: -1, height: -1, text: s("t") },
         Command::SetNoteText { id: s("o"), text: s("t") },
         Command::CreatePlainConnection { source: s("a"), target: s("b") },
+        Command::ResetAspectRatio { ids: vec![s("o")] },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
         Command::SetRelationshipEnd { relationship: s("r"), concept: s("e"), source_end: false },
@@ -193,6 +194,7 @@ fn every_command_type_survives_json() {
             | Command::CreateNote { .. }
             | Command::SetNoteText { .. }
             | Command::CreatePlainConnection { .. }
+            | Command::ResetAspectRatio { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }
             | Command::SetRelationshipEnd { .. }

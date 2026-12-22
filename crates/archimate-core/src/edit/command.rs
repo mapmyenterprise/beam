@@ -185,6 +185,10 @@ pub enum Command {
         source: String,
         target: String,
     },
+    /// Archi's "Reset Image Aspect Ratio" on image objects and figures filled by their image.
+    ResetAspectRatio {
+        ids: Vec<String>,
+    },
 
     // ── the model: concepts, folders, views ──
     CreateConcept {
@@ -405,6 +409,7 @@ impl Editor {
             C::CreateNote { parent, x, y, width, height, text } => O::Id(self.cmd_create_note(&parent, x, y, width, height, &text)?),
             C::SetNoteText { id, text } => self.cmd_set_note_text(&id, &text).map(|_| O::Done)?,
             C::CreatePlainConnection { source, target } => O::Id(self.cmd_create_plain_connection(&source, &target)?),
+            C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
                 O::Id(self.cmd_create_relationship(&kind, &name, &source, &target, folder.as_deref())?)
@@ -551,6 +556,11 @@ impl Editor {
     /// Appearance of diagram objects/connections; `None` = back to the default.
     pub fn set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
         self.execute(Command::SetAppearance { ids: owned(ids), key: key.into(), value: value.map(str::to_string) }).map(Outcome::done)
+    }
+
+    /// Archi's "Reset Image Aspect Ratio".
+    pub fn reset_aspect_ratio(&mut self, ids: &[String]) -> Result<(), EditError> {
+        self.execute(Command::ResetAspectRatio { ids: owned(ids) }).map(Outcome::done)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
