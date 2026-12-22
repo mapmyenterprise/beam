@@ -195,7 +195,7 @@ accepted 2026-10-16).
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
 | 89 | Webhooks | E10 | F | P3 | [ ] |
-| 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [ ] |
+| 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [~] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
 | 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [ ] |
