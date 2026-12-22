@@ -3,7 +3,7 @@
 //   npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { routeOf, appRoot, sharedUrl, socketUrl, apiUrl } from "../src/collab/route.ts";
+import { routeOf, appRoot, sharedUrl, socketUrl, apiUrl, servedByBeam } from "../src/collab/route.ts";
 import { ServerApi, ApiError, dispositionName } from "../src/collab/api.ts";
 
 test("a /m/<id> address is a shared model; the app's root is the folder above it", () => {
@@ -20,6 +20,12 @@ test("a /m/<id> address is a shared model; the app's root is the folder above it
   assert.deepEqual(routeOf(new URL("http://localhost:4173/index.html")), { kind: "local" });
   assert.deepEqual(routeOf(new URL("http://localhost:4173/m/")), { kind: "local" });
   assert.equal(appRoot(new URL("http://localhost:4173/index.html")).href, "http://localhost:4173/");
+});
+
+test("only a page beam-server marked asks the server anything (bug 140)", () => {
+  const page = (marked) => ({ querySelector: (s) => (marked && s === 'meta[name="beam-server"]' ? {} : null) });
+  assert.equal(servedByBeam(page(true)), true);
+  assert.equal(servedByBeam(page(false)), false);
 });
 
 test("model, API and WebSocket addresses below the root", () => {

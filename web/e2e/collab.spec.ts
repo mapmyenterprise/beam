@@ -55,6 +55,7 @@ test("a /m/<id> address signs in, opens the model from the server and shows that
   expect(server.requested).toContain("/api/me");
   expect(server.requested).toContain("/api/login");
   expect(server.requested.filter((p) => !p.startsWith("/api/"))).toEqual([]);
+  expect(server.misplaced).toEqual([]);
   expect(server.socketPaths).toEqual(["/api/models/m-1/ws"]);
   expect(await page.evaluate(() => document.baseURI)).toBe(new URL("/", page.url()).href);
   await page.screenshot({ path: `${SCREENS}/collab-02-synced.png` });
@@ -193,14 +194,34 @@ test("the account menu lists the shared models; opening a local file leaves the 
   await expect.poll(() => server.sockets.length).toBe(1);
 });
 
-test("without a server the local editor is as before", async ({ page }) => {
+test("without a server the local editor is as before: no request to a server, no error in the console", async ({ page }) => {
+  // Bug 140: the static app (here vite preview, like the release ZIP on any web server) has no
+  // beam-server marker in index.html, so it never asks api/me and logs no 404.
+  const asked: string[] = [];
+  const errors: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("api/")) asked.push(r.url());
+  });
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  // A failed load is logged without its address: name it.
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");
+  await page.click("#sample");
+  await expect(page.locator("#status")).toContainText("Fixture Basic");
   await expect(page.locator("#account-menu")).toBeHidden();
   await expect(syncStatus(page)).toBeHidden();
-  // A shared address without a server falls back to the local editor and says why.
+  expect(errors).toEqual([]);
+  // A shared address without a server (only a web server that answers every path with index.html
+  // gets here) falls back to the local editor and says why, still without asking.
   await page.goto("/m/m-1");
   await expect(page.locator("#notices .notice")).toContainText("there is no Beam server here");
   expect(new URL(page.url()).pathname).toBe("/");
+  expect(asked).toEqual([]);
   expect(ME.name).toBe("Peter Steinbacher");
 });

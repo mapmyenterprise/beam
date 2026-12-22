@@ -1651,3 +1651,21 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — A `<base>` set by a script comes too late for the browser's preload scanner
+- **Context:** `/m/<id>` pages (story 19.3): an inline script in `web/index.html` adds `<base href="…/">`, so that the
+  relative asset URLs resolve against the app's root.
+- **Symptom:** the app works, but the console logs a 404 for `/m/assets/index-….js`: Chromium's preload scanner reads
+  ahead and asks for the script before the inline script has run; then the script is loaded again from the right place.
+- **Fix / rule:** a base address must be in the HTML as sent. The server that answers `/m/<id>` with `index.html` writes
+  `<base href="../">` right after `<head>`, next to its `<meta name="beam-server">` marker (bug 140). The inline script
+  stays for web servers that only fall back to `index.html`.
+- **Tags:** #web #server #browser
+
+### 2026-12-22 — Building `beam-server` on the GNU toolchain needs `dlltool` on the PATH
+- **Context:** `cargo build -p beam-server` on this machine (`stable-x86_64-pc-windows-gnu`, no Visual Studio).
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `windows-sys` (a dependency of
+  tokio), also without the SQLite store.
+- **Fix / rule:** put the `mingw64/bin` folder of WinLibs (`winget install BrechtSanders.WinLibs.POSIX.MSVCRT`) at the
+  front of `PATH` for the build; it has `dlltool` and the `gcc` that bundled SQLite needs.
+- **Tags:** #toolchain #windows #server

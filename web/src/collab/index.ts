@@ -21,7 +21,7 @@ import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
 import { loginPage, sharedModelsDialog } from "./pages";
 import { PresenceBoard, PresenceSender } from "./presence";
-import { appRoot, routeOf, sharedUrl, socketUrl } from "./route";
+import { appRoot, routeOf, servedByBeam, sharedUrl, socketUrl } from "./route";
 import { SharedSession } from "./shared";
 import {
   actionPhrase,
@@ -390,7 +390,9 @@ export function initCollab(host: CollabHost): Collab {
       return shared?.state.pending ?? 0;
     },
     async start() {
-      const probe = await api.probe();
+      // Only a page a Beam server served asks it who is signed in (bug 140): the static app (the
+      // release ZIP on any web server) makes no request, so it logs no 404 either.
+      const probe = servedByBeam(document) ? await api.probe() : { server: false as const };
       server = probe.server;
       me = probe.server ? probe.account : null;
       showAccount();

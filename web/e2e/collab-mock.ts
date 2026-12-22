@@ -40,6 +40,8 @@ export class MockServer {
   offline = false;
   /** Paths of every request with `api/` in it, and of every WebSocket the page opened. */
   readonly requested: string[] = [];
+  /** Requests for assets below /m/ (a page without its <base>): none expected. */
+  readonly misplaced: string[] = [];
   readonly socketPaths: string[] = [];
 
   constructor(page: Page, options: MockOptions = {}) {
@@ -56,7 +58,20 @@ export class MockServer {
     const at = (path: string) => (url: URL) => url.pathname === path;
     this.page.on("request", (r) => {
       if (r.url().includes("api/")) this.requested.push(new URL(r.url()).pathname);
+      if (r.url().includes("/m/assets/")) this.misplaced.push(new URL(r.url()).pathname);
     });
+    // beam-server marks the index.html it serves (bug 140), and at /m/<id> gives it a <base>, so that
+    // the browser's preload scanner does not ask for /m/assets/…; so does the stand-in.
+    await this.page.route(
+      (url) => !url.pathname.includes(".") && !url.pathname.startsWith("/api/"),
+      async (route) => {
+        if (route.request().resourceType() !== "document") return route.fallback();
+        const response = await route.fetch();
+        const base = /\/m\/[^/]+$/.test(new URL(route.request().url()).pathname) ? '<base href="../">' : "";
+        const html = (await response.text()).replace("<head>", `<head><meta name="beam-server" content="1">${base}`);
+        await route.fulfill({ response, body: html });
+      },
+    );
     await this.page.route(at("/api/me"), (route) =>
       this.signedIn ? route.fulfill({ json: account }) : route.fulfill({ status: 401, json: { error: "unauthenticated", message: "Sign in first" } }),
     );

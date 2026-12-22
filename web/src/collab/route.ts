@@ -8,6 +8,14 @@
 
 export type Route = { kind: "local" } | { kind: "shared"; model: string };
 
+/**
+ * `beam-server` puts `<meta name="beam-server">` into the `index.html` it serves (bug 140): only then
+ * does the app ask the server anything. A static web server (the release ZIP) serves the file as built.
+ */
+export function servedByBeam(doc: { querySelector(selector: string): unknown }): boolean {
+  return doc.querySelector('meta[name="beam-server"]') !== null;
+}
+
 const SHARED = /^(.*\/)m\/([^/]+)\/?$/;
 
 export function routeOf(url: URL): Route {
