@@ -38,6 +38,7 @@ pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FO
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
+mod magic;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
@@ -928,10 +929,14 @@ impl Editor {
         self.indexed().diagram(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })
     }
 
+    /// A figure for an element as `ArchimateDiagramModelFactory.createDiagramModelArchimateObject`
+    /// makes it (palette, Magic Connector, tree drop, jArchi `view.add`): the default size unless
+    /// given, and the type's default text alignment (left for a Grouping, centre = unset otherwise).
     fn new_object(&mut self, element_id: &str, kind: &str, x: i32, y: i32, size: Option<(i32, i32)>) -> DiagramObject {
         let (w, h) = size.unwrap_or_else(|| catalog::default_size(kind));
+        let extra_attrs = if kind == "Grouping" { vec![("textAlignment".into(), "1".into())] } else { Vec::new() };
         DiagramObject {
-            common: Common { id: self.ids.next_id(), ..Default::default() },
+            common: Common { id: self.ids.next_id(), extra_attrs, ..Default::default() },
             kind: "DiagramObject".into(),
             archimate_element: Some(element_id.to_string()),
             bounds: Some(Bounds { x, y, width: w, height: h }),

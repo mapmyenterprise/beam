@@ -134,6 +134,73 @@ stay), **arrow keys** move by 1 px (Shift: grid size; in Archi arrows walk the s
 (Alt+Shift+L/C/R/T/M/B align, Alt+Shift+H/V distribute, Ctrl+Shift+F/B front/back), resize handles on all
 eight sides (GEF `ResizableEditPolicy`). Tests: `web/e2e/arrange.spec.ts`.
 
+## 7a. Creation tools: back to Select, or sticky (story 82)
+
+- GEF `AbstractTool` has `FLAG_UNLOAD` set by default; `handleFinished()` then calls `getDomain().loadDefaultTool()`
+  (the Select tool) instead of `reactivate()`. `CreationTool` keeps the default (element tools unload); GEF's
+  `ConnectionCreationTool` clears it in its constructor, but Archi sets `PROPERTY_UNLOAD_WHEN_FINISHED = true` on every
+  connection entry, the Magic Connector and relationship specializations (`ArchimateDiagramEditorPalette`
+  `createConnectionCreationToolEntry`, `createArchimateRelationsGroup`, `createSpecializationsGroup`).
+- A connection gesture finishes (`STATE_TERMINAL` → `handleButtonUp` → `handleFinished`) on the second click whatever
+  happened: created, menu cancelled, nothing valid under the pointer; also on a right-click (`STATE_INVALID`) or focus loss.
+  A first click on empty canvas starts nothing and the tool stays.
+- `CreateDiagramConnectionCommand.execute` selects the new connection (`selectConnection`, async); `CreationTool`
+  selects a new figure (`selectAddedObject`).
+- Sticky (`AbstractDiagramEditor.configurePaletteViewer`, mouse listener on the palette): on **mouseDown** over a
+  `CreationToolEntry` (element, note, group and connection entries; not the selection tools or the Format Painter)
+  `PROPERTY_UNLOAD_WHEN_FINISHED = !shift`, so a plain click clears it; on **mouseDoubleClick** it is set to `false`
+  (the Format Painter entry is reset instead). Help text (`view_palette_creation_tools.html`): "Hold the shift key when
+  selecting a palette tool or double-click to keep it selected … A single click will clear this option."
+- **Beam:** `Tool.sticky` in `web/src/main.ts` (`connectDone`, `setTool`), palette entries and the Connect button pass
+  `shiftKey || detail > 1`; a sticky button is marked (`.sticky`). Test: `web/e2e/connect-tool.spec.ts`.
+
+## 7b. Magic Connector (story 90a)
+
+`ED/diagram/tools/MagicConnectionCreationTool` (a GEF `ConnectionCreationTool`, click source then click target; a drag
+alone does not finish it) with `MagicConnectionModelFactory` (holds the picked relationship type, element type and a
+"swap" flag). Help: `com.archimatetool.help/help/Text/view_magic_connector.html`.
+
+- **Target vetoed** (`setTargetEditPart`): a target that is not an ArchiMate component (Group, Note, plain connection,
+  diagram) becomes `null`; so does an ArchiMate target when `ArchimateModelUtils.hasDirectRelationship(source, target)`
+  (one is a relationship and the other one of its own ends). A `null` target means "empty space".
+- **Concept target** (`createConnection`): a menu with `getValidRelationships(source, target)` (forward), a separator only
+  when both lists are non-empty, then `getValidRelationships(target, source)` (reverse). Texts are
+  `ArchiLabelProvider.getRelationshipPhrase(type, reverse)` ("Composed of"/"Composed in", "Aggregates"/"Aggregated in",
+  "Assigned to"/"Has Assigned", "Realizes"/"Realized by", "Serves"/"Served by", "Accesses"/"Accessed by",
+  "Influences"/"Influenced by", "Triggers"/"Triggered by", "Flows to"/"Flows from", "Specializes"/"Specialized by",
+  "Associated to"/"Associated from") with the type's icon. A reverse pick swaps the diagram ends in the
+  `CreateDiagramArchimateConnectionWithDialogCommand` (`swapSourceAndTargetConcepts`): the connection is created from
+  the clicked target to the source, i.e. it is owned by the target figure. The reuse dialog for an existing relationship
+  of the same type applies as for any connection.
+- **Empty space** (`createElementAndConnection`): parent = the diagram; a Group under the mouse is the parent; any other
+  `AbstractBaseEditPart` (a note, a vetoed element) gives its parent container. Default menu (`MAGIC_CONNECTOR_POLARITY`
+  false): relationship (`isValidRelationshipStart`) ▸ group ▸ element type, where each type is kept if
+  `isValidRelationship(source, IArchimateFactory.create(type), rel)` (a fresh concept: only the source's junction rules
+  and the matrix apply). Groups: Strategy, Business, Application, Technology, **Physical**, Motivation, Implementation &
+  Migration, Other (`getOtherClasses` Location, Grouping + `getConnectorClasses` Junction). Empty submenus are disposed.
+  **Ctrl/⌘** at the click turns it round: group ▸ element ▸ relationship; that menu has **no Physical group**
+  (`addElementActions` skips `getPhysicalClasses`, apparently an oversight). Viewpoint: `VIEWPOINTS_HIDE_MAGIC_CONNECTOR_ELEMENTS`
+  (default true) hides element types (and relationship types) the view's viewpoint does not allow.
+- **Command** "Create Element" (`MagicConnectionCreationTool_6`) = `CreateNewDiagramObjectCommand` (figure from
+  `ArchimateDiagramModelFactory`: element named `getDefaultName(type)` — "Business Role", "Course of Action", **"Junction"**
+  —, explicit default size, the provider's text alignment: **Grouping `textAlignment="1"`**; bounds `(x, y)` = the click
+  point relative to the parent; appended to the parent's children; element into its default folder) +
+  `CreateNewConnectionCommand` (relationship without name into Relations, connection appended to the source's
+  `sourceConnections`, nested inside the source connection when the source is a relationship). One undo step. The new
+  figure is selected and, with `EDIT_NAME_ON_NEW_OBJECT` (default true), its name opened for in-place editing.
+- **Oracle** (2026-12-22): `tests/build-fixture-magic-connector.ajs` builds the two private nested commands by reflection
+  and runs them on `basic.archimate` (new role, Grouping into a Group, Junction, from a relationship), and writes the menus
+  for four sources and five pairs (`magic-connector-menus.txt`); `crates/archimate-core/tests/magic_oracle.rs`.
+
+**Beam:** core `crates/archimate-core/src/magic.rs` (`GROUPS`, `new_target_menu`), `Rules::check_new_target`,
+`Rules::valid_start`, command `CreateElementAndConnection` (`edit/magic.rs`); UI `web/src/magic-connector.ts` (menus) and
+`magicConnect` in `web/src/main.ts`. Beam's Connect tool is the Magic Connector and Archi's plain Connection tool in one:
+a note, an image or a view reference as an end gives a plain line; a Group as target offers the plain line first, then
+the new-element menu. Beyond Archi: a drag from the source released over the target (or empty space) finishes the
+gesture; the elements-first menu has the Physical group; the type name is shown next to each phrase; a line follows the
+pointer while the target is chosen. Not done: Archi's in-place name editing of the new element (Beam selects it).
+Palette create uses the same default names now (`ArchiModel.defaultName`; before: "Course Of Action", unnamed Junction).
+
 ## 7. Equal spacing (Beam only)
 
 Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:

@@ -92,6 +92,8 @@ svg.icon { flex: none; }
 .palette-item { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; padding: 2px 4px; text-align: left; font-size: 13px; cursor: grab; }
 .palette-item:hover { background: var(--bg); border-color: var(--border); }
 .palette-item.active { background: var(--accent-soft); border-color: var(--accent); }
+/* A tool that stays active after it created something (Shift+click or double-click, story 82). */
+.palette-item.sticky { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
 .palette-item[hidden], .palette-group[hidden] { display: none; }
 
 /* ── view ── */
@@ -112,6 +114,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 
 .toolbar { display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .toolbar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.toolbar button.sticky { box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.7); }
 .toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .toolbar .hint { padding: 0; margin-left: auto; }
 
@@ -229,6 +232,7 @@ svg .guide { stroke: #0000ff; stroke-width: 1; pointer-events: none; }
 .toolbar #zoom-level { min-width: 64px; font-variant-numeric: tabular-nums; }
 .toolbar button.on { background: var(--accent-soft); border-color: var(--accent); }
 .menu button .check { display: inline-block; width: 1.2em; }
+.menu button > svg.icon { margin-right: -8px; align-self: center; }
 svg .handle[data-dir="n"], svg .handle[data-dir="s"] { cursor: ns-resize; }
 svg .handle[data-dir="e"], svg .handle[data-dir="w"] { cursor: ew-resize; }
 svg .handle[data-dir="ne"], svg .handle[data-dir="sw"] { cursor: nesw-resize; }

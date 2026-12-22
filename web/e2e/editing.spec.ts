@@ -155,7 +155,18 @@ test("connect offers only the relationship types Archi allows", async ({ page })
   await page.click("#tool-connect");
   await node(page, "Place Order").click();
   await node(page, "Business Service").click();
-  await expect(menu.locator("button")).toHaveText(["Realization", "Serving", "Triggering", "Flow", "Association"]);
+  // Archi's Magic Connector: the phrases (type on the right), then the other direction.
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^Realizes/,
+    /^Serves/,
+    /^Triggers/,
+    /^Flows to/,
+    /^Associated to/,
+    /^Served by/,
+    /^Triggered by/,
+    /^Flows from/,
+    /^Associated from/,
+  ]);
   await menu.locator("button", { hasText: "Realization" }).click();
 
   await expect(page.locator("svg g.conn")).toHaveCount(7);
