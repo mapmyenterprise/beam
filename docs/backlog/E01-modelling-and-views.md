@@ -41,60 +41,6 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-### 95 · Relationship and junction attributes in the inspector · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** read/write access and directed association are everyday ArchiMate. Archi edits them in
-  `AccessRelationshipSection`, `InfluenceRelationshipSection`, `AssociationRelationshipSection` and
-  `JunctionTypeSection` (`ED/propertysections/`). Beam renders them, and the core has `SetAttribute`
-  (`edit/command.rs`), but `inspector.ts` has no control, so only scripts can set them. Verified.
-- **Acceptance:**
-  - Controls:
-    - Access type: Write (the default), Read, Access, Read/Write.
-    - Influence strength: text.
-    - Association: Directed checkbox.
-    - Junction: And/Or.
-  - A multi-selection of one type changes in one undo step.
-  - Oracle: `accessType`, `strength`, `directed="true"` and `type="or"` are written exactly as Archi
-    writes them (default omitted), and a jArchi probe reads them back.
-
-### 96 · An Or junction is drawn as an And junction · Bug · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi draws an Or junction as an outline circle in the line colour
-  (`ED/diagram/figures/elements/JunctionFigure.paintFigure`, `OR_JUNCTION_TYPE`). `render.ts` `drawNode`
-  always fills it, and `RenderNode` carries no junction type. Verified.
-- **Acceptance:**
-  - An Or junction in the notation fixture (built with jArchi) renders as an outline with
-    stroke = line colour, in screenshots and in SVG/PNG export.
-  - And junctions are unchanged.
-
-### 100 · Legend: render, create, options · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi 5.10's Legend is a note with the feature `legend`. It lists the concept types and
-  specializations used on the view, with their icons.
-  - Model: `MD/IDiagramModelNote.isLegend`, `ILegendOptions`.
-  - Drawing: `ED/diagram/figures/diagram/LegendGraphics`.
-  - Options (`propertysections/LegendSection`): elements, relations, specializations, rows per column
-    (15), width offset, sort Name/Category, colours None/Core/User.
-  - Defaults: `preferences/LegendPreferencePage`.
-  - Palette: `createExtrasGroup`; default size 210×320.
-
-  Beam draws a legend as an empty dog-ear note. "legend" appears nowhere in the core or web. Verified.
-- **Acceptance:**
-  - P1 part: a legend from a jArchi-built fixture renders like Archi (compare with jArchi
-    `renderViewAsBase64` of the view); it updates when the view changes; a palette entry.
-  - P2 part, may split: inspector options. Oracle: the `legend` feature string is identical to
-    Archi's.
-
-### 101 · Note and group border types · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** borderless notes are a common way to title Archi views. Archi offers note borders Dog
-  Ear / Rectangle / None (`ED/propertysections/NoteBorderTypeSection`) and group borders Tabbed /
-  Rectangle (`GroupBorderTypeSection`). Beam always draws dog-ear notes and tabbed groups (`render.ts`
-  `noteFigure`, `groupFigure`).
-- **Acceptance:**
-  - The five variants render as in Archi (jArchi fixture, screenshots).
-  - An inspector choice for a multi-selection.
-  - Oracle: `borderType` is written as Archi writes it, and omitted at the default.
 
 ### 104 · Line curves and line jumps on connections · F · P2 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
@@ -105,11 +51,6 @@ source and are checked against real Archi (oracle).
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
 - **Why:** Archi places a connection's label at the source, middle or target (`textPosition`), plus an offset (`textRelativePosition`): `ED/propertysections/DiagramConnectionLabelPositionSection`, `…RelativePositionComposite`; Plain connections have dash styles and head/tail arrows as `type` bit flags (`DiagramConnectionLineStyleSection`, `figures/diagram/LineConnectionFigure`); Beam always puts the label in the middle and draws plain connections solid without arrows (`render.ts` `connectionStyle`).
 - **Acceptance:** All positions, offsets and `type` combinations render at Archi's locators (jArchi fixture, screenshots); Inspector controls; Oracle on the attributes.
-
-### 106 · A stored line colour on elements overrides the derived colour; edit "derive" · Bug · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi uses `lineColor` only when the feature `deriveElementLineColor` (default true) is false (`ED/diagram/figures/AbstractDiagramModelObjectFigure.getLineColor`). Its Line section has a "Derive from fill colour" toggle (`LineColorComposite`). Beam draws any stored `lineColor` (`render.ts` `n.line_color ?? derivedLine(fill)`) and hides line colour for elements. Verified.
-- **Acceptance:** Fixture A (`lineColor` set, feature at its default) renders the derived colour; Fixture B (feature false) renders `lineColor`; Check notes and groups too; Line colour plus a Derive checkbox in the inspector; Oracle on the feature.
 
 ### 107 · Icons and images on figures: icon colour, visibility, custom image, image object · F · P2 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam); (with 14) · **Why:** Archi's sections for this are in `ED/propertysections/`: `IconSection`: image, 9 positions plus Fill; `ImageSourceSection`: from the specialization or custom; `IconVisibleSection` (`iconVisible`) and `IconColorSection` (`iconColor`); `DiagramModelImageSection` and `ImageManagerDialog`. Beam renders image, position and source, but not icon colour or visibility, and edits none of it..
@@ -155,11 +96,6 @@ source and are checked against real Archi (oracle).
 - **Why:** these are GEF behaviours Beam lacks. Beam shows resize handles only for a single selection; `CreationTool`: drag out the size (the core already takes `size`); `DragEditPartsTracker.MODIFIER_CONSTRAINED_MOVE`: Shift moves along one axis; `ResizeTracker.MODIFIER_CONSTRAINED_RESIZE`: Shift keeps the ratio; every selected figure resizes.
 - **Acceptance:** each gesture works, snapped as in Archi; tested in `arrange.spec.ts`.
 
-### 125 · A junction can be resized · Bug · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi's junction is not resizable (`LeafEditPart` → `NonResizableEditPolicy`). Beam draws 8 handles on it (`render.ts`).
-- **Acceptance:** no resize handles on a junction, which can still be moved; Playwright.
-
 ### 126 · Canvas selection and keys: Select All with connections, marquee modes, Viewpoint ▸, Ctrl+/, Alt+Enter · F · P3 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
 - **Why:** Archi has each of these; Beam's Ctrl+A selects figures only; `ED/diagram/actions/SelectAllAction`: also selects connections; `AbstractPaletteRoot.createMarqueeSelectionStack`: 6 marquee modes; `ArchimateDiagramEditorContextMenuProvider`: a Viewpoint ▸ submenu; `plugin.xml`: M1+/ runs Default Size; Eclipse: Alt+Enter opens Properties.
@@ -185,7 +121,7 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
-| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | One command `DropOnView`, "Add Elements" (`edit/drop.rs`, after `ArchimateDNDEditPolicy.getDropCommand`): Archi's grid, connections to what the view shows (none with Ctrl; Alt on a Mac), missing ends of relationships, view references, the nesting dialog for several elements. Oracle: the policy itself on 19 views (`tests/build-fixture-tree-drop.ajs`, `tree_drop_oracle.rs`): same figures, places and connections; the order of the connections is random in Archi (hash sets). `tree-drop.spec.ts`. Open: the same drop from Navigator rows (Beam has no Navigator, 118) |
+| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | One command `DropOnView`, "Add Elements" (`edit/drop.rs`, after `ArchimateDNDEditPolicy.getDropCommand`): Archi's grid, connections to what the view shows (none with Ctrl; Alt on a Mac), missing ends of relationships, view references, the nesting dialog for several elements. Oracle: the policy itself on 19 views (`tests/build-fixture-tree-drop.ajs`, `tree_drop_oracle.rs`): same figures, places and connections; the order of the connections is random in Archi (hash sets). `tree-drop.spec.ts`. Open (P3): the same drop from the rows of the Analysis tab (Archi: Navigator) |
 | 99 | Reuse an existing relationship when connecting | Archi's New Connection dialog (`ChooseRelationDialog`) for the Connect tool / Magic Connector: "Select" adds only a connection (also to and from relationships), "New" creates another. Esc creates nothing (in Archi it means "New"). `web/src/reuse-relationship.ts`, `tree-drop.spec.ts`; Archi probe `tests/probe-tree-drop.ajs`: one relationship, two connections. The palette tools (109) will use the same function |
 | 90g | Paste Special (by reference, Ctrl+Shift+V), Select Objects of Same Type, Copy as Image to Clipboard (view and Visualiser, Ctrl+Shift+C), Print (Tiled, Fit Page / Width / Height as Draw2d cuts the pages; paper and orientation; Ctrl+P), Full Screen (F11) | `web/src/view-actions.ts`, `print-view.ts`, command `PasteSpecial`; `clipboard.rs` tests, `view-actions.spec.ts`. Archi's preference "Paste Special: always copy" is not built |
 | 90f | Connection router per view (`ConnectionRouterAction`, `connectionRouterType` 2): "Connection Router ▸ Manual / Manhattan", one undo step; Draw2d's `ManhattanConnectionRouter` ported with its reserved rows and columns and GEF's routing order; bendpoints kept but not used, no bendpoint handles | `crates/archimate-core/tests/manhattan_oracle.rs` (Archi's routed points for 29 connections from an off-screen viewer, `tests/build-fixture-manhattan.ajs`), `web/e2e/router.spec.ts` |
@@ -195,3 +131,9 @@ source and are checked against real Archi (oracle).
 | 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, icon colour, font and font colour, image border colour; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. (Derived line colour, Group/Note border types and Junction attributes: archi-notation lane.) Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |
 | 94 | In-place name editing on the canvas and in the tree | As GEF direct edit: a click on a selected label (after the double-click time), a double-click on it or F2; notes on several lines (Ctrl+Enter), connections at their label, new figures and tree objects open in editing (setting "Edit the name of a new object", `EDIT_NAME_ON_NEW_OBJECT`); a double-click off the text goes to the Properties. `web/src/inline-edit.ts`, `name-edit.ts`, `inline-edit.spec.ts`; `knowledge/archi-internals/canvas.md` §7e. View references: 108; a new Quick Add object: 110 |
 | 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | "Change Type ▸" on the canvas and in the tree, for one or several concepts, one step (`Command::ChangeType`, `edit/change_type.rs`, op `SetConcept`). Invalid relationships become Associations after a question that names them; the rules are checked again when the command runs, and it is refused if other relationships than the agreed ones would change. `change_type_oracle.rs` (jArchi `concept.type`, Archi's `SetConceptTypeCommandFactory`, accepted types of every concept; `build-fixture-change-type.ajs`), `change-type.spec.ts`; `knowledge/archi-internals/commands-and-editing.md` §4.7. jArchi `concept.type = …` in Beam scripts: 136 |
+| 95 | Relationship and junction attributes in the inspector: access type, influence strength, directed association, And/Or; a multi-selection of one type is one undo step (core command `setAttributes`) | `notation_extras.rs` (exactly Archi's attributes; `tests/probe-notation-extras.ajs` reads them back), `inspector-attributes.spec.ts` |
+| 96 | An Or junction is an outline in the line colour, on the canvas and in exports | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `tests/fixtures/notation/extras-junctions.png` |
+| 100 | Legend (`LegendGraphics`): drawn like Archi with every type's icon, updated with the view, palette entry, all options of Archi's `LegendSection` in the inspector, Default Size fits it to its rows (`knowledge/archi-internals/legend.md`). Not built: the label preferences (`legendLabel_…`) and user default colours (Beam has no such preferences) | `notation_extras.rs` (rows, order and feature string as Archi), `notation-extras.spec.ts`; Archi's renderings `extras-legend.png`, `legend-all.png` (all 72 types) |
+| 101 | Note borders Dog Ear / Rectangle / None and group borders Tabbed / Rectangle: drawn and chosen in the inspector, for several figures at once | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-borders.png` |
+| 106 | The line colour is derived from the fill unless the feature `deriveElementLineColor` is false; line colour and "Derive from fill colour" in the inspector for elements, junctions, notes and groups | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-line-colours.png` |
+| 125 | A junction is not resizable (no handles, Match Size skips it) and still moves | `layout.rs`, `notation-extras.spec.ts` |

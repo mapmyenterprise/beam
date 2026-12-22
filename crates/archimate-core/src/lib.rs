@@ -13,6 +13,7 @@ pub mod edit;
 pub mod importer;
 pub mod index;
 pub mod labels;
+pub mod legend;
 pub mod magic;
 pub mod manhattan;
 pub mod markdown;

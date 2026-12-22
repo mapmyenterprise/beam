@@ -136,6 +136,8 @@ fn every_command_type_survives_json() {
         Command::DeleteDiagramComponent { id: s("o") },
         Command::CreateGroup { parent: s("v"), x: 1, y: 2, width: -1, height: -1 },
         Command::CreateNote { parent: s("v"), x: 1, y: 2, width: -1, height: -1, text: s("t") },
+        Command::CreateLegend { parent: s("v"), x: 1, y: 2, width: -1, height: -1 },
+        Command::SetLegendOptions { ids: vec![s("n")], options: Default::default() },
         Command::SetNoteText { id: s("o"), text: s("t") },
         Command::CreatePlainConnection { source: s("a"), target: s("b") },
         Command::CreateElementAndConnection { parent: s("v"), kind: s("BusinessRole"), x: 1, y: 2, source: s("a"), relationship: s("AssignmentRelationship") },
@@ -189,6 +191,7 @@ fn every_command_type_survives_json() {
         Command::SetProperties { id: s("e"), properties: vec![Property { key: Some(s("k")), value: None }] },
         Command::SetAttribute { id: s("o"), key: s("accessType"), value: None },
         Command::SetFeature { ids: vec![s("a"), s("b")], name: s("nameVisible"), value: Some(s("false")) },
+        Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
     ];
     let mut types = std::collections::BTreeSet::new();
     for c in &samples {
@@ -220,6 +223,8 @@ fn every_command_type_survives_json() {
             | Command::DeleteDiagramComponent { .. }
             | Command::CreateGroup { .. }
             | Command::CreateNote { .. }
+            | Command::CreateLegend { .. }
+            | Command::SetLegendOptions { .. }
             | Command::SetNoteText { .. }
             | Command::CreatePlainConnection { .. }
             | Command::CreateElementAndConnection { .. }
@@ -252,7 +257,8 @@ fn every_command_type_survives_json() {
             | Command::MoveProperty { .. }
             | Command::SetProperties { .. }
             | Command::SetAttribute { .. }
-            | Command::SetFeature { .. } => {}
+            | Command::SetFeature { .. }
+            | Command::SetAttributes { .. } => {}
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");

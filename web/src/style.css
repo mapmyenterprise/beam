@@ -157,6 +157,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 }
 .insp-col textarea { flex: 1; min-height: 60px; resize: none; }
 .insp-ends { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.insp-col label.attr-check { flex-direction: row; align-items: center; gap: 6px; }
 table.props { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.props th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 4px 2px; }
 table.props td { padding: 1px 2px; }

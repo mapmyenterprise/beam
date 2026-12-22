@@ -6,6 +6,8 @@ import { renderHistory } from "./history";
 import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
+import { defaultSizeCommands, legendIds } from "./inspector-legend";
+import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
@@ -228,7 +230,7 @@ let greyed = new Set<string>();
  * allowed types, and the model tree greys disallowed concepts (`TreeViewpointFilterProvider`).
  */
 function applyViewpoint(viewpoint: string) {
-  const allowed = (kind: string) => kind === "Note" || kind === "Group" || ArchiModel.isAllowedInViewpoint(viewpoint, kind);
+  const allowed = (kind: string) => ["Note", "Group", "Legend"].includes(kind) || ArchiModel.isAllowedInViewpoint(viewpoint, kind);
   filterPalette(paletteEl, allowed);
   if (tool.mode === "create" && !allowed(tool.kind)) setTool({ mode: "select" });
   greyed = new Set(model && viewpoint ? model.greyedInTree(viewpoint) : []);
@@ -502,6 +504,8 @@ function showInspector() {
     propertyKeys,
     {
       appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
+      border: (value) => look && dispatch({ type: "setAttributes", ids: sameKind(look, view), key: "borderType", value }),
+      legend: (options) => look && dispatch({ type: "setLegendOptions", ids: legendIds(look.ids, view), options }),
       resetAspectRatio: () => look && dispatch({ type: "resetAspectRatio", ids: look.ids }),
       clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
@@ -520,6 +524,7 @@ function showInspector() {
       setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
+      attribute: (key, value) => dispatch({ type: "setAttributes", ids: sameTypeConcepts(info!, view, selection), key, value }),
       open: (ref: Ref) => {
         if (ref.kind === "view") openView(ref.id);
         else selectOnView(ref.id);
@@ -841,7 +846,7 @@ function validateModel() {
 /** The type whose hint fits the inspected object (concept type, figure kind, view, folder, model). */
 function hintKind(info: Inspection | null): string | null {
   if (!info) return null;
-  if (info.category === "diagram-object") return info.kind === "DiagramModelConnection" ? "" : info.kind;
+  if (info.category === "diagram-object") return info.kind === "DiagramModelConnection" ? "" : info.legend ? "Legend" : info.kind;
   return info.kind;
 }
 
@@ -867,6 +872,9 @@ function appearanceOf(shownId: string): Appearance | null {
       fill: null,
       defaultFill: "#ffffff",
       line: c.line_color,
+      deriveLine: false,
+      borderType: 0,
+      legend: null,
       font: c.font_color,
       alpha: 255,
       lineAlpha: 255,
@@ -898,6 +906,9 @@ function appearanceOf(shownId: string): Appearance | null {
     fill: n.fill_color,
     defaultFill: defaultFill(n.element_kind, n.kind),
     line: n.line_color,
+    deriveLine: n.derive_line_color,
+    borderType: n.border_type,
+    legend: n.legend?.options ?? null,
     font: n.font_color,
     alpha: n.alpha,
     lineAlpha: n.line_alpha,
@@ -913,8 +924,8 @@ function appearanceOf(shownId: string): Appearance | null {
     position: n.text_position,
     figureType: n.figure_type,
     labelExpression: model?.labelExpression(n.id) ?? null,
-    // TextRenderer.isSupportedObject: no Junctions and no images.
-    labelSupported: n.element_kind !== "Junction" && n.kind !== "DiagramModelImage",
+    // TextRenderer.isSupportedObject: no Junctions, no images, no legends.
+    labelSupported: n.element_kind !== "Junction" && n.kind !== "DiagramModelImage" && !n.legend,
     nameVisible: true,
     hasType1: !!n.element_kind && figureFor(n.element_kind).body1 !== undefined,
     bendpoints: 0,
@@ -1465,7 +1476,7 @@ function arrangeEntries(): MenuEntry[] {
     { label: t("Distribute Horizontally"), action: run({ type: "distribute", ids, horizontal: true }), disabled: n < 3, hint: "Alt+Shift+H" },
     { label: t("Distribute Vertically"), action: run({ type: "distribute", ids, horizontal: false }), disabled: n < 3, hint: "Alt+Shift+V" },
     "-",
-    { label: t("Default Size"), action: run({ type: "defaultSize", ids }), disabled: n < 1 },
+    { label: t("Default Size"), action: () => defaultSizeCommands(ids, view).forEach((c) => dispatch(c)), disabled: n < 1 },
     resetAspectRatioEntry(ids),
     "-",
     order(t("Bring To Front"), "bring-to-front", "Ctrl+Shift+F"),
@@ -1632,9 +1643,11 @@ function relative(p: { x: number; y: number }, parent: RenderNode | undefined) {
 function createAt(kind: string, p: { x: number; y: number }) {
   const parent = containerAt(p);
   const at = relative(p, parent);
-  if (kind === "Note" || kind === "Group") {
+  if (kind === "Note" || kind === "Group" || kind === "Legend") {
     const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
-    const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
+    const command: Command =
+      kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: kind === "Legend" ? "createLegend" : "createGroup", ...where };
+    const id = dispatch(command) as string | undefined;
     if (id) selectNew(id);
     return;
   }
@@ -3360,7 +3373,12 @@ async function main() {
   picker.addEventListener("change", () => switchLanguage(picker.value));
   buildPalette(
     paletteEl,
-    [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])],
+    [
+      { kind: "Note", folder: "view" },
+      { kind: "Group", folder: "view" },
+      { kind: "Legend", folder: "view" },
+      ...(ArchiModel.elementTypes() as { kind: string; folder: string }[]),
+    ],
     {
       pick: (kind, sticky) => {
         if (!model || !viewId) {
