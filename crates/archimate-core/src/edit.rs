@@ -70,6 +70,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// A restore from the history that cannot run: its version is not in the past, or it holds
+    /// another restore (24c).
+    #[error("cannot restore: {reason}")]
+    InvalidRestore { reason: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
@@ -774,6 +778,9 @@ pub struct Editor {
     tx_ids: IdGen,
     /// The command being executed and the id generator state it started from.
     pending: Option<(Command, u64)>,
+    /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
+    /// change it sets back, and its undo label.
+    restoring: Option<(u64, &'static str)>,
 }
 
 fn no_clock() -> i64 {
@@ -796,6 +803,7 @@ impl Editor {
             clock: no_clock,
             tx_ids: IdGen::new(seed.rotate_left(29) ^ 0x7478),
             pending: None,
+            restoring: None,
         }
     }
 
@@ -863,6 +871,7 @@ impl Editor {
             }
         }
         let inverses = Arc::new(inverses);
+        let label = self.restoring.map_or(label, |(_, restore)| restore);
         let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
         self.undo.push(Transaction { label: label.to_string(), ops: inverses, seq });
         // A save point in the discarded redo branch can never be reached again.

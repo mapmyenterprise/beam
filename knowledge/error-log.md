@@ -1642,3 +1642,27 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci

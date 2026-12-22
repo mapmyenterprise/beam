@@ -7,8 +7,14 @@
 //!   again on the same model with that state creates the same ids.
 //! - The core has no clock (WebAssembly has none): the editor's clock function gives the time,
 //!   `0` when none is set.
+//! - A restore from the history (24c) is an ordinary `do` transaction: its command is `restore`
+//!   (the version whose change it sets back and the command that does it), and `restores`
+//!   repeats the version for readers of the log.
 //!
-//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions").
+//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions"). Format 1 grows by
+//! optional fields and new command types: a reader skips fields it does not know and takes a
+//! missing one as unset. Added within format 1 in 0.3.0: the `restores` field and the `restore`
+//! command (no released Beam before 0.3.0 reads logs back).
 
 use std::sync::Arc;
 
@@ -55,6 +61,11 @@ pub struct LoggedTransaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
     pub of: Option<u64>,
+    /// A restore from the history (24c): the `seq` of the transaction whose change it sets back,
+    /// as its `restore` command names it. Optional within `beamFormat` 1 (since 0.3.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
+    pub restores: Option<u64>,
     /// The id generator's state before the transaction (above 2^53: JavaScript reads it rounded).
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub ids: u64,
@@ -348,6 +359,7 @@ impl Editor {
         };
         // A commit outside `execute` replaces the whole model (imports, merges, scripts).
         let kind = if kind == TxKind::Do && command.is_none() { TxKind::Replace } else { kind };
+        let restores = self.restoring.map(|(version, _)| version).filter(|_| kind == TxKind::Do);
         let tx = LoggedTransaction {
             seq,
             id: self.tx_ids.next_tx_id(),
@@ -357,6 +369,7 @@ impl Editor {
             kind,
             command,
             of,
+            restores,
             ids,
             ops,
             inverse,

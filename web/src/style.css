@@ -421,5 +421,13 @@ header #settings { padding: 2px 8px; }
 .hist-value.none { color: var(--muted); font-style: italic; text-decoration: none; }
 .hist-change { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hist-actions { width: 1%; white-space: nowrap; text-align: right; }
+/* Restore rules (24c): the entry a "restored in version N" link points to, and the marks */
+.hist-table tbody.selected td { background: var(--accent-soft); }
+.hist-table tbody.selected .hist-entry td { box-shadow: inset 3px 0 0 var(--accent); }
+.hist-restored { font-size: 12px; margin-right: 6px; }
+.hist-table a[data-action="restores"], .hist-restored a { color: var(--accent); }
+.app-dialog ul.hist-later { margin: 0 0 10px; padding-left: 18px; font-size: 13px; }
+.app-dialog ul.hist-later li { margin: 2px 0; }
+.app-dialog .hist-value.restored { font-weight: 600; }
 .view-then-dialog { max-width: 92vw; }
 .view-then { max-width: calc(92vw - 40px); max-height: 70vh; overflow: auto; border: 1px solid var(--border); background: var(--bg); }
