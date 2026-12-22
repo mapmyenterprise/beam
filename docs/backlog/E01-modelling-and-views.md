@@ -12,13 +12,15 @@ source and are checked against real Archi (oracle).
 - **Why:** compared on 2026-10-16 with Archi's action classes (`editor/diagram/actions`,
   `views/tree/actions`, `diagram/tools`); these exist in Archi and not yet in Beam.
 - **Acceptance (one commit each, oracle where the file changes):**
-  - **Magic Connector** (`MagicConnectionCreationTool`): drag from an element to empty space or
-    another element, pick a valid relationship and, on empty space, a new element type.
+  - ~~**Magic Connector**~~ (90a, done 2026-12-22, see "Done").
   - **Format Painter** (`FormatPainterTool`): copy the appearance of one figure onto others.
   - **Find / Replace** in names, documentation and properties (`FindReplaceAction`).
-  - **Duplicate** elements and views from the tree (`DuplicateAction`); **Sort folder**.
-  - Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
-    opacity, gradient, border colour, reset aspect ratio of images.
+  - **Duplicate** elements and views from the tree (`DuplicateAction`). **Sort folder: dropped**
+    (decided 2026-12-22, following Archi 5.10): `views/tree/actions/SortFolderAction.java` is never
+    instantiated, so Archi has no Sort action; its tree is sorted only on screen (`TreeModelViewer`
+    comparator), which story 103 brings to Beam.
+  - ~~Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
+    opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
   - **Connection router** per view (Manhattan, `ConnectionRouterAction`); **Select same type**;
     **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
   - **Specializations Manager** (`ProfilesManagerDialog`): see 14 in E6.
@@ -37,19 +39,6 @@ source and are checked against real Archi (oracle).
 
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
-
-### 82 · Connect tool after a connection is created · F · P3 · [ ]
-- **Decided 2026-12-22:** fall back to the Select tool after a connection is created, like Archi
-  (`docs/DECISIONS.md`). Beam stays in the Connect tool today (like draw.io;
-  `showRelationshipMenu` in `web/src/main.ts`).
-- **Archi:** every connection tool entry has `PROPERTY_UNLOAD_WHEN_FINISHED = true`
-  (`ArchimateDiagramEditorPalette.createConnectionCreationToolEntry`); Shift+click or a double-click
-  on a palette entry makes a creation tool sticky (`AbstractDiagramEditor`, mouse listener on the
-  palette viewer).
-- **Acceptance:** after a relationship or a plain connection is created, the Select tool is active
-  and the new connection selected; Shift+click or double-click on the Connect tool (and the element
-  tools, same rule in Archi) keeps it active until Esc or another tool; a Playwright test in
-  `web/e2e/`.
 
 ### 94 · In-place name editing on the canvas and in the tree · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
@@ -274,3 +263,6 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
+| 90a | Magic Connector (`MagicConnectionCreationTool`): to empty space or a Group, relationship ▸ layer ▸ element (Ctrl: element first), only valid combinations and viewpoint; "Create Element" = element + figure + relationship + connection in one undo step; between concepts both directions with Archi's phrases; from a relationship too; click-click or drag. Fixed on the way: palette names ("Junction", "Course of Action"), Grouping `textAlignment` | `crates/archimate-core/tests/magic_oracle.rs` (Archi's own commands by reflection, `tests/build-fixture-magic-connector.ajs`: identical XML, menus for 4 sources and 5 pairs), `web/e2e/connect-tool.spec.ts` |
+| 82 | Creation tools unload like Archi (`PROPERTY_UNLOAD_WHEN_FINISHED`, decided 2026-12-22): after a connection (also a cancelled or refused one) the Select tool is back and the new connection selected; element tools likewise; Shift+click or double-click on Connect or a palette entry keeps the tool until Esc or another tool (Archi's palette mouse listener in `AbstractDiagramEditor`), marked on the button | `web/e2e/connect-tool.spec.ts` (no oracle: GUI-only tool state) |
+| 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, icon colour, font and font colour, image border colour; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. (Derived line colour, Group/Note border types and Junction attributes: archi-notation lane.) Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |

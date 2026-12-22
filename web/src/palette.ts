@@ -20,7 +20,8 @@ export const FOLDER_LABEL: Record<string, string> = {
   other: "Other",
 };
 
-export const label = (kind: string) => kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
+/** A type's name for people: "Business Actor", "Assignment", "Course of Action" (Archi's spelling). */
+export const label = (kind: string) => (kind === "CourseOfAction" ? "Course of Action" : kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2"));
 
 /**
  * 20×20 icon: the figure's corner icon on its layer colour, cropped to the icon's own bounds
@@ -102,8 +103,11 @@ export function fitIcons(root: ParentNode) {
 }
 
 export interface PaletteHandlers {
-  /** Entry clicked: arm the create tool for this type. */
-  pick(kind: string): void;
+  /**
+   * Entry clicked: arm the create tool for this type. `sticky`: Shift+click or a double-click keeps
+   * it after it created something (Archi's palette mouse listener, `PROPERTY_UNLOAD_WHEN_FINISHED`).
+   */
+  pick(kind: string, sticky: boolean): void;
   /** Pointer on an entry (Archi updates the Hints view on palette hover). */
   hover?(kind: string): void;
 }
@@ -113,6 +117,7 @@ export function buildPalette(host: HTMLElement, types: { kind: string; folder: s
   const title = document.createElement("div");
   title.className = "palette-title";
   title.textContent = t("Palette");
+  title.title = t("Click an entry, then the view. Shift+click or double-click keeps it active until Esc.");
   host.appendChild(title);
   for (const [folder, name] of Object.entries(FOLDER_LABEL)) {
     const group = document.createElement("details");
@@ -138,7 +143,7 @@ export function buildPalette(host: HTMLElement, types: { kind: string; folder: s
       const name = document.createElement("span");
       name.textContent = label(t.kind);
       b.append(elementIcon(t.kind), name);
-      b.addEventListener("click", () => h.pick(t.kind));
+      b.addEventListener("click", (ev) => h.pick(t.kind, ev.shiftKey || ev.detail > 1));
       b.addEventListener("dragstart", (e) => {
         e.dataTransfer?.setData(PALETTE_MIME, t.kind);
         if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
@@ -167,7 +172,10 @@ export function filterPalette(host: HTMLElement, allowed: (kind: string) => bool
   });
 }
 
-/** Highlight the armed type (or none). */
-export function markPalette(host: HTMLElement, kind: string | null) {
-  host.querySelectorAll<HTMLElement>(".palette-item").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
+/** Highlight the armed type (or none); `sticky` marks a tool that stays active. */
+export function markPalette(host: HTMLElement, kind: string | null, sticky = false) {
+  host.querySelectorAll<HTMLElement>(".palette-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.kind === kind);
+    b.classList.toggle("sticky", sticky && b.dataset.kind === kind);
+  });
 }

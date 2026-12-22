@@ -5,6 +5,7 @@
 import type { Inspection as CoreInspection } from "./generated/Inspection";
 import type { Property } from "./generated/Property";
 import type { Ref } from "./generated/Ref";
+import { FONT_NAMES, fontData, parseFont, type FontSpec } from "./font";
 import { t } from "./i18n";
 import { conceptAttributeRows, type SetAttribute } from "./inspector-relations";
 import { elementIcon, fitIcons, label } from "./palette";
@@ -39,7 +40,24 @@ export interface Appearance {
   fill: string | null;
   defaultFill: string;
   line: string | null;
+  /** Font colour. */
   font: string | null;
+  /** Fill opacity (`alpha`) and outline opacity (`lineAlpha`), 0..255. */
+  alpha: number;
+  lineAlpha: number;
+  /** -1 none, 0 top, 1 left, 2 right, 3 bottom. */
+  gradient: number;
+  /** 1 normal, 2 medium, 3 heavy. */
+  lineWidth: number;
+  /** 0 solid, 1 dashed, 2 dotted, 3 none (resolved with the figure's default). */
+  lineStyle: number;
+  iconColor: string | null;
+  /** Image objects: border colour (`null` = none). */
+  borderColor: string | null;
+  /** SWT FontData string (`null` = the default font). */
+  fontData: string | null;
+  /** An image object with its image, or a figure its image fills: the aspect ratio can be reset. */
+  imageFits: boolean;
   align: number | null;
   defaultAlign: number;
   position: number | null;
@@ -53,9 +71,28 @@ export interface Appearance {
   nameVisible: boolean;
 }
 
+/** The appearance settings the core's `setAppearance` takes (Archi's attribute and feature names). */
+export type AppearanceKey =
+  | "fillColor"
+  | "alpha"
+  | "gradient"
+  | "lineColor"
+  | "lineWidth"
+  | "lineAlpha"
+  | "lineStyle"
+  | "iconColor"
+  | "fontColor"
+  | "font"
+  | "textAlignment"
+  | "textPosition"
+  | "borderColor"
+  | "type";
+
 export interface InspectorHandlers {
-  /** `null` = back to Archi's default (attribute removed). */
-  appearance: (key: "fillColor" | "lineColor" | "fontColor" | "textAlignment" | "textPosition" | "type", value: string | null) => void;
+  /** `null` (or the default value) = back to Archi's default (not stored). */
+  appearance: (key: AppearanceKey, value: string | null) => void;
+  /** Archi's "Reset Image Aspect Ratio". */
+  resetAspectRatio: () => void;
   clearBendpoints: () => void;
   /** Set (or clear with "") the label expression of the figures / connections or of the folder. */
   labelExpression: (value: string) => void;
@@ -191,13 +228,87 @@ function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
   }
   return rows;
 }
+/** A 0..255 opacity (Archi's spinner: step 5); commits on change. */
+function opacityRow(title: string, field: string, value: number, set: (v: string | null) => void) {
+  const input = h("input", { type: "number", min: "0", max: "255", step: "5", value: String(value) });
+  input.dataset.field = field;
+  input.setAttribute("aria-label", title);
+  input.addEventListener("change", () => {
+    const v = Math.max(0, Math.min(255, Math.round(Number(input.value))));
+    if (Number.isFinite(v)) set(String(v));
+  });
+  return h("div", { className: "appear-row" }, h("span", {}, title), input);
+}
+
+/** Archi's FontSection: face, size, bold, italic ("Default" = not stored), then the font colour. */
+function fontRows(a: Appearance, set: (key: AppearanceKey) => (v: string | null) => void): HTMLElement[] {
+  const f = parseFont(a.fontData);
+  const commit = (change: Partial<FontSpec>) => set("font")(fontData({ ...f, ...change }));
+  const face = h("select");
+  face.dataset.field = "fontName";
+  face.setAttribute("aria-label", t("Font"));
+  for (const name of FONT_NAMES.includes(f.name) ? FONT_NAMES : [f.name, ...FONT_NAMES]) face.add(new Option(name, name, false, name === f.name));
+  face.addEventListener("change", () => commit({ name: face.value }));
+  const size = h("input", { type: "number", min: "4", max: "72", step: "1", value: String(f.size), className: "font-size" });
+  size.dataset.field = "fontSize";
+  size.setAttribute("aria-label", t("Font size"));
+  size.addEventListener("change", () => {
+    const v = Number(size.value);
+    if (v >= 1 && v <= 400) commit({ size: v });
+  });
+  const style = (label: string, field: string, on: boolean, change: (v: boolean) => Partial<FontSpec>) => {
+    const box = h("input", { type: "checkbox", checked: on });
+    box.dataset.field = field;
+    box.addEventListener("change", () => commit(change(box.checked)));
+    return h("label", { className: "inline" }, box, label);
+  };
+  const reset = h("button", { className: "link", disabled: a.fontData === null, title: t("Back to Archi's default") }, t("Default"));
+  reset.addEventListener("click", () => set("font")(null));
+  return [
+    h("div", { className: "appear-row" }, h("span", {}, t("Font")), face, size, reset),
+    h(
+      "div",
+      { className: "appear-row" },
+      h("span", {}),
+      style(t("Bold"), "fontBold", f.bold, (bold) => ({ bold })),
+      style(t("Italic"), "fontItalic", f.italic, (italic) => ({ italic })),
+    ),
+    colourRow(t("Font colour"), "fontColor", a.font, "#000000", set("fontColor")),
+  ];
+}
+
+const GRADIENT: [number, string][] = [
+  [-1, t("None")],
+  [0, t("Top")],
+  [1, t("Left")],
+  [2, t("Right")],
+  [3, t("Bottom")],
+];
+const LINE_WIDTH: [number, string][] = [
+  [1, t("Normal")],
+  [2, t("Medium")],
+  [3, t("Heavy")],
+];
+const LINE_STYLE: [number, string][] = [
+  [0, t("Solid")],
+  [1, t("Dashed")],
+  [2, t("Dotted")],
+  [3, t("None")],
+];
+
 function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLElement {
   const col = h("div", { className: "insp-col insp-appear" });
   const n = a.ids.length;
   col.appendChild(h("div", { className: "insp-title" }, n > 1 ? t("Appearance ({n} figures)", { n }) : t("Appearance")));
-  const set = (key: Parameters<InspectorHandlers["appearance"]>[0]) => (v: string | null) => handlers.appearance(key, v);
+  const set = (key: AppearanceKey) => (v: string | null) => handlers.appearance(key, v);
+  // The core stores a value equal to Archi's default as "not set", so explicit values are sent.
+  const choice = (title: string, key: AppearanceKey, options: [number, string][], value: number) => choiceRow(title, key, options, value, Number.NaN, set(key));
   if (a.target === "connection") {
-    col.append(colourRow(t("Line colour"), "lineColor", a.line, "#000000", set("lineColor")));
+    col.append(
+      colourRow(t("Line colour"), "lineColor", a.line, "#000000", set("lineColor")),
+      choice(t("Line width"), "lineWidth", LINE_WIDTH, a.lineWidth),
+      ...fontRows(a, set),
+    );
     const straighten = h("button", { disabled: a.bendpoints === 0 || n > 1 }, t("Remove all bendpoints"));
     straighten.addEventListener("click", handlers.clearBendpoints);
     col.append(
@@ -207,15 +318,34 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(...labelRows(a, handlers));
     return col;
   }
-  col.append(colourRow(t("Fill colour"), "fillColor", a.fill, a.defaultFill, set("fillColor")));
-  // Archi derives element line colours from the fill by default (preference "Derive element line
-  // colours"), so it ignores a line colour on ArchiMate element figures.
-  if (!a.elementKind) col.append(colourRow(t("Line colour"), "lineColor", a.line, "#5c5c5c", set("lineColor")));
-  if (a.elementKind !== "Junction") {
+  // Which sections Archi shows depends on the object (its UI provider's shouldExposeFeature).
+  const image = a.objectKind === "DiagramModelImage";
+  const junction = a.elementKind === "Junction";
+  if (!image) col.append(colourRow(t("Fill colour"), "fillColor", a.fill, a.defaultFill, set("fillColor")));
+  // Archi derives element line colours from the fill by default (feature deriveElementLineColor),
+  // so it ignores a line colour on ArchiMate element figures.
+  if (!a.elementKind && !image) col.append(colourRow(t("Line colour"), "lineColor", a.line, "#5c5c5c", set("lineColor")));
+  if (!junction) {
+    if (!image) col.append(choice(t("Gradient"), "gradient", GRADIENT, a.gradient));
+    col.append(opacityRow(t("Fill opacity"), "alpha", a.alpha, set("alpha")));
+    if (image) col.append(colourRow(t("Border colour"), "borderColor", a.borderColor, "#000000", set("borderColor")));
     col.append(
-      colourRow(t("Font colour"), "fontColor", a.font, "#000000", set("fontColor")),
-      choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, a.defaultAlign, set("textAlignment")),
-      choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, 0, set("textPosition")),
+      choice(t("Line width"), "lineWidth", LINE_WIDTH, a.lineWidth),
+      opacityRow(t("Line opacity"), "lineAlpha", a.lineAlpha, set("lineAlpha")),
+      choice(t("Line style"), "lineStyle", LINE_STYLE, a.lineStyle),
+    );
+  }
+  if (a.objectKind === "DiagramObject" && !junction) col.append(colourRow(t("Icon colour"), "iconColor", a.iconColor, "#000000", set("iconColor")));
+  if (image || a.imageFits) {
+    const reset = h("button", { disabled: !a.imageFits }, t("Reset Image Aspect Ratio"));
+    reset.addEventListener("click", handlers.resetAspectRatio);
+    col.append(h("div", { className: "appear-row" }, h("span", {}), reset));
+  }
+  if (!junction && !image) {
+    col.append(
+      choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, Number.NaN, set("textAlignment")),
+      choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, Number.NaN, set("textPosition")),
+      ...fontRows(a, set),
     );
   }
   if (a.hasType1) {

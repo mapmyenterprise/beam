@@ -257,6 +257,43 @@ impl Editor {
         self.commit("Default Size", Self::bounds_ops(changes))
     }
 
+    /// Archi `ResetAspectRatioAction` ("Reset Image Aspect Ratio"): an image object with an image,
+    /// or a figure whose image fills it (`imagePosition` 9), gets the image's aspect ratio. The
+    /// longer side stays; the other follows, in Java `float` arithmetic truncated to `int`. Sizes
+    /// within 0.01 of the ratio, default sizes (`-1`) and images the model does not hold are skipped.
+    pub(crate) fn cmd_reset_aspect_ratio(&mut self, ids: &[String]) -> Result<(), EditError> {
+        let at = self.indexed();
+        let mut changes = Vec::new();
+        for id in ids {
+            let (_, o) = at.object(id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let element = o.archimate_element.as_deref().and_then(|e| at.element(e));
+            let fills = o.kind != "DiagramModelImage" && o.common.extra_attrs.iter().any(|(k, v)| k == "imagePosition" && v == "9");
+            if o.kind != "DiagramModelImage" && !fills {
+                continue;
+            }
+            let Some((iw, ih)) = crate::view::figure_image(at.model, o, element).and_then(|p| at.model.images.get(&p)).and_then(|b| crate::view::image_size(b))
+            else {
+                continue;
+            };
+            let Some(b) = o.bounds.filter(|b| b.width >= 1 && b.height >= 1) else { continue };
+            if iw == 0 || ih == 0 {
+                continue;
+            }
+            let current = b.height as f32 / b.width as f32;
+            let other = ih as f32 / iw as f32;
+            if (other - current).abs() > 0.01 {
+                let (mut w, mut h) = (b.width, b.height);
+                if w < h {
+                    w = (h as f32 / other) as i32;
+                } else {
+                    h = (w as f32 * other) as i32;
+                }
+                changes.push((id.clone(), Bounds { width: w, height: h, ..b }));
+            }
+        }
+        self.commit("Reset Image Aspect Ratio", Self::bounds_ops(changes))
+    }
+
     /// Archi `ObjectPositionAction`: one move per figure in selection order. Whether a figure can
     /// move is decided on the positions before the command (as Archi builds its commands first);
     /// each move then uses the list as the previous moves left it.
