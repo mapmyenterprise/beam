@@ -621,11 +621,11 @@ export const other: Record<string, Figure> = {
     },
   },
 
-  // GroupingFigure: dashed outline (GroupingUIProvider default line style)
+  // GroupingFigure: dashed by default (GroupingUIProvider line style; render.ts paints the line style)
   Grouping: {
     body0: (b, c) => {
       const r = lr(b);
-      return `${box(r.x, r.y, r.width, r.height)} fill="${c.fill}" stroke="${c.line}" stroke-dasharray="8 4"/>`;
+      return `${box(r.x, r.y, r.width, r.height)} fill="${c.fill}" stroke="${c.line}"/>`;
     },
     icon: (b, c) => {
       const x = right(b) - 17,
@@ -636,12 +636,11 @@ export const other: Record<string, Figure> = {
       // Tab width: rect.width / 1.4 (Archi widens it to the label width + 8; the label is not known here).
       const r = lr(b),
         tw = trunc(r.width / 1.4),
-        th = 18,
-        dash = ` stroke-dasharray="8 4"`;
+        th = 18;
       return (
         `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${tw}" height="${th}" fill="${c.fill}"/>` +
-        `${box(r.x, r.y + th, r.width, r.height - th)} fill="${c.fill}" stroke="${c.line}"${dash}/>` +
-        line(poly([r.x, r.y + th, r.x, r.y, r.x + tw - 1, r.y, r.x + tw - 1, r.y + th], false), c.line, 1, dash)
+        `${box(r.x, r.y + th, r.width, r.height - th)} fill="${c.fill}" stroke="${c.line}"/>` +
+        line(poly([r.x, r.y + th, r.x, r.y, r.x + tw - 1, r.y, r.x + tw - 1, r.y + th], false), c.line, 1)
       );
     },
     // calculateTextControlBounds (TOP): y += 5 - margin 4 - max(3, leading).

@@ -25,6 +25,7 @@ use crate::model::*;
 use crate::rules::{Rules, Violation};
 
 mod clipboard;
+mod collab;
 mod command;
 mod diff;
 mod history;
@@ -38,6 +39,7 @@ pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FO
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
+mod magic;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
@@ -73,6 +75,21 @@ pub enum EditError {
     /// refuses the command before running it.
     #[error("not allowed to change this model")]
     Forbidden,
+    /// An insert would add an id the model already has (collaboration concept §3.4): refused
+    /// instead of corrupting the model.
+    #[error("duplicate id: {id}")]
+    DuplicateId { id: String },
+    /// Undo or redo of a change that is not the sender's own, not of a kind that can be undone or
+    /// redone, or no longer in the log (collaboration concept §3.6).
+    #[error("cannot undo or redo change {seq}")]
+    NotUndoable {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    /// A restore from the history that cannot run: its version is not in the past, or it holds
+    /// another restore (24c).
+    #[error("cannot restore: {reason}")]
+    InvalidRestore { reason: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
@@ -380,6 +397,18 @@ fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(S
 
 fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
     let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
+    // An insert never adds an id the model has (two collaborators' ids colliding, or a command
+    // run again on a model that already has its result): refused, so the index stays one-to-one.
+    let new_id = match &op {
+        Op::InsertItem { item, .. } => item.id(),
+        Op::InsertObject { object, .. } => Some(object.common.id.as_str()),
+        Op::InsertConnection { connection, .. } => Some(connection.common.id.as_str()),
+        Op::InsertFolder { folder, .. } => Some(folder.common.id.as_str()),
+        _ => None,
+    };
+    if let Some(id) = new_id.filter(|id| !id.is_empty() && ix.kind(id).is_some()) {
+        return Err(EditError::DuplicateId { id: id.to_string() });
+    }
     match op {
         Op::InsertItem { folder, index, item } => {
             let id = item.id().unwrap_or_default().to_string();
@@ -777,6 +806,14 @@ pub struct Editor {
     tx_ids: IdGen,
     /// The command being executed and the id generator state it started from.
     pending: Option<(Command, u64)>,
+    /// Live collaboration (`edit/collab.rs`): each command starts its own id stream, drawn from
+    /// here, so re-running it on a changed model can never reuse another command's ids.
+    fresh_ids: Option<IdGen>,
+    /// Keep the undo and redo stacks; off in collaboration, where undo is per user (`sync`).
+    local_undo: bool,
+    /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
+    /// change it sets back, and its undo label.
+    restoring: Option<(u64, &'static str)>,
 }
 
 fn no_clock() -> i64 {
@@ -799,6 +836,9 @@ impl Editor {
             clock: no_clock,
             tx_ids: IdGen::new(seed.rotate_left(29) ^ 0x7478),
             pending: None,
+            fresh_ids: None,
+            local_undo: true,
+            restoring: None,
         }
     }
 
@@ -866,7 +906,11 @@ impl Editor {
             }
         }
         let inverses = Arc::new(inverses);
+        let label = self.restoring.map_or(label, |(_, restore)| restore);
         let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
+        if !self.local_undo {
+            return Ok(());
+        }
         self.undo.push(Transaction { label: label.to_string(), ops: inverses, seq });
         // A save point in the discarded redo branch can never be reached again.
         if self.save_point.is_some_and(|p| p >= self.undo.len()) {
@@ -923,10 +967,14 @@ impl Editor {
         self.indexed().diagram(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })
     }
 
+    /// A figure for an element as `ArchimateDiagramModelFactory.createDiagramModelArchimateObject`
+    /// makes it (palette, Magic Connector, tree drop, jArchi `view.add`): the default size unless
+    /// given, and the type's default text alignment (left for a Grouping, centre = unset otherwise).
     fn new_object(&mut self, element_id: &str, kind: &str, x: i32, y: i32, size: Option<(i32, i32)>) -> DiagramObject {
         let (w, h) = size.unwrap_or_else(|| catalog::default_size(kind));
+        let extra_attrs = if kind == "Grouping" { vec![("textAlignment".into(), "1".into())] } else { Vec::new() };
         DiagramObject {
-            common: Common { id: self.ids.next_id(), ..Default::default() },
+            common: Common { id: self.ids.next_id(), extra_attrs, ..Default::default() },
             kind: "DiagramObject".into(),
             archimate_element: Some(element_id.to_string()),
             bounds: Some(Bounds { x, y, width: w, height: h }),
@@ -1261,9 +1309,6 @@ impl Editor {
         })
     }
 
-    /// Appearance of diagram objects/connections (Archi's Fill/Line/Font colour, alignment,
-    /// position, figure type sections), one undo step. `None` = back to the default, which Archi
-    /// does not write (the attribute is removed).
     /// Archi's "Import Model…": merge `imported` into this model, one undo step.
     pub fn import_model(
         &mut self,
@@ -1297,18 +1342,36 @@ impl Editor {
         }
     }
 
+    /// Appearance of diagram objects/connections (Archi's Appearance tab: fill colour, gradient,
+    /// opacity, line colour / width / opacity / style, icon colour, text alignment and position,
+    /// font and font colour, border colour; the figure type), one undo step. `None`, `""` or the
+    /// default value = back to the default, which Archi does not write.
     pub(crate) fn cmd_set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
-        let label = match key {
-            "fillColor" => "Fill Colour",
-            "lineColor" => "Line Colour",
-            "fontColor" => "Font Colour",
-            "textAlignment" => "Text Alignment",
-            "textPosition" => "Text Position",
-            "type" => "Figure",
-            _ => return Err(EditError::UnknownType { kind: key.to_string() }),
-        };
-        let ops = ids.iter().map(|id| Op::SetAttr { id: id.clone(), key: key.to_string(), value: value.map(str::to_string) }).collect();
-        self.commit(label, ops)
+        let look = appearance(key).ok_or_else(|| EditError::UnknownType { kind: key.to_string() })?;
+        let mut ops = Vec::new();
+        for id in ids {
+            let at = self.indexed();
+            let default = match key {
+                // `getDefaultFeatureValue(lineStyle)`: dashed for a Grouping, else solid.
+                "lineStyle" => {
+                    let element = at.object(id).and_then(|(_, o)| o.archimate_element.clone());
+                    let grouping = element.and_then(|e| at.element(&e).map(|e| e.kind == "Grouping")).unwrap_or(false);
+                    Some(if grouping { "1" } else { "0" })
+                }
+                // A connection's text position defaults to the middle (`DiagramModelConnection`).
+                "textPosition" if at.kind(id) == Some(Kind::Connection) => Some("1"),
+                _ => look.default,
+            };
+            // EMF does not write an attribute equal to its default; Archi's FeatureCommand removes a
+            // feature set to its default: both mean "unset".
+            let value = value.filter(|v| !v.is_empty() && Some(*v) != default).map(str::to_string);
+            ops.push(if look.feature {
+                Op::SetFeature { id: id.clone(), name: key.to_string(), value }
+            } else {
+                Op::SetAttr { id: id.clone(), key: key.to_string(), value }
+            });
+        }
+        self.commit(look.label, ops)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
@@ -1364,6 +1427,39 @@ impl Editor {
         removals.sort();
         ops.extend(removals.into_iter().map(|(_, _, id)| Op::RemoveItem { id: id.to_string() }));
         Ok(ops)
+    }
+}
+
+/// One appearance setting of figures and connections (Archi's Appearance tab).
+struct Look {
+    /// Stored as a `<feature>` (`IDiagramModelObject.FEATURE_*`) instead of an attribute.
+    feature: bool,
+    /// The EMF default, or the FeatureCommand default: setting it removes the value.
+    default: Option<&'static str>,
+    /// Undo label (Archi's command label for the settings Beam did not have before).
+    label: &'static str,
+}
+
+/// The keys `SetAppearance` accepts (knowledge/archi-internals/rendering.md §3–§5).
+fn appearance(key: &str) -> Option<Look> {
+    let attr = |default, label| Some(Look { feature: false, default, label });
+    let feature = |default, label| Some(Look { feature: true, default, label });
+    match key {
+        "fillColor" => attr(None, "Fill Colour"),
+        "alpha" => attr(Some("255"), "Change Opacity"),
+        "lineColor" => attr(None, "Line Colour"),
+        "lineWidth" => attr(Some("1"), "Line Width"),
+        "font" => attr(None, "Change Font"),
+        "fontColor" => attr(None, "Font Colour"),
+        "textAlignment" => attr(Some("2"), "Text Alignment"),
+        "textPosition" => attr(Some("0"), "Text Position"),
+        "type" => attr(Some("0"), "Figure"),
+        "borderColor" => attr(None, "Change Border Colour"),
+        "lineAlpha" => feature(Some("255"), "Change Opacity"),
+        "gradient" => feature(Some("-1"), "Gradient"),
+        "lineStyle" => feature(None, "Change Line Style"),
+        "iconColor" => feature(None, "Icon Colour"),
+        _ => None,
     }
 }
 

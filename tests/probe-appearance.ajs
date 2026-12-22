@@ -1,0 +1,30 @@
+/*
+ * Probe: what real Archi reads from a model's figure and connection appearance (backlog 90e).
+ * Run WITH --loadModel on a file Beam wrote:
+ *   tools/run-jarchi.ps1 -Script tests/probe-appearance.ajs -Model tests/models/<file>.archimate -TimeoutSec 180
+ * Prints one line per diagram object / connection, in the format of build-fixture-appearance.ajs,
+ * so the output for Beam's file can be compared with the output for Archi's own fixture.
+ */
+console.log("=== probe-appearance ===");
+if (typeof model === "undefined" || !model) {
+  console.error("no model loaded (use -Model)");
+  exit();
+}
+
+function show(o) {
+  var s = (o.name || o.text || o.type) + ":";
+  var keys = ["fillColor", "opacity", "outlineOpacity", "gradient", "lineWidth", "lineColor", "deriveLineColor",
+    "fontName", "fontSize", "fontStyle", "fontColor", "iconColor", "textAlignment", "textPosition", "lineStyle", "borderType"];
+  for (var i = 0; i < keys.length; i++) {
+    var v;
+    try { v = o[keys[i]]; } catch (e) { v = "n/a"; }
+    if (v !== undefined) s += " " + keys[i] + "=" + v;
+  }
+  console.log(s);
+}
+
+$(model).find("archimate-diagram-model").each(function (v) {
+  console.log("view " + v.name);
+  $(v).find().each(function (o) { show(o); });
+});
+console.log("=== done ===");

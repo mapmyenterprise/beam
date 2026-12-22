@@ -51,6 +51,47 @@ pub struct RenderNode {
     pub label: String,
     /// Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
     pub ghost: bool,
+    /// SWT `FontData` string (`1|Arial|14.0|1|WINDOWS|…`); `None` = the default view font.
+    pub font: Option<String>,
+    /// Outline width 1..3 (Archi's Normal, Medium, Heavy).
+    pub line_width: u8,
+    /// Fill opacity 0..255 (`alpha`).
+    pub alpha: u8,
+    /// Outline opacity 0..255 (feature `lineAlpha`).
+    pub line_alpha: u8,
+    /// Feature `gradient`: -1 none, 0 top, 1 left, 2 right, 3 bottom.
+    pub gradient: i8,
+    /// Feature `lineStyle` resolved with the figure's default: 0 solid, 1 dashed, 2 dotted, 3 none.
+    pub line_style: u8,
+    /// Feature `iconColor` (`None` = black).
+    pub icon_color: Option<String>,
+    /// Image objects: the border colour (`None` = no border).
+    pub border_color: Option<String>,
+}
+
+/// The image a figure draws (archive path), as Archi picks it (`IconicDelegate#getImagePath`,
+/// knowledge/archi-internals/diagram-model.md §12): the own image of image objects, groups, notes
+/// and view references; for an element figure its own image if `imageSource` is CUSTOM (1), else
+/// the image of its first specialization.
+pub fn figure_image(model: &Model, o: &DiagramObject, element: Option<&Element>) -> Option<String> {
+    figure_image_with(o, element, |id| {
+        model.common.extra_children.iter().find(|n| n.name == "profile" && n.attr("id") == Some(id)).and_then(|n| n.attr("imagePath")).map(str::to_string)
+    })
+}
+
+fn figure_image_with(o: &DiagramObject, element: Option<&Element>, profile_image: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let own = attr(&o.common, "imagePath");
+    // Groups, notes, view references and image objects only have their own image.
+    if o.kind != "DiagramObject" || feature(&o.common, "imageSource") == Some("1") {
+        return own;
+    }
+    let first = element.and_then(|e| attr(&e.common, "profiles")).and_then(|p| p.split_whitespace().next().map(str::to_string))?;
+    profile_image(&first)
+}
+
+/// A `<feature name=… value=…/>` of an object.
+fn feature<'a>(c: &'a Common, name: &str) -> Option<&'a str> {
+    c.extra_children.iter().find(|n| n.name == "feature" && n.attr("name") == Some(name)).and_then(|n| n.attr("value"))
 }
 
 /// Pixel size from a PNG, GIF or JPEG header.
@@ -105,6 +146,11 @@ pub struct RenderConnection {
     pub label: String,
     /// Its relationship or one of its ends is not allowed by the viewpoint.
     pub ghost: bool,
+    /// SWT `FontData` string of the label; `None` = the default view font.
+    pub font: Option<String>,
+    pub font_color: Option<String>,
+    /// Line width 1..3.
+    pub line_width: u8,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -231,6 +277,19 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 image_position: attr(&o.common, "imagePosition").and_then(|v| v.parse().ok()).unwrap_or(2),
                 image_size: None,
                 ghost: false,
+                font: attr(&o.common, "font").filter(|f| !f.is_empty()),
+                line_width: attr(&o.common, "lineWidth").and_then(|v| v.parse().ok()).unwrap_or(1),
+                alpha: attr(&o.common, "alpha").and_then(|v| v.parse().ok()).unwrap_or(255),
+                line_alpha: feature(&o.common, "lineAlpha").and_then(|v| v.parse().ok()).unwrap_or(255),
+                gradient: feature(&o.common, "gradient").and_then(|v| v.parse().ok()).unwrap_or(-1),
+                // `getDefaultFeatureValue(lineStyle)`: a Grouping is dashed, everything else solid.
+                line_style: feature(&o.common, "lineStyle")
+                    .and_then(|v| v.parse::<i8>().ok())
+                    .filter(|v| (0..=3).contains(v))
+                    .map(|v| v as u8)
+                    .unwrap_or(if element.is_some_and(|e| e.kind == "Grouping") { 1 } else { 0 }),
+                icon_color: feature(&o.common, "iconColor").filter(|v| !v.is_empty()).map(str::to_string),
+                border_color: attr(&o.common, "borderColor"),
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());
@@ -240,18 +299,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     // Specialization images by profile id.
     let profile_images: HashMap<&str, &str> =
         model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?))).collect();
-    let images = |o: &DiagramObject, element: Option<&Element>| -> Option<String> {
-        let own = attr(&o.common, "imagePath");
-        if o.kind == "DiagramModelImage" {
-            return own;
-        }
-        let custom = o.common.extra_children.iter().any(|n| n.name == "feature" && n.attr("name") == Some("imageSource") && n.attr("value") == Some("1"));
-        if custom {
-            return own;
-        }
-        let first = element.and_then(|e| attr(&e.common, "profiles")).and_then(|p| p.split_whitespace().next().map(str::to_string))?;
-        profile_images.get(first.as_str()).map(|p| p.to_string())
-    };
+    let images = |o: &DiagramObject, element: Option<&Element>| figure_image_with(o, element, |id| profile_images.get(id).map(|p| p.to_string()));
     walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &images, preview, &mut nodes, &mut rects, &mut pending);
 
     // Archi hides connections between an object and its direct parent (nesting already shows the
@@ -393,6 +441,9 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 directed: rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true"),
                 strength: rel.and_then(|r| attr(&r.common, "strength")),
                 ghost: false,
+                font: attr(&c.common, "font").filter(|f| !f.is_empty()),
+                font_color: attr(&c.common, "fontColor"),
+                line_width: attr(&c.common, "lineWidth").and_then(|v| v.parse().ok()).unwrap_or(1),
             })
         })
         .collect();

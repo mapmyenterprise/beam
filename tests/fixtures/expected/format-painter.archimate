@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Fixture Format Painter" id="id-9372105958394e159984d74b96ae672d" version="5.0.0">
+  <folder name="Strategy" id="id-81c992fdef97455d85ea020910302734" type="strategy"/>
+  <folder name="Business" id="id-fa054193b26542e288dfb8e451765add" type="business">
+    <element xsi:type="archimate:BusinessActor" name="S1 Styled Actor" id="id-ed6f61bd58184991b9c4acc124a6f63a"/>
+    <element xsi:type="archimate:BusinessActor" name="S2 Plain Actor" id="id-e4eb0a4c32e7486b9d2b90fb98cf9690"/>
+    <element xsi:type="archimate:BusinessObject" name="C1 A" id="id-048c1f99b2914f8b9be426490553d300"/>
+    <element xsi:type="archimate:BusinessObject" name="C1 B" id="id-6ee8d38575a14b6abde76470372d187c"/>
+    <element xsi:type="archimate:BusinessProcess" name="T8 A" id="id-c1cc81cdd644459f9997d5fa746f41c6"/>
+    <element xsi:type="archimate:BusinessProcess" name="T8 B" id="id-d6a2c972adfd4e82a8940e2257e59f43"/>
+    <element xsi:type="archimate:BusinessObject" name="T10 A" id="id-01641f40c1784d2c8f05302d9b995f3b"/>
+    <element xsi:type="archimate:BusinessObject" name="T10 B" id="id-061a88f44d4748d6970e87b7070a204d"/>
+    <element xsi:type="archimate:BusinessObject" name="T11 Object" id="id-c98581fe2f4a421e961fca5cb426ca0c"/>
+    <element xsi:type="archimate:BusinessRole" name="T12 Role" id="id-771110624cc24fec910ca9b76ea9e4b4"/>
+  </folder>
+  <folder name="Application" id="id-fce07208df8441a3bfbd04a8c6044bad" type="application">
+    <element xsi:type="archimate:ApplicationComponent" name="T1 Component" id="id-1569121b8da44ab2baef2bb5eea0cdb7"/>
+    <element xsi:type="archimate:ApplicationComponent" name="T2 Styled Component" id="id-3029999b7d1348a4be58166a2929926f"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="id-3b4b3550dc27479e8f36e2a1d0452c87" type="technology"/>
+  <folder name="Motivation" id="id-880c33d465e84716b5b0efaebf5e9639" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="id-6532d044e77a4844b2b11c0824b369b3" type="implementation_migration"/>
+  <folder name="Other" id="id-504efa427ec54298bf21f637e3f4b12f" type="other">
+    <element xsi:type="archimate:Grouping" name="T6 Grouping" id="id-416c6c03ff564de2b43619ae5e30eb44"/>
+    <element xsi:type="archimate:Grouping" name="T7 Grouping" id="id-fa59803728e44422b52a36b7eb075b84"/>
+  </folder>
+  <folder name="Relations" id="id-5eefae7bc5ef4ed9a8c04729722f021a" type="relations">
+    <element xsi:type="archimate:AssociationRelationship" id="id-ec7876d121bc4d7fab33cd12ffc1397a" source="id-048c1f99b2914f8b9be426490553d300" target="id-6ee8d38575a14b6abde76470372d187c"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="id-838dc4bedb06424a8fb3f29e296207af" source="id-c1cc81cdd644459f9997d5fa746f41c6" target="id-d6a2c972adfd4e82a8940e2257e59f43"/>
+    <element xsi:type="archimate:AssociationRelationship" id="id-3551f56cf71043c0b42b7e7a378c4419" source="id-01641f40c1784d2c8f05302d9b995f3b" target="id-061a88f44d4748d6970e87b7070a204d"/>
+  </folder>
+  <folder name="Views" id="id-5f10bf0975c54ea9915c38c11079937a" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Paint View" id="id-5a8fa0631dfc4d03847e1cafd5bc4c26">
+      <child xsi:type="archimate:DiagramObject" id="id-a04dd1a5cc5c406686fc6a3f26c6da66" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2" archimateElement="id-ed6f61bd58184991b9c4acc124a6f63a">
+        <bounds x="20" y="20" width="120" height="55"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <feature name="iconColor" value="#ff0000"/>
+        <feature name="iconVisible" value="1"/>
+        <feature name="lineStyle" value="1"/>
+        <feature name="imageSource" value="1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-20c4b08a2458494d8c53c53b0b3ddf78" archimateElement="id-e4eb0a4c32e7486b9d2b90fb98cf9690">
+        <bounds x="180" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-13901e24eb8a4dfca7e3edc83fd092ac" lineWidth="2" textAlignment="4" fillColor="#eeeeee" textPosition="1" borderType="1">
+        <bounds x="340" y="20" width="185" height="80"/>
+        <content>S3 Styled Note</content>
+      </child>
+      <child xsi:type="archimate:Group" id="id-cfba98246e014df59f91c8db34410b11" name="S4 Styled Group" fontColor="#333333" textAlignment="1" fillColor="#aabbcc" textPosition="2" borderType="1">
+        <bounds x="560" y="20" width="300" height="140"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-f604920e0a874b70a94f7ab8f2675b14" archimateElement="id-048c1f99b2914f8b9be426490553d300">
+        <bounds x="20" y="220" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-ec48dcacae3e42cdba3ac03c03f9fdb6" font="1|Courier New|9.0|2|WINDOWS|1|-12|0|0|0|400|1|0|0|0|3|2|1|49|Courier New" fontColor="#00ffff" lineWidth="2" lineColor="#ff00ff" textAlignment="1" textPosition="0" source="id-f604920e0a874b70a94f7ab8f2675b14" target="id-2d680c92ef714cc888fb9f4698a93345" archimateRelationship="id-ec7876d121bc4d7fab33cd12ffc1397a"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-2d680c92ef714cc888fb9f4698a93345" targetConnections="id-ec48dcacae3e42cdba3ac03c03f9fdb6" archimateElement="id-6ee8d38575a14b6abde76470372d187c">
+        <bounds x="220" y="220" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-ff4a2427d67a40caada4c4534a1f3e49" textAlignment="1">
+        <bounds x="420" y="220" width="185" height="80"/>
+        <sourceConnection id="id-d2c38123f04c445fa1023068f3da6ac2" lineColor="#884400" textPosition="2" source="id-ff4a2427d67a40caada4c4534a1f3e49" target="id-68b18598f53a45dfa8d43ec8526536ac" type="5"/>
+        <content>C2 A</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-68b18598f53a45dfa8d43ec8526536ac" targetConnections="id-d2c38123f04c445fa1023068f3da6ac2" textAlignment="1">
+        <bounds x="660" y="220" width="185" height="80"/>
+        <content>C2 B</content>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-f3bab013ead24537a86607cd019a55d3" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2" archimateElement="id-1569121b8da44ab2baef2bb5eea0cdb7">
+        <bounds x="20" y="400" width="120" height="55"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="lineStyle" value="1"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <feature name="iconVisible" value="1"/>
+        <feature name="iconColor" value="#ff0000"/>
+        <feature name="imageSource" value="1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-17875693307c4e3f96f6ff56472b1004" fillColor="#ffffb5" archimateElement="id-3029999b7d1348a4be58166a2929926f">
+        <bounds x="180" y="400" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-78f8e7123cf64750b82f2139a3865696" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2">
+        <bounds x="340" y="400" width="185" height="80"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="lineStyle" value="1"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <content>T3 Note</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-ce07ee0478ab49cf9834bf32e7d57d6f" lineWidth="2" textAlignment="4" fillColor="#eeeeee" textPosition="1" borderType="1">
+        <bounds x="560" y="400" width="185" height="80"/>
+        <content>T4 Note</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-6c8fe5009b70407182a9daf151f77285" fontColor="#333333" textAlignment="1" fillColor="#aabbcc" textPosition="2">
+        <bounds x="780" y="400" width="185" height="80"/>
+        <content>T5 Note</content>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-e7f25daf07f24b51bf1ef1956cdf1943" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2" archimateElement="id-416c6c03ff564de2b43619ae5e30eb44">
+        <bounds x="20" y="520" width="300" height="120"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <feature name="iconVisible" value="1"/>
+        <feature name="iconColor" value="#ff0000"/>
+        <feature name="imageSource" value="1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-fdcf1ffa29704dbc92dc949ef7bb695f" fillColor="#ffffb5" archimateElement="id-fa59803728e44422b52a36b7eb075b84">
+        <bounds x="340" y="520" width="300" height="120"/>
+        <feature name="lineStyle" value="0"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-cfc6494a6e24456da9d4dcf03e0fb85a" archimateElement="id-c1cc81cdd644459f9997d5fa746f41c6">
+        <bounds x="20" y="680" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-4150ac3882f64db4a51e3f24130a08d7" font="1|Courier New|9.0|2|WINDOWS|1|-12|0|0|0|400|1|0|0|0|3|2|1|49|Courier New" fontColor="#00ffff" lineWidth="2" lineColor="#ff00ff" textAlignment="1" textPosition="0" source="id-cfc6494a6e24456da9d4dcf03e0fb85a" target="id-a1658a9cd2bb41bb8cd6e2ef99c11208" archimateRelationship="id-838dc4bedb06424a8fb3f29e296207af"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-a1658a9cd2bb41bb8cd6e2ef99c11208" targetConnections="id-4150ac3882f64db4a51e3f24130a08d7" archimateElement="id-d6a2c972adfd4e82a8940e2257e59f43">
+        <bounds x="220" y="680" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-66a55cfb5521488d9bea80a0bac5b389" textAlignment="1">
+        <bounds x="420" y="680" width="185" height="80"/>
+        <sourceConnection id="id-465f387b74d04b0aa40150ba51473dfa" lineColor="#884400" textPosition="2" source="id-66a55cfb5521488d9bea80a0bac5b389" target="id-0225c25104b141cd91e9480bcd5c117b" type="5"/>
+        <content>T9 A</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-0225c25104b141cd91e9480bcd5c117b" targetConnections="id-465f387b74d04b0aa40150ba51473dfa" textAlignment="1">
+        <bounds x="660" y="680" width="185" height="80"/>
+        <content>T9 B</content>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-e639c1bc1edf4e029589b65da5a75255" archimateElement="id-01641f40c1784d2c8f05302d9b995f3b">
+        <bounds x="20" y="800" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-d9e2e18178e742f2a441c4a2567dbe18" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" source="id-e639c1bc1edf4e029589b65da5a75255" target="id-9d84d85e2e6e4715824ae8e8477a64b3" archimateRelationship="id-3551f56cf71043c0b42b7e7a378c4419"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-9d84d85e2e6e4715824ae8e8477a64b3" targetConnections="id-d9e2e18178e742f2a441c4a2567dbe18" archimateElement="id-061a88f44d4748d6970e87b7070a204d">
+        <bounds x="220" y="800" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-5f7936c2b26a4d02aa70d4671c233090" font="1|Courier New|9.0|2|WINDOWS|1|-12|0|0|0|400|1|0|0|0|3|2|1|49|Courier New" fontColor="#00ffff" lineWidth="2" lineColor="#ff00ff" textAlignment="1" archimateElement="id-c98581fe2f4a421e961fca5cb426ca0c">
+        <bounds x="420" y="800" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-115410eb032d44ed813e4f75cfd784ad" archimateElement="id-771110624cc24fec910ca9b76ea9e4b4">
+        <bounds x="580" y="800" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Group" id="id-afd92c2f88df439da09c241adb4d62bd" name="T13 Group" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2">
+        <bounds x="20" y="900" width="300" height="140"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="lineStyle" value="1"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-6d1e3506a8774cc4acc84a6d3f7734be" font="1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial" fontColor="#0000ff" lineWidth="3" lineColor="#00aa00" textAlignment="1" fillColor="#ff8080" alpha="200" textPosition="2" model="id-4ef8287a95ed4cf1bf06b6b6a516c1df">
+        <bounds x="360" y="900" width="120" height="55"/>
+        <feature name="lineAlpha" value="100"/>
+        <feature name="lineStyle" value="1"/>
+        <feature name="gradient" value="1"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <feature name="iconVisible" value="1"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Other View" id="id-4ef8287a95ed4cf1bf06b6b6a516c1df"/>
+  </folder>
+</archimate:model>

@@ -95,6 +95,16 @@ change, measured performance, safe dependencies, clear releases, English documen
   pull request, not only on the maintainer's machine. Archi and jArchi are MIT; check the jArchi
   distribution terms.
 
+### 141 · MVP acceptance against Archi · NF · P1 · [ ]
+- The last step of the MVP (0.3.0), after all lanes are merged (2026-12-22).
+- **Why:** the goal is "works like the original Archi, plus collaboration"; the end of the MVP must show
+  it, not assume it.
+- **Acceptance:** a second parity audit against Archi 5.10 on `main` (what the first audit found is
+  closed or consciously deferred); a scripted multi-user session (three users, every MVP feature) on the
+  Docker image whose export real Archi opens with 0 errors and the expected contents; all checks of
+  CLAUDE.md green, including the benchmarks against the NFRs; the release checklist of
+  `docs/RELEASES.md` for 0.3.0.
+
 ## Done
 
 | # | Story | Proof |

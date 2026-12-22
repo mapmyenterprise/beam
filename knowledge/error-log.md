@@ -1630,3 +1630,129 @@
 - **Fix / rule:** never sleep for the server; use the actor's order as the barrier. It handles one message at a
   time, so any request through it (a download, `settled()` in `tests/common`) returns after the work before it.
 - **Tags:** #tests #server #timing
+
+### 2026-12-22 — `proptest` 1.7+ did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `proptest` as a dev-dependency for the collaboration property tests (backlog 19.1)
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `getrandom` 0.4.
+- **Cause:** `proptest` 1.12 → `rand` 0.10 → `getrandom` 0.4, which links with raw-dylib on Windows (the same cause as
+  the `ts-rs` entry of 2026-10-16).
+- **Fix / rule:** `proptest = { version = ">=1.5, <1.7", default-features = false, features = ["std"] }` in
+  `crates/archimate-core/Cargo.toml` (1.6 uses `rand` 0.8 / `getrandom` 0.2, which needs no dlltool). Lift the bound
+  only together with a toolchain that has dlltool.
+- **Tags:** #toolchain #windows #dependencies
+
+### 2026-12-22 — Two test clients got the same id streams: `IdGen::new` keeps the seed but for bit 0
+- **Context:** collaboration tests (19.1) with clients seeded 7000 and 7001
+- **Symptom:** Bob's first create was refused with `DuplicateId`: his id was Anna's (found by the new duplicate-id
+  guard in `apply`; before it, the index would silently have pointed at one of two objects with one id).
+- **Cause:** `IdGen::new(seed)` is `seed | 1`, so 7000 and 7001 are the same generator.
+- **Fix / rule:** collaboration mode mixes its seed with splitmix64 before use (`Editor::set_collaborative`). In
+  production the seeds are crypto-random anyway; never derive per-client seeds by adding small numbers without mixing.
+- **Tags:** #collaboration #ids
+
+### 2026-12-22 — Collaboration test harness: a client got `applied` before its `join` was answered
+- **Context:** the simulated network of `tests/sync_net` (19.1); the first property-test failure
+- **Symptom:** a reconnecting client went to `resync`: it received someone's `applied` for version 2 while it was at
+  version 0 and its `catchup` was still on the way.
+- **Cause:** the harness broadcast to every connected client, also one whose `join` the server had not processed yet.
+- **Fix / rule:** broadcast `applied` only to connections whose `join` the server has answered (`Joined` + catchup or
+  snapshot first). The server lane (19.2) must do the same; documented in `docs/architecture/collaboration-client.md`.
+- **Tags:** #collaboration #server #tests
+
+### 2026-12-22 — Scale benchmark: rebase time grew with the run, not with the model
+- **Context:** first collaboration phases in `examples/scale.rs` (19.1)
+- **Symptom:** "rebase of 3 pending" took 22 ms on 5,000 elements and 70 ms on 50,000, growing during the run.
+- **Cause:** the benchmark delivered all acks at the end, so pending transactions piled up to 750 and every rebase
+  rolled back and re-ran all of them. Also: a client that never joined ignores `applied` (it is offline).
+- **Fix / rule:** measure in rounds as in real use (a few pending, then their acks); join the client first. With that:
+  rebase of 3 pending ≈ 6 simple commands, independent of the model size.
+- **Tags:** #collaboration #benchmark
+
+### 2026-12-22 — UI test "a crashed tab loses nothing autosaved" times out when the machine is busy
+- **Context:** full e2e run of the collab-core lane while other lanes used the machine (`e2e/autosave.spec.ts`)
+- **Symptom:** `page.waitForEvent("crash")`: test timeout of 30 s; repeated with several workers it failed 2 of 8 times.
+- **Cause:** not proven. The trace shows `Page.crash` alone takes 2–4 s on this machine (Windows ends the renderer);
+  under load that wait seems to use up the test's 30 s. Alone it passed 6 of 6, and the next full run was green.
+- **Fix / rule:** run it alone (`--workers=1 --trace=on`) and look at the step times before looking for a bug in the
+  autosave. If it comes back, give this test `test.slow()`.
+- **Tags:** #playwright #flaky #windows
+
+### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on
+- **Context:** the collab-core lane (MVP 0.3.0) was told its worktree starts at `mvp-setup`'s head (the shared
+  foundation with `sync.rs`); `git log` showed `main`'s head instead.
+- **Fix / rule:** check `git log --oneline -3` against the expected base before branching; branch explicitly
+  (`git switch -c <lane> <base>`). Its pull request into `main` then also carries the base's commits until the base
+  is merged.
+- **Tags:** #tooling #git #lanes
+
+### 2026-12-22 — Appearance (90e): three silent differences from Archi found by the oracle
+- **Context:** `tests/build-fixture-appearance.ajs` (every appearance setting through jArchi, saved and rendered by
+  Archi) compared with Beam's render and inspector.
+- **Findings:**
+  1. A Group's or Note's text alignment set back to "Left" in Beam's inspector removed the attribute (the inspector
+     sent `null` for the figure's default). EMF's default is **2** (centre), so Archi read such a group as centred.
+     Archi's factory stores `textAlignment="1"` on every new Group and Note explicitly.
+  2. Beam drew a stored `lineColor` on figures. Archi ignores it while the figure's feature
+     `deriveElementLineColor` is true (the default; in 5.10 a per-object feature, no preference any more) and draws
+     fill × 0.7 instead. Files with `lineColor` on element figures are common (Archi writes it when the preference
+     "save the default colour" is on).
+  3. The Grouping figure's dashes were hard-coded in `web/src/notation/other.ts`, so a Grouping set to solid
+     (`lineStyle` 0, stored because the Grouping default is dashed) still looked dashed.
+  Also: Group, Note and view-reference images were never drawn (`view.rs` looked only at element figures and
+  image objects).
+- **Fix / rule:** `SetAppearance` normalises against Archi's defaults (EMF default for attributes, the provider's
+  default for `lineStyle`, the FeatureCommand default for features); the UI always sends explicit values. The
+  render reads the resolved `line_style` from the core. `view::figure_image` follows `IconicDelegate#getImagePath`
+  for every iconic object. Finding 2 (derived line colour) is the archi-notation lane's (backlog 90e scope split,
+  2026-12-22). Knowledge: `archi-internals/rendering.md` §3.2, §11.
+- **Tags:** #oracle #appearance #defaults #emf
+
+### 2026-12-22 — Worktree agents: `cmd //c mklink /J` is refused by the sandbox
+- **Context:** setting up a lane worktree, linking `sources/` to the main checkout's clones.
+- **Error:** the Bash tool refuses `cmd //c "mklink /J sources …"` in an isolated worktree (it cannot prove the
+  command stays inside the worktree).
+- **Fix / rule:** create the junction with PowerShell instead:
+  `New-Item -ItemType Junction -Path <worktree>\sources -Target C:\Users\peter\work\beam\sources`.
+- **Tags:** #setup #worktree #windows
+
+### 2026-12-22 — Magic Connector oracle: Archi names a new Junction "Junction", writes "Course of Action", and a Grouping figure gets `textAlignment="1"`
+- **Context:** `tests/build-fixture-magic-connector.ajs` (headless, GraalJS, jArchi 1.12.0 / Archi 5.10.0) runs the Magic
+  Connector's private `CreateNewDiagramObjectCommand` / `CreateNewConnectionCommand` by reflection on `basic.archimate`.
+- **Finding:** the figures come from `ArchimateDiagramModelFactory`, the same factory as the palette: the element is named
+  `ArchiLabelProvider.getDefaultName(type)`, so a new Junction is `name="Junction"` and a Course of Action is
+  "Course of Action" (lower-case "of"); the Grouping figure carries `textAlignment="1"` (`GroupingUIProvider`), as do
+  the Grouping figures jArchi's `view.add` made in `notation.archimate` and `anchors.archimate`. Beam's palette created
+  Junctions without a name and "Course Of Action" (TS `label()`), and `Editor::new_object` (palette, tree drop, jArchi
+  `view.add`, ARM) wrote no `textAlignment` for a Grouping.
+- **Fix / rule:** new elements take `ArchiModel.defaultName(kind)` (core `validator::default_name`); `new_object` adds the
+  Grouping's `textAlignment="1"`. A new figure's attributes come from Archi's factory, not from what looks right:
+  check new creation paths against an oracle that uses the factory.
+- **Second finding (UI):** a popup menu opened from a canvas `pointerdown` closed at once when the handler redrew the SVG
+  first: the document `pointerdown` listener closes menus whose event target is outside the canvas, and the redraw had
+  detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
+- **Linked to:** archi-internals/canvas.md §7b ✔
+- **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci

@@ -92,6 +92,8 @@ svg.icon { flex: none; }
 .palette-item { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; padding: 2px 4px; text-align: left; font-size: 13px; cursor: grab; }
 .palette-item:hover { background: var(--bg); border-color: var(--border); }
 .palette-item.active { background: var(--accent-soft); border-color: var(--accent); }
+/* A tool that stays active after it created something (Shift+click or double-click, story 82). */
+.palette-item.sticky { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
 .palette-item[hidden], .palette-group[hidden] { display: none; }
 
 /* ── view ── */
@@ -112,6 +114,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 
 .toolbar { display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .toolbar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.toolbar button.sticky { box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.7); }
 .toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .toolbar .hint { padding: 0; margin-left: auto; }
 
@@ -150,7 +153,13 @@ button.ref:hover { text-decoration: underline; }
 .appear-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .appear-row > span:first-child { width: 100px; color: var(--muted); }
 .appear-row input[type="color"] { width: 34px; height: 22px; padding: 0 2px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); }
-.appear-row select { padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; }
+.appear-row select { padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; max-width: 150px; }
+/* Appearance (90e): rows in as many columns as fit; checkboxes beside their text. */
+.insp-col.insp-appear { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; align-content: start; flex: 1.6; }
+.insp-appear > .insp-title, .insp-appear > p, .insp-appear > .label-expr { grid-column: 1 / -1; }
+.insp-col label.appear-row, .appear-row label.inline { flex-direction: row; align-items: center; gap: 4px; color: var(--text); font-size: 13px; }
+.appear-row input[type="number"] { width: 64px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.appear-row input.font-size { width: 48px; }
 
 /* ── menus & dialogs ── */
 .menu { position: fixed; z-index: 10; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
@@ -229,6 +238,7 @@ svg .guide { stroke: #0000ff; stroke-width: 1; pointer-events: none; }
 .toolbar #zoom-level { min-width: 64px; font-variant-numeric: tabular-nums; }
 .toolbar button.on { background: var(--accent-soft); border-color: var(--accent); }
 .menu button .check { display: inline-block; width: 1.2em; }
+.menu button > svg.icon { margin-right: -8px; align-self: center; }
 svg .handle[data-dir="n"], svg .handle[data-dir="s"] { cursor: ns-resize; }
 svg .handle[data-dir="e"], svg .handle[data-dir="w"] { cursor: ew-resize; }
 svg .handle[data-dir="ne"], svg .handle[data-dir="sw"] { cursor: nesw-resize; }
@@ -411,5 +421,13 @@ header #settings { padding: 2px 8px; }
 .hist-value.none { color: var(--muted); font-style: italic; text-decoration: none; }
 .hist-change { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hist-actions { width: 1%; white-space: nowrap; text-align: right; }
+/* Restore rules (24c): the entry a "restored in version N" link points to, and the marks */
+.hist-table tbody.selected td { background: var(--accent-soft); }
+.hist-table tbody.selected .hist-entry td { box-shadow: inset 3px 0 0 var(--accent); }
+.hist-restored { font-size: 12px; margin-right: 6px; }
+.hist-table a[data-action="restores"], .hist-restored a { color: var(--accent); }
+.app-dialog ul.hist-later { margin: 0 0 10px; padding-left: 18px; font-size: 13px; }
+.app-dialog ul.hist-later li { margin: 2px 0; }
+.app-dialog .hist-value.restored { font-weight: 600; }
 .view-then-dialog { max-width: 92vw; }
 .view-then { max-width: calc(92vw - 40px); max-height: 70vh; overflow: auto; border: 1px solid var(--border); background: var(--bg); }

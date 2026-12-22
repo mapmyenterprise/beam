@@ -77,6 +77,23 @@ NFR-BAK, NFR-PRIV).
   turns them into "Former user #n" so history stays intact; presence in memory only; IP addresses in
   logs at most 30 days; export of a user's data on request; a short privacy note for operators.
 
+### 137 · User management in the UI · F · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** the server creates users only through REST (`POST /api/users`, story 71); without a page an
+  administrator needs `curl`, so a team cannot start using Beam on its own.
+- **Acceptance:** an administrator sees the users (name, admin flag, last sign-in), creates a user with
+  an initial password, resets a password, disables or deletes a user (their history stays: "Former
+  user #n", story 76), grants or revokes admin; everything through the existing REST API plus what is
+  missing; non-admins never see the page. Server tests for the new endpoints; Playwright for the page.
+
+### 138 · Change your own password · F · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** only the administrator sets passwords today; users must be able to replace an initial or
+  reset password.
+- **Acceptance:** `POST /api/me/password {current, new}` (current password required, OWASP length
+  rules, the same rate limit as sign-in), all other sessions of the user end; a "Change password" entry
+  in the account menu; server tests and Playwright.
+
 ## Done
 
 | # | Story | Proof |

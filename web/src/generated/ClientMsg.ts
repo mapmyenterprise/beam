@@ -5,4 +5,10 @@ import type { Presence } from "./Presence";
 /**
  * Client to server.
  */
-export type ClientMsg = { "type": "join", model: string, protocol: number, version: number | null, } | { "type": "submit", tx: string, base: number, command: Command, } | { "type": "undo", tx: string, base: number, of: number, } | { "type": "redo", tx: string, base: number, of: number, } | { "type": "presence", presence: Presence, };
+export type ClientMsg = { "type": "join", model: string, protocol: number, version: number | null, } | { "type": "submit", tx: string, base: number, command: Command, 
+/**
+ * The id generator state the sender ran the command with (below 2^53), so the server
+ * creates the same ids and the ids the sender already shows stay. Without it the server
+ * uses its own ids. Added in 0.3.0 (optional, so the format stays compatible).
+ */
+ids?: number, } | { "type": "undo", tx: string, base: number, of: number, } | { "type": "redo", tx: string, base: number, of: number, } | { "type": "presence", presence: Presence, };

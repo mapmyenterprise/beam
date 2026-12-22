@@ -30,6 +30,33 @@ starts with one or two sentences saying what it is about.
   before it is confirmed, and reaches the others at once. Sign-in with local accounts (created by the administrator),
   roles owner / editor / viewer per model, upload of an `.archimate` file as a shared model and download of the current
   file, which Archi opens. SQLite storage with snapshots; `docs/operations/server.md` explains install and upgrade.
+- History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it
+  sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
+  once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and
+  asks. A single value of a change to several objects (Arrange, a script run, an import) is not restored alone, and
+  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the `restore` command and the
+  optional field `restores`.
+- Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
+  relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
+  the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
+  elements the menu also offers the other direction ("Has Assigned", "Realized by", …). A drag from the source to the
+  target works as well as two clicks.
+- Appearance like Archi's Appearance tab (inspector): gradient, fill opacity, line width, line opacity, line style,
+  icon colour, font (face, size, bold, italic), border colour of image objects, and for connections line width and font.
+  The canvas draws them as Archi does, and files keep Archi's values and attribute order. **Reset Image Aspect Ratio**
+  (Arrange menu) gives image objects and figures filled by their image the image's aspect ratio.
+
+### Changed
+- After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
+  Shift+click or a double-click on Connect or on a palette entry keeps that tool until Esc or another tool is chosen
+  (marked on its button).
+
+### Fixed
+- A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
+  Grouping placed on a view gets Archi's left text alignment in the file.
+- A property's value typed and confirmed quickly after its name is no longer lost.
+- Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
+  notes and view references show their own images.
 
 ## [0.2.0] - 2026-10-19
 

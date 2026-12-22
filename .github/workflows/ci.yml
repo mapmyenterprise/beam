@@ -1,5 +1,7 @@
-# Checks on every push to a branch, every pull request, and every release tag through release.yml
-# (backlog 77, 92).
+# Checks on every pull request, every push to main, and every release tag through release.yml
+# (backlog 77, 92). To save Actions minutes (private repository, Windows is the expensive runner) a
+# branch is checked through its pull request only, and the Web job skips drafts: it runs when the
+# pull request is marked ready and on every push after that.
 # - Rust: format, clippy (host and WASM), all tests including the Archi oracle tests (they read
 #   committed fixtures, real Archi is not needed), and the scale benchmark against its budgets.
 # - Web: build, the WASM benchmark, typecheck (UI, tests, benchmarks), ESLint, Prettier, i18n check,
@@ -11,9 +13,10 @@ name: CI
 
 on:
   push:
-    # Branches only: a release tag runs these checks through release.yml.
-    branches: ["**"]
+    # A release tag runs these checks through release.yml.
+    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
 
 permissions:
@@ -121,6 +124,7 @@ jobs:
 
   web:
     name: Web
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
