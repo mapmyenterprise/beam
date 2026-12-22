@@ -31,6 +31,12 @@ starts with one or two sentences saying what it is about.
 - Model tree: select several rows with Ctrl+click and Shift+click (or Shift+arrows); drag them onto a folder, or
   Cut (Ctrl+X) and Paste (Ctrl+V) them onto a folder, in one undo step; Delete takes them all. Keys: arrows,
   Left/Right on folders, Home/End, Ctrl+A, Enter opens a view.
+- History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it
+  sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
+  once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and
+  asks. A single value of a change to several objects (Arrange, a script run, an import) is not restored alone, and
+  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the `restore` command and the
+  optional field `restores`.
 - Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
   relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
   the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
@@ -52,6 +58,7 @@ starts with one or two sentences saying what it is about.
   Delete still removes from the view.
 - A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
   Grouping placed on a view gets Archi's left text alignment in the file.
+- A property's value typed and confirmed quickly after its name is no longer lost.
 - Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
   notes and view references show their own images.
 

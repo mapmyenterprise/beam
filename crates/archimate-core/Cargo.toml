@@ -22,3 +22,8 @@ ts = ["dep:ts-rs"]
 
 [build-dependencies]
 quick-xml = "0.36"
+
+[dev-dependencies]
+# Property tests of live collaboration (backlog 19.1): random commands, interleavings and delays.
+# Below 1.7: newer ones pull getrandom 0.3+, whose raw-dylib needs dlltool, missing on the GNU toolchain here.
+proptest = { version = ">=1.5, <1.7", default-features = false, features = ["std"] }

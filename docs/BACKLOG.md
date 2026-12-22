@@ -39,7 +39,7 @@ label or milestone, the fields below as labels).
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
-| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24 done; 24c bug, 24b, 24d–24g open |
+| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c done; 24b, 24d–24g open |
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
@@ -115,14 +115,14 @@ accepted 2026-10-16).
 | 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |
 | 17 | Layout and design tools | E1 | F | – | [x] |
 | 18 | Export a view as PNG / JPEG / SVG / PDF | E3 | F | – | [x] |
-| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [ ] |
+| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [~] |
 | 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
 | 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
 | 22 | coArchi2 bridge | E10 | F | P3 | [ ] |
 | 23 | Graph queries with a standard pattern language | E5 | F | P2 | [ ] |
 | 24 | Change history per object | E9 | F | P2 | [x] |
 | 24b | History across reopening a file; load a saved history | E9 | F | P3 | [ ] |
-| 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [ ] |
+| 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [x] |
 | 24d | Revert a whole change (rollback) with a conflict check | E9 | F | P2 | [ ] |
 | 24e | The model's whole change log as a view | E9 | F | P2 | [ ] |
 | 24f | Keeping and deleting the history | E9 | F | P3 | [ ] |
