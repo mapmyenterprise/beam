@@ -255,6 +255,11 @@ impl Editor {
             }
             ops.extend(p.attr("imagePosition"));
         }
+        // A legend takes no text or image settings and no border (`NoteUIProvider.unsupportedLegendFeatures`).
+        if shape == Shape::Note && crate::labels::feature(common, "legend").is_some() {
+            let unsupported = ["textAlignment", "textPosition", "borderType", "imagePath", "imagePosition"];
+            ops.retain(|op| !matches!(op, Op::SetAttr { key, .. } if unsupported.contains(&key.as_str())));
+        }
         if ops.is_empty() {
             return Err(EditError::Empty);
         }

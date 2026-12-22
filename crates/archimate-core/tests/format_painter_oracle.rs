@@ -127,3 +127,22 @@ fn junctions_and_images_are_not_painted() {
         .clone();
     assert!(ed.copy_format(&junction).is_none());
 }
+
+/// Archi hides some features of a legend from the Format Painter (`NoteUIProvider.shouldExposeFeature`).
+#[test]
+fn a_legend_takes_colours_but_no_text_or_border_settings() {
+    use archimate_core::edit::{empty_model, IdGen};
+    let mut ids = IdGen::new(100);
+    let mut ed = Editor::new(empty_model(&mut ids, Some("M")), 200);
+    let view = ed.create_view("V", None).unwrap();
+    let note = ed.create_note(&view, 0, 0, -1, -1, "").unwrap();
+    let legend = ed.create_legend(&view, 200, 0, -1, -1).unwrap();
+    let before = ed.model().diagrams().next().unwrap().children[1].common.extra_attrs.clone();
+    let mut format = ed.copy_format(&note).unwrap();
+    format.attrs = [("fillColor", "#ff0000"), ("borderType", "2"), ("textAlignment", "4"), ("textPosition", "1")].map(|(k, v)| (k.into(), v.into())).to_vec();
+    ed.paste_format(&format, &legend).unwrap();
+    let mut after = ed.model().diagrams().next().unwrap().children[1].common.extra_attrs.clone();
+    assert!(after.contains(&("fillColor".into(), "#ff0000".into())));
+    after.retain(|(k, _)| k != "fillColor");
+    assert_eq!(after, before);
+}
