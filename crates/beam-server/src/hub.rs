@@ -91,7 +91,7 @@ struct Handle {
 
 enum Msg {
     Join { user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>> },
-    Submit { conn: u64, tx: String, command: Box<Command> },
+    Submit { conn: u64, tx: String, command: Box<Command>, ids: Option<u64> },
     Undo { conn: u64, tx: String, of: u64, redo: bool },
     Presence { conn: u64, presence: Presence },
     Leave { conn: u64 },
@@ -122,8 +122,8 @@ pub struct Member {
 
 impl Member {
     /// `false`: the actor is gone.
-    pub async fn submit(&self, tx: String, command: Box<Command>) -> bool {
-        self.tx.send(Msg::Submit { conn: self.conn, tx, command }).await.is_ok()
+    pub async fn submit(&self, tx: String, command: Box<Command>, ids: Option<u64>) -> bool {
+        self.tx.send(Msg::Submit { conn: self.conn, tx, command, ids }).await.is_ok()
     }
 
     pub async fn undo(&self, tx: String, of: u64, redo: bool) -> bool {
@@ -376,9 +376,9 @@ impl Actor {
     async fn handle(&mut self, msg: Msg) -> Result<(), StoreError> {
         match msg {
             Msg::Join { user, role, version, out, reply } => self.join(user, role, version, out, reply),
-            Msg::Submit { conn, tx, command } => {
+            Msg::Submit { conn, tx, command, ids } => {
                 let Some(author) = self.writer(conn, &tx) else { return Ok(()) };
-                let result = self.authority.submit(&author, &tx, *command);
+                let result = self.authority.submit_with_ids(&author, &tx, *command, ids);
                 self.commit(conn, tx, result).await?;
             }
             Msg::Undo { conn, tx, of, redo } => {
@@ -437,8 +437,8 @@ impl Actor {
 
     /// Per-user undo and redo (19.6) are being built in the core (`Authority`); until they are
     /// there the server refuses them, and this is the one place to route them.
-    fn undo(&mut self, _author: &str, _tx: &str, _of: u64, _redo: bool) -> Result<Applied, EditError> {
-        Err(EditError::Empty)
+    fn undo(&mut self, author: &str, tx: &str, of: u64, redo: bool) -> Result<Applied, EditError> {
+        if redo { self.authority.redo(author, tx, of) } else { self.authority.undo(author, tx, of) }
     }
 
     fn join(&mut self, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>>) {

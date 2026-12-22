@@ -156,7 +156,7 @@ async fn serve(app: &App, member: &Member, socket: &mut WebSocket, out: &mut mps
                     return refuse(socket, reason::RATE_LIMIT).await;
                 }
                 let alive = match msg {
-                    Ok(ClientMsg::Submit { tx, command, .. }) => member.submit(tx, command).await,
+                    Ok(ClientMsg::Submit { tx, command, ids, .. }) => member.submit(tx, command, ids).await,
                     Ok(ClientMsg::Undo { tx, of, .. }) => member.undo(tx, of, false).await,
                     Ok(ClientMsg::Redo { tx, of, .. }) => member.undo(tx, of, true).await,
                     Ok(ClientMsg::Presence { presence }) => {
