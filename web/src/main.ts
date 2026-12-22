@@ -90,7 +90,12 @@ interface Hit {
   detail: string;
 }
 
-type Tool = { mode: "select" } | { mode: "create"; kind: string } | { mode: "connect"; source: string | null };
+/**
+ * The active canvas tool. `sticky`: a creation tool that stays active after it created something
+ * (Shift+click or double-click on its button, Archi's `PROPERTY_UNLOAD_WHEN_FINISHED = false`);
+ * otherwise the Select tool comes back, as in Archi (story 82).
+ */
+type Tool = { mode: "select" } | { mode: "create"; kind: string; sticky?: boolean } | { mode: "connect"; source: string | null; sticky?: boolean };
 
 interface NestOption {
   element: string;
@@ -536,7 +541,7 @@ function showTabs() {
       zoom = live.zoom;
       selection = new Set(live.selection);
       zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
-      if (tool.mode === "connect") tool = { mode: "connect", source: null };
+      if (tool.mode === "connect") tool = { mode: "connect", source: null, sticky: tool.sticky };
       moved = true;
       draw();
       // The properties follow the active editor, as Archi's Properties view does.
@@ -975,23 +980,38 @@ function dispatch(command: Command): Outcome | undefined {
   return undefined;
 }
 
-function setTool(next: Tool) {
+/** `redraw: false` keeps the canvas as it is (a menu opening from a canvas click needs its target in the page). */
+function setTool(next: Tool, redraw = true) {
   tool = next;
   $("tool-select").classList.toggle("active", next.mode === "select");
   $("tool-connect").classList.toggle("active", next.mode === "connect");
-  markPalette(paletteEl, next.mode === "create" ? next.kind : null);
+  $("tool-connect").classList.toggle("sticky", next.mode === "connect" && !!next.sticky);
+  markPalette(paletteEl, next.mode === "create" ? next.kind : null, next.mode === "create" && !!next.sticky);
   canvas.classList.toggle("tool-create", next.mode === "create");
   canvas.classList.toggle("tool-connect", next.mode === "connect");
-  hint.textContent =
-    next.mode === "create"
-      ? t("Click on the view to place a {type}", { type: label(next.kind) })
-      : next.mode === "connect"
-        ? next.source
-          ? t("Now click the target element")
-          : t("Click the source element")
-        : "";
+  hint.textContent = toolHint(next);
   closeMenu();
-  draw();
+  if (redraw) draw();
+}
+
+/** What to do next with the active tool (the hint line). */
+function toolHint(tool: Tool): string {
+  if (tool.mode === "create")
+    return tool.sticky
+      ? t("Click on the view to place a {type} (stays active: Esc to stop)", { type: label(tool.kind) })
+      : t("Click on the view to place a {type}", { type: label(tool.kind) });
+  if (tool.mode === "connect")
+    return tool.source
+      ? t("Now click the target element")
+      : tool.sticky
+        ? t("Click the source element (Esc to stop connecting)")
+        : t("Click the source element");
+  return "";
+}
+
+/** After something was created: a sticky tool shows its hint again (a command clears the line). */
+function stickyHint() {
+  if (tool.mode !== "select") hint.textContent = toolHint(tool);
 }
 
 function selectedConcepts(): string[] {
@@ -1442,13 +1462,19 @@ function createAt(kind: string, p: { x: number; y: number }) {
   if (kind === "Note" || kind === "Group") {
     const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
     const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
-    if (id) select([id]);
+    if (id) {
+      select([id]);
+      stickyHint();
+    }
     return;
   }
   const name = kind === "Junction" ? "" : label(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
     const created = dispatch({ type: "createElement", parent: parent?.id ?? viewId!, kind, name, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) select([created.diagram]);
+    if (created) {
+      select([created.diagram]);
+      stickyHint();
+    }
   });
 }
 
@@ -1494,26 +1520,39 @@ function connectEnd(id: string): { name: string; concept: string | null; kind: s
   return c && { name: c.name, concept: c.relationship_id, kind: c.relationship_kind ?? "" };
 }
 
+/**
+ * A connection gesture ended (created, cancelled or refused): Archi unloads the tool and the Select
+ * tool is active again, unless the tool was made sticky (`AbstractTool.handleFinished`, story 82).
+ */
+function connectDone(redraw = true) {
+  const sticky = tool.mode === "connect" && !!tool.sticky;
+  setTool(sticky ? { mode: "connect", source: null, sticky } : { mode: "select" }, redraw);
+}
+
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
   const source = connectEnd(sourceId)!;
   const target = connectEnd(targetId)!;
   if (!source.concept || !target.concept) {
     // Notes and groups connect with a plain line (Archi's "Connection" tool).
-    tool = { mode: "connect", source: null };
+    connectDone();
     const id = dispatch({ type: "createPlainConnection", source: sourceId, target: targetId }) as string | undefined;
-    if (id) select([id]);
+    if (id) {
+      select([id]);
+      stickyHint();
+    }
     return;
   }
   const kinds = model!.validRelationships(source.concept, target.concept) as string[];
   if (kinds.length === 0) {
+    connectDone();
     hint.textContent = t("Archi allows no relationship from {source} to {target}", {
       source: source.name || label(source.kind),
       target: target.name || label(target.kind),
     });
-    tool = { mode: "connect", source: null };
-    draw();
     return;
   }
+  // Dismissing the menu ends the gesture too. The source stays marked while the menu is open.
+  connectDone(false);
   showMenu(
     ev.clientX,
     ev.clientY,
@@ -1521,10 +1560,11 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
     kinds.map((kind) => ({
       label: label(kind),
       action: () => {
-        tool = { mode: "connect", source: null };
         const created = dispatch({ type: "createConnection", view: viewId!, source: sourceId, target: targetId, kind }) as Created | undefined;
-        if (created) select([created.diagram]);
-        hint.textContent = t("Click the source element (Esc to stop connecting)");
+        if (created) {
+          select([created.diagram]);
+          stickyHint();
+        }
       },
     })),
   );
@@ -1899,7 +1939,7 @@ canvas.addEventListener("pointerdown", (ev) => {
 
   if (tool.mode === "create") {
     const kind = tool.kind;
-    setTool({ mode: "select" });
+    if (!tool.sticky) setTool({ mode: "select" });
     createAt(kind, p);
     return;
   }
@@ -1909,9 +1949,9 @@ canvas.addEventListener("pointerdown", (ev) => {
     // relationships, and notes attached to them).
     const clicked = nodeId ?? (connId !== tool.source ? connId : null);
     if (!clicked) {
-      setTool({ mode: "connect", source: null });
+      setTool({ mode: "connect", source: null, sticky: tool.sticky });
     } else if (!tool.source) {
-      setTool({ mode: "connect", source: clicked });
+      setTool({ mode: "connect", source: clicked, sticky: tool.sticky });
     } else {
       showRelationshipMenu(ev, tool.source, clicked);
     }
@@ -2919,12 +2959,12 @@ async function main() {
     paletteEl,
     [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])],
     {
-      pick: (kind) => {
+      pick: (kind, sticky) => {
         if (!model || !viewId) {
           hint.textContent = t("Open a view first");
           return;
         }
-        setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
+        setTool(!sticky && tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind, sticky });
       },
       hover: (kind) => renderHint($("hints"), hintFor(kind)),
     },
@@ -2999,7 +3039,8 @@ async function main() {
   deleteViewBtn.addEventListener("click", deleteFromView);
   deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
-  $("tool-connect").addEventListener("click", () => setTool({ mode: "connect", source: null }));
+  // Shift+click or a double-click keeps the tool after a connection (Archi's palette listener).
+  $("tool-connect").addEventListener("click", (ev) => setTool({ mode: "connect", source: null, sticky: ev.shiftKey || ev.detail > 1 }));
   $("zoom-in").addEventListener("click", () => zoomIn());
   $("zoom-out").addEventListener("click", () => zoomOut());
   zoomLevelBtn.addEventListener("click", () => showMenuBelow(zoomLevelBtn, zoomEntries()));

@@ -41,9 +41,9 @@ test("associate an element with a relationship, move the end to another one, sta
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New Association (Ctrl+Z)");
   await page.screenshot({ path: `${SCREENS}/73-association-to-relationship.png` });
 
-  // The new connection is selected; its target end sits on the assignment's midpoint. Connect stays
-  // active after a connection: switch back to Select (keeps the selection).
-  await page.click("#tool-select");
+  // The new connection is selected; its target end sits on the assignment's midpoint. The Select
+  // tool is back after a connection, as in Archi (story 82).
+  await expect(page.locator("#tool-select")).toHaveClass(/active/);
   const end = (await page.locator(`svg .conn-end[data-end="target"]`).boundingBox())!;
   expect(Math.abs(end.x + end.width / 2 - assignment.x)).toBeLessThan(4);
   expect(Math.abs(end.y + end.height / 2 - assignment.y)).toBeLessThan(4);

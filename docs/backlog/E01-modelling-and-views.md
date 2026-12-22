@@ -37,19 +37,6 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-### 82 · Connect tool after a connection is created · F · P3 · [ ]
-- **Decided 2026-12-22:** fall back to the Select tool after a connection is created, like Archi
-  (`docs/DECISIONS.md`). Beam stays in the Connect tool today (like draw.io;
-  `showRelationshipMenu` in `web/src/main.ts`).
-- **Archi:** every connection tool entry has `PROPERTY_UNLOAD_WHEN_FINISHED = true`
-  (`ArchimateDiagramEditorPalette.createConnectionCreationToolEntry`); Shift+click or a double-click
-  on a palette entry makes a creation tool sticky (`AbstractDiagramEditor`, mouse listener on the
-  palette viewer).
-- **Acceptance:** after a relationship or a plain connection is created, the Select tool is active
-  and the new connection selected; Shift+click or double-click on the Connect tool (and the element
-  tools, same rule in Archi) keeps it active until Esc or another tool; a Playwright test in
-  `web/e2e/`.
-
 ## Done
 
 | # | Story | Proof |
@@ -65,3 +52,4 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
+| 82 | Creation tools unload like Archi (`PROPERTY_UNLOAD_WHEN_FINISHED`, decided 2026-12-22): after a connection (also a cancelled or refused one) the Select tool is back and the new connection selected; element tools likewise; Shift+click or double-click on Connect or a palette entry keeps the tool until Esc or another tool (Archi's palette mouse listener in `AbstractDiagramEditor`), marked on the button | `web/e2e/connect-tool.spec.ts` (no oracle: GUI-only tool state) |

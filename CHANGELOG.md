@@ -26,6 +26,11 @@ starts with one or two sentences saying what it is about.
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
 
+### Changed
+- After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
+  Shift+click or a double-click on Connect or on a palette entry keeps that tool until Esc or another tool is chosen
+  (marked on its button).
+
 ## [0.2.0] - 2026-10-19
 
 Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label

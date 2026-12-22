@@ -183,7 +183,7 @@ accepted 2026-10-16).
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
-| 82 | Connect tool after a connection is created | E1 | F | P1 | [ ] |
+| 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |

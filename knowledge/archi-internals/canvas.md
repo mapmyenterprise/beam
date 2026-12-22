@@ -134,6 +134,26 @@ stay), **arrow keys** move by 1 px (Shift: grid size; in Archi arrows walk the s
 (Alt+Shift+L/C/R/T/M/B align, Alt+Shift+H/V distribute, Ctrl+Shift+F/B front/back), resize handles on all
 eight sides (GEF `ResizableEditPolicy`). Tests: `web/e2e/arrange.spec.ts`.
 
+## 7a. Creation tools: back to Select, or sticky (story 82)
+
+- GEF `AbstractTool` has `FLAG_UNLOAD` set by default; `handleFinished()` then calls `getDomain().loadDefaultTool()`
+  (the Select tool) instead of `reactivate()`. `CreationTool` keeps the default (element tools unload); GEF's
+  `ConnectionCreationTool` clears it in its constructor, but Archi sets `PROPERTY_UNLOAD_WHEN_FINISHED = true` on every
+  connection entry, the Magic Connector and relationship specializations (`ArchimateDiagramEditorPalette`
+  `createConnectionCreationToolEntry`, `createArchimateRelationsGroup`, `createSpecializationsGroup`).
+- A connection gesture finishes (`STATE_TERMINAL` → `handleButtonUp` → `handleFinished`) on the second click whatever
+  happened: created, menu cancelled, nothing valid under the pointer; also on a right-click (`STATE_INVALID`) or focus loss.
+  A first click on empty canvas starts nothing and the tool stays.
+- `CreateDiagramConnectionCommand.execute` selects the new connection (`selectConnection`, async); `CreationTool`
+  selects a new figure (`selectAddedObject`).
+- Sticky (`AbstractDiagramEditor.configurePaletteViewer`, mouse listener on the palette): on **mouseDown** over a
+  `CreationToolEntry` (element, note, group and connection entries; not the selection tools or the Format Painter)
+  `PROPERTY_UNLOAD_WHEN_FINISHED = !shift`, so a plain click clears it; on **mouseDoubleClick** it is set to `false`
+  (the Format Painter entry is reset instead). Help text (`view_palette_creation_tools.html`): "Hold the shift key when
+  selecting a palette tool or double-click to keep it selected … A single click will clear this option."
+- **Beam:** `Tool.sticky` in `web/src/main.ts` (`connectDone`, `setTool`), palette entries and the Connect button pass
+  `shiftKey || detail > 1`; a sticky button is marked (`.sticky`). Test: `web/e2e/connect-tool.spec.ts`.
+
 ## 7. Equal spacing (Beam only)
 
 Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:
