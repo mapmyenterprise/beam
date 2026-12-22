@@ -1409,6 +1409,7 @@ fn appearance(key: &str) -> Option<Look> {
         "textPosition" => attr(Some("0"), "Text Position"),
         "type" => attr(Some("0"), "Figure"),
         "borderColor" => attr(None, "Change Border Colour"),
+        "deriveElementLineColor" => feature(Some("true"), "Derive line colour"),
         "lineAlpha" => feature(Some("255"), "Change Opacity"),
         "gradient" => feature(Some("-1"), "Gradient"),
         "lineStyle" => feature(None, "Change Line Style"),

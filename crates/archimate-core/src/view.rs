@@ -70,6 +70,11 @@ pub struct RenderNode {
     /// Junctions: `"and"` (filled) or `"or"` (outlined), from the element's `type` attribute;
     /// anything but `or` is And (`JunctionFigure#paintFigure`). Empty for other figures.
     pub junction_type: String,
+    /// `borderType`: notes 0 dog ear, 1 rectangle, 2 none; groups 0 tabbed, 1 rectangle.
+    pub border_type: u8,
+    /// Feature `deriveElementLineColor` (default true): the line colour comes from the fill colour
+    /// and `line_color` is ignored (`AbstractDiagramModelObjectFigure#getLineColor`).
+    pub derive_line_color: bool,
 }
 
 /// The image a figure draws (archive path), as Archi picks it (`IconicDelegate#getImagePath`,
@@ -297,6 +302,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                     Some(e) if e.kind == "Junction" => if attr(&e.common, "type").as_deref() == Some("or") { "or" } else { "and" }.to_string(),
                     _ => String::new(),
                 },
+                border_type: attr(&o.common, "borderType").and_then(|v| v.parse().ok()).unwrap_or(0),
+                derive_line_color: feature(&o.common, "deriveElementLineColor") != Some("false"),
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());

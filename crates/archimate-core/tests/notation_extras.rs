@@ -57,6 +57,87 @@ fn junction_type_reaches_the_renderer() {
     assert_eq!(node(&v, "Start").junction_type, "");
 }
 
+/// Backlog 101: `borderType` reaches the renderer, and the inspector's edits write what Archi
+/// writes (absent at the default), for a multi-selection in one undo step.
+#[test]
+fn border_types_as_archi_writes_them() {
+    let m = model();
+    let v = view(&m, "Borders");
+    for (name, border) in [("Dog Ear", 0), ("Rectangle filled", 1), ("None filled", 2), ("Tabbed", 0)] {
+        assert_eq!(node(&v, name).border_type, border, "{name}");
+    }
+    let xml_text = to_archimate_xml(&m);
+    let border = |xml_text: &str, id: &str| written(xml_text, id).into_iter().find(|(k, _)| k == "borderType").map(|(_, v)| v);
+    let of = |kind: &str, border: u8| v.nodes.iter().find(|n| n.kind == kind && n.border_type == border).unwrap().id.clone();
+    let (dog, rect, none) = (of("Note", 0), of("Note", 1), of("Note", 2));
+    let (tab, group_rect) = (of("Group", 0), of("Group", 1));
+    // As Archi wrote them.
+    assert_eq!(border(&xml_text, &dog), None);
+    assert_eq!(border(&xml_text, &rect).as_deref(), Some("1"));
+    assert_eq!(border(&xml_text, &none).as_deref(), Some("2"));
+    assert_eq!(border(&xml_text, &group_rect).as_deref(), Some("1"));
+
+    let mut ed = Editor::new(model(), 21);
+    let notes = [dog.clone(), rect.clone(), none.clone()];
+    ed.set_attributes(&notes, "borderType", Some("2")).unwrap();
+    for id in &notes {
+        assert_eq!(border(&to_archimate_xml(ed.model()), id).as_deref(), Some("2"));
+    }
+    ed.set_attributes(&notes, "borderType", Some("0")).unwrap();
+    for id in &notes {
+        assert_eq!(border(&to_archimate_xml(ed.model()), id), None);
+    }
+    assert_eq!(ed.undo().as_deref(), Some("Border Type"));
+    assert_eq!(ed.undo().as_deref(), Some("Border Type"));
+    assert_eq!(to_archimate_xml(ed.model()), xml_text, "one undo step each");
+    // Groups have no "None" (2); a figure without a border type is refused.
+    assert!(ed.set_attributes(std::slice::from_ref(&tab), "borderType", Some("2")).is_err());
+    ed.set_attributes(&[tab.clone(), group_rect], "borderType", Some("1")).unwrap();
+    assert_eq!(border(&to_archimate_xml(ed.model()), &tab).as_deref(), Some("1"));
+    let element = node(&v, "Inside").id.clone();
+    assert!(ed.set_attributes(&[element], "borderType", Some("1")).is_err());
+}
+
+/// Backlog 106: a stored `lineColor` counts only when the feature `deriveElementLineColor` is
+/// `false`; at its default (true) Archi writes no feature.
+#[test]
+fn stored_and_derived_line_colours() {
+    let m = model();
+    let v = view(&m, "Line colours");
+    let show = |v: &RenderView, name: &str| {
+        let n = node(v, name);
+        (n.line_color.clone(), n.derive_line_color)
+    };
+    let red = Some("#ff0000".to_string());
+    assert_eq!(show(&v, "Red stored, derived"), (red.clone(), true));
+    assert_eq!(show(&v, "Red stored, not derived"), (red.clone(), false));
+    assert_eq!(show(&v, "None stored, not derived"), (None, false));
+    assert_eq!(show(&v, "Group: red stored, derived"), (red.clone(), true));
+    assert_eq!(show(&v, "Note: red stored, not derived"), (red, false));
+    let j = view(&m, "Junctions");
+    assert_eq!(show(&j, "Or no line colour"), (None, false));
+    assert_eq!(node(&j, "Or wide").line_width, 3);
+
+    // Beam's edits: the first actor turned into the second, and back.
+    let feature = |ed: &Editor, id: &str| {
+        let text = to_archimate_xml(ed.model());
+        find(&xml::parse(&text).unwrap(), id).unwrap().children.into_iter().find(|c| c.attr("name") == Some("deriveElementLineColor"))
+    };
+    let (derived, stored) = (node(&v, "Red stored, derived").id.clone(), node(&v, "Red stored, not derived").id.clone());
+    let mut ed = Editor::new(model(), 22);
+    let before = to_archimate_xml(ed.model());
+    let archi = feature(&ed, &stored);
+    assert!(archi.is_some());
+    assert_eq!(feature(&ed, &derived), None);
+    ed.set_appearance(std::slice::from_ref(&derived), "deriveElementLineColor", Some("false")).unwrap();
+    assert_eq!(feature(&ed, &derived), archi);
+    ed.set_appearance(&[derived.clone(), stored.clone()], "deriveElementLineColor", Some("true")).unwrap();
+    assert_eq!((feature(&ed, &derived), feature(&ed, &stored)), (None, None));
+    assert_eq!(ed.undo().as_deref(), Some("Derive line colour"));
+    assert_eq!(ed.undo().as_deref(), Some("Derive line colour"));
+    assert_eq!(to_archimate_xml(ed.model()), before);
+}
+
 fn concept_id(m: &Model, name: &str) -> String {
     m.elements()
         .map(|e| (&e.common.name, &e.common.id))
@@ -67,14 +148,15 @@ fn concept_id(m: &Model, name: &str) -> String {
         .clone()
 }
 
-/// The written `<element>` of a concept, without `id` and `name` (attributes sorted).
-fn written(xml_text: &str, id: &str) -> Vec<(String, String)> {
-    fn find(n: &Node, id: &str) -> Option<Node> {
-        if n.attr("id") == Some(id) {
-            return Some(n.clone());
-        }
-        n.children.iter().find_map(|c| find(c, id))
+fn find(n: &Node, id: &str) -> Option<Node> {
+    if n.attr("id") == Some(id) {
+        return Some(n.clone());
     }
+    n.children.iter().find_map(|c| find(c, id))
+}
+
+/// The written XML element of an object, without `id` and `name` (attributes sorted).
+fn written(xml_text: &str, id: &str) -> Vec<(String, String)> {
     let n = find(&xml::parse(xml_text).unwrap(), id).unwrap();
     let mut attrs: Vec<(String, String)> = n.attrs.into_iter().filter(|(k, _)| k != "id" && k != "name").collect();
     attrs.sort();
