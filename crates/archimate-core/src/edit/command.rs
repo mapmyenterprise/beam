@@ -208,6 +208,14 @@ pub enum Command {
         view: String,
         manhattan: bool,
     },
+    /// Archi's Paste Special: as `Paste`, but within the same model always referring to the copied
+    /// concepts (no copies, also on a view that shows them already).
+    PasteSpecial {
+        view: String,
+        clip: Clip,
+        dx: i32,
+        dy: i32,
+    },
 
     // ── the model: concepts, folders, views ──
     CreateConcept {
@@ -433,6 +441,7 @@ impl Editor {
             }
             C::PasteFormat { format, target } => self.cmd_paste_format(&format, &target).map(|_| O::Done)?,
             C::SetConnectionRouter { view, manhattan } => self.cmd_set_connection_router(&view, manhattan).map(|_| O::Done)?,
+            C::PasteSpecial { view, clip, dx, dy } => O::Ids(self.cmd_paste_special(&view, &clip, dx, dy)?),
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
                 O::Id(self.cmd_create_relationship(&kind, &name, &source, &target, folder.as_deref())?)
@@ -746,5 +755,10 @@ impl Editor {
     /// Manhattan (`true`) or manual connection routing for a view, see [`Command::SetConnectionRouter`].
     pub fn set_connection_router(&mut self, view: &str, manhattan: bool) -> Result<(), EditError> {
         self.execute(Command::SetConnectionRouter { view: view.into(), manhattan }).map(Outcome::done)
+    }
+
+    /// Paste Special: `clip` onto `view` referring to the copied concepts, see [`Command::PasteSpecial`].
+    pub fn paste_special(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+        self.execute(Command::PasteSpecial { view: view.into(), clip: clip.clone(), dx, dy }).map(Outcome::ids)
     }
 }

@@ -149,6 +149,12 @@ fn every_command_type_survives_json() {
             target: s("o"),
         },
         Command::SetConnectionRouter { view: s("v"), manhattan: true },
+        Command::PasteSpecial {
+            view: s("v"),
+            clip: archimate_core::edit::Clip { model: s("m"), objects: vec![], connections: vec![], concepts: vec![], profiles: vec![] },
+            dx: 0,
+            dy: 0,
+        },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
         Command::SetRelationshipEnd { relationship: s("r"), concept: s("e"), source_end: false },
@@ -207,6 +213,7 @@ fn every_command_type_survives_json() {
             | Command::CreateElementAndConnection { .. }
             | Command::PasteFormat { .. }
             | Command::SetConnectionRouter { .. }
+            | Command::PasteSpecial { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }
             | Command::SetRelationshipEnd { .. }
