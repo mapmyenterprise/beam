@@ -9,6 +9,7 @@
 //! `store.json` carries `beamFormat`: a newer one is refused, an older one is copied to
 //! `store.json.v<n>.bak` before it is migrated (forward-only). One server per folder.
 
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,8 @@ const KIND: &str = "beam-server-store";
 pub struct FileStore {
     dir: PathBuf,
     index: Mutex<Index>,
+    /// The last `seq` in each model's log (read once, then kept up to date by `append`).
+    last_seq: Mutex<HashMap<String, u64>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,7 +75,7 @@ impl FileStore {
         } else {
             Index { beam_format: FILE_FORMAT, kind: KIND.into(), users: Vec::new(), models: Vec::new(), grants: Vec::new() }
         };
-        let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index) };
+        let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()) };
         store.save(&store.index())?;
         Ok(store)
     }
@@ -119,6 +122,29 @@ impl FileStore {
 
     fn snapshot_path(dir: &Path, version: u64) -> PathBuf {
         dir.join(format!("snapshot-{version:020}.archimate"))
+    }
+
+    /// The whole log of `model` (the caller holds the index lock). A last line without its
+    /// newline is a write that a crash cut off (it was never acknowledged): it is removed from
+    /// the file.
+    fn read_log(&self, model: &str) -> Result<Vec<LoggedTransaction>> {
+        let path = self.model_dir(model)?.join("log.jsonl");
+        let bytes = match fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(backend(e)),
+        };
+        let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        if complete < bytes.len() {
+            tracing::warn!(model, dropped = bytes.len() - complete, "removing a cut-off last line from the transaction log");
+            OpenOptions::new().write(true).open(&path).and_then(|f| f.set_len(complete as u64)).map_err(backend)?;
+        }
+        let text = std::str::from_utf8(&bytes[..complete]).map_err(backend)?;
+        text.lines()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty())
+            .map(|(n, line)| serde_json::from_str(line).map_err(|e| StoreError::Backend(format!("{} line {}: {e}", path.display(), n + 1))))
+            .collect()
     }
 }
 
@@ -209,39 +235,32 @@ impl Store for FileStore {
 
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
         let _guard = self.index();
+        let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
+        let last = match last_seq.get(model) {
+            Some(seq) => Some(*seq),
+            None => self.read_log(model)?.last().map(|t| t.seq),
+        };
+        if let Some(last) = last {
+            if tx.seq != last + 1 {
+                return Err(StoreError::Backend(format!("transaction {} does not follow {last}", tx.seq)));
+            }
+        }
         let dir = self.model_dir(model)?;
         fs::create_dir_all(&dir).map_err(backend)?;
         let mut line = serde_json::to_string(tx).map_err(backend)?;
         line.push('\n');
         let mut f = OpenOptions::new().create(true).append(true).open(dir.join("log.jsonl")).map_err(backend)?;
         f.write_all(line.as_bytes()).map_err(backend)?;
-        f.sync_data().map_err(backend)
+        f.sync_data().map_err(backend)?;
+        last_seq.insert(model.to_string(), tx.seq);
+        Ok(())
     }
 
-    /// Reads the whole log. A last line without its newline is a write the crash cut off (it was
-    /// never acknowledged): it is removed from the file.
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
         let _guard = self.index();
-        let path = self.model_dir(model)?.join("log.jsonl");
-        let bytes = match fs::read(&path) {
-            Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(backend(e)),
-        };
-        let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-        if complete < bytes.len() {
-            tracing::warn!(model, dropped = bytes.len() - complete, "removing a cut-off last line from the transaction log");
-            OpenOptions::new().write(true).open(&path).and_then(|f| f.set_len(complete as u64)).map_err(backend)?;
-        }
-        let text = std::str::from_utf8(&bytes[..complete]).map_err(backend)?;
-        let mut out = Vec::new();
-        for (n, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
-            let tx: LoggedTransaction = serde_json::from_str(line).map_err(|e| StoreError::Backend(format!("{} line {}: {e}", path.display(), n + 1)))?;
-            if tx.seq > version {
-                out.push(tx);
-            }
-        }
-        Ok(out)
+        let mut log = self.read_log(model)?;
+        log.retain(|t| t.seq > version);
+        Ok(log)
     }
 
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {

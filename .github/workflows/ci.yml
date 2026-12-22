@@ -56,6 +56,27 @@ jobs:
           BEAM_BUDGET_FACTOR: "3"
         run: cargo run --release --example scale
 
+  server-sqlite:
+    # The server with its SQLite store (backlog 70; decision D7): SQLite is compiled in
+    # (`bundled`), which needs a C compiler; the Rust job above tests the server with the file
+    # and memory stores.
+    name: Server (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          key: server-sqlite
+      - name: Clippy
+        run: cargo clippy -p beam-server --features sqlite --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test -p beam-server --features sqlite
+
   web:
     name: Web
     runs-on: windows-latest

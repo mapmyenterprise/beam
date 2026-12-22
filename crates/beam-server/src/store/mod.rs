@@ -25,7 +25,7 @@ mod sqlite;
 pub use file::FileStore;
 pub use memory::MemoryStore;
 #[cfg(feature = "sqlite-system")]
-pub use sqlite::SqliteStore;
+pub use sqlite::{SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
 
 /// A local account. `id` is what the log stores as author (pseudonymous, NFR PRIV-1); the name
 /// lives only here.
