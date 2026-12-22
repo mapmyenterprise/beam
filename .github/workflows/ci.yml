@@ -93,9 +93,12 @@ jobs:
         run: npm run format:check
       - name: UI texts (i18n)
         run: node tools/i18n-check.mjs
-      - name: Playwright browser
-        run: npx playwright install chromium
+      - name: Playwright browsers
+        # Firefox and WebKit (Safari) for the autosave tests (backlog 52), with their system libraries.
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: UI tests
+        env:
+          BEAM_ALL_ENGINES: "1"
         run: npx playwright test
       - name: Keep the tested web app for the release
         # Only on a release tag (release.yml): the release ZIP is exactly the build the UI tests ran against.

@@ -264,8 +264,9 @@ test("side panels and inspector are resizable; sizes are remembered", async ({ p
   expect(Math.round((await page.locator("#inspector").boundingBox())!.height)).toBe(Math.round(inspector0 + 80));
   await page.screenshot({ path: `${SCREENS}/17-resized-panels.png` });
 
+  // Autosave (52) may open the model again after the reload.
   await page.reload();
-  await expect(page.locator("#status")).toHaveText("Ready.");
+  await expect(page.locator("#status")).toHaveText(/^(Ready\.|Restored basic\.archimate)$/);
   expect(Math.round(await width("#sidebar"))).toBe(Math.round(tree0 + 100));
   // Double-click restores the default.
   await page.locator('.splitter[data-panel="sidebar"]').dblclick();

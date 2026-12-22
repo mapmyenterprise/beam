@@ -215,9 +215,10 @@ impl Editor {
         &self.log
     }
 
-    /// The model's version: the `seq` of the last transaction, `0` before any change.
+    /// The model's version: the `seq` of the last transaction, `0` before any change (the base
+    /// version for a restored editor).
     pub fn version(&self) -> u64 {
-        self.log.last().map_or(0, |t| t.seq)
+        self.log.last().map_or(self.base_version, |t| t.seq)
     }
 
     /// What changed after `version`, oldest first.
@@ -265,6 +266,55 @@ impl Editor {
             }
         }
         Ok(())
+    }
+
+    /// A working copy after a reload or crash (autosave, backlog 52): `base` is the model at
+    /// `base_version`, `log` the transactions after it. They run again as in [`Editor::replay`],
+    /// so the model, its log (ids, times and authors included) and the undo and redo stacks come
+    /// back. `saved` is the version that was last saved, if any.
+    ///
+    /// An undo or redo of a transaction before the base (no longer on the restored stacks)
+    /// applies its logged ops; whether the model is saved is then unknown, so it counts as unsaved.
+    /// New ids come from `seed`: the restored generator could repeat ids that an import used.
+    pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64) -> Result<Editor, String> {
+        let mut ed = Editor::new(base, seed);
+        ed.base_version = base_version;
+        ed.save_point = (saved == Some(base_version)).then_some(0);
+        for tx in log {
+            let seq = ed.version() + 1;
+            if tx.seq != seq {
+                return Err(format!("the log continues at {} instead of {seq}", tx.seq));
+            }
+            let fail = |e: EditError| format!("transaction {seq} ({}): {e}", tx.label);
+            match tx.kind {
+                TxKind::Do => {
+                    let command = tx.command.clone().ok_or_else(|| fail(EditError::Empty))?;
+                    ed.ids = IdGen::from_state(tx.ids);
+                    ed.execute(*command).map_err(fail)?;
+                }
+                TxKind::Undo if ed.undo.last().map(|t| t.seq) == tx.of => {
+                    ed.undo();
+                }
+                TxKind::Redo if ed.redo.last().map(|t| t.seq) == tx.of => {
+                    ed.redo();
+                }
+                TxKind::Undo | TxKind::Redo => {
+                    let inverse = Arc::new(run(&mut ed.model, &mut ed.index, tx.ops.clone()).map_err(fail)?);
+                    let seq = ed.record(&tx.label, tx.kind, tx.of, tx.ops.clone(), inverse.clone());
+                    let stack = if tx.kind == TxKind::Undo { &mut ed.redo } else { &mut ed.undo };
+                    stack.push(Transaction { label: tx.label.clone(), ops: inverse, seq });
+                    ed.save_point = None;
+                }
+                TxKind::Replace => ed.commit(&tx.label, tx.ops.clone()).map_err(fail)?,
+            }
+            let last = ed.log.last_mut().filter(|t| t.seq == seq).ok_or_else(|| fail(EditError::Empty))?;
+            (last.id, last.time, last.author, last.ids) = (tx.id.clone(), tx.time, tx.author.clone(), tx.ids);
+            if saved == Some(seq) {
+                ed.mark_saved();
+            }
+        }
+        ed.ids = IdGen::new(seed);
+        Ok(ed)
     }
 
     /// Record a committed transaction; returns its `seq`.

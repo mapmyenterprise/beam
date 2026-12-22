@@ -180,9 +180,9 @@ test("grid: shown on request, remembered across reloads", async ({ page }) => {
   await expect(page.locator("#canvas #grid-minor")).toHaveCount(0);
   await expect(page.locator("#canvas #grid-major")).toHaveCount(1);
 
+  // The reload opens the model again (backlog 52) with the grid as it was.
   await page.reload();
-  await expect(page.locator("#status")).toHaveText("Ready.");
-  await page.click("#sample");
+  await expect(page.locator("#status")).toHaveText("Restored basic.archimate");
   await expect(page.locator("#canvas g.grid")).toHaveCount(1);
   await page.click("#grid-menu");
   await expect(page.getByRole("menuitemcheckbox", { name: "Show Grid" })).toHaveAttribute("aria-checked", "true");

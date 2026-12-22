@@ -236,8 +236,8 @@ test("a size limit: too large graphs are counted, not drawn; draw anyway, change
   await expect(vis(page).locator("select[name=mode]")).toHaveValue("selection");
   await expect(vis(page).locator("input[name=depth]")).toHaveValue("1");
   await expect(vis(page).getByRole("button", { name: "Filter", exact: true })).toBeVisible();
-  // Kept after a reload: the reset settings, and the limit.
+  // Kept after a reload: the reset settings, and the limit. Autosave (52) may open the model again.
   await page.reload();
-  await expect(page.locator("#status")).toHaveText("Ready.");
+  await expect(page.locator("#status")).toHaveText(/^(Ready\.|Restored basic\.archimate)$/);
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem("beam.visualiser")))!).mode).toBe("selection");
 });

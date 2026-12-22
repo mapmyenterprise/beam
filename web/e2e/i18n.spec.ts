@@ -42,6 +42,7 @@ test("German UI: static page, menus with German key names, status line; switch b
   // The picker switches the language (the page reloads).
   await page.addInitScript(() => localStorage.removeItem("beam.lang"));
   await page.locator("#language").selectOption("en");
-  await expect(page.locator("#status")).toHaveText("Ready.");
+  // The switch reloads the page; autosave (52) may open the sample again.
+  await expect(page.locator("#status")).toHaveText(/^(Ready\.|Restored basic\.archimate)$/);
   await expect(page.locator("#sample")).toHaveText("Load sample");
 });

@@ -22,7 +22,7 @@ current Chromium.
 | COMP-2 | Every file Beam writes opens in real Archi 5.10 with the expected contents | oracle probes (`tests/probe-*.ajs`) | met for current features | every story |
 | COMP-3 | Archi's CSV and Open Exchange exports are byte-identical to Archi's | `exchange_csv.rs`, `exchange_oef.rs` | met | – |
 | COMP-4 | Every path that changes the model keeps everything in the model, images included (scripts, imports, merges, templates) | Rust + UI tests per path | **partly**: script runs keep them since 44 (`tests/archive.rs`, `scripts.spec.ts`); merging an archive model is open | 44, 62 |
-| COMP-5 | Files and stored structures Beam writes besides the Archi file carry `beamFormat`; newer formats are refused with a message, older ones migrated | tests per format | met for profiles and presets; **open** for browser storage keys | 52 |
+| COMP-5 | Files and stored structures Beam writes besides the Archi file carry `beamFormat`; newer formats are refused with a message, older ones migrated | tests per format | met for profiles and presets; met for working copies (52); **open** for the settings keys in `localStorage` | 52 |
 | COMP-6 | Storage, diff, merge and history do not depend on the ArchiMate version (3.2 today, 4 later) | design review; a 3.2 → 4 conversion is an ordinary commit | open | 25a, 49, 60 |
 | COMP-7 | jArchi scripts give the same output and model as in real Archi for the supported API | `scripts.spec.ts` oracle scripts | met for the supported subset | 9, 64 |
 
@@ -44,11 +44,11 @@ current Chromium.
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
 | REL-1 | A transaction applies completely or not at all; a failed command leaves the model unchanged | Rust tests (rollback) | met | – |
-| REL-2 | Closing or crashing the tab loses at most 5 s of work; the next start offers to restore | Playwright: kill the page, reopen, compare XML | **open** (only a "leave page?" prompt) | 52 |
-| REL-3 | A Rust panic never leaves the user editing a broken model: editing stops, the last autosave is offered | test with a forced panic | open (no panic hook) | 51 |
+| REL-2 | Closing or crashing the tab loses at most 5 s of work; the next start offers to restore | Playwright: kill the page, reopen, compare XML | **met** (2026-10-24): written 0.5–2 s after a change and when the page is hidden; `autosave.spec.ts` crashes the tab (Chromium `Page.crash`) and restores in a new tab; large model: kept 0.17 s after the edit (`npm run bench`) | 52 |
+| REL-3 | A Rust panic never leaves the user editing a broken model: editing stops, the last autosave is offered | test with a forced panic | **met** (2026-10-24): editing stops (51, `session.test.mjs`); autosave writes nothing after the panic and the dialog's Reload opens the copy as it was before it (`autosave.test.mjs`); no UI test forces a real panic yet | 51, 52 |
 | REL-4 | Edits made while a script runs are never silently lost | UI test | **open** (the script result overwrites them) | 50 |
-| REL-5 | Two browser tabs never write the same local working copy | Web Locks test | open | 52 |
-| REL-6 | A storage quota error is shown and the model can still be exported | UI test | open | 52 |
+| REL-5 | Two browser tabs never write the same local working copy | Web Locks test | **met** (2026-10-24): one Web Lock per copy; `autosave.spec.ts` (a duplicated tab does not take the copy; it opens once the other tab is closed) | 52 |
+| REL-6 | A storage quota error is shown and the model can still be exported | UI test | **met** (2026-10-24): `autosave.spec.ts` (IndexedDB made to throw `QuotaExceededError`: message, "Autosave stopped", Save still writes the file) | 52 |
 
 ## COLLAB · Collaboration (server)
 

@@ -1,6 +1,6 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-20. Start a new session by reading this file, then
+Last updated 2026-10-24. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
@@ -131,9 +131,30 @@ asked to fix 44 and 45, then to turn the review into a web page:
   name `mapmyenterprise/beam`; the placeholder's logo is `docs/images/logo.png` in the README.
   A CI run that was in progress during the transfer was cancelled by it (annotation "repository
   transferred", the push of the PR #2 merge): rerun such a run, there is nothing to fix.
-- Next: **phase B, release 0.3.0**, starting with **52 autosave**, or story **54** (large models in
-  the browser) first, as the user prefers. Release notes for 0.3.0 start in `docs/releases/0.3.0.md`
+- Next: **phase B, release 0.3.0**. 52 autosave is done (2026-10-24); the user lets Claude choose
+  the next fitting story. Release notes for 0.3.0 start in `docs/releases/0.3.0.md`
   with its first user-visible change. Open from phase A: branch protection for `main` (story 77).
+
+## Session 2026-10-24: Linux machine, autosave (story 52)
+
+- Work now also happens on a **Linux** machine (Arch): Rust via rustup, Archi 5.10.0 in
+  `~/.local/opt/Archi`, jArchi 1.12.0 in `~/.archi/dropins`, `sources/` cloned. `tools/run-jarchi.sh`
+  and `tools/clone-sources.sh` are the Linux runners; Archi on Linux saves `.archimate` with LF
+  (fixtures are CRLF). PR #4 (branch `linux-dev-setup`) holds that setup; not merged yet when this
+  was written.
+- **52 done** (branch `autosave`, decision 2026-10-24): every opened model is a working copy in
+  IndexedDB (base + journal of logged transactions), restored exactly by `Editor::restore`
+  (`crates/archimate-core/src/edit/log.rs`); `web/src/autosave.ts` (DOM-free, unit-tested) and
+  `autosave-browser.ts` (IndexedDB, Web Locks). A reload reopens the tab's copy silently; a new tab
+  offers unsaved copies; Recent ▾ in the header. REL-2, REL-3, REL-5, REL-6 met.
+- Behaviour change for tests: **a reload no longer starts empty**; a test that reloads gets the
+  model back (`canvas.spec.ts`, `table-export.spec.ts` adjusted). Each Playwright test has its own
+  browser context, so IndexedDB starts empty per test.
+- Autosave tests also run in Firefox and WebKit with `BEAM_ALL_ENGINES=1` (CI sets it and installs
+  the browsers with `--with-deps`). WebKit does not start on Arch (missing Ubuntu libraries
+  `libicu74`, `libxml2`, `libflite1`): it is checked in CI only. Firefox passes locally.
+- The user said to pick the next fitting story without asking ("mit nächstem das am besten passt
+  anfangen", 2026-10-24).
 
 ## Session 2026-10-14 (evening): working autonomously
 
@@ -228,7 +249,7 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 
 The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session,
 Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
-table export defaults, public repo, where phase B starts (52 or 54).
+table export defaults, public repo.
 
 ## Working agreements (also in CLAUDE.md)
 

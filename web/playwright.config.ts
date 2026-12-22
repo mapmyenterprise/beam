@@ -14,7 +14,18 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 1100 } } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 1100 } } },
+    // Browser storage differs most between engines (backlog 52): the autosave tests also run in
+    // Firefox and WebKit (Safari) when BEAM_ALL_ENGINES is set (CI; `npx playwright install firefox webkit`).
+    ...(process.env.BEAM_ALL_ENGINES
+      ? ["Desktop Firefox", "Desktop Safari"].map((d) => ({
+          name: d === "Desktop Firefox" ? "firefox" : "webkit",
+          testMatch: /autosave\.spec\.ts/,
+          use: { ...devices[d], viewport: { width: 1400, height: 1100 } },
+        }))
+      : []),
+  ],
   webServer: process.env.BEAM_URL
     ? undefined
     : {

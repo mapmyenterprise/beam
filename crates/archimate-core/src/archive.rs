@@ -54,6 +54,24 @@ pub fn referenced_images(xml: &str) -> Vec<String> {
     out
 }
 
+/// The model with every loaded image, also those nothing refers to (an undo can bring a reference
+/// back): what a working copy keeps in the browser (backlog 52). `load` reads it.
+pub fn save_with_all_images(model: &Model) -> Vec<u8> {
+    let xml = to_archimate_xml(model);
+    if model.images.is_empty() {
+        return xml.into_bytes();
+    }
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("model.xml", opts).expect("zip in memory");
+    zip.write_all(xml.as_bytes()).expect("zip in memory");
+    for (path, bytes) in &model.images {
+        zip.start_file(path.as_str(), opts).expect("zip in memory");
+        zip.write_all(bytes).expect("zip in memory");
+    }
+    zip.finish().expect("zip in memory").into_inner()
+}
+
 /// Save as Archi does: a ZIP if any referenced image is loaded, else the plain XML.
 pub fn save(model: &Model) -> Vec<u8> {
     let xml = to_archimate_xml(model);
