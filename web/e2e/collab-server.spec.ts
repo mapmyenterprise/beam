@@ -31,6 +31,8 @@ const bounds = async (page: Page, name: string) => (await node(page, name).getAt
 
 /** Drag a figure by (dx, dy) screen pixels at zoom 100 %. */
 async function drag(page: Page, name: string, dx: number, dy: number) {
+  // The canvas may be scrolled (a figure placed far right scrolls it): bring the figure into view.
+  await node(page, name).scrollIntoViewIfNeeded();
   const b = (await node(page, name).boundingBox())!;
   await page.mouse.move(b.x + 20, b.y + 10);
   await page.mouse.down();
