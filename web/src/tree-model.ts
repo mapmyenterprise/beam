@@ -11,7 +11,7 @@
 import type { TreeNode } from "./generated/TreeNode";
 
 /** Characters Java's default collation rules treat as ignorable: white space and dashes. */
-const IGNORABLE = /[\s  -​　﻿-­‐-―−]/g;
+const IGNORABLE = /[\-\s\u00A0\u2000-\u200B\u3000\uFEFF\u00AD\u2010-\u2015\u2212]/g;
 
 /** A label prepared for comparing. */
 export interface SortKey {
