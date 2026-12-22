@@ -1594,3 +1594,48 @@
   comparisons are. Before committing a fixture written on Linux, check `git diff --stat` and either keep it LF on
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
+
+### 2026-12-22 — `proptest` 1.7+ did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `proptest` as a dev-dependency for the collaboration property tests (backlog 19.1)
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `getrandom` 0.4.
+- **Cause:** `proptest` 1.12 → `rand` 0.10 → `getrandom` 0.4, which links with raw-dylib on Windows (the same cause as
+  the `ts-rs` entry of 2026-10-16).
+- **Fix / rule:** `proptest = { version = ">=1.5, <1.7", default-features = false, features = ["std"] }` in
+  `crates/archimate-core/Cargo.toml` (1.6 uses `rand` 0.8 / `getrandom` 0.2, which needs no dlltool). Lift the bound
+  only together with a toolchain that has dlltool.
+- **Tags:** #toolchain #windows #dependencies
+
+### 2026-12-22 — Two test clients got the same id streams: `IdGen::new` keeps the seed but for bit 0
+- **Context:** collaboration tests (19.1) with clients seeded 7000 and 7001
+- **Symptom:** Bob's first create was refused with `DuplicateId`: his id was Anna's (found by the new duplicate-id
+  guard in `apply`; before it, the index would silently have pointed at one of two objects with one id).
+- **Cause:** `IdGen::new(seed)` is `seed | 1`, so 7000 and 7001 are the same generator.
+- **Fix / rule:** collaboration mode mixes its seed with splitmix64 before use (`Editor::set_collaborative`). In
+  production the seeds are crypto-random anyway; never derive per-client seeds by adding small numbers without mixing.
+- **Tags:** #collaboration #ids
+
+### 2026-12-22 — Collaboration test harness: a client got `applied` before its `join` was answered
+- **Context:** the simulated network of `tests/sync_net` (19.1); the first property-test failure
+- **Symptom:** a reconnecting client went to `resync`: it received someone's `applied` for version 2 while it was at
+  version 0 and its `catchup` was still on the way.
+- **Cause:** the harness broadcast to every connected client, also one whose `join` the server had not processed yet.
+- **Fix / rule:** broadcast `applied` only to connections whose `join` the server has answered (`Joined` + catchup or
+  snapshot first). The server lane (19.2) must do the same; documented in `docs/architecture/collaboration-client.md`.
+- **Tags:** #collaboration #server #tests
+
+### 2026-12-22 — Scale benchmark: rebase time grew with the run, not with the model
+- **Context:** first collaboration phases in `examples/scale.rs` (19.1)
+- **Symptom:** "rebase of 3 pending" took 22 ms on 5,000 elements and 70 ms on 50,000, growing during the run.
+- **Cause:** the benchmark delivered all acks at the end, so pending transactions piled up to 750 and every rebase
+  rolled back and re-ran all of them. Also: a client that never joined ignores `applied` (it is offline).
+- **Fix / rule:** measure in rounds as in real use (a few pending, then their acks); join the client first. With that:
+  rebase of 3 pending ≈ 6 simple commands, independent of the model size.
+- **Tags:** #collaboration #benchmark
+
+### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on
+- **Context:** the collab-core lane (MVP 0.3.0) was told its worktree starts at `mvp-setup`'s head (the shared
+  foundation with `sync.rs`); `git log` showed `main`'s head instead.
+- **Fix / rule:** check `git log --oneline -3` against the expected base before branching; branch explicitly
+  (`git switch -c <lane> <base>`). Its pull request into `main` then also carries the base's commits until the base
+  is merged.
+- **Tags:** #tooling #git #lanes
