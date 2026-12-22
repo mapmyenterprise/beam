@@ -1655,3 +1655,14 @@
 - **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
   per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
 - **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci

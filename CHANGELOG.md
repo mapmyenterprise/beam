@@ -49,6 +49,7 @@ starts with one or two sentences saying what it is about.
 ### Fixed
 - A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
   Grouping placed on a view gets Archi's left text alignment in the file.
+- A property's value typed and confirmed quickly after its name is no longer lost.
 - Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
   notes and view references show their own images.
 

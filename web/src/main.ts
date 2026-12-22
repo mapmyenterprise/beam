@@ -23,6 +23,7 @@ import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
+import type { Property } from "./generated/Property";
 import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
@@ -448,8 +449,14 @@ function showInspector() {
       addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
       // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
       removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
-      setKey: (i, key) => dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] }),
-      setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
+      setKey: (i, key) => {
+        dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], key });
+      },
+      setValue: (i, value) => {
+        dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], value });
+      },
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       open: (ref: Ref) => {
@@ -685,6 +692,20 @@ function showAnalysis() {
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
   });
+}
+
+/**
+ * After an edit of property `i` from the inspector showing `info`: if the model now holds `edited`, `info`
+ * takes it over. Commits run after the blur, so the value of a property can be waiting while its name is
+ * committed; without this the inspector's own edit of the name would count as "changed meanwhile".
+ */
+function followProperty(info: Inspection, i: number, edited: Property) {
+  try {
+    const now = (model?.inspect(info.id) as Inspection | undefined)?.properties[i];
+    if (now && (now.key ?? "") === (edited.key ?? "") && (now.value ?? "") === (edited.value ?? "")) info.properties[i] = now;
+  } catch {
+    // Gone meanwhile: the next edit is refused by the core.
+  }
 }
 
 /** Whether `value` differs from the inspected object's current `field` (read now, not when drawn). */
