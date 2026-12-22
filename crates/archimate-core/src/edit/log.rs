@@ -17,11 +17,12 @@ use serde::{Deserialize, Serialize};
 use super::*;
 
 /// What a logged transaction did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum TxKind {
     /// A command.
+    #[default]
     Do,
     /// Undo of transaction `of`.
     Undo,
@@ -250,8 +251,7 @@ impl Editor {
             match tx.kind {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or(EditError::Empty)?;
-                    self.ids = IdGen::from_state(tx.ids);
-                    self.execute(*command)?;
+                    self.execute_with_ids(*command, tx.ids)?;
                 }
                 TxKind::Undo => {
                     self.undo().ok_or(EditError::Empty)?;
@@ -303,8 +303,7 @@ impl Editor {
             match tx.kind {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or_else(|| fail(EditError::Empty))?;
-                    ed.ids = IdGen::from_state(tx.ids);
-                    ed.execute(*command).map_err(fail)?;
+                    ed.execute_with_ids(*command, tx.ids).map_err(fail)?;
                 }
                 TxKind::Undo if ed.undo.last().map(|t| t.seq) == tx.of => {
                     ed.undo();

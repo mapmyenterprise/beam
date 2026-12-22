@@ -10,14 +10,23 @@
 //!   applied, so every client ends with exactly the server's model.
 //! - A resent transaction (same `tx`, after a reconnect) gets the same answer again (§6).
 //!
+//! - Undo and redo are per user (§3.6): the server reverts the sender's own transaction against
+//!   the current model ([`Authority::undo`]).
+//! - The client's side is [`SyncClient`]: a confirmed model, pending transactions on top, rebase.
+//!
 //! JSON like commands and ops: `{ "type": "submit", "tx": "…", … }`, fields in camelCase.
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::edit::{Command, EditError, Editor, LoggedTransaction, Op};
+use crate::edit::{Command, EditError, Editor, LoggedTransaction, Op, TxKind};
 use crate::model::Model;
+
+mod base64;
+mod client;
+pub use base64::{decode as base64_decode, encode as base64_encode};
+pub use client::{Notice, NoticeKind, SyncClient, SyncReport, SyncState, SyncStatus};
 
 /// Version of the wire format, sent in `join`; the server refuses a client with another one.
 pub const PROTOCOL: u32 = 1;
@@ -93,6 +102,12 @@ pub enum ClientMsg {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         base: u64,
         command: Box<Command>,
+        /// The id generator state the sender ran the command with (below 2^53), so the server
+        /// creates the same ids and the ids the sender already shows stay. Without it the server
+        /// uses its own ids. Added in 0.3.0 (optional, so the format stays compatible).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+        ids: Option<u64>,
     },
     /// Undo one of the sender's own transactions, named by its version (concept §3.6).
     Undo {
@@ -133,11 +148,42 @@ pub struct Applied {
     pub label: String,
     /// The ops as applied, in order.
     pub ops: Vec<Op>,
+    /// A command (`do`, left out), or an undo or redo of version `of` (concept §3.6). Added in
+    /// 0.3.0 (optional, so the format stays compatible).
+    #[serde(default, skip_serializing_if = "is_do")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub kind: TxKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    pub of: Option<u64>,
+}
+
+fn is_do(kind: &TxKind) -> bool {
+    *kind == TxKind::Do
 }
 
 impl From<&LoggedTransaction> for Applied {
     fn from(t: &LoggedTransaction) -> Self {
-        Applied { version: t.seq, tx: t.id.clone(), author: t.author.clone(), time: t.time, label: t.label.clone(), ops: t.ops.clone() }
+        Applied { version: t.seq, tx: t.id.clone(), author: t.author.clone(), time: t.time, label: t.label.clone(), ops: t.ops.clone(), kind: t.kind, of: t.of }
+    }
+}
+
+impl Applied {
+    /// As a log entry (its inverses are computed when it is applied).
+    pub(crate) fn logged(&self) -> LoggedTransaction {
+        LoggedTransaction {
+            seq: self.version,
+            id: self.tx.clone(),
+            time: self.time,
+            author: self.author.clone(),
+            label: self.label.clone(),
+            kind: self.kind,
+            command: None,
+            of: self.of,
+            ids: 0,
+            ops: self.ops.clone(),
+            inverse: Default::default(),
+        }
     }
 }
 
@@ -214,7 +260,8 @@ impl Authority {
     /// Take over `model` at `version` (its stored version; `0` for a new one). `seed` starts the
     /// id generator; ids of commands come from the client's own generator state anyway.
     pub fn new(model: Model, version: u64, seed: u64) -> Self {
-        let editor = Editor::restore(model, version, &[], None, seed).expect("an empty log restores");
+        let mut editor = Editor::restore(model, version, &[], None, seed).expect("an empty log restores");
+        editor.without_undo_stacks();
         Authority { editor, committed: HashMap::new() }
     }
 
@@ -236,15 +283,87 @@ impl Authority {
         self.editor.set_clock(clock);
     }
 
-    /// Commit `command` for `author` as transaction `tx`. A `tx` committed before returns the
-    /// same result again without running anything.
+    /// Commit `command` for `author` as transaction `tx`, with the server's own ids. A `tx`
+    /// committed before returns the same result again without running anything.
     pub fn submit(&mut self, author: &str, tx: &str, command: Command) -> Result<Applied, EditError> {
+        self.submit_with_ids(author, tx, command, None)
+    }
+
+    /// As [`Authority::submit`], with the id generator state the client ran the command with
+    /// (`ClientMsg::Submit`'s `ids`): the server's ops then equal the client's, ids included.
+    pub fn submit_with_ids(&mut self, author: &str, tx: &str, command: Command, ids: Option<u64>) -> Result<Applied, EditError> {
         if let Some(applied) = self.resent(tx) {
             return Ok(applied);
         }
         self.editor.set_author(author);
-        self.editor.execute(command)?;
+        match ids {
+            Some(ids) => self.editor.execute_with_ids(command, ids)?,
+            None => self.editor.execute(command)?,
+        };
         Ok(self.committed_as(tx))
+    }
+
+    /// Undo `author`'s own transaction at version `of` against the current model (concept §3.6,
+    /// [`Editor::revert`]): field changes are set back even if someone changed them since; what it
+    /// created is deleted with the cascade; refused with the missing id (`NotFound`) when something
+    /// it needs was deleted meanwhile, and `NotUndoable` when it is not the author's own command or
+    /// redo, or the log no longer has it.
+    pub fn undo(&mut self, author: &str, tx: &str, of: u64) -> Result<Applied, EditError> {
+        self.revert(author, tx, of, TxKind::Undo)
+    }
+
+    /// Redo: undo `author`'s own undo at version `of`.
+    pub fn redo(&mut self, author: &str, tx: &str, of: u64) -> Result<Applied, EditError> {
+        self.revert(author, tx, of, TxKind::Redo)
+    }
+
+    fn revert(&mut self, author: &str, tx: &str, of: u64, kind: TxKind) -> Result<Applied, EditError> {
+        if let Some(applied) = self.resent(tx) {
+            return Ok(applied);
+        }
+        let t = self.editor.logged(of).ok_or(EditError::NotUndoable { seq: of })?;
+        let fits = match kind {
+            TxKind::Undo => matches!(t.kind, TxKind::Do | TxKind::Redo | TxKind::Replace),
+            _ => t.kind == TxKind::Undo,
+        };
+        if t.author != author || !fits {
+            return Err(EditError::NotUndoable { seq: of });
+        }
+        self.editor.set_author(author);
+        self.editor.revert(of, kind)?;
+        Ok(self.committed_as(tx))
+    }
+
+    /// Answer a client's `submit`, `undo` or `redo`; `None` for the other messages, which are not
+    /// transactions. See [`Answer`] for what to send to whom.
+    pub fn handle(&mut self, author: &str, msg: &ClientMsg) -> Option<Answer> {
+        let tx = match msg {
+            ClientMsg::Submit { tx, .. } | ClientMsg::Undo { tx, .. } | ClientMsg::Redo { tx, .. } => tx.clone(),
+            ClientMsg::Join { .. } | ClientMsg::Presence { .. } => return None,
+        };
+        let resent = self.committed.contains_key(&tx);
+        let result = match msg {
+            ClientMsg::Submit { command, ids, .. } => self.submit_with_ids(author, &tx, (**command).clone(), *ids),
+            ClientMsg::Undo { of, .. } => self.undo(author, &tx, *of),
+            ClientMsg::Redo { of, .. } => self.redo(author, &tx, *of),
+            ClientMsg::Join { .. } | ClientMsg::Presence { .. } => unreachable!("not a transaction"),
+        };
+        Some(Answer { tx, result, resent })
+    }
+
+    /// What a client that joins with `version` (its last version; `None` the first time) gets
+    /// after `joined`: the transactions since, or the whole model when the log does not reach back
+    /// that far.
+    pub fn join(&self, version: Option<u64>) -> ServerMsg {
+        match version.and_then(|v| self.since(v)) {
+            Some(transactions) => ServerMsg::Catchup { transactions },
+            None => self.snapshot(),
+        }
+    }
+
+    /// The whole model at the current version (`snapshot`).
+    pub fn snapshot(&self) -> ServerMsg {
+        ServerMsg::Snapshot { version: self.version(), file: base64_encode(&crate::archive::save_with_all_images(self.model())) }
     }
 
     /// The transactions after `version`, if the log still reaches back that far.
@@ -272,5 +391,35 @@ impl Authority {
         let last = self.editor.log().last().expect("a transaction was committed");
         self.committed.insert(tx.to_string(), last.seq);
         Applied::from(last)
+    }
+}
+
+/// The server's answer to one transaction message (see [`Authority::handle`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    /// The client's transaction id.
+    pub tx: String,
+    /// Committed (and how), or refused.
+    pub result: Result<Applied, EditError>,
+    /// A transaction committed before and sent again (after a reconnect): answered again, nothing
+    /// new happened.
+    pub resent: bool,
+}
+
+impl Answer {
+    /// For the sender: `ack` or `reject`.
+    pub fn reply(&self) -> ServerMsg {
+        match &self.result {
+            Ok(applied) => ServerMsg::Ack { applied: applied.clone() },
+            Err(error) => ServerMsg::Reject { tx: self.tx.clone(), error: error.clone() },
+        }
+    }
+
+    /// For everyone else on the model: `applied`, if something new was committed.
+    pub fn broadcast(&self) -> Option<ServerMsg> {
+        match &self.result {
+            Ok(applied) if !self.resent => Some(ServerMsg::Applied { applied: applied.clone() }),
+            _ => None,
+        }
     }
 }

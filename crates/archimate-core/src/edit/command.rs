@@ -358,6 +358,22 @@ fn json_round_trip(command: &Command) {
 impl Editor {
     /// Check `command` against the current model and commit it as one transaction.
     pub fn execute(&mut self, command: Command) -> Result<Outcome, EditError> {
+        // Collaboration: every command starts its own id stream (`edit/collab.rs`).
+        if let Some(fresh) = &mut self.fresh_ids {
+            self.ids = IdGen::from_state(fresh.fresh_state());
+        }
+        self.run_command(command)
+    }
+
+    /// As [`Editor::execute`], with the id generator at `ids` (a state logged with an earlier run):
+    /// the same command on the same model creates the same ids. For replaying a log, re-running a
+    /// collaborator's pending command, and a server running a client's command.
+    pub fn execute_with_ids(&mut self, command: Command, ids: u64) -> Result<Outcome, EditError> {
+        self.ids = IdGen::from_state(ids);
+        self.run_command(command)
+    }
+
+    fn run_command(&mut self, command: Command) -> Result<Outcome, EditError> {
         #[cfg(debug_assertions)]
         json_round_trip(&command);
         // For the log: the command and the id generator state it starts from.
