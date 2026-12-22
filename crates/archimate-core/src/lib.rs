@@ -25,6 +25,7 @@ pub mod snap;
 pub mod sync;
 pub mod tables;
 pub mod template;
+pub mod tree;
 pub mod validator;
 pub mod view;
 pub mod viewpoints;

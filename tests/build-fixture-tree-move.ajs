@@ -1,0 +1,50 @@
+/*
+ * Oracle for moving several objects in the model tree (story 102): drag and drop or Cut then
+ * Paste onto a folder (Archi's TreeModelViewerDragDropHandler.moveTreeObjects, PasteAction: one
+ * MoveObjectCommand / MoveFolderCommand per object, each appended to the new folder's list).
+ * jArchi's folder.add(object) does the same move (ModelFactory.addObject / addFolder: remove from
+ * the old folder, append to the new one), so a sequence of adds is the oracle for one tree move.
+ *
+ * Set-up on basic.archimate (saved as tree-move-before.archimate): user folders Business/Actors,
+ * Business/Moved (with Moved/Sub and the element "Extra"), Relations/Rels, Views/Old Views.
+ * Moves (saved as tree-move.archimate):
+ *   - Customer, Buyer and the folder Moved into Actors
+ *   - the assignment "performs" and the unnamed access relationship into Rels
+ *   - Second View into Old Views
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-tree-move.ajs
+ * Input:  tests/fixtures/basic.archimate (read-only)
+ * Output: tests/fixtures/expected/tree-move-before.archimate, tree-move.archimate
+ */
+console.log("=== build-fixture-tree-move ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var m = $.model.load(dir + "/fixtures/basic.archimate");
+
+function topFolder(name) {
+  return $(m).find("folder").filter(function (f) { return f.name === name; }).first();
+}
+function named(sel, name) {
+  return $(m).find(sel).filter(function (o) { return o.name === name; }).first();
+}
+
+var actors = topFolder("Business").createFolder("Actors");
+var moved = topFolder("Business").createFolder("Moved");
+moved.createFolder("Sub");
+m.createElement("business-object", "Extra", moved);
+var rels = topFolder("Relations").createFolder("Rels");
+var oldViews = topFolder("Views").createFolder("Old Views");
+
+m.save(dir + "/fixtures/expected/tree-move-before.archimate");
+
+actors.add(named("business-actor", "Customer"));
+actors.add(named("business-role", "Buyer"));
+actors.add(moved);
+rels.add(named("assignment-relationship", "performs"));
+rels.add($(m).find("access-relationship").first());
+oldViews.add(named("view", "Second View"));
+
+console.log("OUT|actors=" + $(actors).children().size() + " rels=" + $(rels).children().size() + " oldViews=" + $(oldViews).children().size());
+m.save(dir + "/fixtures/expected/tree-move.archimate");
+console.log("=== done ===");

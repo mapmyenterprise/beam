@@ -1,0 +1,8 @@
+en|Business|_folder|10 folder|9 folder|Äpfel|apple|Apple|Coded|zoo|_under|(paren)|#hash|01|1|10 items|2 items|ab|aB|Ab|a b|Äb|a-b|alpha|alpha|Alpha|Älpha|beta|Business Actor|Business Actor|Business Role|eclair|Éclair|Emil|émile|Ölbaum|Oz|ss|ß|Strasse|Straße|  two spaces|x|X1|z10|z9|zeta|Zeta|Ω
+en|Coded|a3|a3|B1|b2|Whiskey
+en|Relations|Assignment relation|Association relation|Association relation|Serving relation|uses|Uses
+en|Views|Drafts|annex|Main|View
+de|Business|_folder|10 folder|9 folder|Äpfel|apple|Apple|Coded|zoo|_under|(paren)|#hash|01|1|10 items|2 items|ab|aB|Ab|a b|Äb|a-b|alpha|alpha|Alpha|Älpha|beta|Business Actor|Business Actor|Business Role|eclair|Éclair|Emil|émile|Ölbaum|Oz|ss|ß|Strasse|Straße|  two spaces|x|X1|z10|z9|zeta|Zeta|Ω
+de|Coded|a3|a3|B1|b2|Whiskey
+de|Relations|Assignment relation|Association relation|Association relation|Serving relation|uses|Uses
+de|Views|Drafts|annex|Main|View

@@ -11,6 +11,9 @@ import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
+import { changeTypeEntry, type ChangeTypeHost } from "./change-type";
+import { afterPress } from "./inline-edit";
+import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
 import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
@@ -29,40 +32,11 @@ import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
-
-interface TreeNode {
-  id: string;
-  name: string;
-  /** Concepts and views: the text Archi shows when a folder above has a label expression. */
-  label?: string;
-  kind: string;
-  /** Folders: type of the top-level folder they are in. */
-  folder_type: string | null;
-  /** Folders: a top-level folder (fixed name, can't be moved or deleted). */
-  top: boolean;
-  children: TreeNode[];
-}
-
-const TREE_MIME = "application/x-beam-tree-item";
-
-/** Drop a dragged tree row (concept, view or user folder) onto a folder: move it there. */
-function folderDropTarget(el: HTMLElement, folderId: string) {
-  el.addEventListener("dragover", (e) => {
-    if (e.dataTransfer?.types.includes(TREE_MIME)) {
-      e.preventDefault();
-      el.classList.add("drop-into");
-    }
-  });
-  el.addEventListener("dragleave", () => el.classList.remove("drop-into"));
-  el.addEventListener("drop", (e) => {
-    el.classList.remove("drop-into");
-    const id = e.dataTransfer?.getData(TREE_MIME);
-    if (!id || id === folderId) return;
-    e.preventDefault();
-    const err = dispatch({ type: "moveToFolder", id, folder: folderId });
-    if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = t("Can only move within the same top-level folder");
-  });
-}
+import { rowInfo, TreeSelection } from "./tree-select";
+import { confirmTreeDelete } from "./tree-delete";
+import { Collation, sortTree } from "./tree-model";
+import type { TreeNode } from "./generated/TreeNode";
+import { cutPasteEntries, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
 
 interface Summary {
   id: string;
@@ -289,26 +263,34 @@ function buildProblems() {
   treeEl.appendChild(d);
 }
 
-/** One row in the model tree or the search results: icon + name, click inspects, views open. */
-function itemRow(id: string, name: string, kind: string): HTMLDivElement {
+/**
+ * One row in the model tree or the search results: icon + label, click inspects, views open.
+ * `name` is the stored name, `text` what the row shows (Archi's tree label, story 103).
+ */
+function itemRow(id: string, name: string, kind: string, text = name || `(${label(kind)})`, unused = false): HTMLDivElement {
   const div = document.createElement("div");
   div.className = kind === "view" ? "item view" : invalid.has(id) ? "item invalid" : "item";
+  // A concept no view shows is italic (Archi's HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE).
+  if (unused) div.classList.add("unused");
   div.dataset.id = id;
   div.dataset.kind = kind;
+  div.dataset.name = name;
   div.title = label(kind);
   if (isElementKind(kind)) div.appendChild(elementIcon(kind));
-  const text = document.createElement("span");
-  text.className = "name";
-  text.textContent = name || `(${label(kind)})`;
-  div.appendChild(text);
-  div.addEventListener("click", () => {
+  const span = document.createElement("span");
+  span.className = "name";
+  span.textContent = text;
+  div.appendChild(span);
+  div.addEventListener("click", (ev) => {
+    if (treeRowClick(ev, id)) return;
     if (kind === "view") openView(id);
     else selectOnView(id);
     inspect(id);
   });
   div.draggable = true;
   div.addEventListener("dragstart", (e) => {
-    e.dataTransfer?.setData(TREE_MIME, id);
+    // The whole selection moves onto a folder (story 102); onto a view, the dragged element.
+    dragStart(e, id);
     if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
     if (kind === "view") e.dataTransfer?.setData(VIEW_MIME, id);
   });
@@ -323,14 +305,15 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
       d.dataset.id = n.id;
       d.open = open ? open.has(n.id) : nodes.length < 12;
       const s = document.createElement("summary");
-      s.textContent = `${n.name} (${n.children.length})`;
+      s.textContent = `${n.label} (${n.children.length})`;
+      s.dataset.name = n.name;
       s.dataset.id = n.id;
       s.dataset.kind = "folder";
       s.dataset.folderType = n.folder_type ?? "";
       if (n.top) s.dataset.top = "1";
       else {
         s.draggable = true;
-        s.addEventListener("dragstart", (e) => e.dataTransfer?.setData(TREE_MIME, n.id));
+        s.addEventListener("dragstart", (e) => dragStart(e, n.id));
       }
       s.addEventListener("click", (ev) => {
         // Alt+click opens or closes the whole branch (as in many tree views; Archi: Expand / Collapse).
@@ -338,6 +321,7 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
           ev.preventDefault();
           setBranchOpen(d, !d.open);
         }
+        if (treeRowClick(ev, n.id)) return;
         inspect(n.id);
       });
       folderDropTarget(s, n.id);
@@ -349,14 +333,71 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
         firstView.id ??= n.id;
         viewNames.set(n.id, n.name);
       }
-      parent.appendChild(itemRow(n.id, n.label ?? n.name, n.kind));
+      parent.appendChild(itemRow(n.id, n.name, n.kind, n.label + (n.ends ?? ""), n.unused));
     }
   }
 }
 
+/** How the model tree compares labels (Archi: java.text.Collator), in the UI language. */
+const collation = new Collation(lang);
+
+// Names are edited in place, on the canvas and in the tree (story 94).
+initNameEdit({
+  canvas,
+  zoom: () => zoom,
+  node: nodeById,
+  connection: (id) => view?.connections.find((c) => c.id === id),
+  text: (id) => {
+    const info = model?.inspect(id) as Inspection | undefined;
+    return info?.text ?? info?.name ?? "";
+  },
+  setName: (id, name) => dispatch({ type: "rename", id, name }),
+  setNoteText: (id, text) => dispatch({ type: "setNoteText", id, text }),
+  treeRow: (id) => treeSel.row(id),
+  focusTree: () => treeEl.focus(),
+});
+
+/** The model tree's selection (several rows: story 102); the inspected object is always in it. */
+const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl));
+
+initTreeActions({
+  sel: treeSel,
+  tree: treeEl,
+  dispatch: dispatchOk,
+  show: (id) => {
+    const kind = treeSel.row(id)?.dataset.kind;
+    if (kind && kind !== "view" && kind !== "folder") selectOnView(id);
+    inspect(id);
+  },
+  openViews: (ids) => ids.forEach(openView),
+  showProperties: () => showTab("inspector"),
+  rename: editInTree,
+  delete: () => void deleteFromTree(),
+  hint: (text) => (hint.textContent = text),
+});
+
+/** Does the model tree (or the search result list) have the keyboard focus? */
+const treeFocused = () => !!document.activeElement?.closest("#tree, #results");
+
+/**
+ * A click on a tree row selects it. With Ctrl or Shift it only changes the selection (several
+ * rows, Archi's SWT.MULTI tree) and returns true; a plain click goes on to open or show it.
+ */
+function treeRowClick(ev: MouseEvent, id: string): boolean {
+  treeSel.click(id, ev);
+  if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return false;
+  ev.preventDefault();
+  // A Ctrl+click that took the row out shows the last row still selected.
+  inspect(treeSel.has(id) ? id : (treeSel.get().at(-1) ?? id));
+  return true;
+}
+
 function markInspectedInTree() {
-  document.querySelectorAll("#sidebar .selected").forEach((e) => e.classList.remove("selected"));
-  if (inspected) document.querySelectorAll(`#sidebar [data-id="${inspected}"]`).forEach((e) => e.classList.add("selected"));
+  treeSel.prune();
+  // A selection made elsewhere (the canvas, a link) becomes the tree's selection, as Archi's
+  // TreeSelectionSynchroniser does.
+  if (inspected && !treeSel.has(inspected)) treeSel.set([inspected]);
+  else treeSel.mark();
 }
 
 /** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
@@ -392,12 +433,16 @@ function refresh() {
   root.dataset.id = s.id;
   root.textContent = s.name || "(unnamed model)";
   root.title = t("Model");
-  root.addEventListener("click", () => inspect(s.id));
+  root.addEventListener("click", (ev) => {
+    if (!treeRowClick(ev, s.id)) inspect(s.id);
+  });
   treeEl.appendChild(root);
   buildProblems();
   const firstView: { id?: string } = {};
   viewNames = new Map();
-  buildTree(model.tree() as TreeNode[], treeEl, open, firstView);
+  // Archi's order: folders first, then by label (story 103, web/src/tree-model.ts).
+  buildTree(sortTree(model.tree() as TreeNode[], collation), treeEl, open, firstView);
+  markCut();
   fitIcons(treeEl);
   treeEl.parentElement!.scrollTop = scroll;
   firstViewId = firstView.id ?? null;
@@ -998,16 +1043,26 @@ function describeError(e: unknown): string {
  * step; the UI refreshes. On error the hint line explains it and the result is `undefined`.
  */
 function dispatch(command: Command): Outcome | undefined {
-  if (!model) return undefined;
+  const result = runCommand(command);
+  return result?.ok ? result.value : undefined;
+}
+
+/** As `dispatch`, for commands that produce nothing: whether the core took the command. */
+function dispatchOk(command: Command): boolean {
+  return runCommand(command)?.ok ?? false;
+}
+
+function runCommand(command: Command): ReturnType<ModelSession["dispatch"]> | null {
+  if (!model) return null;
   const result = session.dispatch(command);
   if (result.ok) {
     hint.textContent = "";
-    return result.value;
+    return result;
   }
   // A refused stale edit: show the current values again.
   if (result.error.error === "changed") refresh();
   hint.textContent = describeRefusal(result.error);
-  return undefined;
+  return result;
 }
 
 /** `redraw: false` keeps the canvas as it is (a menu opening from a canvas click needs its target in the page). */
@@ -1235,10 +1290,22 @@ interface CanvasSettings {
   guides: boolean;
   /** Beyond Archi: snap moved figures to equal gaps with their neighbours. */
   spacing: boolean;
+  /** New figures open with their name in editing (Archi's EDIT_NAME_ON_NEW_OBJECT). */
+  editNewName: boolean;
+  /** Note the old type of relationships that become Associations (Archi's ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE). */
+  changeTypeNote: boolean;
 }
 const CANVAS_KEY = "beam.canvas";
 /** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
-const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true };
+const CANVAS_DEFAULTS: CanvasSettings = {
+  gridSize: 12,
+  gridVisible: false,
+  snapToGrid: true,
+  guides: true,
+  spacing: true,
+  editNewName: true,
+  changeTypeNote: false,
+};
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
   canvasSettings = { ...CANVAS_DEFAULTS, ...(JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") as Partial<CanvasSettings>) };
@@ -1546,21 +1613,22 @@ function createAt(kind: string, p: { x: number; y: number }) {
   if (kind === "Note" || kind === "Group") {
     const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
     const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
-    if (id) {
-      select([id]);
-      stickyHint();
-    }
+    if (id) selectNew(id);
     return;
   }
   // Archi's palette factory names it after its type: "Course of Action", "Junction".
   const name = ArchiModel.defaultName(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
     const created = dispatch({ type: "createElement", parent: parent?.id ?? viewId!, kind, name, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) {
-      select([created.diagram]);
-      stickyHint();
-    }
+    if (created) selectNew(created.diagram);
   });
+}
+
+/** A new figure is selected, and its name opens in editing (Archi's `editNameOfNewObject`). */
+function selectNew(id: string) {
+  select([id]);
+  stickyHint();
+  if (canvasSettings.editNewName) editOnCanvas(id);
 }
 
 function descendantsOf(ids: Set<string>): Set<string> {
@@ -1594,6 +1662,22 @@ function topSelected(): string[] {
 // Double clicks are detected by hand: selecting on the first click redraws the SVG, so the second
 // click hits a new DOM node and the browser never fires `dblclick`.
 let lastClick = { id: "", time: 0 };
+function doubleClick(ev: PointerEvent, id: string): boolean {
+  const now = performance.now();
+  const second = !ev.shiftKey && lastClick.id === id && now - lastClick.time < 400;
+  lastClick = second ? { id: "", time: 0 } : { id, time: now };
+  return second;
+}
+
+/** A double-click (GEF's REQ_OPEN): on the text it edits the name, elsewhere and on notes it goes to the properties. */
+function openObject(id: string, p: { x: number; y: number }) {
+  if (nodeById(id)?.kind !== "Note" && canEditOnCanvas(id) && onText(id, p)) editOnCanvas(id);
+  else {
+    showTab("inspector");
+    afterPress(focusInspector);
+  }
+}
+
 /** A press on an already selected figure: what the release does if there was no drag. */
 let clickSelect: { id: string; mode: "only" | "append" | "toggle" } | null = null;
 
@@ -1711,10 +1795,7 @@ function newElementMenu(ev: MouseEvent, sourceId: string, parent: RenderNode | u
         source: sourceId,
         relationship,
       }) as Created[] | undefined;
-      if (created) {
-        select([created[0].diagram]);
-        stickyHint();
-      }
+      if (created) selectNew(created[0].diagram);
     },
   );
   if (!entries.length && !extra.length) {
@@ -1895,7 +1976,7 @@ function registerSettings() {
     id: "canvas",
     label: t("Canvas"),
     render: (root) => {
-      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing") => {
+      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "editNewName" | "changeTypeNote") => {
         const l = document.createElement("label");
         l.className = "opt";
         const i = Object.assign(document.createElement("input"), { type: "checkbox", name: key, checked: canvasSettings[key] });
@@ -1916,6 +1997,8 @@ function registerSettings() {
         box(t("Snap to Alignment Guides"), "guides"),
         box(t("Snap to Equal Spacing"), "spacing"),
         row,
+        box(t("Edit the name of a new object"), "editNewName"),
+        box(t("Note the old type of relationships changed to Association"), "changeTypeNote"),
       );
     },
   });
@@ -1952,7 +2035,7 @@ canvas.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
   const target = ev.target as Element;
   const nodeId = target.closest("g.node")?.getAttribute("data-id") ?? null;
-  const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
+  const connId = target.closest(".conn-hit, .conn-label")?.getAttribute("data-id") ?? null;
   const hitId = nodeId ?? connId;
   if (tool.mode !== "select") setTool({ mode: "select" });
 
@@ -1988,7 +2071,8 @@ canvas.addEventListener("contextmenu", (ev) => {
   const concept = n?.element_id ?? conn?.relationship_id ?? null;
   const many = selection.size > 1;
   showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
-    { label: t("Rename…"), action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
+    { label: t("Rename"), action: () => renameOnCanvas(hitId), disabled: many || !canRename(hitId), hint: "F2" },
+    changeTypeEntry(typeHost, selectedConcepts()),
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
@@ -2029,13 +2113,18 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const id = row.dataset.id;
   const kind = row.dataset.kind ?? (row.classList.contains("model") ? "model" : "folder");
   const isConcept = kind !== "view" && kind !== "folder" && kind !== "model";
+  // A right click on a selected row keeps the selection; on another row it selects that row.
   inspect(id);
-  const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  const name = row.dataset.name ?? row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  // Several rows selected (story 102): the edit commands take them all; the rest is for one row.
+  const many = treeSel.size > 1;
+  const title = many ? t("{n} selected", { n: treeSel.size }) : null;
   if (kind === "folder") {
     const folderName = name.replace(/ \(\d+\)$/, "");
     const branch = branchEntries(row.closest("details"));
-    showMenu(ev.clientX, ev.clientY, null, [
-      ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName),
+    showMenu(ev.clientX, ev.clientY, title, [
+      ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top),
+      ...treeEditEntries(),
       "-",
       ...branch,
       "-",
@@ -2045,29 +2134,28 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     ]);
     return;
   }
-  showMenu(ev.clientX, ev.clientY, null, [
+  showMenu(ev.clientX, ev.clientY, title, [
     ...(kind === "model" ? ([...branchEntries(null), "-"] as MenuEntry[]) : []),
-    ...(kind === "view"
-      ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const]
-      : []),
+    ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, "-" as const] : []),
     ...(isConcept && view
       ? [
           {
             label: t("Select in View"),
             action: () => selectOnView(id),
-            disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id),
+            disabled: many || (!view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id)),
           },
         ]
       : []),
-    { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
+    { label: t("Rename"), action: () => editInTree(id), disabled: many, hint: "F2" },
+    ...(isConcept ? [changeTypeEntry(typeHost, treeSel.get())] : []),
     { label: t("Properties"), action: focusInspector },
     ...(isConcept
       ? [
-          { label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) },
-          { label: t("Show in Visualiser"), action: () => showInVisualiser(id) },
+          { label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")), disabled: many },
+          { label: t("Show in Visualiser"), action: () => showInVisualiser(id), disabled: many },
         ]
       : []),
-    ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    ...(kind === "model" ? [] : (["-", ...treeEditEntries()] as MenuEntry[])),
     "-",
     ...exportEntries(id, kind, name),
     "-",
@@ -2076,12 +2164,12 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
 });
 
 /** "New ▸" and folder commands for a folder in the model tree (Archi's tree "New" menu). */
-function folderEntries(id: string, folderType: string, top: boolean, name: string): MenuEntry[] {
+function folderEntries(id: string, folderType: string, top: boolean): MenuEntry[] {
   const types = (ArchiModel.elementTypes() as { kind: string; folder: string }[]).filter((t) => t.folder === folderType);
   const created = (newId: string | undefined) => {
     if (!newId) return;
     revealInTree(newId);
-    focusInspector();
+    editInTree(newId);
   };
   const newEntries: MenuEntry[] = [
     { label: t("Folder"), action: () => created(dispatch({ type: "createFolder", parent: id, name: "New Folder" }) as string | undefined) },
@@ -2107,27 +2195,50 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
   ];
   return [
     { label: t("New"), submenu: newEntries },
-    { label: t("Rename…"), action: () => renameConcept(id, name), disabled: top },
-    { label: t("Delete Folder"), action: () => deleteFolder(id, name), disabled: top },
+    { label: t("Rename"), action: () => editInTree(id), disabled: top || treeSel.size > 1, hint: "F2" },
   ];
 }
 
-function deleteView(id: string) {
-  if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
-  dispatch({ type: "deleteView", id });
+/** The model tree's edit commands for its selection, as Archi's: Cut, Paste (102), Delete (93). */
+function treeEditEntries(): MenuEntry[] {
+  return [...cutPasteEntries(), { label: t("Delete"), action: () => void deleteFromTree(), disabled: treeTargets().length === 0, hint: "Del" }];
 }
 
-function deleteFolder(id: string, name: string) {
-  if (
-    !confirm(
-      t(
-        "Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.",
-        { name },
-      ),
-    )
-  )
-    return;
-  dispatch({ type: "deleteFolder", id });
+/** "Change Type ▸" (story 97); afterwards the new concepts are selected in the tree, as the old ones were. */
+const typeHost: ChangeTypeHost = {
+  inspect: (id) => model!.inspect(id) as Inspection,
+  groups: () => ArchiModel.magicGroups() as MagicGroup[],
+  conversions: (ids, kind) => model!.typeChangeConversions(ids, kind),
+  relationshipTypes: (ids) => model!.relationshipTypeChoices(ids),
+  dispatch,
+  note: () => canvasSettings.changeTypeNote,
+  changed: (ids) => {
+    inspect(ids[0]);
+    treeSel.set(ids);
+  },
+};
+
+/** Selected tree rows a tree command can take: not the model, not a top-level folder (Archi's canDelete). */
+function treeTargets(): string[] {
+  return treeSel.get().filter((id) => {
+    const row = treeSel.row(id);
+    return !row || !rowInfo(row).top;
+  });
+}
+
+/**
+ * The model tree's Delete (story 93): the selected concepts, views and user folders leave the
+ * model in one step, after Archi's question (naming the views they appear in). The row before
+ * the first one is selected afterwards, as in Archi.
+ */
+async function deleteFromTree(ids = treeTargets()) {
+  if (!model || ids.length === 0) return;
+  const views = model.viewsReferencing(ids).map((v) => viewNames.get(v) ?? v);
+  if (!(await confirmTreeDelete(views))) return;
+  const before = treeSel.rowsBefore(ids[0]);
+  if (!dispatchOk({ type: "deleteModelObjects", ids })) return;
+  const next = before.find((id) => treeSel.row(id));
+  if (next) inspect(next);
 }
 
 canvas.addEventListener("pointerdown", (ev) => {
@@ -2144,7 +2255,7 @@ canvas.addEventListener("pointerdown", (ev) => {
   const p = svgPoint(ev);
   const handle = target.closest("[data-handle]")?.getAttribute("data-handle");
   const nodeId = target.closest("g.node")?.getAttribute("data-id") ?? null;
-  const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
+  const connId = target.closest(".conn-hit, .conn-label")?.getAttribute("data-id") ?? null;
 
   if (tool.mode === "create") {
     const kind = tool.kind;
@@ -2182,18 +2293,20 @@ canvas.addEventListener("pointerdown", (ev) => {
   } else if (bend) {
     const insert = bend.hasAttribute("data-bend-new");
     const conn = bend.getAttribute(insert ? "data-bend-new" : "data-bend")!;
+    // The handle in the middle lies over the label: a double-click there means the label.
+    if (doubleClick(ev, conn) && onText(conn, p)) {
+      editOnCanvas(conn);
+      return;
+    }
     drag = { type: "bend", conn, index: Number(bend.getAttribute("data-index")), insert, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (handle) {
     const dir = HANDLE_DIRS[target.closest("[data-dir]")?.getAttribute("data-dir") ?? "se"] ?? SOUTH | EAST;
     drag = { type: "resize", id: handle, dir, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (nodeId) {
-    const now = performance.now();
-    if (!ev.shiftKey && lastClick.id === nodeId && now - lastClick.time < 400) {
-      lastClick = { id: "", time: 0 };
-      rename(nodeId);
+    if (doubleClick(ev, nodeId)) {
+      openObject(nodeId, p);
       return;
     }
-    lastClick = { id: nodeId, time: now };
     // GEF SelectEditPartTracker: a press on an unselected figure selects it at once (Shift or
     // Ctrl adds it); on a selected one the choice waits for the release, so a multi-selection can
     // be dragged. Released without dragging: Ctrl deselects it, Shift makes it the primary
@@ -2212,6 +2325,12 @@ canvas.addEventListener("pointerdown", (ev) => {
     while (primary && !ids.includes(primary.id)) primary = nodeById(primary.parent_id);
     drag = { type: "move", ids, primary: primary?.id ?? ids[0], moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (connId) {
+    if (doubleClick(ev, connId)) {
+      openObject(connId, p);
+      return;
+    }
+    // A click on the label of a selected connection edits its name (story 94).
+    if (selection.has(connId) && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) clickToEdit(connId, p);
     select(ev.shiftKey ? [...selection, connId] : [connId]);
   } else {
     // Empty canvas: marquee (GEF MarqueeSelectionTool; Ctrl toggles, Shift appends).
@@ -2538,9 +2657,11 @@ canvas.addEventListener("pointerup", (ev) => {
     return;
   }
   if (!d || !d.started || (d.dx === 0 && d.dy === 0)) {
+    if (d?.type === "bend" && !d.started) clickToEdit(d.conn, svgPoint(ev));
     if (pending && !d?.started) {
       const rest = [...selection].filter((id) => id !== pending.id);
       select(pending.mode === "toggle" ? rest : pending.mode === "append" ? [...rest, pending.id] : [pending.id]);
+      if (pending.mode === "only") clickToEdit(pending.id, svgPoint(ev));
     } else if (d) draw();
     return;
   }
@@ -2574,22 +2695,16 @@ canvas.addEventListener("pointerup", (ev) => {
   }
 });
 
-function rename(nodeId: string) {
-  const n = nodeById(nodeId);
-  if (!n) return;
-  if (n.kind === "Note") {
-    inspect(n.id);
-    inspectorEl.querySelector<HTMLTextAreaElement>('[data-field="text"]')?.focus();
-    return;
-  }
-  const name = prompt(t("Rename {type}", { type: label(n.element_kind ?? n.kind) }), n.name);
-  if (name !== null && name !== n.name) dispatch({ type: "rename", id: n.element_id ?? n.id, name });
+/** Rename (F2, the menu) the selected figure or connection in place; a junction, which shows no name, in the tree. */
+function renameOnCanvas(id: string) {
+  const n = nodeById(id);
+  if (n?.element_kind === "Junction") {
+    revealInTree(n.element_id!);
+    editInTree(n.element_id!);
+  } else editOnCanvas(id);
 }
 
-function renameConcept(id: string, current: string) {
-  const name = prompt("Rename", current);
-  if (name !== null && name !== current) dispatch({ type: "rename", id, name });
-}
+const canRename = (id: string) => canEditOnCanvas(id) || nodeById(id)?.element_kind === "Junction";
 
 // Drop onto the view: an element from the model tree / search results, or a new one from the palette.
 canvas.addEventListener("dragover", (ev) => {
@@ -2634,6 +2749,10 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  if (treeFocused() && treeKey(ev)) {
+    ev.preventDefault();
+    return;
+  }
   // Model tree: Expand / Collapse the selected folder, or everything when the model is selected
   // (Eclipse's Expand All M1+Numpad*, Collapse All M1+M2+Numpad/, which Archi's tree binds).
   if (mod && (ev.code === "NumpadMultiply" || (ev.shiftKey && ev.code === "NumpadDivide"))) {
@@ -2699,6 +2818,9 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && ev.key.toLowerCase() === "f") {
     ev.preventDefault();
     searchEl.focus();
+  } else if (ev.key === "F2" && !mod && selection.size === 1) {
+    ev.preventDefault();
+    renameOnCanvas([...selection][0]);
   } else if (ev.key === "Delete" || ev.key === "Backspace") {
     ev.preventDefault();
     if (ev.shiftKey) deleteFromModel();

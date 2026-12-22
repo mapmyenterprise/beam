@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use archimate_core::query;
 use archimate_core::snap;
 use archimate_core::view::{render_view, render_view_preview, Preview};
-use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Item};
+use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds};
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     // Plain objects instead of ES Maps, so the TS side can use normal property access.
@@ -64,48 +64,6 @@ struct Summary {
     elements: usize,
     relationships: usize,
     views: usize,
-}
-
-#[derive(Serialize)]
-struct TreeNode {
-    id: String,
-    name: String,
-    /// `folder`, `view`, or the concept type (`BusinessActor`, `ServingRelationship`, …).
-    kind: String,
-    /// Folders: Archi's folder type of the top-level folder this one is in (`business`, `diagrams`, …).
-    folder_type: Option<String>,
-    /// Concepts and views: the text Archi shows when a folder above has a label expression.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    label: Option<String>,
-    /// Folders: a top-level folder (can't be renamed, moved or deleted).
-    top: bool,
-    children: Vec<TreeNode>,
-}
-
-fn folder_tree(f: &archimate_core::Folder) -> TreeNode {
-    folder_node(f, f.kind.as_deref(), true)
-}
-
-fn folder_node(f: &archimate_core::Folder, folder_type: Option<&str>, top: bool) -> TreeNode {
-    let mut children: Vec<TreeNode> = f.folders.iter().map(|s| folder_node(s, folder_type, false)).collect();
-    for item in &f.items {
-        let (id, name, kind) = match item {
-            Item::Element(e) => (&e.common.id, &e.common.name, e.kind.clone()),
-            Item::Relationship(r) => (&r.common.id, &r.common.name, r.kind.clone()),
-            Item::Diagram(d) => (&d.common.id, &d.common.name, "view".to_string()),
-            Item::Other(_) => continue,
-        };
-        children.push(TreeNode { id: id.clone(), name: name.clone().unwrap_or_default(), label: None, kind, folder_type: None, top: false, children: vec![] });
-    }
-    TreeNode {
-        id: f.common.id.clone(),
-        name: f.common.name.clone().unwrap_or_default(),
-        label: None,
-        kind: "folder".into(),
-        folder_type: folder_type.map(str::to_string),
-        top,
-        children,
-    }
 }
 
 #[derive(Serialize)]
@@ -566,23 +524,27 @@ impl ArchiModel {
 
     /// Model tree (folders → items) for the sidebar.
     pub fn tree(&self) -> Result<JsValue, JsError> {
-        let model = self.editor.model();
-        let mut tree: Vec<TreeNode> = model.folders.iter().map(folder_tree).collect();
-        // Folder label expressions (Archi's TreeModelViewer.getAncestorFolderRenderText).
-        if model.all_folders().iter().any(|f| archimate_core::labels::feature(&f.common, "labelExpression").is_some()) {
-            let ix = archimate_core::labels::Index::new(model);
-            fn label(nodes: &mut [TreeNode], ix: &archimate_core::labels::Index) {
-                for n in nodes {
-                    if n.kind == "folder" {
-                        label(&mut n.children, ix);
-                    } else {
-                        n.label = archimate_core::labels::tree_label(archimate_core::labels::shared(), ix, &n.id);
-                    }
-                }
-            }
-            label(&mut tree, &ix);
-        }
-        to_js(&tree)
+        // Labels, relationship ends and unused concepts as Archi's tree shows them (story 103).
+        to_js(&archimate_core::tree::model_tree(&self.editor))
+    }
+
+    /// Ids of the views a model tree Delete of `ids` would change (they show a selected concept or
+    /// refer to a selected view), in model order: Archi warns before such a delete.
+    #[wasm_bindgen(js_name = viewsReferencing)]
+    pub fn views_referencing(&self, ids: Vec<String>) -> Vec<String> {
+        self.editor.views_referencing(&ids)
+    }
+
+    /// Relationships that would become Associations if the elements among `ids` got type `kind`.
+    #[wasm_bindgen(js_name = typeChangeConversions)]
+    pub fn type_change_conversions(&self, ids: Vec<String>, kind: &str) -> Vec<String> {
+        self.editor.type_change_conversions(&ids, kind)
+    }
+
+    /// The relationship types that at least one of the relationships among `ids` can change to.
+    #[wasm_bindgen(js_name = relationshipTypeChoices)]
+    pub fn relationship_type_choices(&self, ids: Vec<String>) -> Vec<String> {
+        self.editor.relationship_type_choices(&ids).into_iter().map(String::from).collect()
     }
 
     /// Absolute geometry of one view, ready to draw.

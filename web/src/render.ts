@@ -124,6 +124,11 @@ function drawText(g: SVGGElement, text: string, area: Box, align: number, positi
     t.textContent = line;
     g.appendChild(t);
   });
+  // data-text: where the text is, "x y width height" in model units (Archi's text control: a click
+  // on it edits the name, story 94).
+  const w = Math.min(Math.max(...lines.map((l) => textWidth(l, font))), box.width);
+  const left = align === ALIGN_LEFT ? x : align === ALIGN_RIGHT ? x - w : x - w / 2;
+  g.setAttribute("data-text", [left, top, w, total].map(fmt).join(" "));
 }
 
 // ── appearance (Archi's Appearance tab, backlog 90e; knowledge/archi-internals/rendering.md §3) ──
@@ -439,6 +444,16 @@ function connectionStyle(c: RenderConnection): ConnStyle {
   }
 }
 
+/** The middle of a connection's line, where its label sits (ConnectionLocator MIDDLE). */
+export function connectionMiddle(pts: Pt[]): Pt {
+  const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+  let half = lengths.reduce((a, b) => a + b, 0) / 2;
+  let i = 0;
+  while (i < lengths.length - 1 && half > lengths[i]) half -= lengths[i++];
+  const f = lengths[i] ? half / lengths[i] : 0;
+  return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+}
+
 function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolean, selected: boolean) {
   const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.ghost ? GHOST_TEXT : (c.line_color ?? "#000000");
   const style = connectionStyle(c);
@@ -466,18 +481,15 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   // Label at the middle of the polyline (ConnectionLocator MIDDLE), as the core composed it.
   const text = c.label;
   if (text) {
-    const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-    let half = lengths.reduce((a, b) => a + b, 0) / 2;
-    let i = 0;
-    while (i < lengths.length - 1 && half > lengths[i]) half -= lengths[i++];
-    const f = lengths[i] ? half / lengths[i] : 0;
-    const mx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
-    const my = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+    const [mx, my] = connectionMiddle(pts);
     // CLIPPED label strategy: the line is cut where the label sits.
     const font = parseFont(c.font);
     const lh = lineHeight(font);
     const w = textWidth(text, font) + 2;
-    g.appendChild(el("rect", { x: fmt(mx - w / 2), y: fmt(my - lh / 2), width: fmt(w), height: lh, fill: "#ffffff", class: "label-bg" }));
+    const box = { x: fmt(mx - w / 2), y: fmt(my - lh / 2), width: fmt(w), height: lh };
+    g.appendChild(el("rect", { ...box, fill: "#ffffff", class: "label-bg" }));
+    // The label is a click area too, as in Archi: it selects the connection, or edits its name (story 94).
+    svg.appendChild(el("rect", { ...box, class: "conn-label", "data-id": c.id, "data-text": `${box.x} ${box.y} ${box.width} ${lh}` }));
     const t = el("text", { x: fmt(mx), y: fmt(my + lh / 4), "text-anchor": "middle", fill: c.ghost ? GHOST_TEXT : (c.font_color ?? "#000000") });
     styleFont(t, font);
     t.textContent = text;

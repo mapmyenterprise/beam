@@ -268,6 +268,29 @@ pub enum Command {
     DeleteFolder {
         id: String,
     },
+    /// Archi's model tree Delete: concepts, views and user folders in one step, each with what it
+    /// takes along (relationships, figures, view references, folder contents).
+    DeleteModelObjects {
+        ids: Vec<String>,
+    },
+    /// Archi's model tree drag and drop, and Cut then Paste: concepts, views and user folders into
+    /// `folder` in one step (objects that can't go there are skipped).
+    MoveItemsToFolder {
+        ids: Vec<String>,
+        folder: String,
+    },
+    /// Archi's "Set Concept Type": the elements (or, for a relationship type, the relationships)
+    /// among `ids` become new concepts of type `kind`, in one step. Relationships that become
+    /// invalid turn into Associations; `convert` lists those the user agreed to, and the command is
+    /// refused if by now others would be affected. `note` adds "(Changed from …)" to their documentation.
+    ChangeType {
+        ids: Vec<String>,
+        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        convert: Option<Vec<String>>,
+        #[serde(default)]
+        note: bool,
+    },
 
     // ── fields of any object ──
     Rename {
@@ -461,6 +484,9 @@ impl Editor {
             C::DeleteFromModel { ids } => self.cmd_delete_from_model(&ids).map(|_| O::Done)?,
             C::DeleteView { id } => self.cmd_delete_view(&id).map(|_| O::Done)?,
             C::DeleteFolder { id } => self.cmd_delete_folder(&id).map(|_| O::Done)?,
+            C::DeleteModelObjects { ids } => self.cmd_delete_model_objects(&ids).map(|_| O::Done)?,
+            C::ChangeType { ids, kind, convert, note } => O::Ids(self.cmd_change_type(&ids, &kind, convert.as_deref(), note)?),
+            C::MoveItemsToFolder { ids, folder } => self.cmd_move_items_to_folder(&ids, &folder).map(|_| O::Done)?,
             C::Rename { id, name } => self.cmd_rename(&id, &name).map(|_| O::Done)?,
             C::SetDocumentation { id, text } => self.cmd_set_documentation(&id, &text).map(|_| O::Done)?,
             C::SetPurpose { text } => self.cmd_set_purpose(&text).map(|_| O::Done)?,
@@ -699,6 +725,21 @@ impl Editor {
     /// Delete a user folder with everything in it.
     pub fn delete_folder(&mut self, id: &str) -> Result<(), EditError> {
         self.execute(Command::DeleteFolder { id: id.into() }).map(Outcome::done)
+    }
+
+    /// Delete concepts, views and user folders as Archi's model tree does, in one step.
+    pub fn delete_model_objects(&mut self, ids: &[String]) -> Result<(), EditError> {
+        self.execute(Command::DeleteModelObjects { ids: owned(ids) }).map(Outcome::done)
+    }
+
+    /// Move concepts, views and user folders into `folder` as Archi's model tree does, in one step.
+    pub fn move_items_to_folder(&mut self, ids: &[String], folder: &str) -> Result<(), EditError> {
+        self.execute(Command::MoveItemsToFolder { ids: owned(ids), folder: folder.into() }).map(Outcome::done)
+    }
+
+    /// Change the type of elements or relationships, see [`Command::ChangeType`]. Returns the ids of the new concepts.
+    pub fn change_type(&mut self, ids: &[String], kind: &str, convert: Option<&[String]>, note: bool) -> Result<Vec<String>, EditError> {
+        self.execute(Command::ChangeType { ids: owned(ids), kind: kind.into(), convert: convert.map(owned), note }).map(Outcome::ids)
     }
 
     /// Delete one diagram object or connection from its view (with attached connections).

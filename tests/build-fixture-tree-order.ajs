@@ -1,0 +1,105 @@
+/*
+ * Oracle for the model tree's order (story 103): Archi's TreeModelViewer sorts every folder's
+ * children with a ViewerComparator over java.text.Collator.getInstance() (TREE_ALPHANUMERIC_SORT
+ * is off by default): folders first, user folders by name, top-level folders in model order, then
+ * concepts and views by their label (the folder label expression's text, else the name, else the
+ * type's default name; a relationship's " (source - target)" is not part of it). Equal labels keep
+ * the model order (a stable sort).
+ *
+ * The tree viewer can't run headless, so this script applies the same comparator with Java's
+ * Collator to the labels of a model with awkward names (case, accents, digits, punctuation,
+ * spaces, unnamed concepts, a folder label expression), once with Locale.ENGLISH and once with
+ * Locale.GERMAN. Beam's UI sorts with Intl.Collator in the UI language (web/src/tree-model.ts);
+ * web/unit/tree-model.test.mjs compares the two.
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-tree-order.ajs
+ * Output: tests/fixtures/tree-order.archimate (the model, written by Archi)
+ *         tests/fixtures/expected/tree-order.txt (UTF-8, LF): "<locale>|<folder>|<label>|<label>|..."
+ */
+console.log("=== build-fixture-tree-order ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var Collator = Java.type("java.text.Collator");
+var Locale = Java.type("java.util.Locale");
+
+var m = $.model.create("Tree Order");
+function topFolder(name) {
+  return $(m).find("folder").filter(function (f) { return f.name === name; }).first();
+}
+var business = topFolder("Business");
+var relations = topFolder("Relations");
+var views = topFolder("Views");
+
+// Business: awkward names (some twice, so the stable order shows), unnamed actors, user folders.
+var names = ["beta", "Alpha", "alpha", "Älpha", "_under", "10 items", "2 items", "Zeta", "zeta", "a-b", "ab",
+  "a b", "Éclair", "eclair", "Ölbaum", "Oz", "x", "X1", "(paren)", "#hash", "émile", "Emil", "alpha", "Straße",
+  "Strasse", "", "Business Actor", "ß", "ss", "Äb", "Ab", "aB", "  two spaces", "1", "01", "Ω", "z9", "z10"];
+var elements = names.map(function (n) { return m.createElement("business-actor", n, business); });
+var role = m.createElement("business-role", "", business);
+["zoo", "Apple", "apple", "Äpfel", "_folder", "10 folder", "9 folder"].forEach(function (n) { business.createFolder(n); });
+
+// A folder whose label expression gives the concepts' text (unless it renders empty).
+var coded = business.createFolder("Coded");
+coded.labelExpression = "${property:Code}";
+[["Zulu", "b2"], ["Yankee", "B1"], ["Xray", "a3"], ["Whiskey", ""], ["Victor", "a3"]].forEach(function (p) {
+  var e = m.createElement("business-actor", p[0], coded);
+  if (p[1]) e.prop("Code", p[1]);
+});
+
+// Relations: unnamed relationships (default names), named ones, case.
+var a = elements[0], b = elements[1], c = elements[2];
+m.createRelationship("association-relationship", "", a, b);
+m.createRelationship("serving-relationship", "", a, b);
+m.createRelationship("association-relationship", "uses", b, c);
+m.createRelationship("association-relationship", "Uses", c, a);
+m.createRelationship("assignment-relationship", "", a, role);
+m.createRelationship("association-relationship", "", c, b);
+
+// Views and a user folder of views.
+m.createArchimateView("Main");
+m.createArchimateView("");
+m.createArchimateView("annex");
+views.createFolder("Drafts");
+
+m.save(dir + "/fixtures/tree-order.archimate");
+
+// ---- Archi's comparator, applied with Java's Collator ----
+var DEFAULT = {
+  "business-actor": "Business Actor", "business-role": "Business Role", "association-relationship": "Association relation",
+  "serving-relationship": "Serving relation", "assignment-relationship": "Assignment relation", "archimate-diagram-model": "View",
+  "folder": "Folder"
+};
+function labelOf(o, parentFolder) {
+  if (o.type !== "folder" && parentFolder.labelExpression) {
+    var code = o.prop("Code");
+    if (code) return String(code);
+  }
+  var n = o.name ? String(o.name) : "";
+  return n ? n.replace(/(\r\n|\r|\n)+/g, " ") : DEFAULT[o.type];
+}
+function sorted(folder, collator) {
+  var kids = [];
+  $(folder).children().each(function (k) { kids.push(k); });
+  var idx = kids.map(function (k, i) { return { k: k, i: i, folder: k.type === "folder", label: labelOf(k, folder) }; });
+  idx.sort(function (x, y) {
+    if (x.folder !== y.folder) return x.folder ? -1 : 1;
+    var c = collator.compare(x.label, y.label);
+    return c !== 0 ? c : x.i - y.i; // stable, as Java's sort
+  });
+  return idx.map(function (x) { return x.label; });
+}
+var lines = [];
+[["en", Locale.ENGLISH], ["de", Locale.GERMAN]].forEach(function (loc) {
+  var collator = Collator.getInstance(loc[1]);
+  [business, coded, relations, views].forEach(function (f) {
+    lines.push(loc[0] + "|" + f.name + "|" + sorted(f, collator).join("|"));
+  });
+});
+lines.forEach(function (l) { console.log("OUT|" + l); });
+
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+var UTF8 = Java.type("java.nio.charset.StandardCharsets").UTF_8;
+Files.writeString(new JFile(dir + "/fixtures/expected/tree-order.txt").toPath(), lines.join("\n") + "\n", UTF8);
+console.log("=== done ===");

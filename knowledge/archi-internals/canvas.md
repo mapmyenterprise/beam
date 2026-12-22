@@ -278,6 +278,36 @@ model open; the path is copied only when the model has that image).
 view's router is 2), command `SetConnectionRouter` (`edit/router.rs`), canvas context menu "Connection Router ▸ Manual /
 Manhattan", no bendpoint handles in Manhattan views (`noBendpoints` in `render.ts`).
 
+## 7e. In-place text editing (story 94)
+
+`ED` = `com.archimatetool.editor/…/diagram`, `GEF` = `org.eclipse.gef`.
+
+- **What starts it** (`GEF/tools/SelectEditPartTracker`): a click without a drag on a part that was already selected sends
+  `REQ_DIRECT_EDIT` through `DelayedDirectEditHelper`, which waits for the double-click time and gives up if a key or
+  mouse press comes first. A double-click sends `REQ_OPEN`. F2 (`DirectEditAction`) sends `REQ_DIRECT_EDIT` without a location.
+- **What the part does** (`performRequest`):
+
+| Part | click on selected | double-click | F2 |
+|---|---|---|---|
+| Element, Group (`ArchimateElementEditPart`, `GroupEditPart`) | edits if on the text (`didClickTextControl`) | edits on the text, else Properties | edits |
+| Connection (`DiagramConnectionEditPart`) | edits if on the label | edits on the label, else Properties | edits |
+| Note (`NoteEditPart`) | edits anywhere | Properties | edits |
+| View reference | edits the view's name on the text | opens the view | edits |
+| Junction (`LeafEditPart`), image | – | Properties | – |
+
+- **The text control** is only as wide as its text (`TextPositionDelegate`, `GridData` not filling).
+- **The editor** (`directedit/MultiLineTextDirectEditManager`): the figure's width at the height of its text, the whole
+  figure for a note, 100 to 600 px at a connection's label; the figure's font (not zoomed) and alignment; all selected.
+  Names are single-line: Enter and Tab commit, typed or pasted line breaks are dropped (not replaced by a space).
+  Notes: Ctrl+Enter. Characters XML can't hold are filtered. Losing the focus commits, Esc cancels.
+- **New objects:** `CreateDiagramObjectCommand#editNameOfNewObject` and the Magic Connector edit the new figure's name when
+  `EDIT_NAME_ON_NEW_OBJECT` is on (default). A drop from the model tree (`AddDiagramArchimateObjectCommand`) does not.
+  New folders, elements and views in the tree always open in editing (`TreeEditElementRequest`).
+- **Beam** (`web/src/inline-edit.ts`, `name-edit.ts`): the same, except that the font grows with the zoom (never below its
+  own size) and that Rename on a junction edits its name in the model tree. View references wait for story 108.
+  `render.ts` puts the text's box on each figure and label as `data-text`. The midpoint handle of a selected connection
+  covers its label: a double-click or a click without a drag on the handle counts for the label.
+
 ## 7. Equal spacing (Beam only)
 
 Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:
