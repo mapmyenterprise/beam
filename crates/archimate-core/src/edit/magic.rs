@@ -60,10 +60,7 @@ impl Editor {
         };
         let rel_id = rel.common.id.clone();
         let connection = arm::new_connection(&mut self.ids, source, &object_id, &rel_id);
-        let created = vec![
-            Created { concept: Some(element_id), diagram: object_id },
-            Created { concept: Some(rel_id), diagram: connection.common.id.clone() },
-        ];
+        let created = vec![Created { concept: Some(element_id), diagram: object_id }, Created { concept: Some(rel_id), diagram: connection.common.id.clone() }];
         self.commit(
             "Create Element",
             vec![

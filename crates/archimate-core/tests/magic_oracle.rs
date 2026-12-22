@@ -133,16 +133,11 @@ fn refuses_what_archi_does_not_offer() {
     assert!(ed.history().undo.is_none());
     // Not a container: a Note.
     let note = ed.model().diagrams().find(|d| d.common.id == v).unwrap().children.iter().find(|o| o.kind == "Note").unwrap().common.id.clone();
-    assert!(matches!(
-        ed.create_element_and_connection(&note, "BusinessRole", 0, 0, &customer, "AssignmentRelationship"),
-        Err(EditError::InvalidParent { .. })
-    ));
+    assert!(matches!(ed.create_element_and_connection(&note, "BusinessRole", 0, 0, &customer, "AssignmentRelationship"), Err(EditError::InvalidParent { .. })));
 }
 
 fn menu_lines(label: &str, menu: &[MagicRelation]) -> Vec<String> {
-    menu.iter()
-        .flat_map(|r| r.groups.iter().map(move |g| format!("new|{label}|{}|{}|{}", r.kind, g.label, g.kinds.join(","))))
-        .collect()
+    menu.iter().flat_map(|r| r.groups.iter().map(move |g| format!("new|{label}|{}|{}|{}", r.kind, g.label, g.kinds.join(",")))).collect()
 }
 
 #[test]
@@ -151,7 +146,8 @@ fn menus_match_archi() {
     let m = ed.model();
     let fig = |name: &str| object_id(m, name);
     let d = m.diagrams().find(|d| d.common.name.as_deref() == Some("Main View")).unwrap();
-    let junction = d.children.iter().find(|o| o.archimate_element.as_deref().is_some_and(|e| m.elements().any(|x| x.common.id == e && x.kind == "Junction"))).unwrap();
+    let junction =
+        d.children.iter().find(|o| o.archimate_element.as_deref().is_some_and(|e| m.elements().any(|x| x.common.id == e && x.kind == "Junction"))).unwrap();
     let performs = d.children.iter().find(|o| o.common.id == fig("Buyer")).unwrap().source_connections[0].common.id.clone();
     let sales = {
         let sv = m.diagrams().find(|d| d.common.name.as_deref() == Some("Second View")).unwrap();

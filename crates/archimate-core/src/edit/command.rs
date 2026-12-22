@@ -711,15 +711,17 @@ impl Editor {
 
     /// Magic Connector to empty space: a new element and a relationship from `source` to it, see
     /// [`Command::CreateElementAndConnection`]. Returns the element and the relationship, each with its figure.
-    pub fn create_element_and_connection(&mut self, parent: &str, kind: &str, x: i32, y: i32, source: &str, relationship: &str) -> Result<Vec<Created>, EditError> {
-        let command = Command::CreateElementAndConnection {
-            parent: parent.into(),
-            kind: kind.into(),
-            x,
-            y,
-            source: source.into(),
-            relationship: relationship.into(),
-        };
+    pub fn create_element_and_connection(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        x: i32,
+        y: i32,
+        source: &str,
+        relationship: &str,
+    ) -> Result<Vec<Created>, EditError> {
+        let command =
+            Command::CreateElementAndConnection { parent: parent.into(), kind: kind.into(), x, y, source: source.into(), relationship: relationship.into() };
         self.execute(command).map(Outcome::created_many)
     }
 }
