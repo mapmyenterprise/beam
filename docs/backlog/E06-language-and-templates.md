@@ -11,6 +11,7 @@ add-on.
   losslessly and copied with paste (171e0cd, `clipboard.rs`).
 - Open: assign a specialization in the inspector; Archi's Specializations Manager (create, rename,
   delete, image); image library. The richer management is 14b.
+- **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): assigning a specialization in the inspector is in scope; the palette group is story 113.
 
 ### 14b · Property Workbench · F · P2 · [?]
 - Model-wide property matrix with column statistics and transformations, specializations with
@@ -54,6 +55,26 @@ add-on.
   mapping (https://enterprise.design/wiki/EDGY:ArchiMate), shipped as a template (35); palette
   section; EDGY colours as the template's scheme; later possibly an EDGY notation mode.
 - **Waiting for the user:** EDGY's licence for icons and texts must allow bundling.
+
+### 113 · Specializations in the palette · F · P2 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** `ArchimateDiagramEditorPalette.createSpecializationsGroup` adds one entry per specialization, with its image (`SHOW_SPECIALIZATIONS_IN_PALETTE`, default on). Story 14 does not cover the palette.
+- **Acceptance:** The group appears when the model has specializations; An entry creates the concept with the profile set. A relationship entry acts as a connection tool; Oracle: same XML as jArchi `createElement` + `specialization`; Depends on 14.
+
+### 115 · Properties Manager: rename or delete a property key in the whole model · F · P2 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** Tools ▸ Properties Manager (`ED/actions/ShowPropertiesManagerHandler`, `ED/propertysections/UserPropertiesManagerDialog`) lists keys with usage counts and renames or deletes them everywhere, in one command. 14b is broader and waits for the user.
+- **Acceptance:** Applies to concepts, views, folders, the model and figures, in one undo step; Oracle: the same file as real Archi after the same rename done by a jArchi script.
+
+### 132 · ArchiMate Relationships table · F · P3 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** Help ▸ ArchiMate Relationships (`ArchiActionBarAdvisor.fActionShowRelationsMatrix` → `RelationshipsMatrixDialog`).
+- **Acceptance:** A filterable element × element grid from `rules.rs`; A unit test checks every cell against `relationships.xml`.
+
+### 133 · Template gallery: built-in templates and "My Templates" · F · P3 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** `templates/wizard/NewModelFromTemplateWizardPage`, `dialog/TemplateManagerDialog`, `SaveModelAsTemplateToCollectionWizardPage`. Beam asks for a file every time.
+- **Acceptance:** A gallery of Archi's bundled template plus templates kept in the browser, with categories; Save As Template can add to it; `tests/template.rs` unchanged.
 
 ## Done
 

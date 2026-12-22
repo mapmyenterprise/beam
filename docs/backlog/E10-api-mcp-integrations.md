@@ -58,6 +58,7 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   CSV/OEF/images, run a query or a jArchi-compatible script, compare two files.
 - **Acceptance:** `beam validate | export | convert | query | diff | merge` on `.archimate` files,
   same core as the browser; exit codes for CI; shares the binary or crate with `beam-mcp`.
+- **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): accept Archi's command-line option names (`--loadModel`, `--csv.export`, `--xmlexchange.export`, `--importModel`, `--html.createReport`, `--jasper.*`) so existing Archi pipelines keep working.
 
 ### 68 · Export to a graph database · F · P3 · [ ]
 - For people who want Neo4j Bloom, graph data science and similar tools: export as a Cypher
