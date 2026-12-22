@@ -1,0 +1,18 @@
+/*
+ * How Java's Collator.getInstance() orders legend labels (LegendGraphics#update; backlog 100).
+ * The printed order is the expected one in crates/archimate-core/src/legend.rs
+ * (labels_sort_like_javas_collator). Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/probe-legend-collator.ajs
+ */
+var Collator = Java.type("java.text.Collator");
+var Locale = Java.type("java.util.Locale");
+var labels = ["Workflow", "Work Package", "work package", "Workpackage", "Value Stream", "Value", "Valued", "Value-added",
+  "\u00c4rger", "Arger", "Argument", "\u00dcbergabe", "Uhr", "Uber", "Data Object", "database", "Database", "10 Items", "2 Items", "_Draft", "(Old)",
+  "Stra\u00dfe", "Strasse", "Strate", "Resum\u00e9", "Resume", "Resumes"];
+["", "de", "en"].forEach(function (l) {
+  var c = l === "" ? Collator.getInstance() : Collator.getInstance(Locale.forLanguageTag(l));
+  var sorted = labels.slice().sort(function (a, b) { return c.compare(a, b); });
+  console.log("OUT|" + (l || Locale.getDefault().toString()) + "|" + sorted.map(function (s) {
+    return s.replace(/[^\x20-\x7e]/g, function (ch) { return "\\u{" + ch.charCodeAt(0).toString(16) + "}"; });
+  }).join("|"));
+});

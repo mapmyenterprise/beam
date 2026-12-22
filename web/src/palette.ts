@@ -42,6 +42,15 @@ export function elementIcon(kind: string): SVGSVGElement {
     svg.innerHTML = `<circle cx="10" cy="10" r="5" fill="#000"/>`;
     return svg;
   }
+  if (kind === "Legend") {
+    // A list of coloured entries.
+    svg.setAttribute("viewBox", "0 0 20 20");
+    const rows = ["#ffffb5", "#b5ffff", "#c9e7b7"].map(
+      (c, i) => `<rect x="4.5" y="${4.5 + i * 4}" width="3" height="3" fill="${c}"/><path d="M9.5,${6 + i * 4} h6"/>`,
+    );
+    svg.innerHTML = `<g stroke="#5c5c5c"><rect x="1.5" y="1.5" width="17" height="17" rx="2" fill="#ffffff"/>${rows.join("")}</g>`;
+    return svg;
+  }
   const b = { x: 0, y: 0, width: 60, height: 40 };
   svg.innerHTML = fig.icon ? `<g class="fig">${fig.icon(b, colors)}</g>` : `<g class="fig">${(fig.body1 ?? fig.body0)(b, colors)}</g>`;
   svg.dataset.fill = fill;

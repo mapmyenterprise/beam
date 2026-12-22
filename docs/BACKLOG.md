@@ -202,18 +202,18 @@ accepted 2026-10-16).
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
 | 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [x] |
 | 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [x] |
-| 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [ ] |
-| 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [ ] |
+| 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [x] |
+| 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [x] |
 | 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [x] |
 | 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [ ] |
 | 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
-| 100 | Legend: render, create, options | E1 | F | P1 | [ ] |
-| 101 | Note and group border types | E1 | F | P1 | [ ] |
+| 100 | Legend: render, create, options | E1 | F | P1 | [x] |
+| 101 | Note and group border types | E1 | F | P1 | [x] |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [x] |
 | 103 | Model tree order and labels like Archi | E2 | F | P1 | [x] |
 | 104 | Line curves and line jumps on connections | E1 | F | P2 | [ ] |
 | 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [ ] |
-| 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [ ] |
+| 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [x] |
 | 107 | Icons and images on figures: icon colour, visibility, custom image, image object | E1 | F | P2 | [ ] |
 | 108 | View references: draw, open and rename like Archi | E1 | F | P2 | [ ] |
 | 109 | Relationship tools in the palette | E1 | F | P2 | [ ] |
@@ -232,7 +232,7 @@ accepted 2026-10-16).
 | 122 | jArchi dialogs (`window.*`) and `require()` | E4 | F | P2 | [ ] |
 | 123 | Warn when a reconnection changes other views | E1 | F | P3 | [ ] |
 | 124 | Drawing gestures: size on create, Shift constraints, resize several | E1 | F | P3 | [ ] |
-| 125 | A junction can be resized | E1 | Bug | P1 | [ ] |
+| 125 | A junction can be resized | E1 | Bug | P1 | [x] |
 | 126 | Canvas selection and keys: Select All with connections, marquee modes, Viewpoint ▸, Ctrl+/, Alt+Enter | E1 | F | P3 | [ ] |
 | 127 | Tooltips on figures | E1 | F | P3 | [ ] |
 | 128 | Model tree extras: drop a file to open, Visible Folders, Go Into, Link to View | E2 | F | P3 | [ ] |

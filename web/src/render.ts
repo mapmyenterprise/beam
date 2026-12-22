@@ -6,7 +6,9 @@ import type { RenderNode } from "./generated/RenderNode";
 import type { RenderView } from "./generated/RenderView";
 import { t } from "./i18n";
 import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
-import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
+import { legendRows } from "./legend";
+import { darker, defaultFill, figureFor, type Box, type Colors } from "./notation";
+import { group, junction, lineColour, note } from "./notation/diagram";
 import { fmt, inner } from "./notation/shapes";
 
 // Render data from the core (view.rs), types generated from the Rust ones (backlog 51).
@@ -211,25 +213,6 @@ function groupTab(font: FontSpec): number {
   return Math.max(18, lineHeight(font));
 }
 
-function groupFigure(n: RenderNode, b: Box, c: Colors, font: FontSpec): string {
-  // GroupFigure TABBED: tab = max(w/2, textWidth + 8) capped at w, height max(18, font height).
-  const r = inner(b);
-  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.label, font) + 8));
-  const tabH = groupTab(font);
-  return (
-    `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(tabW)}" height="${tabH}" fill="${c.darker}" stroke="${c.line}"/>` +
-    `<rect x="${fmt(r.x)}" y="${fmt(r.y + tabH)}" width="${fmt(r.width)}" height="${fmt(r.height - tabH)}" fill="${c.fill}" stroke="${c.line}"/>`
-  );
-}
-
-function noteFigure(b: Box, c: Colors): string {
-  // NoteFigure DOGEAR: bottom-right corner cut by 13 px.
-  const r = inner(b);
-  const x2 = r.x + r.width;
-  const y2 = r.y + r.height;
-  return `<path d="M${fmt(r.x)},${fmt(r.y)} H${fmt(x2)} V${fmt(y2 - 13)} L${fmt(x2 - 13)},${fmt(y2)} H${fmt(r.x)} Z" fill="${c.fill}" stroke="${c.line}"/>`;
-}
-
 /**
  * Archi's iconic image: pixel size at one of nine positions (flush to the edges), or FILL (9)
  * covering the figure with its aspect ratio kept; clipped to the figure.
@@ -252,11 +235,48 @@ function drawImage(g: SVGGElement, n: RenderNode, url: string) {
   g.append(clip, box);
 }
 
+/** A legend: a rectangle with the rows on top, clipped to the bounds (`LegendFigure`). */
+function drawLegend(
+  g: SVGGElement,
+  n: RenderNode,
+  colors: Colors,
+  stand: Colors,
+  fontColor: string,
+  font: FontSpec,
+  imageUrl?: (path: string) => string | undefined,
+) {
+  const outline = outlineBox(n);
+  g.classList.add("legend");
+  g.appendChild(markup(note(n, outline, stand, 1)));
+  paint(g, n, colors, outline);
+  const { icons, texts } = legendRows(n, n.legend!, (s) => textWidth(s, font), lineHeight(font), imageUrl);
+  const clipId = `clip-${n.id}`;
+  const clip = el("clipPath", { id: clipId });
+  clip.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height }));
+  const rows = markup(icons);
+  rows.setAttribute("clip-path", `url(#${clipId})`);
+  for (const row of texts) {
+    const text = el("text", { x: fmt(row.x), y: fmt(row.y), fill: fontColor });
+    styleFont(text, font);
+    text.textContent = row.text;
+    rows.appendChild(text);
+  }
+  g.append(clip, rows);
+}
+
+/** The size a legend's rows need: Archi's Default Size (`LegendGraphics#getDefaultSize`); 210 × 320 without rows. */
+export function legendSize(n: RenderNode): { width: number; height: number } {
+  if (!n.legend?.entries.length) return { width: 210, height: 320 };
+  const font = parseFont(n.font);
+  const { width, height } = legendRows(n, n.legend, (s) => textWidth(s, font), lineHeight(font));
+  return { width: Math.round(width), height: Math.round(height) };
+}
+
 function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string) => string | undefined): SVGGElement {
   // data-bounds: absolute model geometry "x y width height", for tests.
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
-  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : (n.icon_color ?? "#000000") };
+  const colors: Colors = { fill, line: lineColour(n, fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : (n.icon_color ?? "#000000") };
   const stand: Colors = { fill: PAINT_FILL, line: PAINT_LINE, darker: PAINT_DARKER, icon: colors.icon };
   const fontColor = n.ghost ? GHOST_TEXT : (n.font_color ?? "#000000");
   const font = parseFont(n.font);
@@ -264,11 +284,11 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   if (n.ghost) g.classList.add("ghost");
 
   if (n.element_kind === "Junction") {
-    g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: n.fill_color ?? "#000000" }));
+    g.appendChild(markup(junction(n, colors, n.junction_type === "or", n.line_width, n.alpha, n.line_alpha)));
     return g;
   }
   if (n.kind === "Group") {
-    g.appendChild(markup(groupFigure(n, outline, stand, font)));
+    g.appendChild(markup(group(outline, stand, n.border_type, textWidth(n.label, font), groupTab(font))));
     paint(g, n, colors, n);
     drawText(g, n.label, { x: n.x, y: n.y - 1, width: n.width, height: groupTab(font) }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor, font);
     return g;
@@ -295,9 +315,14 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
     }
     return g;
   }
+  if (n.legend) {
+    drawLegend(g, n, colors, stand, fontColor, font, imageUrl);
+    return g;
+  }
   if (n.kind === "Note") {
-    g.appendChild(markup(noteFigure(outline, stand)));
-    paint(g, n, colors, n);
+    g.appendChild(markup(note(n, outline, stand, n.border_type)));
+    // NoteFigure paints the gradient on the dog ear only.
+    paint(g, n.border_type === 0 ? n : { ...n, gradient: -1 }, colors, n);
     drawText(g, n.label, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor, font);
     return g;
   }
@@ -592,7 +617,8 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     const cls = n.id === primary && sel.length > 1 ? "selection primary" : "selection";
     svg.appendChild(el("rect", { class: cls, x: fmt(n.x - o), y: fmt(n.y - o), width: fmt(n.width + 2 * o), height: fmt(n.height + 2 * o), "data-id": n.id }));
   }
-  if (sel.length === 1) {
+  // A junction is not resizable (Archi's LeafEditPart installs a NonResizableEditPolicy): no handles.
+  if (sel.length === 1 && sel[0].element_kind !== "Junction") {
     // GEF ResizableEditPolicy: four corners and four edge midpoints; `data-dir` = the dragged edges.
     const n = sel[0];
     const h = HANDLE / scale;
