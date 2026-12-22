@@ -1,0 +1,571 @@
+//! One actor per open model (backlog 69, 19.2; collaboration concept §3): a tokio task that owns
+//! the model's [`Authority`] and handles every message for it in arrival order, so the order of
+//! transactions is simply the order of its queue.
+//!
+//! - **Load on demand:** the first `join` (or download) of a model starts its actor, which loads
+//!   the latest snapshot and replays the stored transactions after it.
+//! - **Stored before acknowledged:** a committed transaction goes to the store first; only then
+//!   does the sender get `ack` and everyone else `applied` (COLLAB-4). If the store fails, the
+//!   actor drops its state, refuses its connections and the next join loads again from the store.
+//! - **Snapshots** every `snapshot_every` transactions and when the last connection leaves.
+//! - **Unload when idle:** with no connection for `idle_unload_seconds`, the actor writes a
+//!   snapshot and ends. A request racing with the unload finds its answer dropped and asks again,
+//!   which starts a new actor.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use archimate_core::archive;
+use archimate_core::edit::{Command, EditError, LoggedTransaction};
+use archimate_core::sync::{Applied, Authority, Peer, PeerState, Presence, Role, ServerMsg};
+use base64::Engine;
+use tokio::sync::{mpsc, oneshot};
+
+use crate::auth::random_hex;
+use crate::store::{Store, StoreError, User};
+
+/// How many transactions before the latest snapshot a loaded model keeps in its log, so that a
+/// client that was away can catch up (and undo its own changes) across a reload.
+pub const HISTORY: u64 = 1000;
+
+/// Reasons in `refused` (the connection is closed after it).
+pub mod reason {
+    /// `join` named another protocol version than `sync::PROTOCOL`.
+    pub const PROTOCOL: &str = "protocol";
+    /// No model with that id.
+    pub const NOT_FOUND: &str = "not-found";
+    /// The user has no role on the model (or lost it while connected).
+    pub const NO_ACCESS: &str = "no-access";
+    /// The first message was not a `join`, a message could not be read, or the `join` named
+    /// another model than the URL.
+    pub const BAD_REQUEST: &str = "bad-request";
+    /// More commands per second than allowed.
+    pub const RATE_LIMIT: &str = "rate-limit";
+    /// No `join` in time, or the client stopped answering.
+    pub const TIMEOUT: &str = "timeout";
+    /// The model could not be loaded.
+    pub const UNAVAILABLE: &str = "unavailable";
+    /// The store could not keep a transaction; join again.
+    pub const STORAGE: &str = "storage";
+    /// The server is stopping.
+    pub const SHUTDOWN: &str = "shutdown";
+}
+
+#[derive(Debug, Clone)]
+pub struct HubSettings {
+    pub snapshot_every: u64,
+    pub idle_unload: Duration,
+    /// Messages waiting for one connection; a client that falls further behind is disconnected.
+    pub outbound: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum HubError {
+    #[error("the server is shutting down")]
+    Closing,
+    #[error("{0}")]
+    Load(String),
+    #[error("the model did not answer")]
+    Unavailable,
+}
+
+/// The open models.
+#[derive(Clone)]
+pub struct Hub(Arc<Inner>);
+
+struct Inner {
+    actors: Mutex<HashMap<String, Handle>>,
+    store: Arc<dyn Store>,
+    settings: HubSettings,
+    next: AtomicU64,
+    closing: AtomicBool,
+}
+
+#[derive(Clone)]
+struct Handle {
+    tx: mpsc::Sender<Msg>,
+    generation: u64,
+}
+
+enum Msg {
+    Join { user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>> },
+    Submit { conn: u64, tx: String, command: Box<Command> },
+    Undo { conn: u64, tx: String, of: u64, redo: bool },
+    Presence { conn: u64, presence: Presence },
+    Leave { conn: u64 },
+    File { reply: oneshot::Sender<Result<(u64, Vec<u8>), String>> },
+    Role { user: String, role: Option<Role> },
+    Stop { done: oneshot::Sender<()> },
+}
+
+impl Msg {
+    /// Answer a request the actor will not handle.
+    fn fail(self, error: &str) {
+        match self {
+            Msg::Join { reply, .. } => drop(reply.send(Err(error.to_string()))),
+            Msg::File { reply } => drop(reply.send(Err(error.to_string()))),
+            Msg::Stop { done } => drop(done.send(())),
+            _ => {}
+        }
+    }
+}
+
+/// A connection that joined a model: its way to the model's actor.
+pub struct Member {
+    pub conn: u64,
+    /// The connection's id as others see it (`Peer::session`).
+    pub session: String,
+    tx: mpsc::Sender<Msg>,
+}
+
+impl Member {
+    /// `false`: the actor is gone.
+    pub async fn submit(&self, tx: String, command: Box<Command>) -> bool {
+        self.tx.send(Msg::Submit { conn: self.conn, tx, command }).await.is_ok()
+    }
+
+    pub async fn undo(&self, tx: String, of: u64, redo: bool) -> bool {
+        self.tx.send(Msg::Undo { conn: self.conn, tx, of, redo }).await.is_ok()
+    }
+
+    pub async fn presence(&self, presence: Presence) -> bool {
+        self.tx.send(Msg::Presence { conn: self.conn, presence }).await.is_ok()
+    }
+
+    pub async fn leave(&self) {
+        let _ = self.tx.send(Msg::Leave { conn: self.conn }).await;
+    }
+}
+
+impl Hub {
+    pub fn new(store: Arc<dyn Store>, settings: HubSettings) -> Hub {
+        Hub(Arc::new(Inner { actors: Mutex::new(HashMap::new()), store, settings, next: AtomicU64::new(1), closing: AtomicBool::new(false) }))
+    }
+
+    fn actors(&self) -> std::sync::MutexGuard<'_, HashMap<String, Handle>> {
+        self.0.actors.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn next_id(&self) -> u64 {
+        self.0.next.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Is `model` loaded now?
+    pub fn is_loaded(&self, model: &str) -> bool {
+        self.actors().get(model).is_some_and(|h| !h.tx.is_closed())
+    }
+
+    /// The actor of `model`, started if needed.
+    fn handle(&self, model: &str) -> Result<Handle, HubError> {
+        if self.0.closing.load(Ordering::SeqCst) {
+            return Err(HubError::Closing);
+        }
+        let mut actors = self.actors();
+        if let Some(h) = actors.get(model).filter(|h| !h.tx.is_closed()) {
+            return Ok(h.clone());
+        }
+        let (tx, rx) = mpsc::channel(256);
+        let handle = Handle { tx, generation: self.next_id() };
+        actors.insert(model.to_string(), handle.clone());
+        tokio::spawn(run(self.clone(), model.to_string(), handle.generation, rx));
+        Ok(handle)
+    }
+
+    /// Forget the actor `generation` of `model` (it ended or is ending).
+    fn forget(&self, model: &str, generation: u64) {
+        let mut actors = self.actors();
+        if actors.get(model).is_some_and(|h| h.generation == generation) {
+            actors.remove(model);
+        }
+    }
+
+    /// Ask the actor of `model`; if it went away meanwhile (unloaded), ask its successor.
+    async fn ask<T>(&self, model: &str, make: impl Fn(oneshot::Sender<Result<T, String>>) -> Msg) -> Result<(T, Handle), HubError> {
+        for _ in 0..3 {
+            let h = self.handle(model)?;
+            let (tx, rx) = oneshot::channel();
+            if h.tx.send(make(tx)).await.is_err() {
+                self.forget(model, h.generation);
+                continue;
+            }
+            match rx.await {
+                Ok(Ok(v)) => return Ok((v, h)),
+                Ok(Err(e)) => return Err(HubError::Load(e)),
+                Err(_) => self.forget(model, h.generation),
+            }
+        }
+        Err(HubError::Unavailable)
+    }
+
+    /// Join `model` as `user` with `role`. The connection gets `joined`, then `snapshot` or
+    /// `catchup` (when `version` is still in the log), then everything that happens, on `out`.
+    pub async fn join(&self, model: &str, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>) -> Result<Member, HubError> {
+        let ((conn, session), h) = self.ask(model, |reply| Msg::Join { user: user.clone(), role, version, out: out.clone(), reply }).await?;
+        Ok(Member { conn, session, tx: h.tx })
+    }
+
+    /// The model's current version and file, as Archi saves it.
+    pub async fn file(&self, model: &str) -> Result<(u64, Vec<u8>), HubError> {
+        Ok(self.ask(model, |reply| Msg::File { reply }).await?.0)
+    }
+
+    /// A user's role on `model` changed: connections of theirs follow at once (if it is loaded).
+    pub async fn set_role(&self, model: &str, user: &str, role: Option<Role>) {
+        let handle = self.actors().get(model).cloned();
+        if let Some(h) = handle {
+            let _ = h.tx.send(Msg::Role { user: user.to_string(), role }).await;
+        }
+    }
+
+    /// Stop every actor: each writes its snapshot and refuses its connections (`shutdown`).
+    pub async fn shutdown(&self) {
+        self.0.closing.store(true, Ordering::SeqCst);
+        let handles: Vec<Handle> = self.actors().drain().map(|(_, h)| h).collect();
+        let mut waits = Vec::new();
+        for h in handles {
+            let (done, wait) = oneshot::channel();
+            if h.tx.send(Msg::Stop { done }).await.is_ok() {
+                waits.push(wait);
+            }
+        }
+        for w in waits {
+            let _ = w.await;
+        }
+    }
+}
+
+// ───────────────────────── the actor ─────────────────────────
+
+struct Conn {
+    peer: Peer,
+    presence: Presence,
+    out: mpsc::Sender<ServerMsg>,
+}
+
+struct Actor {
+    hub: Hub,
+    id: String,
+    authority: Authority,
+    /// In join order.
+    conns: BTreeMap<u64, Conn>,
+    /// The last version in the store's log.
+    stored: u64,
+    /// The version of the latest stored snapshot.
+    snapshot: u64,
+    /// The model's name as the store lists it.
+    name: String,
+    /// The file at a version, for joins and snapshots.
+    file: Option<(u64, Arc<Vec<u8>>)>,
+    last_activity: Instant,
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn seed() -> u64 {
+    let mut b = [0u8; 8];
+    getrandom::fill(&mut b).expect("the operating system's random generator");
+    u64::from_le_bytes(b)
+}
+
+/// The model from its latest snapshot plus the stored transactions after it.
+fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), String> {
+    let snapshot = store.latest_snapshot(id).map_err(|e| e.to_string())?.ok_or_else(|| format!("model {id} has no snapshot"))?;
+    let model = archive::load(&snapshot.file).map_err(|e| format!("snapshot {} of {id}: {e}", snapshot.version))?;
+    let log: Vec<LoggedTransaction> = store.transactions_after(id, snapshot.version.saturating_sub(HISTORY)).map_err(|e| e.to_string())?;
+    let mut authority = Authority::restore(model, snapshot.version, &log, seed()).map_err(|e| format!("replaying {id}: {e}"))?;
+    // The replayed transactions must give the stored ops, or this server would hold another
+    // model than its clients saw.
+    let replayed: HashMap<u64, &LoggedTransaction> = authority.editor().log().iter().map(|t| (t.seq, t)).collect();
+    for stored in log.iter().filter(|t| t.seq > snapshot.version) {
+        if replayed.get(&stored.seq).map(|t| &t.ops) != Some(&stored.ops) {
+            return Err(format!("transaction {} of {id} replays differently than it was stored", stored.seq));
+        }
+    }
+    authority.set_clock(now_ms);
+    Ok((authority, snapshot.version))
+}
+
+/// A colour per user for avatars and selection outlines.
+fn color(user: &str) -> String {
+    const COLORS: [&str; 8] = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
+    let h = user.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    COLORS[(h % COLORS.len() as u64) as usize].to_string()
+}
+
+async fn run(hub: Hub, id: String, generation: u64, mut rx: mpsc::Receiver<Msg>) {
+    let store = hub.0.store.clone();
+    let model = id.clone();
+    let loaded = tokio::task::spawn_blocking(move || load(&*store, &model)).await.unwrap_or_else(|e| Err(format!("loading failed: {e}")));
+    let (authority, snapshot) = match loaded {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::error!(model = %id, error = %e, "cannot load the model");
+            hub.forget(&id, generation);
+            rx.close();
+            while let Some(msg) = rx.recv().await {
+                msg.fail(&e);
+            }
+            return;
+        }
+    };
+    let version = authority.version();
+    tracing::info!(model = %id, version, snapshot, "model loaded");
+    let name = authority.model().common.name.clone().unwrap_or_default();
+    let mut actor = Actor {
+        hub: hub.clone(),
+        id: id.clone(),
+        authority,
+        conns: BTreeMap::new(),
+        stored: version,
+        snapshot,
+        name,
+        file: None,
+        last_activity: Instant::now(),
+    };
+    let idle = hub.0.settings.idle_unload;
+    let mut tick = tokio::time::interval((idle / 2).clamp(Duration::from_millis(20), Duration::from_secs(30)));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            msg = rx.recv() => {
+                let Some(msg) = msg else { break };
+                actor.last_activity = Instant::now();
+                if let Msg::Stop { done } = msg {
+                    actor.close(reason::SHUTDOWN).await;
+                    let _ = done.send(());
+                    tracing::info!(model = %id, "model closed (shutdown)");
+                    return;
+                }
+                if let Err(e) = actor.handle(msg).await {
+                    tracing::error!(model = %id, error = %e, "storing a transaction failed; the model is closed and loads again from storage");
+                    for c in actor.conns.values() {
+                        let _ = c.out.try_send(ServerMsg::Refused { reason: reason::STORAGE.into() });
+                    }
+                    actor.conns.clear();
+                    hub.forget(&id, generation);
+                    rx.close();
+                    while let Some(msg) = rx.recv().await {
+                        msg.fail(reason::STORAGE);
+                    }
+                    return;
+                }
+            }
+            _ = tick.tick() => {
+                if actor.conns.is_empty() && actor.last_activity.elapsed() >= idle {
+                    actor.snapshot_if_behind().await;
+                    hub.forget(&id, generation);
+                    rx.close();
+                    // Requests that arrived meanwhile: their answers are dropped, they ask again.
+                    while let Some(msg) = rx.recv().await {
+                        drop(msg);
+                    }
+                    tracing::info!(model = %id, "model unloaded (idle)");
+                    return;
+                }
+            }
+        }
+    }
+    actor.snapshot_if_behind().await;
+}
+
+impl Actor {
+    async fn handle(&mut self, msg: Msg) -> Result<(), StoreError> {
+        match msg {
+            Msg::Join { user, role, version, out, reply } => self.join(user, role, version, out, reply),
+            Msg::Submit { conn, tx, command } => {
+                let Some(author) = self.writer(conn, &tx) else { return Ok(()) };
+                let result = self.authority.submit(&author, &tx, *command);
+                self.commit(conn, tx, result).await?;
+            }
+            Msg::Undo { conn, tx, of, redo } => {
+                let Some(author) = self.writer(conn, &tx) else { return Ok(()) };
+                let result = self.undo(&author, &tx, of, redo);
+                self.commit(conn, tx, result).await?;
+            }
+            Msg::Presence { conn, presence } => {
+                if let Some(c) = self.conns.get_mut(&conn) {
+                    c.presence = presence.clone();
+                    let session = c.peer.session.clone();
+                    self.broadcast(Some(conn), ServerMsg::Presence { session, presence });
+                }
+            }
+            Msg::Leave { conn } => {
+                self.remove(conn);
+                if self.conns.is_empty() {
+                    self.snapshot_if_behind().await;
+                }
+            }
+            Msg::File { reply } => {
+                let _ = reply.send(Ok((self.authority.version(), archive::save(self.authority.model()))));
+            }
+            Msg::Role { user, role } => {
+                let conns: Vec<u64> = self.conns.iter().filter(|(_, c)| c.peer.user == user).map(|(id, _)| *id).collect();
+                for id in conns {
+                    match role {
+                        Some(role) => {
+                            if let Some(c) = self.conns.get_mut(&id) {
+                                c.peer.role = role;
+                            }
+                        }
+                        None => {
+                            if let Some(c) = self.conns.get(&id) {
+                                let _ = c.out.try_send(ServerMsg::Refused { reason: reason::NO_ACCESS.into() });
+                            }
+                            self.remove(id);
+                        }
+                    }
+                }
+            }
+            Msg::Stop { done } => drop(done.send(())),
+        }
+        Ok(())
+    }
+
+    /// The author for a change from `conn`, or `None` after refusing a viewer.
+    fn writer(&mut self, conn: u64, tx: &str) -> Option<String> {
+        let c = self.conns.get(&conn)?;
+        if c.peer.role == Role::Viewer {
+            self.send(conn, ServerMsg::Reject { tx: tx.to_string(), error: EditError::Forbidden });
+            return None;
+        }
+        Some(c.peer.user.clone())
+    }
+
+    /// Per-user undo and redo (19.6) are being built in the core (`Authority`); until they are
+    /// there the server refuses them, and this is the one place to route them.
+    fn undo(&mut self, _author: &str, _tx: &str, _of: u64, _redo: bool) -> Result<Applied, EditError> {
+        Err(EditError::Empty)
+    }
+
+    fn join(&mut self, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>>) {
+        let conn = self.hub.next_id();
+        let session = format!("s-{}", random_hex(8));
+        let peer = Peer { session: session.clone(), user: user.id.clone(), name: user.name.clone(), color: color(&user.id), role };
+        let peers = self.conns.values().map(|c| PeerState { peer: c.peer.clone(), presence: c.presence.clone() }).collect();
+        let joined = ServerMsg::Joined { you: peer.clone(), peers };
+        let state = match version.and_then(|v| self.authority.since(v)) {
+            Some(transactions) => ServerMsg::Catchup { transactions },
+            None => {
+                let file = self.file();
+                ServerMsg::Snapshot { version: self.authority.version(), file: base64::engine::general_purpose::STANDARD.encode(&*file) }
+            }
+        };
+        if out.try_send(joined).is_err() || out.try_send(state).is_err() {
+            let _ = reply.send(Err("the connection closed".into()));
+            return;
+        }
+        if reply.send(Ok((conn, session))).is_err() {
+            return;
+        }
+        tracing::info!(model = %self.id, user = %user.id, session = %peer.session, ?role, "joined");
+        self.broadcast(None, ServerMsg::PeerJoined { peer: peer.clone() });
+        self.conns.insert(conn, Conn { peer, presence: Presence::default(), out });
+    }
+
+    /// Answer a committed (or refused) transaction: store it, then `ack` the sender and send
+    /// `applied` to everyone else.
+    async fn commit(&mut self, conn: u64, tx: String, result: Result<Applied, EditError>) -> Result<(), StoreError> {
+        let applied = match result {
+            Ok(a) => a,
+            Err(error) => {
+                self.send(conn, ServerMsg::Reject { tx, error });
+                return Ok(());
+            }
+        };
+        if applied.version <= self.stored {
+            // A resend after a reconnect: the same answer, nothing new.
+            self.send(conn, ServerMsg::Ack { applied });
+            return Ok(());
+        }
+        let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
+        let store = self.hub.0.store.clone();
+        let id = self.id.clone();
+        tokio::task::spawn_blocking(move || store.append(&id, &logged)).await.map_err(|e| StoreError::Backend(e.to_string()))??;
+        self.stored = applied.version;
+        self.send(conn, ServerMsg::Ack { applied: applied.clone() });
+        self.broadcast(Some(conn), ServerMsg::Applied { applied });
+        if self.stored - self.snapshot >= self.hub.0.settings.snapshot_every {
+            self.snapshot_if_behind().await;
+        }
+        Ok(())
+    }
+
+    fn send(&mut self, conn: u64, msg: ServerMsg) {
+        let full = self.conns.get(&conn).is_some_and(|c| c.out.try_send(msg).is_err());
+        if full {
+            self.remove(conn);
+        }
+    }
+
+    fn broadcast(&mut self, except: Option<u64>, msg: ServerMsg) {
+        let gone: Vec<u64> = self.conns.iter().filter(|(id, c)| Some(**id) != except && c.out.try_send(msg.clone()).is_err()).map(|(id, _)| *id).collect();
+        for id in gone {
+            self.remove(id);
+        }
+    }
+
+    /// The connection is gone (left, too slow, or lost access): the others hear `peerLeft`.
+    fn remove(&mut self, conn: u64) {
+        if let Some(c) = self.conns.remove(&conn) {
+            tracing::info!(model = %self.id, session = %c.peer.session, "left");
+            self.broadcast(None, ServerMsg::PeerLeft { session: c.peer.session });
+        }
+    }
+
+    /// The model file with every image, at the current version.
+    fn file(&mut self) -> Arc<Vec<u8>> {
+        let version = self.authority.version();
+        match &self.file {
+            Some((v, f)) if *v == version => f.clone(),
+            _ => {
+                let f = Arc::new(archive::save_with_all_images(self.authority.model()));
+                self.file = Some((version, f.clone()));
+                f
+            }
+        }
+    }
+
+    /// Store a snapshot if transactions came after the last one. A failure is logged only: the
+    /// log still has every transaction.
+    async fn snapshot_if_behind(&mut self) {
+        let version = self.authority.version();
+        if version <= self.snapshot {
+            return;
+        }
+        let file = self.file();
+        let name = self.authority.model().common.name.clone().unwrap_or_default();
+        let rename = (name != self.name).then(|| name.clone());
+        let store = self.hub.0.store.clone();
+        let id = self.id.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            store.put_snapshot(&id, version, &file)?;
+            if let Some(name) = rename {
+                store.rename_model(&id, &name)?;
+            }
+            Ok::<_, StoreError>(())
+        })
+        .await;
+        match result {
+            Ok(Ok(())) => {
+                tracing::debug!(model = %self.id, version, "snapshot stored");
+                self.snapshot = version;
+                self.name = name;
+            }
+            Ok(Err(e)) => tracing::warn!(model = %self.id, version, error = %e, "storing a snapshot failed"),
+            Err(e) => tracing::warn!(model = %self.id, version, error = %e, "storing a snapshot failed"),
+        }
+    }
+
+    /// Shut down: snapshot, then refuse every connection with `reason`.
+    async fn close(&mut self, reason: &str) {
+        self.snapshot_if_behind().await;
+        for c in self.conns.values() {
+            let _ = c.out.try_send(ServerMsg::Refused { reason: reason.into() });
+        }
+        self.conns.clear();
+    }
+}

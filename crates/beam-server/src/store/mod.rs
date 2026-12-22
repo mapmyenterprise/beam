@@ -1,0 +1,148 @@
+//! Storage (backlog 70, 19.4; collaboration concept §5): users, grants, models, the transaction
+//! log and snapshots, behind one trait so the server runs on any of them:
+//!
+//! - [`MemoryStore`]: nothing survives a restart; tests and trying the server out.
+//! - [`FileStore`]: plain files; builds everywhere (no C compiler).
+//! - `SqliteStore` (cargo feature `sqlite`): one SQLite database in WAL mode (decision D7).
+//!
+//! The rules every store keeps (checked by the same tests for each, `tests/store.rs`):
+//! - `append` returns only once the transaction is durable: the server acknowledges a transaction
+//!   after it is stored (COLLAB-4).
+//! - A model is loaded from its latest snapshot plus the transactions after it.
+//! - Snapshots are real `.archimate` files (with every image), so Archi can open any of them.
+//!
+//! The calls are blocking; the server runs them on tokio's blocking pool.
+
+use archimate_core::edit::LoggedTransaction;
+use archimate_core::sync::Role;
+use serde::{Deserialize, Serialize};
+
+mod file;
+mod memory;
+#[cfg(feature = "sqlite-system")]
+mod sqlite;
+
+pub use file::FileStore;
+pub use memory::MemoryStore;
+#[cfg(feature = "sqlite-system")]
+pub use sqlite::SqliteStore;
+
+/// A local account. `id` is what the log stores as author (pseudonymous, NFR PRIV-1); the name
+/// lives only here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct User {
+    pub id: String,
+    /// Login name, lower case, unique.
+    pub username: String,
+    /// The name others see.
+    pub name: String,
+    pub admin: bool,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    /// argon2id PHC string; none for accounts that sign in elsewhere (OIDC later).
+    #[serde(default)]
+    pub password_hash: Option<String>,
+}
+
+/// A shared model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelInfo {
+    /// Server-assigned id (`m-…`), the one in `/api/models/{id}`.
+    pub id: String,
+    pub name: String,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    /// Id of the user who uploaded it.
+    pub created_by: String,
+}
+
+/// A stored model file at a version.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    pub version: u64,
+    /// The `.archimate` file as `archive::save_with_all_images` writes it.
+    pub file: Vec<u8>,
+}
+
+/// How many snapshots a store keeps per model besides the first one (version 0, the upload).
+pub const KEEP_SNAPSHOTS: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum StoreError {
+    #[error("already exists: {0}")]
+    Exists(String),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("storage error: {0}")]
+    Backend(String),
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+pub(crate) fn backend(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Backend(e.to_string())
+}
+
+/// Everything the server keeps. See the module documentation for the rules.
+pub trait Store: Send + Sync {
+    /// Can the store still write? (`/readyz`)
+    fn ping(&self) -> Result<()>;
+
+    /// Add a user; `Exists` if the username is taken.
+    fn create_user(&self, user: &User) -> Result<()>;
+    fn user_by_name(&self, username: &str) -> Result<Option<User>>;
+    fn user_by_id(&self, id: &str) -> Result<Option<User>>;
+    fn users(&self) -> Result<Vec<User>>;
+
+    /// Add a model with its first snapshot (version 0) and `owner` as its owner, all or nothing.
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()>;
+    fn model(&self, id: &str) -> Result<Option<ModelInfo>>;
+    fn models(&self) -> Result<Vec<ModelInfo>>;
+    /// The model's name changed (it is shown in lists).
+    fn rename_model(&self, id: &str, name: &str) -> Result<()>;
+
+    /// Who may do what with `model`: (user id, role).
+    fn grants(&self, model: &str) -> Result<Vec<(String, Role)>>;
+    /// The models `user` has a role on: (model id, role).
+    fn grants_of(&self, user: &str) -> Result<Vec<(String, Role)>>;
+    /// Give `user` `role` on `model`, or take every role away (`None`).
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()>;
+    fn role(&self, model: &str, user: &str) -> Result<Option<Role>> {
+        Ok(self.grants(model)?.into_iter().find(|(u, _)| u == user).map(|(_, r)| r))
+    }
+
+    /// Store a committed transaction; durable when this returns. Its `seq` must follow the last one.
+    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()>;
+    /// The stored transactions with `seq` > `version`, oldest first.
+    fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>>;
+
+    /// Store the model file at `version`; keeps version 0 and the latest [`KEEP_SNAPSHOTS`].
+    fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()>;
+    fn latest_snapshot(&self, model: &str) -> Result<Option<Snapshot>>;
+}
+
+/// Which snapshot versions to drop so that 0 and the newest [`KEEP_SNAPSHOTS`] remain.
+pub(crate) fn snapshots_to_drop(mut versions: Vec<u64>) -> Vec<u64> {
+    versions.sort_unstable();
+    versions.retain(|v| *v != 0);
+    let keep_from = versions.len().saturating_sub(KEEP_SNAPSHOTS);
+    versions.truncate(keep_from);
+    versions
+}
+
+pub(crate) fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Owner => "owner",
+        Role::Editor => "editor",
+        Role::Viewer => "viewer",
+    }
+}
+
+pub(crate) fn parse_role(text: &str) -> Result<Role> {
+    match text {
+        "owner" => Ok(Role::Owner),
+        "editor" => Ok(Role::Editor),
+        "viewer" => Ok(Role::Viewer),
+        _ => Err(StoreError::Backend(format!("unknown role '{text}'"))),
+    }
+}

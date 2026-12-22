@@ -14,3 +14,10 @@ serde = { version = "1", features = ["derive"] }
 [profile.release]
 opt-level = "s"
 lto = true
+
+# Password hashing is slow unoptimised (argon2id at 19 MiB): optimise it in debug builds too, so
+# the server's tests do not wait seconds per sign-in.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
