@@ -46,6 +46,16 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
   diffable text version. Requested 2026-10-14.
 - **21** (HTML report like Archi) is part of this story.
 
+### 134 · Open Exchange export: Dublin Core metadata · F · P3 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** `org.opengroup.archimate.xmlexchange/wizard/ExportToXMLPageMetadata` and `XMLModelExporter.writeMetadata`: 15 `dc` fields in a fixed order, with the namespace only when a field is set.
+- **Acceptance:** The fields are in the export dialog; Output byte-identical to Archi's (`exchange_oef.rs`); Archi imports it (probe).
+
+### 135 · Document report like Archi's Jasper report (DOCX/PDF) · F · P3 · [ ]
+- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
+- **Why:** `com.archimatetool.jasperreports/JasperReportsExporter` writes the Customizable Report as HTML, PDF, DOCX, PPT, RTF or ODT. Story 33 covers only HTML and Markdown; this could be folded into it.
+- **Acceptance:** DOCX and PDF with the report's chapters: model; views as images; elements per layer with documentation and properties; relationships; A title option; A snapshot test of the structure.
+
 ## Done
 
 | # | Story | Proof |

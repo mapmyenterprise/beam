@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 93) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 137) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -54,6 +54,10 @@ collaboration. Built in parallel lanes, tracked on GitHub (milestone `0.3.0 MVP`
 3. Server: **69** foundation, **19.2** sync server, **70** + **19.4** storage, **71** step 1 + **19.7** accounts and roles, **73** Docker
 4. **19.3** web client sync, **19.5** presence (after 2 and 3)
 5. Archi parity: **82** Connect tool, **90** the remaining editor actions, **14** Specializations Manager
+   and, from the parity audit of 2026-12-22 (Archi 5.10 against Beam, 44 new stories 93–136): the P1 gaps
+   **93**–**103** (tree delete, in-place names, relationship attributes, Or junction, Change Type, drop
+   rules, reuse a relationship, Legend, border types, tree multi-selection and order) and the bugs
+   **106**, **121**, **125**
 6. **30** open-source readiness; the repository becomes public with 0.3.0
 
 Moved to 0.4.0: the rest of phase B (84, 23, 27, 28, 66, 67, 50, 61, 60, 59, 56); after the MVP: 72, 74, 75,
@@ -194,3 +198,47 @@ accepted 2026-10-16).
 | 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [~] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
+| 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [ ] |
+| 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [ ] |
+| 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [ ] |
+| 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [ ] |
+| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [ ] |
+| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [ ] |
+| 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
+| 100 | Legend: render, create, options | E1 | F | P1 | [ ] |
+| 101 | Note and group border types | E1 | F | P1 | [ ] |
+| 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [ ] |
+| 103 | Model tree order and labels like Archi | E2 | F | P1 | [ ] |
+| 104 | Line curves and line jumps on connections | E1 | F | P2 | [ ] |
+| 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [ ] |
+| 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [ ] |
+| 107 | Icons and images on figures: icon colour, visibility, custom image, image object | E1 | F | P2 | [ ] |
+| 108 | View references: draw, open and rename like Archi | E1 | F | P2 | [ ] |
+| 109 | Relationship tools in the palette | E1 | F | P2 | [ ] |
+| 110 | Quick Add: new element at the pointer (Shift+A) | E1 | F | P2 | [ ] |
+| 111 | Invert connection direction | E1 | F | P2 | [ ] |
+| 112 | Delete from View, keep children | E1 | F | P2 | [ ] |
+| 113 | Specializations in the palette | E6 | F | P2 | [ ] |
+| 114 | Properties table like Archi's | E1 | F | P2 | [ ] |
+| 115 | Properties Manager: rename or delete a property key in the whole model | E6 | F | P2 | [ ] |
+| 116 | Generate View For… from the tree and the canvas (Ctrl+G) | E5 | F | P2 | [ ] |
+| 117 | Search and filter like Archi's search widget | E2 | F | P2 | [ ] |
+| 118 | Outline: overview of the open view | E2 | F | P2 | [ ] |
+| 119 | Validator: choose the checks; act on several issues | E5 | F | P2 | [ ] |
+| 120 | Script library: kept scripts, Scripts context menu, shortcut keys | E4 | F | P2 | [ ] |
+| 121 | Files written by scripts with `$.fs.writeFile` are lost | E4 | Bug | P1 | [ ] |
+| 122 | jArchi dialogs (`window.*`) and `require()` | E4 | F | P2 | [ ] |
+| 123 | Warn when a reconnection changes other views | E1 | F | P3 | [ ] |
+| 124 | Drawing gestures: size on create, Shift constraints, resize several | E1 | F | P3 | [ ] |
+| 125 | A junction can be resized | E1 | Bug | P1 | [ ] |
+| 126 | Canvas selection and keys: Select All with connections, marquee modes, Viewpoint ▸, Ctrl+/, Alt+Enter | E1 | F | P3 | [ ] |
+| 127 | Tooltips on figures | E1 | F | P3 | [ ] |
+| 128 | Model tree extras: drop a file to open, Visible Folders, Go Into, Link to View | E2 | F | P3 | [ ] |
+| 129 | Archi's diagram defaults in Settings | E2 | F | P3 | [ ] |
+| 130 | Dark theme, following the system | E2 | F | P3 | [ ] |
+| 131 | Help: user guide and context help | E2 | F | P3 | [ ] |
+| 132 | ArchiMate Relationships table | E6 | F | P3 | [ ] |
+| 133 | Template gallery: built-in templates and "My Templates" | E6 | F | P3 | [ ] |
+| 134 | Open Exchange export: Dublin Core metadata | E3 | F | P3 | [ ] |
+| 135 | Document report like Archi's Jasper report (DOCX/PDF) | E3 | F | P3 | [ ] |
+| 136 | jArchi priority C: type change, merge, duplicate, view references, rendering | E4 | F | P3 | [ ] |
