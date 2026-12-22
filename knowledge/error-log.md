@@ -1709,3 +1709,21 @@
   back on a reload, as it should.
 - **Fix / rule:** one model per test; a second fixture gets a test of its own.
 - **Tags:** #playwright #autosave
+
+### 2026-12-22 — jArchi: a proxy has no `.parent`; use `$(x).parent().first()`
+- **Context:** `tests/build-fixture-duplicate.ajs` looked up the folder of a concept with `x.parent`.
+- **Error:** `undefined`, without a message (an unknown property on a proxy).
+- **Fix / rule:** go through the collection: `$(x).parent().first()`.
+- **Tags:** #jarchi #proxy #silent-no-op
+
+### 2026-12-22 — Web UI: Enter does nothing in a form with two text fields and no submit button
+- **Context:** Find/Replace (`web/src/find-replace.ts`): all buttons had `type="button"`, and Enter in "Find" should search.
+- **Cause:** browsers submit a form on Enter without a submit button only if it has a single text field.
+- **Fix / rule:** give the default button `type="submit"` and put its action in the form's `submit` handler.
+- **Tags:** #dom #forms #playwright
+
+### 2026-12-22 — Web UI: redrawing a table row on `focusin` takes the focus away from the field just clicked
+- **Context:** Specializations Manager: selecting a row rebuilt the table, so the clicked name field was replaced and
+  needed a second click (found when reading the code, before a test).
+- **Fix / rule:** a selection change only toggles classes and buttons; rebuild rows only when their data changes.
+- **Tags:** #dom #focus

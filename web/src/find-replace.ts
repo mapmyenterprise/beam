@@ -15,7 +15,9 @@ export interface FindReplaceHost {
   replace(query: FindQuery, replacement: string, ids: string[] | null): string[] | undefined;
   /** Select and reveal these objects in the model tree and show the first in the inspector. */
   select(ids: string[]): void;
-  /** The object selected now (Find goes on from it, Replace works on it). */
+  /** Every object of the model tree from top to bottom, as it is sorted (Archi searches in that order). */
+  order(): string[];
+  /** The first selected object of the tree (Find goes on from it, Replace works on it). */
   current(): string | null;
 }
 
@@ -58,8 +60,8 @@ export function openFindReplace(host: FindReplaceHost) {
   const status = el("p", { className: "find-status" });
   status.setAttribute("role", "status");
   const fieldset = (legend: string, ...items: HTMLElement[]) => el("fieldset", {}, el("legend", {}, legend), ...items);
-  const button = (label: string, action: () => void, primary = false) => {
-    const b = el("button", { type: "button", className: primary ? "primary" : "" }, label);
+  const button = (label: string, action: () => void) => {
+    const b = el("button", { type: "button" }, label);
     b.addEventListener("click", action);
     return b;
   };
@@ -80,7 +82,11 @@ export function openFindReplace(host: FindReplaceHost) {
         box("include_folders", t("Include Folders"), saved.include_folders),
         box("include_relations", t("Include Relations"), saved.include_relations),
       ),
-      fieldset(t("Also search"), box("in_documentation", t("Documentation"), saved.in_documentation), box("in_properties", t("Property values"), saved.in_properties)),
+      fieldset(
+        t("Also search"),
+        box("in_documentation", t("Documentation"), saved.in_documentation),
+        box("in_properties", t("Property values"), saved.in_properties),
+      ),
     ),
     status,
   );
@@ -103,7 +109,10 @@ export function openFindReplace(host: FindReplaceHost) {
     }
   };
   /** The objects with a match, in the tree's order, each once. */
-  const targets = () => [...new Set(host.find(query()).map((m) => m.id))];
+  const targets = () => {
+    const found = new Set(host.find(query()).map((m) => m.id));
+    return host.order().filter((id) => found.has(id));
+  };
   const say = (text: string, notFound = false) => {
     status.textContent = text;
     status.classList.toggle("not-found", notFound);
@@ -116,15 +125,17 @@ export function openFindReplace(host: FindReplaceHost) {
 
   /** Archi's Find: the next (or previous) match after the selected object; no wrap-around. */
   const findNext = (): boolean => {
-    const ids = targets();
+    const order = host.order();
+    const found = new Set(targets());
     const cur = host.current();
-    const at = cur ? ids.indexOf(cur) : -1;
-    const next = backward() ? (at < 0 ? ids.length - 1 : at - 1) : at + 1;
-    if (next < 0 || next >= ids.length) {
+    const at = cur ? order.indexOf(cur) : -1;
+    const rest = backward() ? order.slice(0, at < 0 ? order.length : at).reverse() : order.slice(at + 1);
+    const next = rest.find((id) => found.has(id));
+    if (!next) {
       say(t("Not Found"), true);
       return false;
     }
-    host.select([ids[next]]);
+    host.select([next]);
     count();
     return true;
   };
@@ -158,7 +169,8 @@ export function openFindReplace(host: FindReplaceHost) {
   const buttons = el(
     "div",
     { className: "buttons" },
-    button(t("Find"), run(findNext), true),
+    // The submit button: without one, Enter does nothing in a form with two fields.
+    el("button", { type: "submit", className: "primary" }, t("Find")),
     button(t("Find All"), run(findAll)),
     button(t("Replace"), run(replaceOne)),
     button(t("Replace All"), run(replaceAll)),
@@ -173,6 +185,11 @@ export function openFindReplace(host: FindReplaceHost) {
   form.addEventListener("input", count);
   form.addEventListener("change", save);
   dlg.addEventListener("keydown", (ev) => {
+    // Ctrl+H here would open the browser's history.
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "h") {
+      ev.preventDefault();
+      find.select();
+    }
     if (ev.key === "Escape") dlg?.close();
   });
   dlg.addEventListener("close", () => {

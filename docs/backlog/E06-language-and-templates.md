@@ -6,13 +6,6 @@ add-on.
 
 ## Open
 
-### 14 · Specializations (profiles) and images: editing · F · P2 · [~]
-- Done: specializations and their images are read, shown on figures and in the tree, kept
-  losslessly and copied with paste (171e0cd, `clipboard.rs`).
-- Open: assign a specialization in the inspector; Archi's Specializations Manager (create, rename,
-  delete, image); image library. The richer management is 14b.
-- **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): assigning a specialization in the inspector is in scope; the palette group is story 113.
-
 ### 14b · Property Workbench · F · P2 · [?]
 - Model-wide property matrix with column statistics and transformations, specializations with
   property schemas, insights; every change previewed (decided 2026-10-14 to go beyond Archi).
@@ -80,5 +73,6 @@ add-on.
 
 | # | Story | Proof |
 |---|---|---|
+| 14 | Specializations Manager (`ProfilesManagerDialog`): create, rename, retype while unused, delete, image from the model or a file, one "Change Specializations" step; the Specialization row in the inspector (`SpecializationSection`) for all selected concepts of one type. Reading, drawing and copying them came earlier (171e0cd). The richer management is 14b, the palette group 113, the image library 107 | `specializations_manager.rs` (Archi's file and images; `tests/build-fixture-specializations-manager.ajs`), `model-commands.spec.ts` |
 | 15 | Viewpoints: restrict the palette, ghost elements, grey the tree; jArchi `view.viewpoint` | `viewpoints_oracle.rs` (Archi's list, all 1872 cells, ghosting as Archi rendered it), `viewpoints.spec.ts`, oracle `tests/jarchi-oracle/viewpoint.ajs` |
 | 31 | Label expressions (Archi's `${name}`, `${property:key}`, … all ten renderers) on figures, connections and the tree; inspector field; jArchi `labelExpression`/`labelValue` | `labels.rs`, `tests/labels.rs`, `labels.spec.ts`; real Archi renders 161 expressions, Beam matches all (`labels_oracle`) |

@@ -9,6 +9,7 @@ import type { NewImage } from "./generated/NewImage";
 import type { Specialization } from "./generated/Specialization";
 import type { SpecializationInfo } from "./generated/SpecializationInfo";
 import { t } from "./i18n";
+import { relationshipIcon } from "./legend";
 import { elementIcon, fitIcons, label } from "./palette";
 
 export interface SpecializationsHost {
@@ -65,7 +66,9 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
   const images: NewImage[] = [];
   const localUrls = new Map<string, string>();
   const urlOf = (path: string) => localUrls.get(path) ?? host.imageUrl(path);
-  let selected: Row | null = rows[0] ?? null;
+  /** Selected rows (Archi's table is SWT.MULTI); Ctrl+click toggles, Shift+click selects a range. */
+  let selected = new Set<Row>(rows.slice(0, 1));
+  let anchor: Row | null = rows[0] ?? null;
 
   /** Name + type unique (name ignoring case), not blank (`ProfilesManagerDialog.isValidName…`). */
   const valid = (row: Row, name: string, type: string) =>
@@ -88,6 +91,7 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
           name.addEventListener("change", () => {
             if (valid(row, name.value, row.concept_type)) row.name = name.value;
             else name.value = row.name; // Archi ignores an invalid name silently.
+            tr.dataset.name = row.name;
           });
           const type = el("select");
           type.dataset.field = "type";
@@ -106,29 +110,50 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
           });
           const tr = el(
             "tr",
-            { className: row === selected ? "selected" : "" },
-            el("td", { className: "spec-icon" }, elementIcon(row.concept_type)),
+            {},
+            el(
+              "td",
+              { className: "spec-icon" },
+              row.concept_type.endsWith("Relationship") ? relationshipIcon(row.concept_type) : elementIcon(row.concept_type),
+            ),
             el("td", {}, name),
             el("td", {}, type),
             el("td", { className: "spec-usage" }, row.usage ? String(row.usage) : ""),
           );
           tr.dataset.name = row.name;
-          tr.addEventListener("focusin", () => select(row));
-          tr.addEventListener("click", () => select(row));
+          tr.addEventListener("focusin", () => !selected.has(row) && select(row));
+          // With Ctrl or Shift a click only selects rows: no focus and no text selection.
+          tr.addEventListener("mousedown", (ev) => {
+            if (ev.ctrlKey || ev.metaKey || ev.shiftKey) ev.preventDefault();
+          });
+          tr.addEventListener("click", (ev) => select(row, ev));
           return tr;
         }),
       );
       fitIcons(body);
-      const url = selected?.image_path ? urlOf(selected.image_path) : undefined;
-      preview.replaceChildren(...(url ? [el("img", { src: url, alt: "" })] : []));
-      del.disabled = !selected;
-      choose.disabled = !selected || !canHaveImage(types, selected.concept_type);
-      remove.disabled = !selected?.image_path;
+      sync();
     };
-    const select = (row: Row | null) => {
-      if (selected === row) return;
-      selected = row;
-      render();
+    /** Show the selection: the marked rows, the buttons and the preview of the first one's image. */
+    const sync = () => {
+      [...body.rows].forEach((tr, i) => tr.classList.toggle("selected", selected.has(rows[i])));
+      const chosen = rows.filter((r) => selected.has(r));
+      const url = chosen[0]?.image_path ? urlOf(chosen[0].image_path) : undefined;
+      preview.replaceChildren(...(url ? [el("img", { src: url, alt: "" })] : []));
+      del.disabled = !chosen.length;
+      choose.disabled = !chosen.length || !chosen.every((r) => canHaveImage(types, r.concept_type));
+      remove.disabled = !chosen.some((r) => r.image_path);
+    };
+    const select = (row: Row, mods?: MouseEvent) => {
+      if (mods?.shiftKey && anchor) {
+        const [i, j] = [rows.indexOf(anchor), rows.indexOf(row)].sort((a, b) => a - b);
+        selected = new Set(rows.slice(i, j + 1));
+      } else {
+        if (mods?.ctrlKey || mods?.metaKey) {
+          if (!selected.delete(row)) selected.add(row);
+        } else selected = new Set([row]);
+        anchor = row;
+      }
+      sync();
     };
 
     const add = el("button", { type: "button" }, t("New"));
@@ -140,28 +165,29 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
       while (!valid({} as Row, `${base} ${n}`, type)) n++;
       const row: Row = { id: null, name: `${base} ${n}`, concept_type: type, image_path: null, usage: 0 };
       rows.push(row);
-      selected = row;
+      selected = new Set([row]);
+      anchor = row;
       render();
       const input = body.querySelector<HTMLInputElement>("tr.selected input");
       input?.focus();
       input?.select();
     });
     del.addEventListener("click", () => {
-      if (!selected || !confirm(t("Are you sure you want to delete these entries?"))) return;
-      rows.splice(rows.indexOf(selected), 1);
-      selected = rows[0] ?? null;
+      if (!selected.size || !confirm(t("Are you sure you want to delete these entries?"))) return;
+      rows.splice(0, rows.length, ...rows.filter((r) => !selected.has(r)));
+      selected = new Set();
+      anchor = null;
       render();
     });
     choose.addEventListener("click", () => void chooseImage());
     remove.addEventListener("click", () => {
-      if (selected) selected.image_path = null;
-      render();
+      for (const r of selected) r.image_path = null;
+      sync();
     });
 
     /** Archi's "My Images": the model's images, or a file. */
     const chooseImage = async () => {
-      if (!selected) return;
-      const target = selected;
+      const targets = [...selected];
       const list = el("div", { className: "spec-images" });
       const pick = await new Promise<string | null>((done) => {
         const box = el("dialog", { className: "app-dialog spec-image-dialog" });
@@ -192,8 +218,8 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
         images.push({ path, bytes: [...bytes] });
         localUrls.set(path, URL.createObjectURL(new Blob([bytes])));
       }
-      if (path) target.image_path = path;
-      render();
+      if (path) for (const r of targets) r.image_path = path;
+      sync();
     };
 
     const table = el(
@@ -211,7 +237,8 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
         list,
         images.filter((i) => rows.some((r) => r.image_path === i.path)),
       );
-      dlg.close();
+      // Refused (the hint line says why): the edits stay.
+      if (applied) dlg.close();
     });
     cancel.addEventListener("click", () => dlg.close());
     dlg.addEventListener("close", () => {
@@ -222,7 +249,12 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
     dlg.append(
       el("h3", {}, t("Specializations Manager")),
       el("p", { className: "muted" }, t("Create and Edit Specializations in '{name}'.", { name: modelName })),
-      el("div", { className: "spec-body" }, el("div", { className: "spec-scroll" }, table), el("div", { className: "spec-side" }, add, del, choose, remove, preview)),
+      el(
+        "div",
+        { className: "spec-body" },
+        el("div", { className: "spec-scroll" }, table),
+        el("div", { className: "spec-side" }, add, del, choose, remove, preview),
+      ),
       el("div", { className: "buttons" }, ok, cancel),
     );
     document.body.append(dlg);

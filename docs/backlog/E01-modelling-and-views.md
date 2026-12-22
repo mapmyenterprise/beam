@@ -14,8 +14,8 @@ source and are checked against real Archi (oracle).
 - **Acceptance (one commit each, oracle where the file changes):**
   - ~~**Magic Connector**~~ (90a, done 2026-12-22, see "Done").
   - **Format Painter** (`FormatPainterTool`): copy the appearance of one figure onto others.
-  - **Find / Replace** in names, documentation and properties (`FindReplaceAction`).
-  - **Duplicate** elements and views from the tree (`DuplicateAction`). **Sort folder: dropped**
+  - ~~**Find / Replace**~~ (90c, done 2026-12-22, see "Done").
+  - ~~**Duplicate** elements and views from the tree~~ (90d, done 2026-12-22). **Sort folder: dropped**
     (decided 2026-12-22, following Archi 5.10): `views/tree/actions/SortFolderAction.java` is never
     instantiated, so Archi has no Sort action; its tree is sorted only on screen (`TreeModelViewer`
     comparator), which story 103 brings to Beam.
@@ -23,7 +23,7 @@ source and are checked against real Archi (oracle).
     opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
   - **Connection router** per view (Manhattan, `ConnectionRouterAction`); **Select same type**;
     **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
-  - **Specializations Manager** (`ProfilesManagerDialog`): see 14 in E6.
+  - ~~**Specializations Manager**~~ (14 in E6, done 2026-12-22).
 - **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): 90e must also *render* font, line width, alpha, outline alpha and gradient (`RenderNode` has no such fields, `render.ts` uses a fixed font) and take the figure line style (`lineStyle`, `LineSection2`); 90g also covers the Visualiser's Copy As Image to Clipboard (`zest/CopyZestViewAsImageToClipboardAction`).
 
 ### 39 · Archi Sketch and Canvas views: show and edit, or out of scope · F · P3 · [?]
@@ -167,3 +167,5 @@ source and are checked against real Archi (oracle).
 | 101 | Note borders Dog Ear / Rectangle / None and group borders Tabbed / Rectangle: drawn and chosen in the inspector, for several figures at once | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-borders.png` |
 | 106 | The line colour is derived from the fill unless the feature `deriveElementLineColor` is false; line colour and "Derive from fill colour" in the inspector for elements, junctions, notes and groups | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-line-colours.png` |
 | 125 | A junction is not resizable (no handles, Match Size skips it) and still moves | `layout.rs`, `notation-extras.spec.ts` |
+| 90c | Find/Replace on the model tree (`FindReplaceDialog`, `TreeModelViewerFindReplaceProvider`): Ctrl+H (Ctrl+F stays the tree search), forward/backward from the selection in the tree's order without wrapping, Find All, Replace, Replace All as one "Rename" step, Archi's options. Beyond Archi: documentation and property values, a live match count, a literal replacement (`knowledge/archi-internals/commands-and-editing.md` §4.8) | `find_replace.rs` (the cases of Archi's own tests), `model-commands.spec.ts` |
+| 90d | Duplicate (Ctrl+D in the tree) for elements and views (`DuplicateCommandHandler`): one step, copied views open, the copies are selected. Sort folder dropped: Archi 5.10 has none in use | `duplicate_oracle.rs` (Archi's file, ids aside; `tests/build-fixture-duplicate.ajs`), `model-commands.spec.ts` |

@@ -164,6 +164,15 @@ fn the_dialogs_rules() {
     change(&mut ed, vec![spec(Some(&ids[0]), "VIP", "BusinessActor", None), spec(Some(&ids[1]), "Flow", "FlowRelationship", Some("images/r.png"))], vec![img])
         .unwrap();
     assert_eq!(ed.specializations()[1].image_path, None);
+    // The same file chosen for two specializations is stored once.
+    let before = ed.model().images.len();
+    let two = ["images/a.png", "images/b.png"].map(|p| NewImage { path: p.into(), bytes: BLUE.to_vec() });
+    let mut list = vec![spec(Some(&ids[0]), "VIP", "BusinessActor", Some("images/a.png")), spec(Some(&ids[1]), "Flow", "FlowRelationship", None)];
+    list.push(spec(None, "Twin", "Node", Some("images/b.png")));
+    change(&mut ed, list, two.to_vec()).unwrap();
+    assert_eq!(ed.model().images.len(), before + 1);
+    assert_eq!(ed.specializations()[2].image_path.as_deref(), Some("images/a.png"));
+    ed.undo().unwrap();
     // Deleting one in use takes it off the concept; undo puts both back.
     change(&mut ed, vec![spec(Some(&ids[1]), "Flow", "FlowRelationship", None)], vec![]).unwrap();
     assert!(!to_archimate_xml(ed.model()).contains("profiles="));

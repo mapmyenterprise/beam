@@ -155,8 +155,9 @@ impl Editor {
         let mut ops = Vec::new();
         // New images; the same bytes under another path are that path.
         let mut paths: HashMap<&str, String> = HashMap::new();
-        for img in images {
-            let same = self.model.images.iter().find(|(_, b)| **b == img.bytes).map(|(p, _)| p.clone());
+        for (i, img) in images.iter().enumerate() {
+            let known = self.model.images.iter().find(|(_, b)| **b == img.bytes).map(|(p, _)| p.clone());
+            let same = known.or_else(|| images[..i].iter().find(|b| b.bytes == img.bytes).map(|b| b.path.clone()));
             match same {
                 Some(existing) => {
                     paths.insert(&img.path, existing);
