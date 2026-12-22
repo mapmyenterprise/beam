@@ -438,10 +438,12 @@ function showInspector() {
           ? dispatch({ type: "setFeature", ids: [info!.id], name: "labelExpression", value })
           : look && dispatch({ type: "setFeature", ids: look.ids, name: "labelExpression", value }),
       nameVisible: (visible) => look && dispatch({ type: "setFeature", ids: look.ids, name: "nameVisible", value: visible ? "" : "false" }),
-      rename: (name) => dispatch({ type: "rename", id: info!.id, name }),
-      documentation: (text) => dispatch({ type: "setDocumentation", id: info!.id, text }),
-      purpose: (text) => dispatch({ type: "setPurpose", text }),
-      noteText: (text) => dispatch({ type: "setNoteText", id: info!.id, text }),
+      // A text equal to the current value is no change (Archi's EObjectFeatureCommand.canExecute):
+      // a field drawn before a refresh can still hold an older value and commit it on blur.
+      rename: (name) => changed(info!.id, "name", name) && dispatch({ type: "rename", id: info!.id, name }),
+      documentation: (text) => changed(info!.id, "documentation", text) && dispatch({ type: "setDocumentation", id: info!.id, text }),
+      purpose: (text) => changed(info!.id, "purpose", text) && dispatch({ type: "setPurpose", text }),
+      noteText: (text) => changed(info!.id, "text", text) && dispatch({ type: "setNoteText", id: info!.id, text }),
       addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
       // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
       removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
@@ -682,6 +684,15 @@ function showAnalysis() {
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
   });
+}
+
+/** Whether `value` differs from the inspected object's current `field` (read now, not when drawn). */
+function changed(id: string, field: "name" | "documentation" | "purpose" | "text", value: string): boolean {
+  try {
+    return ((model?.inspect(id) as Inspection | undefined)?.[field] ?? "") !== value;
+  } catch {
+    return true;
+  }
 }
 
 /** The History tab (backlog 24): the changes to the inspected object, from the transaction log. */

@@ -3,7 +3,7 @@
 // changes to its figures and can be shown as it was; the history survives a reload (autosave
 // keeps the whole journal) and can be saved as JSON. The history itself: crates/archimate-core/tests/history.rs.
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
 
@@ -19,6 +19,8 @@ const treeItem = (page: Page, name: string) => page.locator("#tree .item", { has
 const history = (page: Page) => page.locator("#history");
 const rows = (page: Page) => history(page).locator("tr:not(.hist-entry)");
 const bottomTab = (page: Page, tab: "inspector" | "history") => page.locator(`#bottom-tabs [data-tab="${tab}"]`).click();
+/** The version of the history entry that holds `row`, from the page (numbers are not assumed). */
+const seqOf = async (row: Locator) => (await row.getAttribute("data-seq"))!;
 
 async function edit(page: Page, field: string, text: string) {
   const input = page.locator(`#inspector [data-field="${field}"]`);
@@ -48,11 +50,14 @@ test("an element's history: each change with before and after; a value set back"
   await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Restore Name (Ctrl+Z)");
   await expect(history(page).locator(".hist-entry")).toHaveCount(3);
-  await expect(history(page).locator(".hist-entry").first()).toContainText(/^Restore Name · .* · version 3 · restores version 1$/);
-  await expect(rows(page).first()).toHaveText(/^NameClient → Customer/);
   const restored = rows(page).filter({ hasText: "Customer → Client" });
+  const [reverted, restore] = [await seqOf(restored), await seqOf(rows(page).first())];
+  await expect(history(page).locator(".hist-entry").first()).toContainText(
+    new RegExp(`^Restore Name · .* · version ${restore} · restores version ${reverted}$`),
+  );
+  await expect(rows(page).first()).toHaveText(/^NameClient → Customer/);
   await expect(restored.getByRole("button", { name: "Restore" })).toHaveCount(0);
-  await expect(restored.getByRole("link", { name: "restored in version 3" })).toHaveCount(1);
+  await expect(restored.getByRole("link", { name: `restored in version ${restore}` })).toHaveCount(1);
 });
 
 test("an older change asks first and lists the later changes it overwrites; restore and restored link to each other", async ({ page }) => {
@@ -63,13 +68,14 @@ test("an older change asks first and lists the later changes it overwrites; rest
   await bottomTab(page, "history");
   const oldest = rows(page).filter({ hasText: "Customer → Client" });
   await expect(oldest.getByRole("button", { name: "Restore" })).toHaveAttribute("data-later", "3");
+  const first = await seqOf(oldest);
 
   await oldest.getByRole("button", { name: "Restore" }).click();
   const ask = page.locator("dialog.restore-older-dialog");
   await expect(ask.locator("h3")).toHaveText("Restore an older value?");
-  await expect(ask).toContainText("Set Name back to its value before version 1: Customer");
+  await expect(ask).toContainText(`Set Name back to its value before version ${first}: Customer`);
   await expect(ask).toContainText("This overwrites 3 later changes to Name:");
-  await expect(ask.locator("li")).toHaveText([/^version 4 · .*: Client 3$/, /^version 3 · .*: Client 2$/, /^version 2 · .*: Client 1$/]);
+  await expect(ask.locator("li")).toHaveText([/^version \d+ · .*: Client 3$/, /^version \d+ · .*: Client 2$/, /^version \d+ · .*: Client 1$/]);
   await page.screenshot({ path: `${SCREENS}/h5-restore-older-asks.png` });
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toHaveCount(0);
@@ -81,23 +87,24 @@ test("an older change asks first and lists the later changes it overwrites; rest
   await expect(node(page, "Customer")).toHaveCount(1);
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Restore Name (Ctrl+Z)");
   const newest = history(page).locator(".hist-entry").first();
-  await expect(newest).toContainText(/^Restore Name · .* · version 5 · restores version 1$/);
+  const restore = await seqOf(rows(page).first());
+  await expect(newest).toContainText(new RegExp(`^Restore Name · .* · version ${restore} · restores version ${first}$`));
   await expect(history(page).locator(".hist-entry")).toHaveCount(5); // the log keeps the later changes
 
   // The restored change says where it was restored, and both link to each other.
-  await oldest.getByRole("link", { name: "restored in version 5" }).click();
+  await oldest.getByRole("link", { name: `restored in version ${restore}` }).click();
   const current = history(page).locator('tbody[aria-current="true"]');
-  await expect(current).toHaveAttribute("data-seq", "5");
-  await newest.getByRole("link", { name: "restores version 1" }).click();
-  await expect(current).toHaveAttribute("data-seq", "1");
+  await expect(current).toHaveAttribute("data-seq", restore);
+  await newest.getByRole("link", { name: `restores version ${first}` }).click();
+  await expect(current).toHaveAttribute("data-seq", first);
   await page.screenshot({ path: `${SCREENS}/h6-restored-in-version.png` });
 
   // A link to an entry the filter hides shows everything again.
   await history(page).locator('[data-action="history-search"]').fill("Client 3");
-  await expect(history(page).locator("tbody[data-seq='1']")).toBeHidden();
-  await newest.getByRole("link", { name: "restores version 1" }).click();
-  await expect(history(page).locator("tbody[data-seq='1']")).toBeVisible();
-  await expect(current).toHaveAttribute("data-seq", "1");
+  await expect(history(page).locator(`tbody[data-seq='${first}']`)).toBeHidden();
+  await newest.getByRole("link", { name: `restores version ${first}` }).click();
+  await expect(history(page).locator(`tbody[data-seq='${first}']`)).toBeVisible();
+  await expect(current).toHaveAttribute("data-seq", first);
   await expect(history(page).locator('[data-action="history-search"]')).toHaveValue("");
 
   // The restore is now the newest change of the name: set back at once, no question.
