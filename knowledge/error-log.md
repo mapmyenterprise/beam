@@ -1606,6 +1606,42 @@
   One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
 - **Tags:** #collation #tree #oracle #i18n
 
+### 2026-12-22 — The server did not build on Windows GNU: `raw-dylib` needs `dlltool` and an assembler
+- **Context:** `crates/beam-server` (backlog 69) on `stable-x86_64-pc-windows-gnu`; tokio 1.55 (mio, socket2 →
+  `windows-sys` 0.61 / `windows-link`) and getrandom 0.3/0.4 (ProcessPrng from `bcryptprimitives.dll`).
+- **Error:**
+  ```
+  error: error calling dlltool 'dlltool.exe': program not found
+  ```
+  With the `dlltool.exe` rustup ships in `lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/` put on `PATH`:
+  ```
+  error: dlltool could not create import library with …\self-contained\dlltool.exe … : CreateProcess
+  ```
+- **Cause:** these crates link Windows functions with `raw-dylib` (no import library). On windows-gnu rustc builds
+  the import library with binutils' `dlltool` (found on `PATH`, or given with `-C dlltool=<path>`), and `dlltool`
+  runs the assembler `as`, which the self-contained toolchain lacks (its gcc is only a linker). The earlier fix for
+  ts-rs (pinning `winapi-util`, 2026-10-16) does not scale: tokio ≥ 1.48 itself needs `windows-link`, and the lock
+  file is shared with Linux and the Docker image, so pinning would hold the server on old tokio everywhere.
+- **Fix / rule:** a full MinGW toolchain on `PATH`: **WinLibs GCC, MSVCRT runtime**
+  (`winget install BrechtSanders.WinLibs.POSIX.MSVCRT`, installed 2026-12-22). It has `gcc`, `as` and `dlltool`, so
+  `raw-dylib` works and the bundled SQLite (`--features sqlite`) compiles too. Shells opened before the install need
+  `export PATH="/c/Users/peter/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.MSVCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin:$PATH"`.
+  Without it, a stand-in works for `raw-dylib` only: a small Rust program that writes the import library with
+  `ar_archive_writer::write_import_library(…, mingw = true, …)` (LLVM's writer, as rustc uses for MSVC), passed as
+  `RUSTFLAGS="-C dlltool=<path>"`; GNU ld links against it (checked with getrandom and tokio).
+- **Linked to:** CLAUDE.md (toolchain), `docs/operations/server.md` ("Run without Docker")
+- **Tags:** #toolchain #windows #dependencies #server
+
+### 2026-12-22 — A server test read the store right after an `ack` and raced with the snapshot
+- **Context:** `snapshots_are_taken_every_k_transactions` (`crates/beam-server/tests/store.rs`); passed on Windows,
+  failed in the Linux CI job "Server (SQLite)".
+- **Cause:** the model's actor sends the `ack` before it writes the snapshot that the transaction triggers (a
+  snapshot must not delay an ack), so a test checking the store just after the ack sees the old snapshot when the
+  write is slower.
+- **Fix / rule:** never sleep for the server; use the actor's order as the barrier. It handles one message at a
+  time, so any request through it (a download, `settled()` in `tests/common`) returns after the work before it.
+- **Tags:** #tests #server #timing
+
 ### 2026-12-22 — `proptest` 1.7+ did not build on the GNU toolchain: `dlltool.exe` not found
 - **Context:** adding `proptest` as a dev-dependency for the collaboration property tests (backlog 19.1)
 - **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `getrandom` 0.4.

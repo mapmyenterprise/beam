@@ -71,6 +71,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// The sender may not change this model (a viewer, concept §6); the collaboration server
+    /// refuses the command before running it.
+    #[error("not allowed to change this model")]
+    Forbidden,
     /// An insert would add an id the model already has (collaboration concept §3.4): refused
     /// instead of corrupting the model.
     #[error("duplicate id: {id}")]

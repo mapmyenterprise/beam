@@ -176,11 +176,11 @@ accepted 2026-10-16).
 | 66 | MCP server for language models | E10 | F | P2 | [ ] |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [ ] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
-| 69 | Server foundation | E11 | NF | P1 | [ ] |
-| 70 | Storage and migrations | E11 | NF | P1 | [ ] |
-| 71 | Accounts, roles and sign-in | E11 | NF | P1 | [ ] |
+| 69 | Server foundation | E11 | NF | P1 | [x] |
+| 70 | Storage and migrations | E11 | NF | P1 | [~] |
+| 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
 | 72 | Backup and restore | E11 | NF | P2 | [ ] |
-| 73 | Deployment and upgrades | E11 | NF | P1 | [ ] |
+| 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
