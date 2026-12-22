@@ -69,6 +69,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// The sender may not change this model (a viewer, concept §6); the collaboration server
+    /// refuses the command before running it.
+    #[error("not allowed to change this model")]
+    Forbidden,
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
