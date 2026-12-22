@@ -20,12 +20,14 @@ issues #7–#26 (one per story, labels `lane:*`, `epic:*`, `mvp`).
 
   | Lane | Branch | Issues | Port |
   |---|---|---|---|
-  | history, then open source | `lane-history`, `lane-oss` | #7 (24c), #26 (30) | 4174 |
+  | history, then scripts and open source | `lane-history`, `lane-oss` | #7 (24c), #48 (121), #26 (30) | 4174 |
   | collab-core | `lane-collab-core` | #8 (19.1), #9 (19.6) + WASM binding | 4175 |
   | server | `lane-server` | #10 (69), #11 (19.2), #12 (70/19.4), #13 (71/19.7), #14 (73) | 4176 |
-  | archi-canvas | `lane-archi-canvas` | #17 (82), #18–#21 (90a/b/f/g) | 4177 |
+  | archi-canvas | `lane-archi-canvas` | #17 (82), #18–#21 (90a/b/f/g), #39 (98), #40 (99) | 4177 |
   | archi-model | `lane-archi-model` | #22–#25 (90c/d/e, 14) | 4178 |
-  | web-sync (second wave, after collab-core and server) | `lane-web-sync` | #15 (19.3), #16 (19.5) | 4179 |
+  | web-sync (started early against the fixed protocol) | `lane-web-sync` | #15 (19.3), #16 (19.5) | 4179 |
+  | archi-tree (from the parity audit) | `lane-archi-tree` | #45 (93), #47 (103), #46 (102), #35 (94), #38 (97) | 4180 |
+  | archi-notation (from the parity audit) | `lane-archi-notation` | #37 (96), #44 (125), #36 (95), #42 (101), #43 (106), #41 (100) | 4181 |
 
 - **Merging:** the user allows the coordinating session to merge lane PRs itself once CI is green
   and the result is checked against Archi (screenshots, oracle). Use merge commits (not squash), so
@@ -34,6 +36,10 @@ issues #7–#26 (one per story, labels `lane:*`, `epic:*`, `mvp`).
 - **Machine:** no C compiler came with the GNU toolchain; WinLibs GCC (POSIX threads, **MSVCRT**
   runtime, matching Rust's windows-gnu target) was installed with winget on 2026-12-22 for SQLite in
   the server. No Docker and no WSL locally: the Docker image is built in CI.
+- **Parity audit** (2026-12-22, `docs/architecture/parity-audit-2026-12-22.md`, PR #34): 44 gaps
+  against Archi 5.10 became stories 93–136; the P1 gaps and three bugs are in the MVP (lanes above).
+- **Merge order** planned: #30 history → #31 collab-core → #32 server (wires per-user undo and
+  `submit_with_ids` after #31) → the Archi lanes → #33 web-sync (needs collab-core and server in main).
 - After the MVP: comparison with real Archi across the features, release checklist
   (`docs/RELEASES.md`), then the repository goes public (30).
 
