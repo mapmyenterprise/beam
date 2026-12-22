@@ -54,8 +54,8 @@ test("a restore from the history is an ordinary command, logged with the version
   const log = JSON.parse(session.model.exportLog());
   assert.equal(log.transactions[2].restores, 2);
   assert.equal(log.transactions[1].restores, undefined, "written only where set");
-  const [restore, renamed] = session.model.objectHistory(goal);
-  assert.equal(restore.restores, 2);
+  const [restored, renamed] = session.model.objectHistory(goal);
+  assert.equal(restored.restores, 2);
   assert.equal(renamed.changes[0].restoredIn, 3);
   assert.deepEqual(session.dispatch({ ...restore, reverts: 9 }), {
     ok: false,
