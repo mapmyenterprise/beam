@@ -94,6 +94,11 @@ NFR-BAK, NFR-PRIV).
   rules, the same rate limit as sign-in), all other sessions of the user end; a "Change password" entry
   in the account menu; server tests and Playwright.
 
+### 145 · Server sessions survive a restart · F · P3 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** sessions live in memory (decided 2026-12-22), so a restart signs everyone out.
+- **Acceptance:** sessions stored hashed with their timeouts; server test across a restart.
+
 ## Done
 
 | # | Story | Proof |
