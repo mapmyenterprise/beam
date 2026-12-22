@@ -13,6 +13,7 @@ pub mod edit;
 pub mod importer;
 pub mod index;
 pub mod labels;
+pub mod magic;
 pub mod markdown;
 pub mod model;
 pub mod oef;

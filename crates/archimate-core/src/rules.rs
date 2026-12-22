@@ -220,6 +220,45 @@ impl<'a> Rules<'a> {
     pub fn valid_relationships(&self, source: &str, target: &str) -> Vec<&'static str> {
         RELATIONSHIPS.iter().copied().filter(|k| self.check(source, target, k).is_ok()).collect()
     }
+
+    /// Would Archi allow a relationship of `kind` from `source` (an id) to a concept of type
+    /// `target_kind` that does not exist yet? The Magic Connector asks this with a fresh concept
+    /// (`isValidRelationship(source, IArchimateFactory.create(type), kind)`): a new concept has no
+    /// relationships, so only the junction rules on the source side and the matrix apply.
+    pub fn check_new_target(&self, source: &str, target_kind: &str, kind: &str) -> Result<(), Violation> {
+        let src_kind = self.kind(source)?;
+        for k in [src_kind, target_kind] {
+            if concept_index(k).is_none() {
+                return Err(Violation::UnknownType { kind: k.to_string() });
+            }
+        }
+        if relationship_bit(kind).is_none() {
+            return Err(Violation::UnknownType { kind: kind.to_string() });
+        }
+        if src_kind == JUNCTION {
+            for r in self.incoming(source, None) {
+                if !is_allowed(self.kind_or_empty(r.source), target_kind, kind) {
+                    return Err(Violation::JunctionIndirect { junction: source.to_string(), via: r.id.to_string() });
+                }
+            }
+            self.junction_same_type(source, kind, None)?;
+        }
+        if is_allowed(src_kind, target_kind, kind) {
+            Ok(())
+        } else {
+            Err(Violation::NotAllowed)
+        }
+    }
+
+    /// `ArchimateModelUtils.isValidRelationshipStart`: may a relationship of `kind` start at
+    /// `source` at all (some target type allows it; a junction keeps one type)?
+    pub fn valid_start(&self, source: &str, kind: &str) -> bool {
+        let Ok(src_kind) = self.kind(source) else { return false };
+        if src_kind == JUNCTION && self.junction_same_type(source, kind, None).is_err() {
+            return false;
+        }
+        CONCEPTS.iter().any(|t| is_allowed(src_kind, t, kind))
+    }
 }
 
 /// Every relationship in the model that Archi would refuse to create as it stands.
