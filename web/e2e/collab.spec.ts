@@ -50,6 +50,13 @@ test("a /m/<id> address signs in, opens the model from the server and shows that
   await expect(page.locator("#avatars .avatar.you")).toHaveText("PS");
   // A shared model is not kept in the browser as a working copy.
   await expect(page.locator("#autosave")).toHaveText("");
+  // Under /m/<id> every request goes to the app's root: the API at /api/…, the model's socket at
+  // /api/models/<id>/ws, the assets through the <base> that index.html sets (not /m/api/…).
+  expect(server.requested).toContain("/api/me");
+  expect(server.requested).toContain("/api/login");
+  expect(server.requested.filter((p) => !p.startsWith("/api/"))).toEqual([]);
+  expect(server.socketPaths).toEqual(["/api/models/m-1/ws"]);
+  expect(await page.evaluate(() => document.baseURI)).toBe(new URL("/", page.url()).href);
   await page.screenshot({ path: `${SCREENS}/collab-02-synced.png` });
 });
 
@@ -156,13 +163,15 @@ test("this window's presence: view and selection, pointer at most about ten time
 
 test("the account menu lists the shared models; opening a local file leaves the shared model", async ({ page }) => {
   const server = new MockServer(page);
-  await page.route("**/api/models", (route) =>
-    route.fulfill({
-      json: [
-        { id: "m-1", name: "Fixture Basic", role: "owner", updated: Date.parse("2026-12-22T09:30:00Z") },
-        { id: "m-2", name: "HR Landscape", role: "viewer" },
-      ],
-    }),
+  await page.route(
+    (url) => url.pathname === "/api/models",
+    (route) =>
+      route.fulfill({
+        json: [
+          { id: "m-1", name: "Fixture Basic", role: "owner", created: Date.parse("2026-12-22T09:30:00Z") },
+          { id: "m-2", name: "HR Landscape", role: "viewer", created: Date.parse("2026-12-21T16:00:00Z") },
+        ],
+      }),
   );
   await openShared(page, server);
   await page.click("#account-menu");

@@ -38,6 +38,9 @@ export class MockServer {
   logins = 0;
   /** New connections are closed at once (the server is unreachable). */
   offline = false;
+  /** Paths of every request with `api/` in it, and of every WebSocket the page opened. */
+  readonly requested: string[] = [];
+  readonly socketPaths: string[] = [];
 
   constructor(page: Page, options: MockOptions = {}) {
     this.page = page;
@@ -46,30 +49,42 @@ export class MockServer {
   }
 
   async install() {
-    const account = { id: this.o.you.user, name: this.o.you.name };
-    await this.page.route("**/api/me", (route) =>
-      this.signedIn ? route.fulfill({ json: account }) : route.fulfill({ status: 401, contentType: "application/json", body: '{"error":"not signed in"}' }),
+    // As beam-server answers (crates/beam-server/src/api.rs): errors are `{ error, message }`.
+    const account = { id: this.o.you.user, username: "peter", name: this.o.you.name, admin: false };
+    // Exact paths at the root: under /m/<id> a relative "api/me" would go to /m/api/me, which a
+    // real server answers with index.html, and these routes must not hide that.
+    const at = (path: string) => (url: URL) => url.pathname === path;
+    this.page.on("request", (r) => {
+      if (r.url().includes("api/")) this.requested.push(new URL(r.url()).pathname);
+    });
+    await this.page.route(at("/api/me"), (route) =>
+      this.signedIn ? route.fulfill({ json: account }) : route.fulfill({ status: 401, json: { error: "unauthenticated", message: "Sign in first" } }),
     );
-    await this.page.route("**/api/login", async (route) => {
+    await this.page.route(at("/api/login"), async (route) => {
       const body = route.request().postDataJSON() as { username: string; password: string };
       this.logins++;
-      if (body.password !== this.o.password) return route.fulfill({ status: 401, json: { error: "invalid credentials" } });
+      if (body.password !== this.o.password)
+        return route.fulfill({ status: 401, json: { error: "invalid-credentials", message: "Wrong user name or password" } });
       this.signedIn = true;
       return route.fulfill({ json: account });
     });
-    await this.page.route("**/api/logout", (route) => {
+    await this.page.route(at("/api/logout"), (route) => {
       this.signedIn = false;
       return route.fulfill({ status: 204 });
     });
-    await this.page.routeWebSocket(/\/api\/models\/[^/]+\/ws$/, (ws) => {
-      if (this.offline) return void ws.close({ code: 4001, reason: "offline" });
-      this.sockets.push(ws);
-      ws.onMessage((data) => {
-        const msg = JSON.parse(String(data)) as ClientMsg;
-        this.received.push(msg);
-        if (msg.type === "join") this.answerJoin(ws, msg);
-      });
-    });
+    await this.page.routeWebSocket(
+      (url) => /^\/api\/models\/[^/]+\/ws$/.test(url.pathname),
+      (ws) => {
+        this.socketPaths.push(new URL(ws.url()).pathname);
+        if (this.offline) return void ws.close({ code: 4001, reason: "offline" });
+        this.sockets.push(ws);
+        ws.onMessage((data) => {
+          const msg = JSON.parse(String(data)) as ClientMsg;
+          this.received.push(msg);
+          if (msg.type === "join") this.answerJoin(ws, msg);
+        });
+      },
+    );
   }
 
   /** `joined` with the peers, then the snapshot (or a catch-up for a reconnect at the current version). */
