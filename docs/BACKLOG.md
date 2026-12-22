@@ -207,8 +207,8 @@ accepted 2026-10-16).
 | 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
 | 100 | Legend: render, create, options | E1 | F | P1 | [ ] |
 | 101 | Note and group border types | E1 | F | P1 | [ ] |
-| 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [ ] |
-| 103 | Model tree order and labels like Archi | E2 | F | P1 | [ ] |
+| 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [x] |
+| 103 | Model tree order and labels like Archi | E2 | F | P1 | [x] |
 | 104 | Line curves and line jumps on connections | E1 | F | P2 | [ ] |
 | 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [ ] |
 | 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [ ] |

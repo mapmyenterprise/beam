@@ -80,7 +80,8 @@ test("Delete in the tree: a concept on no view, a view and a folder; top-level f
   await expect(status(page)).toContainText("13 elements");
   await expect(folderRow(page, "New Folder")).toHaveCount(0);
   // Archi selects the row before the deleted one afterwards.
-  await expect(page.locator("#tree .selected")).toHaveCount(1);
+  // (New Folder was the first row in Motivation: the folder itself.)
+  await expect(page.locator("#tree .selected")).toHaveText(["Motivation (1)"]);
 
   // Top-level folders can't be deleted: the entry is greyed and the key does nothing.
   await folderRow(page, "Business").click({ button: "right" });
@@ -208,6 +209,9 @@ test("tree keys: arrows (Shift extends), Left/Right on folders, Home, Ctrl+A, En
   await expect(page.locator('#inspector [data-field="name"]')).toHaveValue("Customer");
   await page.keyboard.press("Shift+ArrowDown");
   await expect(selected(page)).toHaveText(["Customer", "Order"]);
+  // A plain arrow goes on from the row the keyboard is on (Order), alone.
+  await page.keyboard.press("ArrowUp");
+  await expect(selected(page)).toHaveText(["Customer"]);
   await page.keyboard.press("ArrowUp");
   await expect(selected(page)).toHaveText(["Buyer"]);
 

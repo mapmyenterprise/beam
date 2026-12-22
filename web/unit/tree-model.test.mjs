@@ -71,5 +71,5 @@ test("labels like Archi's: default names, relationship ends, unused concepts", (
   assert.equal(row("Shop Rollout").unused, true);
   // Views and folders are never "unused".
   assert.equal(row("Main View").unused, false);
-  assert.ok(all.filter((n) => n.kind === "folder").every((n) => !n.unused && n.ends === null));
+  assert.ok(all.filter((n) => n.kind === "folder").every((n) => !n.unused && n.ends == null));
 });

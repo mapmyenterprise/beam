@@ -5,9 +5,9 @@
 // (handleOpenAction: Enter and double-click open views and show the Properties). The move itself
 // is one core command, MoveItemsToFolder (one undo step; oracle tests/build-fixture-tree-move.ajs).
 
-import type { Command, Outcome } from "./commands";
+import type { Command } from "./commands";
 import { t } from "./i18n";
-import type { MenuEntry } from "./menu";
+import { closeMenu, type MenuEntry } from "./menu";
 import { rowInfo, TreeSelection } from "./tree-select";
 
 /** Drag data: the dragged rows' ids as a JSON array (concepts, views, user folders). */
@@ -18,7 +18,8 @@ export interface TreeHost {
   sel: TreeSelection;
   /** The tree's container (`#tree`). */
   tree: HTMLElement;
-  dispatch(command: Command): Outcome | undefined;
+  /** Run a command; false when the core refused it (the hint line says why). */
+  dispatch(command: Command): boolean;
   /** Show a row's object in the inspector (and on the open view). */
   show(id: string): void;
   /** Open these views (Enter on views). */
@@ -98,7 +99,7 @@ export function folderDropTarget(el: HTMLElement, folderId: string) {
     dragged = null;
     if (!ids || !canDrop(ids, folderId)) return;
     e.preventDefault();
-    if (host.dispatch({ type: "moveItemsToFolder", ids, folder: folderId }) !== undefined) openFolder(folderId);
+    if (host.dispatch({ type: "moveItemsToFolder", ids, folder: folderId })) openFolder(folderId);
   });
 }
 
@@ -129,7 +130,7 @@ export function paste() {
   const folder = pasteTarget();
   const ids = cut.filter((id) => treeRow(id));
   if (!folder || ids.length === 0) return;
-  if (host.dispatch({ type: "moveItemsToFolder", ids, folder }) === undefined) return;
+  if (!host.dispatch({ type: "moveItemsToFolder", ids, folder })) return;
   cut = [];
   markCut();
   openFolder(folder);
@@ -206,6 +207,10 @@ export function treeKey(ev: KeyboardEvent): boolean {
     }
     case "F2":
       if (lead && host.sel.size === 1 && leadRow && !rowInfo(leadRow).top) host.rename(lead);
+      return true;
+    case "Escape":
+      // Closes a menu; the tree's selection stays (the canvas's Escape clears its own).
+      closeMenu();
       return true;
   }
   if (mod && !ev.altKey) {

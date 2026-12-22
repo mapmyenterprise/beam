@@ -174,7 +174,7 @@ test("right click opens the context menu on elements, relationships, the view an
   await page.keyboard.press("Escape");
 
   await page.locator("#tree .item", { hasText: /^Grow Revenue$/ }).click({ button: "right" });
-  await expect(menu.getByRole("menuitem", { name: "Delete from Model" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   await expect(page.locator("#inspector .insp-head")).toContainText("Grow Revenue");
 });

@@ -87,7 +87,7 @@ fn tree_moves_match_archi_one_step_each() {
     // Already there: nothing to move.
     assert_eq!(ed.move_items_to_folder(&[element(&m, "Customer")], &actors), Err(EditError::InvalidParent { id: actors.clone() }));
     // A folder can't go below itself.
-    assert!(ed.move_items_to_folder(&[actors.clone()], &folder(&m, "Sub")).is_err());
+    assert!(ed.move_items_to_folder(std::slice::from_ref(&actors), &folder(&m, "Sub")).is_err());
     ed.move_items_to_folder(&[rel(Some("performs"), "AssignmentRelationship"), rel(None, "AccessRelationship")], &folder(&m, "Rels")).unwrap();
     ed.execute(Command::MoveItemsToFolder { ids: vec![view(&m, "Second View")], folder: folder(&m, "Old Views") }).unwrap();
     assert_eq!(ed.history().undo.as_deref(), Some("Move"));

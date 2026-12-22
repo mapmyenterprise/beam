@@ -336,7 +336,7 @@ const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl))
 initTreeActions({
   sel: treeSel,
   tree: treeEl,
-  dispatch,
+  dispatch: dispatchOk,
   show: (id) => {
     const kind = treeSel.row(id)?.dataset.kind;
     if (kind && kind !== "view" && kind !== "folder") selectOnView(id);
@@ -363,7 +363,8 @@ function treeRowClick(ev: MouseEvent, id: string): boolean {
   treeSel.click(id, ev);
   if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return false;
   ev.preventDefault();
-  inspect(treeSel.has(id) ? id : (treeSel.lead ?? id));
+  // A Ctrl+click that took the row out shows the last row still selected.
+  inspect(treeSel.has(id) ? id : (treeSel.get().at(-1) ?? id));
   return true;
 }
 
@@ -1018,16 +1019,26 @@ function describeError(e: unknown): string {
  * step; the UI refreshes. On error the hint line explains it and the result is `undefined`.
  */
 function dispatch(command: Command): Outcome | undefined {
-  if (!model) return undefined;
+  const result = runCommand(command);
+  return result?.ok ? result.value : undefined;
+}
+
+/** As `dispatch`, for commands that produce nothing: whether the core took the command. */
+function dispatchOk(command: Command): boolean {
+  return runCommand(command)?.ok ?? false;
+}
+
+function runCommand(command: Command): ReturnType<ModelSession["dispatch"]> | null {
+  if (!model) return null;
   const result = session.dispatch(command);
   if (result.ok) {
     hint.textContent = "";
-    return result.value;
+    return result;
   }
   // A refused stale edit: show the current values again.
   if (result.error.error === "changed") refresh();
   hint.textContent = describeRefusal(result.error);
-  return undefined;
+  return result;
 }
 
 /** `redraw: false` keeps the canvas as it is (a menu opening from a canvas click needs its target in the page). */
@@ -2112,7 +2123,7 @@ async function deleteFromTree(ids = treeTargets()) {
   const views = model.viewsReferencing(ids).map((v) => viewNames.get(v) ?? v);
   if (!(await confirmTreeDelete(views))) return;
   const before = treeSel.rowsBefore(ids[0]);
-  if (dispatch({ type: "deleteModelObjects", ids }) === undefined) return;
+  if (!dispatchOk({ type: "deleteModelObjects", ids })) return;
   const next = before.find((id) => treeSel.row(id));
   if (next) inspect(next);
 }
