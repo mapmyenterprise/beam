@@ -20,7 +20,8 @@ export const FOLDER_LABEL: Record<string, string> = {
   other: "Other",
 };
 
-export const label = (kind: string) => kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
+/** A type's name for people: "Business Actor", "Assignment", "Course of Action" (Archi's spelling). */
+export const label = (kind: string) => (kind === "CourseOfAction" ? "Course of Action" : kind.replace(/Relationship$/, "").replace(/([a-z])([A-Z])/g, "$1 $2"));
 
 /**
  * 20×20 icon: the figure's corner icon on its layer colour, cropped to the icon's own bounds

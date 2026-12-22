@@ -25,11 +25,20 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
+  relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
+  the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
+  elements the menu also offers the other direction ("Has Assigned", "Realized by", …). A drag from the source to the
+  target works as well as two clicks.
 
 ### Changed
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
   Shift+click or a double-click on Connect or on a palette entry keeps that tool until Esc or another tool is chosen
   (marked on its button).
+
+### Fixed
+- A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
+  Grouping placed on a view gets Archi's left text alignment in the file.
 
 ## [0.2.0] - 2026-10-19
 

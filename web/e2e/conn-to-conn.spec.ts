@@ -36,7 +36,7 @@ test("associate an element with a relationship, move the end to another one, sta
   await page.mouse.click(assignment.x, assignment.y);
   const menu = page.locator(".menu");
   await expect(menu).toContainText("Order →");
-  await menu.getByRole("menuitem", { name: "Association" }).click();
+  await menu.getByRole("menuitem", { name: "Associated to" }).click();
   await expect(page.locator("#status")).toContainText("10 relationships");
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New Association (Ctrl+Z)");
   await page.screenshot({ path: `${SCREENS}/73-association-to-relationship.png` });
@@ -66,8 +66,9 @@ test("associate an element with a relationship, move the end to another one, sta
   await expect(page.locator("svg polyline.connect-outline")).toHaveCount(1);
   await page.mouse.click(service.x, service.y);
   await expect(menu).toContainText("performs → Order Service");
-  await expect(menu.getByRole("menuitem")).toHaveCount(1); // only an association, as in Archi
-  await menu.getByRole("menuitem", { name: "Association" }).click();
+  // Only an association, both ways (Archi's Magic Connector offers the reverse direction too).
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await menu.getByRole("menuitem", { name: "Associated to" }).click();
   await expect(page.locator("#status")).toContainText("11 relationships");
   await page.click("#tool-select");
   await expect(page.locator("#inspector .insp-ends")).toContainText("performs → Order Service");
