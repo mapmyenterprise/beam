@@ -1,0 +1,60 @@
+# Beam server (docs/operations/server.md).
+#
+# Local trial (http://localhost:8080, the port is published on this machine only):
+#   mkdir -p secrets && printf '%s' 'a long admin password' > secrets/beam_admin_password
+#   docker compose up -d --build
+#
+# With TLS through Caddy (BEAM_HOST is the public name; ports 80 and 443 must reach this host):
+#   BEAM_HOST=beam.example.com docker compose --profile tls up -d --build
+#   and remove the `ports:` of the beam service, so the app port is never published.
+name: beam
+
+services:
+  beam:
+    build: .
+    image: beam-server:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      BEAM_ADMIN_USER: admin
+      BEAM_ADMIN_PASSWORD_FILE: /run/secrets/beam_admin_password
+      # Behind Caddy: the page's origin and the client address from X-Forwarded-For.
+      BEAM_ALLOWED_ORIGINS: ${BEAM_ORIGIN:-}
+      BEAM_BEHIND_PROXY: ${BEAM_BEHIND_PROXY:-false}
+    secrets:
+      - beam_admin_password
+    volumes:
+      - beam-data:/data
+    expose:
+      - "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  caddy:
+    image: caddy:2
+    profiles: [tls]
+    restart: unless-stopped
+    depends_on: [beam]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      BEAM_HOST: ${BEAM_HOST:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+secrets:
+  beam_admin_password:
+    file: ./secrets/beam_admin_password
+
+volumes:
+  beam-data:
+  caddy-data:
+  caddy-config:
