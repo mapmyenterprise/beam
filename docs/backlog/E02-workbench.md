@@ -29,21 +29,6 @@ languages.
   browser takes these keys); more than two panes; maximise a pane by double-clicking its tab.
 - **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): add Quick Switch (Ctrl+E) and Next/Previous View, as Archi has them.
 
-### 93 · Delete in the model tree acts on the open view, not the model · Bug · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** in Archi, Delete in the tree deletes from the model, and asks first when the concept
-  appears in views (`ED/views/tree/TreeModelView.registerGlobalActions` → `actions/DeleteAction`;
-  `DeleteCommandHandler.hasDiagramReferences`; `SHOW_WARNING_ON_DELETE_FROM_TREE`, default on).
-  - In Beam, a tree click calls `selectOnView` (`web/src/main.ts`), which replaces the *canvas*
-    selection, and the global Delete key runs `deleteFromView`.
-  - So Delete after a tree click removes the figure from the open view, or does nothing. Verified.
-- **Acceptance:**
-  - With focus in the tree, Delete removes the selected concept, view or user folder from the model
-    after a confirm that names its view references. One undo step.
-  - Delete on the canvas still means "from view".
-  - Playwright: click the tree row of an element on the open view, press Delete. The concept count
-    drops by one, and no other figure is removed.
-
 ### 102 · Model tree: multi-selection, cut/paste, keyboard · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
 - **Why:** Archi's tree is multi-select (`ED/views/tree/TreeModelViewer`, `SWT.MULTI`), and every tree
@@ -115,3 +100,4 @@ languages.
 | 26 | Element hints: Archi's 110 hint texts (MIT, with attribution) as palette tooltips and a Hints tab | `workbench.spec.ts` |
 | 29 | UI languages: all texts from language files (English source, German complete), picker in the header, `web/tools/i18n-check.mjs`; ArchiMate terms stay English | `i18n.spec.ts`; contributor guide is part of 30 |
 | 43 | Editor tabs like Archi's: several views as tabs, close, reorder, the Visualiser as an equal tab, split into two panes; model tree Expand / Collapse | `web/src/editor-tabs.ts`, `tabs.spec.ts`, `knowledge/archi-internals/workbench.md`. Ideas: 43b |
+| 93 | Delete in the model tree acts on the open view, not the model | Tree Delete = Archi's `DeleteCommandHandler`: concepts, views, user folders in one step (`DeleteModelObjects`), Archi's question naming the views (in-app dialog); canvas Delete stays "from view". `tree_oracle.rs` (jArchi oracle `build-fixture-tree-delete.ajs`), `tree.spec.ts` |

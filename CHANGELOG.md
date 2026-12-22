@@ -26,6 +26,11 @@ starts with one or two sentences saying what it is about.
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
 
+### Fixed
+- Delete in the model tree deletes the selected concepts, views and folders from the model, as in Archi (it acted on
+  the open view). Beam asks first, like Archi, and names the views they appear in; one undo step. On the canvas,
+  Delete still removes from the view.
+
 ## [0.2.0] - 2026-10-19
 
 Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label

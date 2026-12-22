@@ -24,6 +24,8 @@ import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
+import { rowInfo, TreeSelection } from "./tree-select";
+import { confirmTreeDelete } from "./tree-delete";
 
 interface TreeNode {
   id: string;
@@ -285,7 +287,8 @@ function itemRow(id: string, name: string, kind: string): HTMLDivElement {
   text.className = "name";
   text.textContent = name || `(${label(kind)})`;
   div.appendChild(text);
-  div.addEventListener("click", () => {
+  div.addEventListener("click", (ev) => {
+    if (treeRowClick(ev, id)) return;
     if (kind === "view") openView(id);
     else selectOnView(id);
     inspect(id);
@@ -322,6 +325,7 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
           ev.preventDefault();
           setBranchOpen(d, !d.open);
         }
+        if (treeRowClick(ev, n.id)) return;
         inspect(n.id);
       });
       folderDropTarget(s, n.id);
@@ -338,9 +342,30 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
   }
 }
 
+/** The model tree's selection (several rows: story 102); the inspected object is always in it. */
+const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl));
+
+/** Does the model tree (or the search result list) have the keyboard focus? */
+const treeFocused = () => !!document.activeElement?.closest("#tree, #results");
+
+/**
+ * A click on a tree row selects it. With Ctrl or Shift it only changes the selection (several
+ * rows, Archi's SWT.MULTI tree) and returns true; a plain click goes on to open or show it.
+ */
+function treeRowClick(ev: MouseEvent, id: string): boolean {
+  treeSel.click(id, ev);
+  if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return false;
+  ev.preventDefault();
+  inspect(treeSel.has(id) ? id : (treeSel.lead ?? id));
+  return true;
+}
+
 function markInspectedInTree() {
-  document.querySelectorAll("#sidebar .selected").forEach((e) => e.classList.remove("selected"));
-  if (inspected) document.querySelectorAll(`#sidebar [data-id="${inspected}"]`).forEach((e) => e.classList.add("selected"));
+  treeSel.prune();
+  // A selection made elsewhere (the canvas, a link) becomes the tree's selection, as Archi's
+  // TreeSelectionSynchroniser does.
+  if (inspected && !treeSel.has(inspected)) treeSel.set([inspected]);
+  else treeSel.mark();
 }
 
 /** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
@@ -376,7 +401,9 @@ function refresh() {
   root.dataset.id = s.id;
   root.textContent = s.name || "(unnamed model)";
   root.title = t("Model");
-  root.addEventListener("click", () => inspect(s.id));
+  root.addEventListener("click", (ev) => {
+    if (!treeRowClick(ev, s.id)) inspect(s.id);
+  });
   treeEl.appendChild(root);
   buildProblems();
   const firstView: { id?: string } = {};
@@ -1780,6 +1807,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const id = row.dataset.id;
   const kind = row.dataset.kind ?? (row.classList.contains("model") ? "model" : "folder");
   const isConcept = kind !== "view" && kind !== "folder" && kind !== "model";
+  // A right click on a selected row keeps the selection; on another row it selects that row.
   inspect(id);
   const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
   if (kind === "folder") {
@@ -1787,6 +1815,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     const branch = branchEntries(row.closest("details"));
     showMenu(ev.clientX, ev.clientY, null, [
       ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName),
+      ...treeEditEntries(),
       "-",
       ...branch,
       "-",
@@ -1798,9 +1827,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   }
   showMenu(ev.clientX, ev.clientY, null, [
     ...(kind === "model" ? ([...branchEntries(null), "-"] as MenuEntry[]) : []),
-    ...(kind === "view"
-      ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const]
-      : []),
+    ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, "-" as const] : []),
     ...(isConcept && view
       ? [
           {
@@ -1818,7 +1845,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
           { label: t("Show in Visualiser"), action: () => showInVisualiser(id) },
         ]
       : []),
-    ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    ...(kind === "model" ? [] : (["-", ...treeEditEntries()] as MenuEntry[])),
     "-",
     ...exportEntries(id, kind, name),
     "-",
@@ -1859,26 +1886,35 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
   return [
     { label: t("New"), submenu: newEntries },
     { label: t("Rename…"), action: () => renameConcept(id, name), disabled: top },
-    { label: t("Delete Folder"), action: () => deleteFolder(id, name), disabled: top },
   ];
 }
 
-function deleteView(id: string) {
-  if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
-  dispatch({ type: "deleteView", id });
+/** The model tree's edit commands for its selection: Delete (story 93). */
+function treeEditEntries(): MenuEntry[] {
+  return [{ label: t("Delete"), action: () => void deleteFromTree(), disabled: treeTargets().length === 0, hint: "Del" }];
 }
 
-function deleteFolder(id: string, name: string) {
-  if (
-    !confirm(
-      t(
-        "Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.",
-        { name },
-      ),
-    )
-  )
-    return;
-  dispatch({ type: "deleteFolder", id });
+/** Selected tree rows a tree command can take: not the model, not a top-level folder (Archi's canDelete). */
+function treeTargets(): string[] {
+  return treeSel.get().filter((id) => {
+    const row = treeSel.row(id);
+    return !row || !rowInfo(row).top;
+  });
+}
+
+/**
+ * The model tree's Delete (story 93): the selected concepts, views and user folders leave the
+ * model in one step, after Archi's question (naming the views they appear in). The row before
+ * the first one is selected afterwards, as in Archi.
+ */
+async function deleteFromTree(ids = treeTargets()) {
+  if (!model || ids.length === 0) return;
+  const views = model.viewsReferencing(ids).map((v) => viewNames.get(v) ?? v);
+  if (!(await confirmTreeDelete(views))) return;
+  const before = treeSel.rowsBefore(ids[0]);
+  if (dispatch({ type: "deleteModelObjects", ids }) === undefined) return;
+  const next = before.find((id) => treeSel.row(id));
+  if (next) inspect(next);
 }
 
 canvas.addEventListener("pointerdown", (ev) => {
@@ -2360,6 +2396,10 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  if (treeFocused() && treeKey(ev)) {
+    ev.preventDefault();
+    return;
+  }
   // Model tree: Expand / Collapse the selected folder, or everything when the model is selected
   // (Eclipse's Expand All M1+Numpad*, Collapse All M1+M2+Numpad/, which Archi's tree binds).
   if (mod && (ev.code === "NumpadMultiply" || (ev.shiftKey && ev.code === "NumpadDivide"))) {
@@ -2436,6 +2476,15 @@ document.addEventListener("keydown", (ev) => {
     inspectSelection();
   }
 });
+
+/** Keys for the model tree while it has the focus (Archi's tree actions); true if handled. */
+function treeKey(ev: KeyboardEvent): boolean {
+  if (ev.key === "Delete" || ev.key === "Backspace") {
+    void deleteFromTree();
+    return true;
+  }
+  return false;
+}
 
 document.addEventListener("keyup", (ev) => {
   if (ev.key === " ") {

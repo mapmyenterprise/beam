@@ -198,7 +198,7 @@ accepted 2026-10-16).
 | 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [ ] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
-| 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [ ] |
+| 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [x] |
 | 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [ ] |
 | 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [ ] |
 | 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [ ] |

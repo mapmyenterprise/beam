@@ -233,6 +233,11 @@ pub enum Command {
     DeleteFolder {
         id: String,
     },
+    /// Archi's model tree Delete: concepts, views and user folders in one step, each with what it
+    /// takes along (relationships, figures, view references, folder contents).
+    DeleteModelObjects {
+        ids: Vec<String>,
+    },
 
     // ── fields of any object ──
     Rename {
@@ -419,6 +424,7 @@ impl Editor {
             C::DeleteFromModel { ids } => self.cmd_delete_from_model(&ids).map(|_| O::Done)?,
             C::DeleteView { id } => self.cmd_delete_view(&id).map(|_| O::Done)?,
             C::DeleteFolder { id } => self.cmd_delete_folder(&id).map(|_| O::Done)?,
+            C::DeleteModelObjects { ids } => self.cmd_delete_model_objects(&ids).map(|_| O::Done)?,
             C::Rename { id, name } => self.cmd_rename(&id, &name).map(|_| O::Done)?,
             C::SetDocumentation { id, text } => self.cmd_set_documentation(&id, &text).map(|_| O::Done)?,
             C::SetPurpose { text } => self.cmd_set_purpose(&text).map(|_| O::Done)?,
@@ -652,6 +658,11 @@ impl Editor {
     /// Delete a user folder with everything in it.
     pub fn delete_folder(&mut self, id: &str) -> Result<(), EditError> {
         self.execute(Command::DeleteFolder { id: id.into() }).map(Outcome::done)
+    }
+
+    /// Delete concepts, views and user folders as Archi's model tree does, in one step.
+    pub fn delete_model_objects(&mut self, ids: &[String]) -> Result<(), EditError> {
+        self.execute(Command::DeleteModelObjects { ids: owned(ids) }).map(Outcome::done)
     }
 
     /// Delete one diagram object or connection from its view (with attached connections).

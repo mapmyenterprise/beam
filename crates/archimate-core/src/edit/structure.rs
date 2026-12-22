@@ -5,6 +5,14 @@
 
 use super::*;
 
+/// What a model tree Delete takes (see `Editor::tree_deletion_targets`).
+#[derive(Default)]
+struct TreeDeletion {
+    concepts: Vec<String>,
+    views: Vec<String>,
+    folders: Vec<String>,
+}
+
 impl Editor {
     /// Folder for a new object: `folder` if it is the top-level folder of `kind` or inside it,
     /// else that top-level folder (jArchi: a wrong folder silently means the default one).
@@ -194,6 +202,88 @@ impl Editor {
         }
         ops.push(Op::RemoveFolder { id: id.to_string() });
         self.commit("Delete", ops)
+    }
+
+    /// What a model tree Delete of `ids` deletes (Archi's `DeleteCommandHandler.canDelete` and
+    /// `getObjectsToDelete`): the concepts and views selected or inside a selected user folder,
+    /// and the top-most selected user folders. The model and top-level folders are skipped.
+    fn tree_deletion_targets(&self, ids: &[String]) -> Result<TreeDeletion, EditError> {
+        let at = self.indexed();
+        let mut t = TreeDeletion::default();
+        let mut folders: Vec<&str> = Vec::new();
+        for id in ids {
+            match at.kind(id).ok_or_else(|| EditError::NotFound { id: id.clone() })? {
+                Kind::Element | Kind::Relationship => t.concepts.push(id.clone()),
+                Kind::Diagram => t.views.push(id.clone()),
+                Kind::Folder if at.folder(id).is_some_and(|f| f.kind.is_none()) => folders.push(id),
+                _ => {}
+            }
+        }
+        // A folder inside another selected folder goes with that one.
+        let all = folders.clone();
+        folders.retain(|f| !all.iter().any(|g| g != f && self.index.is_within(f, g)));
+        fn collect(f: &Folder, t: &mut TreeDeletion) {
+            for item in &f.items {
+                match item {
+                    Item::Element(e) => t.concepts.push(e.common.id.clone()),
+                    Item::Relationship(r) => t.concepts.push(r.common.id.clone()),
+                    Item::Diagram(d) => t.views.push(d.common.id.clone()),
+                    Item::Other(_) => {}
+                }
+            }
+            for s in &f.folders {
+                collect(s, t);
+            }
+        }
+        let mut sorted: Vec<_> = folders.into_iter().map(|f| (at.route(f), f)).collect();
+        sorted.sort();
+        for (_, f) in sorted {
+            if let Some(folder) = at.folder(f) {
+                collect(folder, &mut t);
+            }
+            t.folders.push(f.to_string());
+        }
+        for list in [&mut t.concepts, &mut t.views] {
+            let mut seen = HashSet::new();
+            list.retain(|id| seen.insert(id.clone()));
+        }
+        Ok(t)
+    }
+
+    /// Archi's model tree Delete (`DeleteCommandHandler`): concepts, views and user folders in one
+    /// step. Concepts take their relationships (recursively) and every figure and connection
+    /// showing them, views the view references to them, folders everything in them. The model
+    /// and top-level folders are skipped, as Archi's `canDelete` does.
+    pub(crate) fn cmd_delete_model_objects(&mut self, ids: &[String]) -> Result<(), EditError> {
+        let t = self.tree_deletion_targets(ids)?;
+        let mut ops = self.deletion_ops(&t.concepts, &t.views)?;
+        ops.extend(t.folders.into_iter().map(|id| Op::RemoveFolder { id }));
+        self.commit("Delete", ops)
+    }
+
+    /// The views a model tree Delete of `ids` would change because they show a selected concept
+    /// or refer to a selected view, also inside selected folders, in model order. Archi asks
+    /// before such a delete (`DeleteCommandHandler.hasDiagramReferences`); Beam names the views.
+    pub fn views_referencing(&self, ids: &[String]) -> Vec<String> {
+        let Ok(t) = self.tree_deletion_targets(ids) else { return Vec::new() };
+        let at = self.indexed();
+        let views: HashSet<&str> = t.views.iter().map(String::as_str).collect();
+        let mut found: Vec<&Diagram> = t.concepts.iter().flat_map(|c| at.shown_by(c)).filter_map(|o| at.diagram_of(o)).collect();
+        if !views.is_empty() {
+            for d in self.model.diagrams() {
+                let mut refers = false;
+                walk_objects(&d.children, &mut |o| {
+                    refers |= o.kind == "DiagramModelReference" && o.common.extra_attrs.iter().any(|(k, v)| k == "model" && views.contains(v.as_str()))
+                });
+                if refers {
+                    found.push(d);
+                }
+            }
+        }
+        let mut found: Vec<_> = found.into_iter().map(|d| (at.route(&d.common.id), d.common.id.clone())).collect();
+        found.sort();
+        found.dedup();
+        found.into_iter().map(|(_, id)| id).collect()
     }
 
     /// Delete one diagram object or connection from its view (with attached connections).

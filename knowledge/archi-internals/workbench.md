@@ -54,3 +54,37 @@ instead of left out; the same keys for the inspected folder or the model; plus *
 Collapse All** buttons above the tree and Alt+click on a folder for its branch. The tree keeps
 its open folders across rebuilds; a fully collapsed tree stays collapsed (it used to reopen the
 small folders, because "nothing open" was taken for "first build").
+
+## 4. Model tree: Delete (`ED/views/tree/actions/DeleteAction`, `commands/DeleteCommandHandler`)
+
+- Delete in the tree deletes **from the model** (global action `ActionFactory.DELETE` →
+  `DeleteAction`, `TreeModelView.registerGlobalActions`). Deletable (`canDelete`): concepts, views
+  and **user** folders; the model and top-level folders are skipped, and the action is enabled when
+  at least one selected object is deletable.
+- It always asks (`MessageDialog.openQuestion`, Yes/No, title "Delete"):
+  - when something is referenced in a view (`hasDiagramReferences`: a selected concept, or one in a
+    selected folder, is on a view; a selected view has a view reference to it): "One or more of the
+    elements you have selected is referenced in one or more Views." + "Are you sure you want to
+    delete the selected element(s)?";
+  - otherwise "Are you sure you want to delete the selected element(s)?" because
+    `SHOW_WARNING_ON_DELETE_FROM_TREE` is on by default (`PreferenceInitializer`).
+  Archi only checks the selected concepts, not the relationships the delete takes along.
+- What goes (`getObjectsToDelete`): the selection, folder contents (recursively), every relationship
+  of each concept (recursively: relationships on relationships), every diagram component showing a
+  concept (`getReferencingDiagramComponents`), and every view reference to a deleted view. All in
+  one `DeleteElementsCompoundCommand` per model (label "Delete Elements" for more than one command).
+- Afterwards the row **before** the first selected one is selected (its previous sibling, else its
+  parent folder; `findObjectToSelectAfterDeletion`).
+- jArchi's `delete()` does the same per object (`ArchimateConceptProxy`, `DiagramModelProxy`: view
+  references first; `FolderProxy`: user folders only, children first), and deleting is
+  order-independent, so a sequence of jArchi deletes is the oracle for one tree Delete
+  (`tests/build-fixture-tree-delete.ajs` → `tests/fixtures/expected/tree-delete*.archimate`,
+  checked by `crates/archimate-core/tests/tree_oracle.rs`).
+
+Beam (story 93): `Command::DeleteModelObjects { ids }` (`edit/structure.rs`) builds the same set in
+one transaction (label "Delete"); a figure or connection that both shows a deleted concept and is
+attached to a deleted view reference is removed once. `Editor::views_referencing` lists the views
+for the question, which Beam names (an improvement: Archi's text does not say which views). The
+tree takes the key only while it has the focus (`#tree`/`#results` are focusable); on the canvas
+Delete stays "Delete from View". The tree menu's Delete View / Delete Folder / Delete from Model
+became one **Delete** (Del) for the whole selection, as Archi's.

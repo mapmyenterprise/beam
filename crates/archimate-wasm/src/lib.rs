@@ -585,6 +585,13 @@ impl ArchiModel {
         to_js(&tree)
     }
 
+    /// Ids of the views a model tree Delete of `ids` would change (they show a selected concept or
+    /// refer to a selected view), in model order: Archi warns before such a delete.
+    #[wasm_bindgen(js_name = viewsReferencing)]
+    pub fn views_referencing(&self, ids: Vec<String>) -> Vec<String> {
+        self.editor.views_referencing(&ids)
+    }
+
     /// Absolute geometry of one view, ready to draw.
     #[wasm_bindgen(js_name = renderView)]
     pub fn render_view(&self, view_id: &str) -> Result<JsValue, JsError> {

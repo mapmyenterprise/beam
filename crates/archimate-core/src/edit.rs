@@ -1324,6 +1324,13 @@ impl Editor {
     /// Ops for deleting concepts with Archi's cascade (relationships recursively, every view
     /// reference), without committing.
     fn model_deletion_ops(&self, ids: &[String]) -> Result<Vec<Op>, EditError> {
+        self.deletion_ops(ids, &[])
+    }
+
+    /// Ops for deleting concepts with Archi's cascade and views with the view references to them
+    /// (`DeleteCommandHandler`), without committing. Each figure or connection is removed once,
+    /// also when it shows a deleted concept and is attached to a deleted view reference.
+    fn deletion_ops(&self, ids: &[String], deleted_views: &[String]) -> Result<Vec<Op>, EditError> {
         let at = self.indexed();
         let mut concepts: HashSet<&str> = HashSet::new();
         let mut todo: Vec<&str> = Vec::new();
@@ -1343,15 +1350,33 @@ impl Editor {
             }
         }
 
-        // The views showing any of them, in model order.
+        let deleted: HashSet<&str> = deleted_views.iter().map(String::as_str).collect();
+        for v in &deleted {
+            if at.diagram(v).is_none() {
+                return Err(EditError::NotFound { id: v.to_string() });
+            }
+        }
+        let refers =
+            |o: &DiagramObject| o.kind == "DiagramModelReference" && o.common.extra_attrs.iter().any(|(k, v)| k == "model" && deleted.contains(v.as_str()));
+
+        // The views showing any of them or referring to a deleted view, in model order.
         let mut views: Vec<_> = concepts.iter().flat_map(|c| at.shown_by(c)).filter_map(|o| at.diagram_of(o)).map(|d| (at.route(&d.common.id), d)).collect();
+        if !deleted.is_empty() {
+            for d in self.model.diagrams() {
+                let mut found = false;
+                walk_objects(&d.children, &mut |o| found |= refers(o));
+                if found {
+                    views.push((at.route(&d.common.id), d));
+                }
+            }
+        }
         views.sort_by(|a, b| a.0.cmp(&b.0));
         views.dedup_by(|a, b| a.1.common.id == b.1.common.id);
         let mut ops = Vec::new();
         for (_, d) in views {
             ops.extend(view_removal_ops(
                 d,
-                |o| o.archimate_element.as_deref().is_some_and(|e| concepts.contains(e)),
+                |o| o.archimate_element.as_deref().is_some_and(|e| concepts.contains(e)) || refers(o),
                 |c| c.archimate_relationship.as_deref().is_some_and(|r| concepts.contains(r)),
             ));
         }
@@ -1359,6 +1384,10 @@ impl Editor {
         let mut removals: Vec<_> = concepts.iter().map(|id| (at.kind(id) == Some(Kind::Element), at.route(id), *id)).collect();
         removals.sort();
         ops.extend(removals.into_iter().map(|(_, _, id)| Op::RemoveItem { id: id.to_string() }));
+        // Then the views, in model order.
+        let mut views: Vec<_> = deleted.iter().map(|id| (at.route(id), *id)).collect();
+        views.sort();
+        ops.extend(views.into_iter().map(|(_, id)| Op::RemoveItem { id: id.to_string() }));
         Ok(ops)
     }
 }
