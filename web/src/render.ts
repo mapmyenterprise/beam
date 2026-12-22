@@ -5,6 +5,7 @@ import type { RenderConnection } from "./generated/RenderConnection";
 import type { RenderNode } from "./generated/RenderNode";
 import type { RenderView } from "./generated/RenderView";
 import { t } from "./i18n";
+import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
 import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
 import { fmt, inner } from "./notation/shapes";
 
@@ -69,30 +70,30 @@ function markup(svg: string): SVGGElement {
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-function textWidth(s: string): number {
+function textWidth(s: string, font?: FontSpec): number {
   measureCtx ??= document.createElement("canvas").getContext("2d");
-  if (!measureCtx) return s.length * 6.5;
-  measureCtx.font = FONT;
+  if (!measureCtx) return s.length * 6.5 * (font ? fontPx(font) / 12 : 1);
+  measureCtx.font = font ? cssFont(font) : FONT;
   return measureCtx.measureText(s).width;
 }
 
 /** Soft word wrap like Draw2d's TextFlow: break at spaces, split words that don't fit. */
-function wrap(text: string, width: number): string[] {
+function wrap(text: string, width: number, font?: FontSpec): string[] {
   const lines: string[] = [];
   for (const para of text.split(/\r?\n/)) {
     let line = "";
     for (const word of para.split(/\s+/).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
-      if (textWidth(candidate) <= width || !line) {
+      if (textWidth(candidate, font) <= width || !line) {
         line = candidate;
       } else {
         lines.push(line);
         line = word;
       }
       // A single word wider than the box is broken by characters ("Representatio" / "n").
-      while (textWidth(line) > width && line.length > 1) {
+      while (textWidth(line, font) > width && line.length > 1) {
         let cut = line.length - 1;
-        while (cut > 1 && textWidth(line.slice(0, cut)) > width) cut--;
+        while (cut > 1 && textWidth(line.slice(0, cut), font) > width) cut--;
         lines.push(line.slice(0, cut));
         line = line.slice(cut);
       }
@@ -102,37 +103,125 @@ function wrap(text: string, width: number): string[] {
   return lines;
 }
 
-function drawText(g: SVGGElement, text: string, area: Box, align: number, position: number, color: string) {
+/** A text element in a font other than the default (inline style: the stylesheet sets the default). */
+function styleFont(t: SVGTextElement, font: FontSpec | undefined) {
+  if (font && !isDefaultFont(font)) t.style.font = cssFont(font);
+}
+
+function drawText(g: SVGGElement, text: string, area: Box, align: number, position: number, color: string, font?: FontSpec) {
   if (!text) return;
   const box = { x: area.x + TEXT_MARGIN, y: area.y + TEXT_MARGIN, width: area.width - 2 * TEXT_MARGIN, height: area.height - 2 * TEXT_MARGIN };
-  const lines = wrap(text, Math.max(box.width, 1));
-  const total = lines.length * LINE_HEIGHT;
+  const lines = wrap(text, Math.max(box.width, 1), font);
+  const lh = font ? lineHeight(font) : LINE_HEIGHT;
+  const baseline = Math.round((lh * 3) / 4);
+  const total = lines.length * lh;
   const top = position === POS_TOP ? box.y : position === POS_CENTRE ? box.y + (box.height - total) / 2 : box.y + box.height - total;
   const anchor = align === ALIGN_LEFT ? "start" : align === ALIGN_RIGHT ? "end" : "middle";
   const x = align === ALIGN_LEFT ? box.x : align === ALIGN_RIGHT ? box.x + box.width : box.x + box.width / 2;
   lines.forEach((line, i) => {
-    const t = el("text", { x: fmt(x), y: fmt(top + i * LINE_HEIGHT + 12), "text-anchor": anchor, fill: color });
+    const t = el("text", { x: fmt(x), y: fmt(top + i * lh + baseline), "text-anchor": anchor, fill: color });
+    styleFont(t, font);
     t.textContent = line;
     g.appendChild(t);
   });
 }
 
+// ── appearance (Archi's Appearance tab, backlog 90e; knowledge/archi-internals/rendering.md §3) ──
+
+// Figures are drawn with these stand-in colours, then every part painted in them gets the real
+// colour and the figure's opacity, gradient, line width and line style: the notation code stays
+// free of appearance settings.
+const PAINT_FILL = "#fe0001";
+const PAINT_DARKER = "#fe0002";
+const PAINT_LINE = "#fe0003";
+
+/** `AbstractDiagramModelObjectFigure#setLineStyle`: dashed [8, 4], dotted [2, 4]. */
+const LINE_DASH: Record<number, string> = { 1: "8 4", 2: "2 4" };
+
+/**
+ * Paint a figure drawn with the stand-in colours: fill and darker faces with the fill alpha (and
+ * the gradient on the fill), outlines with the line colour, line alpha, width and style.
+ * Viewpoint-ghosted figures: fill alpha min(100, alpha), line alpha 100.
+ */
+function paint(g: SVGGElement, n: RenderNode, c: Colors, box: Box) {
+  const alpha = n.ghost ? Math.min(100, n.alpha) : n.alpha;
+  const lineAlpha = n.ghost ? 100 : n.line_alpha;
+  let fill = c.fill;
+  if (n.gradient >= 0 && n.gradient <= 3) {
+    // FigureUtils.createGradient: fill colour to white, the far end 15 % beyond the figure.
+    const { x, y, width: w, height: h } = box;
+    const r = x + w;
+    const b = y + h;
+    const dw = Math.trunc(w * 0.15);
+    const dh = Math.trunc(h * 0.15);
+    const [x1, y1, x2, y2] = [
+      [x, y, x, b + dh],
+      [x, y, r + dw, y],
+      [r, y, x - dw, y],
+      [x, b, x, y - dh],
+    ][n.gradient];
+    const id = `gradient-${n.id}`;
+    const grad = el("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1, y1, x2, y2 });
+    grad.append(el("stop", { offset: 0, "stop-color": c.fill }), el("stop", { offset: 1, "stop-color": "#ffffff" }));
+    g.appendChild(el("defs", {})).appendChild(grad);
+    fill = `url(#${id})`;
+  }
+  for (const part of g.querySelectorAll<SVGElement>("[fill], [stroke]")) {
+    const f = part.getAttribute("fill");
+    const s = part.getAttribute("stroke");
+    if (f === PAINT_FILL || f === PAINT_DARKER) {
+      part.setAttribute("fill", f === PAINT_FILL ? fill : c.darker);
+      if (alpha < 255) part.setAttribute("fill-opacity", fmt(alpha / 255));
+    } else if (f === PAINT_LINE) {
+      part.setAttribute("fill", c.line);
+    }
+    if (s === PAINT_FILL || s === PAINT_DARKER) part.setAttribute("stroke", s === PAINT_FILL ? c.fill : c.darker);
+    if (s === PAINT_LINE) {
+      if (n.line_style === 3) {
+        part.setAttribute("stroke", "none");
+        continue;
+      }
+      part.setAttribute("stroke", c.line);
+      if (n.line_width > 1) part.setAttribute("stroke-width", String(n.line_width));
+      if (lineAlpha < 255) part.setAttribute("stroke-opacity", fmt(lineAlpha / 255));
+      if (LINE_DASH[n.line_style]) part.setAttribute("stroke-dasharray", LINE_DASH[n.line_style]);
+    }
+    // The type icon of a ghosted figure is drawn at alpha 100 too.
+    const painted = [f, s].some((v) => v === PAINT_FILL || v === PAINT_DARKER || v === PAINT_LINE);
+    if (n.ghost && !painted) {
+      part.setAttribute("fill-opacity", GHOST_ALPHA);
+      part.setAttribute("stroke-opacity", GHOST_ALPHA);
+    }
+  }
+}
+
+/** The box the outline is drawn in: a wider line stays inside the figure (`applyLineWidthOffset`). */
+function outlineBox(n: RenderNode): Box {
+  const inset = n.line_width > 1 && n.line_style !== 3 ? (n.line_width - 1) / 2 : 0;
+  return { x: n.x + inset, y: n.y + inset, width: n.width - 2 * inset, height: n.height - 2 * inset };
+}
+
 // ── non-ArchiMate figures ──
 
-function groupFigure(n: RenderNode, c: Colors): string {
+/** Group tab height: max(18, font height) (`GroupFigure`). */
+function groupTab(font: FontSpec): number {
+  return Math.max(18, lineHeight(font));
+}
+
+function groupFigure(n: RenderNode, b: Box, c: Colors, font: FontSpec): string {
   // GroupFigure TABBED: tab = max(w/2, textWidth + 8) capped at w, height max(18, font height).
-  const r = inner(n);
-  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.label) + 8));
-  const tabH = 18;
+  const r = inner(b);
+  const tabW = Math.min(r.width, Math.max(r.width / 2, textWidth(n.label, font) + 8));
+  const tabH = groupTab(font);
   return (
     `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(tabW)}" height="${tabH}" fill="${c.darker}" stroke="${c.line}"/>` +
     `<rect x="${fmt(r.x)}" y="${fmt(r.y + tabH)}" width="${fmt(r.width)}" height="${fmt(r.height - tabH)}" fill="${c.fill}" stroke="${c.line}"/>`
   );
 }
 
-function noteFigure(n: RenderNode, c: Colors): string {
+function noteFigure(b: Box, c: Colors): string {
   // NoteFigure DOGEAR: bottom-right corner cut by 13 px.
-  const r = inner(n);
+  const r = inner(b);
   const x2 = r.x + r.width;
   const y2 = r.y + r.height;
   return `<path d="M${fmt(r.x)},${fmt(r.y)} H${fmt(x2)} V${fmt(y2 - 13)} L${fmt(x2 - 13)},${fmt(y2)} H${fmt(r.x)} Z" fill="${c.fill}" stroke="${c.line}"/>`;
@@ -164,8 +253,11 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   // data-bounds: absolute model geometry "x y width height", for tests.
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
   const fill = n.fill_color ?? defaultFill(n.element_kind, n.kind);
-  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : "#000000" };
+  const colors: Colors = { fill, line: n.line_color ?? derivedLine(fill), darker: darker(fill), icon: n.ghost ? GHOST_ICON : (n.icon_color ?? "#000000") };
+  const stand: Colors = { fill: PAINT_FILL, line: PAINT_LINE, darker: PAINT_DARKER, icon: colors.icon };
   const fontColor = n.ghost ? GHOST_TEXT : (n.font_color ?? "#000000");
+  const font = parseFont(n.font);
+  const outline = outlineBox(n);
   if (n.ghost) g.classList.add("ghost");
 
   if (n.element_kind === "Junction") {
@@ -173,37 +265,48 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
     return g;
   }
   if (n.kind === "Group") {
-    g.appendChild(markup(groupFigure(n, colors)));
-    drawText(g, n.label, { x: n.x, y: n.y - 1, width: n.width, height: 18 }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor);
+    g.appendChild(markup(groupFigure(n, outline, stand, font)));
+    paint(g, n, colors, n);
+    drawText(g, n.label, { x: n.x, y: n.y - 1, width: n.width, height: groupTab(font) }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor, font);
     return g;
   }
   const url = n.image ? imageUrl?.(n.image) : undefined;
   if (n.kind === "DiagramModelImage") {
-    // Image object: the picture stretched to the bounds, no border (Archi's render).
-    if (url) g.appendChild(el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "none" }));
-    else
+    // DiagramImageFigure: the picture stretched to the bounds at the fill alpha; an outline only
+    // with a border colour.
+    if (url) {
+      const img = el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "none" });
+      if (n.alpha < 255) img.setAttribute("opacity", fmt(n.alpha / 255));
+      g.appendChild(img);
+    } else
       g.appendChild(
         el("rect", { x: n.x + 0.5, y: n.y + 0.5, width: n.width - 1, height: n.height - 1, fill: "#ffffff", stroke: "#c0c0c0", "stroke-dasharray": "4 3" }),
       );
+    if (n.border_color) {
+      const r = inner(outline);
+      const border = el("rect", { x: fmt(r.x), y: fmt(r.y), width: fmt(r.width), height: fmt(r.height), fill: "none", stroke: PAINT_LINE });
+      const frame = el("g", {});
+      frame.appendChild(border);
+      paint(frame, n, { ...colors, line: n.border_color }, n);
+      g.appendChild(frame);
+    }
     return g;
   }
   if (n.kind === "Note") {
-    g.appendChild(markup(noteFigure(n, colors)));
-    drawText(g, n.label, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor);
+    g.appendChild(markup(noteFigure(outline, stand)));
+    paint(g, n, colors, n);
+    drawText(g, n.label, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor, font);
     return g;
   }
 
   const fig = figureFor(n.element_kind ?? "");
   const type1 = n.figure_type === 1 && fig.body1 !== undefined;
-  let svg = type1 ? fig.body1!(n, colors) : fig.body0(n, colors);
+  // The body in the outline box (a wide line stays inside the figure), the icon at Archi's origin.
+  let svg = type1 ? fig.body1!({ ...n, ...outline }, stand) : fig.body0({ ...n, ...outline }, stand);
   // An image replaces the corner icon (Archi hides the icon when the figure shows an image).
-  if (!type1 && fig.icon && !url) svg += fig.icon(n, colors);
+  if (!type1 && fig.icon && !url) svg += fig.icon(n, stand);
   const body = markup(svg);
-  // Ghosted: fill and outline (icon included) at alpha 100; an image keeps full alpha (Archi).
-  if (n.ghost) {
-    body.setAttribute("fill-opacity", GHOST_ALPHA);
-    body.setAttribute("stroke-opacity", GHOST_ALPHA);
-  }
+  paint(body, n, colors, outline);
   g.appendChild(body);
   if (url) drawImage(g, n, url);
 
@@ -221,7 +324,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   }
   // A container's label stays at the top; that is Archi's default anyway (TOP).
   void hasChildren;
-  drawText(g, n.label, area, align, position, fontColor);
+  drawText(g, n.label, area, align, position, fontColor, font);
   return g;
 }
 
@@ -342,7 +445,9 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   const pts = c.points as Pt[];
   const points = pts.map((p) => p.map(fmt).join(",")).join(" ");
   const g = el("g", { class: ["conn", invalid ? "invalid" : "", selected ? "selected" : "", c.ghost ? "ghost" : ""].filter(Boolean).join(" ") });
-  const line = el("polyline", { points, fill: "none", stroke: color, "stroke-width": invalid || selected ? 2 : 1 });
+  // Line width 1..3 (Archi's Normal, Medium, Heavy); a selected or invalid line one wider.
+  const width = Math.max(1, c.line_width) + (invalid || selected ? 1 : 0);
+  const line = el("polyline", { points, fill: "none", stroke: color, "stroke-width": width });
   if (style.dash) line.setAttribute("stroke-dasharray", style.dash);
   g.appendChild(line);
   let deco = "";
@@ -369,9 +474,12 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
     const mx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
     const my = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
     // CLIPPED label strategy: the line is cut where the label sits.
-    const w = textWidth(text) + 2;
-    g.appendChild(el("rect", { x: fmt(mx - w / 2), y: fmt(my - 8), width: fmt(w), height: 16, fill: "#ffffff", class: "label-bg" }));
-    const t = el("text", { x: fmt(mx), y: fmt(my + 4), "text-anchor": "middle", fill: c.ghost ? GHOST_TEXT : "#000000" });
+    const font = parseFont(c.font);
+    const lh = lineHeight(font);
+    const w = textWidth(text, font) + 2;
+    g.appendChild(el("rect", { x: fmt(mx - w / 2), y: fmt(my - lh / 2), width: fmt(w), height: lh, fill: "#ffffff", class: "label-bg" }));
+    const t = el("text", { x: fmt(mx), y: fmt(my + lh / 4), "text-anchor": "middle", fill: c.ghost ? GHOST_TEXT : (c.font_color ?? "#000000") });
+    styleFont(t, font);
     t.textContent = text;
     g.appendChild(t);
   }

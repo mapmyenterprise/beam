@@ -15,9 +15,12 @@ source and are checked against real Archi (oracle).
   - ~~**Magic Connector**~~ (90a, done 2026-12-22, see "Done").
   - ~~**Format Painter**~~ (90b, done 2026-12-22, see "Done").
   - **Find / Replace** in names, documentation and properties (`FindReplaceAction`).
-  - **Duplicate** elements and views from the tree (`DuplicateAction`); **Sort folder**.
-  - Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
-    opacity, gradient, border colour, reset aspect ratio of images.
+  - **Duplicate** elements and views from the tree (`DuplicateAction`). **Sort folder: dropped**
+    (decided 2026-12-22, following Archi 5.10): `views/tree/actions/SortFolderAction.java` is never
+    instantiated, so Archi has no Sort action; its tree is sorted only on screen (`TreeModelViewer`
+    comparator), which story 103 brings to Beam.
+  - ~~Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
+    opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
   - ~~**Connection router** per view~~ (90f, done 2026-12-22, see "Done"); **Select same type**;
     **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
   - **Specializations Manager** (`ProfilesManagerDialog`): see 14 in E6.
@@ -264,3 +267,4 @@ source and are checked against real Archi (oracle).
 | 90b | Format Painter (`FormatPainterTool`, `FormatPainterInfo`): pick up a snapshot of a figure's or connection's appearance, paste it per click as one undo step "Format Painter", exactly the features Archi copies (fill compared as drawn colours, features with the target's defaults, connection text position and line type, border type only between the same class, no junctions or images); stays active; double-click on the button or empty canvas clears | `crates/archimate-core/tests/format_painter_oracle.rs` (Archi's `createCommand` by reflection on 14 pairs, `tests/build-fixture-format-painter.ajs`: identical XML, undo, redo), `web/e2e/format-painter.spec.ts` |
 | 90a | Magic Connector (`MagicConnectionCreationTool`): to empty space or a Group, relationship ▸ layer ▸ element (Ctrl: element first), only valid combinations and viewpoint; "Create Element" = element + figure + relationship + connection in one undo step; between concepts both directions with Archi's phrases; from a relationship too; click-click or drag. Fixed on the way: palette names ("Junction", "Course of Action"), Grouping `textAlignment` | `crates/archimate-core/tests/magic_oracle.rs` (Archi's own commands by reflection, `tests/build-fixture-magic-connector.ajs`: identical XML, menus for 4 sources and 5 pairs), `web/e2e/connect-tool.spec.ts` |
 | 82 | Creation tools unload like Archi (`PROPERTY_UNLOAD_WHEN_FINISHED`, decided 2026-12-22): after a connection (also a cancelled or refused one) the Select tool is back and the new connection selected; element tools likewise; Shift+click or double-click on Connect or a palette entry keeps the tool until Esc or another tool (Archi's palette mouse listener in `AbstractDiagramEditor`), marked on the button | `web/e2e/connect-tool.spec.ts` (no oracle: GUI-only tool state) |
+| 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, icon colour, font and font colour, image border colour; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. (Derived line colour, Group/Note border types and Junction attributes: archi-notation lane.) Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |

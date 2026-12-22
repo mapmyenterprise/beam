@@ -148,7 +148,7 @@ fn paste_special_on_the_same_view_refers_to_the_concepts_instead_of_copying() {
 
     // Into another model it still copies.
     let mut ids = IdGen::new(4);
-    let mut other = Editor::new(empty_model(&mut ids, Some("Other")), 5);
+    let mut other = Editor::new(empty_model(&mut ids, Some("Other")), 6);
     let v = other.create_view("V", None).unwrap();
     other.paste_special(&v, &clip, 0, 0).unwrap();
     assert_eq!(counts(other.model()), (2, 1));

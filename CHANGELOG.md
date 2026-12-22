@@ -36,6 +36,10 @@ starts with one or two sentences saying what it is about.
 - Manhattan connection router per view, as in Archi: **Connection Router ▸ Manhattan** in the canvas context menu draws
   every connection of the view in horizontal and vertical lines, routed exactly as Archi routes them; saved in the file
   as Archi saves it.
+- Appearance like Archi's Appearance tab (inspector): gradient, fill opacity, line width, line opacity, line style,
+  icon colour, font (face, size, bold, italic), border colour of image objects, and for connections line width and font.
+  The canvas draws them as Archi does, and files keep Archi's values and attribute order. **Reset Image Aspect Ratio**
+  (Arrange menu) gives image objects and figures filled by their image the image's aspect ratio.
 
 ### Changed
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
@@ -45,6 +49,8 @@ starts with one or two sentences saying what it is about.
 ### Fixed
 - A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
   Grouping placed on a view gets Archi's left text alignment in the file.
+- Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
+  notes and view references show their own images.
 
 ## [0.2.0] - 2026-10-19
 

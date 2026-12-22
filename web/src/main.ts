@@ -440,6 +440,7 @@ function showInspector() {
     propertyKeys,
     {
       appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
+      resetAspectRatio: () => look && dispatch({ type: "resetAspectRatio", ids: look.ids }),
       clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
         info!.category === "folder"
@@ -804,7 +805,16 @@ function appearanceOf(shownId: string): Appearance | null {
       fill: null,
       defaultFill: "#ffffff",
       line: c.line_color,
-      font: null,
+      font: c.font_color,
+      alpha: 255,
+      lineAlpha: 255,
+      gradient: -1,
+      lineWidth: c.line_width,
+      lineStyle: 0,
+      iconColor: null,
+      borderColor: null,
+      fontData: c.font,
+      imageFits: false,
       align: null,
       defaultAlign: 2,
       position: null,
@@ -827,6 +837,15 @@ function appearanceOf(shownId: string): Appearance | null {
     defaultFill: defaultFill(n.element_kind, n.kind),
     line: n.line_color,
     font: n.font_color,
+    alpha: n.alpha,
+    lineAlpha: n.line_alpha,
+    gradient: n.gradient,
+    lineWidth: n.line_width,
+    lineStyle: n.line_style,
+    iconColor: n.icon_color,
+    borderColor: n.border_color,
+    fontData: n.font,
+    imageFits: !!n.image_size && (n.kind === "DiagramModelImage" || n.image_position === 9),
     align: n.text_alignment,
     defaultAlign: leftByDefault ? 1 : 2,
     position: n.text_position,
@@ -1358,12 +1377,22 @@ function arrangeEntries(): MenuEntry[] {
     { label: t("Distribute Vertically"), action: run({ type: "distribute", ids, horizontal: false }), disabled: n < 3, hint: "Alt+Shift+V" },
     "-",
     { label: t("Default Size"), action: run({ type: "defaultSize", ids }), disabled: n < 1 },
+    resetAspectRatioEntry(ids),
     "-",
     order(t("Bring To Front"), "bring-to-front", "Ctrl+Shift+F"),
     order(t("Bring Forward"), "bring-forward"),
     order(t("Send Backward"), "send-backward"),
     order(t("Send To Back"), "send-to-back", "Ctrl+Shift+B"),
   ];
+}
+
+/** Archi's "Reset Image Aspect Ratio" (Position menu): image objects and figures their image fills. */
+function resetAspectRatioEntry(ids: string[]): MenuEntry {
+  const fits = ids.some((id) => {
+    const n = nodeById(id);
+    return !!n?.image_size && (n.kind === "DiagramModelImage" || n.image_position === 9);
+  });
+  return { label: t("Reset Image Aspect Ratio"), action: () => void dispatch({ type: "resetAspectRatio", ids }), disabled: !fits };
 }
 
 /** Keyboard shortcuts of the Arrange menu (draw.io's; Archi has none by default). */
