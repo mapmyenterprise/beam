@@ -178,8 +178,9 @@ const collab = initCollab({
   zoom: () => zoom,
   openView: (id) => openView(id),
   viewName: (id) => viewNames.get(id) ?? null,
-  modelFromBytes: (bytes) => ArchiModel.fromBytes(bytes, randomSeed()),
+  seed: () => randomSeed(),
   download: (name, content, type) => download(name, content, type),
+  explain: (error) => describeRefusal(error),
   updateButtons: () => updateButtons(),
   saveButton: saveBtn,
 });

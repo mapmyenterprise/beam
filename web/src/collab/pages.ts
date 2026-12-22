@@ -106,7 +106,7 @@ export interface SharedModelsHost {
   api: ServerApi;
   /** The shared model open in this window, if any. */
   current: string | null;
-  /** The model open in this window as a file, to share it; `null` when none is open. */
+  /** The model open in this window as a file and its name, to share it; `null` when none is open. */
   openFile(): { name: string; bytes: Uint8Array } | null;
   /** Go to a shared model. */
   open(id: string): void;
@@ -186,15 +186,18 @@ export function sharedModelsDialog(host: SharedModelsHost): Promise<void> {
       role.className = "role";
       role.textContent = m.role ? roleName(m.role) : "";
       const changed = document.createElement("span");
-      changed.className = "changed";
-      changed.textContent = when(m.updated);
+      changed.className = "created";
+      changed.textContent = when(m.created);
+      changed.title = t("Put on the server");
       const download = Object.assign(document.createElement("button"), { type: "button", textContent: t("Download") });
       download.title = t("Download the current .archimate file of this model");
-      download.addEventListener("click", () =>
-        void busy(t("Downloading…"), async () => {
-          const file = await host.api.download(m.id);
-          host.download(file.name ?? `${m.name || "model"}.archimate`, file.bytes);
-        }),
+      download.addEventListener(
+        "click",
+        () =>
+          void busy(t("Downloading…"), async () => {
+            const file = await host.api.download(m.id);
+            host.download(file.name ?? `${m.name || "model"}.archimate`, file.bytes);
+          }),
       );
       r.append(name, role, changed, download);
       return r;
@@ -212,21 +215,21 @@ export function sharedModelsDialog(host: SharedModelsHost): Promise<void> {
         }
       });
 
-    const add = (name: string, bytes: Uint8Array) =>
+    const add = (bytes: Uint8Array, name?: string) =>
       busy(t("Uploading…"), async () => {
-        const m = await host.api.upload(name, bytes);
+        const m = await host.api.upload(bytes, name);
         finish();
         host.open(m.id);
       });
 
     upload.addEventListener("click", () => {
       void pickFiles(".archimate,.xml").then(async ([file]) => {
-        if (file) await add(file.name, new Uint8Array(await file.arrayBuffer()));
+        if (file) await add(new Uint8Array(await file.arrayBuffer()));
       });
     });
     share.addEventListener("click", () => {
       const file = host.openFile();
-      if (file) void add(file.name, file.bytes);
+      if (file) void add(file.bytes, file.name);
     });
 
     document.body.appendChild(dlg);

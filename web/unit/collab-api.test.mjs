@@ -50,18 +50,19 @@ function fakeFetch(routes) {
 const ROOT = new URL("http://localhost:8179/");
 
 test("probe: signed in, signed out, or no server at all", async () => {
-  const signedIn = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { json: { id: "u1", name: "Anna" } } }).f);
-  assert.deepEqual(await signedIn.probe(), { server: true, account: { id: "u1", name: "Anna" } });
-  const signedOut = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { status: 401, body: "" } }).f);
+  // As beam-server answers: the user with id, user name, name and admin flag.
+  const signedIn = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { json: { id: "u-1", username: "anna", name: "Anna Berg", admin: false } } }).f);
+  assert.deepEqual(await signedIn.probe(), { server: true, account: { id: "u-1", name: "Anna Berg" } });
+  const signedOut = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { status: 401, json: { error: "unauthenticated", message: "Sign in first" } } }).f);
   assert.deepEqual(await signedOut.probe(), { server: true, account: null });
   // A plain web server: 404, or index.html for every path (a single-page fallback).
   assert.deepEqual(await new ServerApi(ROOT, fakeFetch({}).f).probe(), { server: false });
   const html = fakeFetch({ "GET /api/me": { body: "<!doctype html>", headers: { "content-type": "text/html" } } });
   assert.deepEqual(await new ServerApi(ROOT, html.f).probe(), { server: false });
   assert.deepEqual(await new ServerApi(ROOT, fakeFetch({ "GET /api/me": new TypeError("offline") }).f).probe(), { server: false });
-  // The account may come wrapped, or with a user name only.
-  const wrapped = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { json: { user: { username: "bob" } } } }).f);
-  assert.deepEqual(await wrapped.probe(), { server: true, account: { id: "bob", name: "bob" } });
+  // A user without a display name shows the user name.
+  const plain = new ServerApi(ROOT, fakeFetch({ "GET /api/me": { json: { id: "u-2", username: "bob", name: "" } } }).f);
+  assert.deepEqual(await plain.probe(), { server: true, account: { id: "u-2", name: "bob" } });
 });
 
 test("login sends the name and password as JSON; a refusal is a typed error with the server's message", async () => {
@@ -71,10 +72,12 @@ test("login sends the name and password as JSON; a refusal is a typed error with
   assert.deepEqual(JSON.parse(ok.calls[0].init.body), { username: "anna", password: "secret" });
   assert.equal(ok.calls[0].init.credentials, "same-origin");
 
-  const wrong = new ServerApi(ROOT, fakeFetch({ "POST /api/login": { status: 401, json: { error: "invalid credentials" } } }).f);
-  await assert.rejects(wrong.login("anna", "nope"), (e) => e instanceof ApiError && e.kind === "unauthorized" && e.message === "invalid credentials");
-  const busy = new ServerApi(ROOT, fakeFetch({ "POST /api/login": { status: 429, body: "slow down" } }).f);
-  await assert.rejects(busy.login("anna", "x"), (e) => e.kind === "rate-limited" && e.message === "slow down");
+  const wrong = new ServerApi(ROOT, fakeFetch({ "POST /api/login": { status: 401, json: { error: "invalid-credentials", message: "Wrong user name or password" } } }).f);
+  await assert.rejects(wrong.login("anna", "nope"), (e) => e instanceof ApiError && e.kind === "unauthorized" && e.message === "Wrong user name or password");
+  const busy = new ServerApi(ROOT, fakeFetch({ "POST /api/login": { status: 429, json: { error: "too-many-attempts", message: "Too many failed sign-ins" } } }).f);
+  await assert.rejects(busy.login("anna", "x"), (e) => e.kind === "rate-limited" && e.message === "Too many failed sign-ins");
+  const plainText = new ServerApi(ROOT, fakeFetch({ "POST /api/login": { status: 502, body: "Bad Gateway" } }).f);
+  await assert.rejects(plainText.login("anna", "x"), (e) => e.kind === "server" && e.message === "Bad Gateway");
   const down = new ServerApi(ROOT, fakeFetch({ "POST /api/login": new TypeError("Failed to fetch") }).f);
   await assert.rejects(down.login("anna", "x"), (e) => e.kind === "network");
 });
@@ -83,27 +86,28 @@ test("the list of shared models, an upload and a download", async () => {
   const { f, calls } = fakeFetch({
     "GET /api/models": {
       json: [
-        { id: "m1", name: "Shop", role: "owner", version: 7, updated: "2026-12-22T10:00:00Z" },
-        { id: "m2", name: "HR" },
+        { id: "m-1", name: "Shop", created: 1766397600000, role: "owner" },
+        { id: "m-2", name: "HR", created: 1766397700000, role: "viewer" },
       ],
     },
-    "POST /api/models?name=My%20Model.archimate": { status: 201, json: { id: "m3", name: "My Model", role: "owner" } },
-    "GET /api/models/m1/file": { body: "<xml/>", headers: { "content-disposition": 'attachment; filename="Shop.archimate"' } },
+    "POST /api/models?name=My%20Model": { status: 201, json: { id: "m-3", name: "My Model", created: 1766397800000, role: "owner" } },
+    "POST /api/models": { status: 201, json: { id: "m-4", name: "From the file", created: 1766397900000, role: "owner" } },
+    "GET /api/models/m-1/file": { body: "<xml/>", headers: { "content-disposition": 'attachment; filename="Shop.archimate"', "x-beam-version": "42" } },
   });
   const api = new ServerApi(ROOT, f);
   assert.deepEqual(await api.models(), [
-    { id: "m1", name: "Shop", role: "owner", version: 7, updated: Date.parse("2026-12-22T10:00:00Z") },
-    { id: "m2", name: "HR", role: null, version: null, updated: null },
+    { id: "m-1", name: "Shop", role: "owner", created: 1766397600000 },
+    { id: "m-2", name: "HR", role: "viewer", created: 1766397700000 },
   ]);
-  const uploaded = await api.upload("My Model.archimate", new TextEncoder().encode("<xml/>"));
-  assert.equal(uploaded.id, "m3");
+  const shared = await api.upload(new TextEncoder().encode("<xml/>"), " My Model ");
+  assert.equal(shared.id, "m-3");
   assert.equal(calls[1].init.headers["Content-Type"], "application/octet-stream");
-  const file = await api.download("m1");
+  // Without a name the server takes the model's own.
+  assert.equal((await api.upload(new TextEncoder().encode("<xml/>"))).name, "From the file");
+  const file = await api.download("m-1");
   assert.equal(file.name, "Shop.archimate");
+  assert.equal(file.version, 42);
   assert.equal(new TextDecoder().decode(file.bytes), "<xml/>");
-  // The list may also come wrapped.
-  const wrapped = new ServerApi(ROOT, fakeFetch({ "GET /api/models": { json: { models: [{ id: "m9", name: "X", role: "viewer" }] } } }).f);
-  assert.equal((await wrapped.models())[0].role, "viewer");
 });
 
 test("file names from Content-Disposition", () => {

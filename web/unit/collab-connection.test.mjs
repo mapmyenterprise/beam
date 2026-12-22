@@ -163,12 +163,25 @@ test("a refusal stops the tries and keeps the reason", () => {
   const { conn, timers, sockets, received } = connection();
   conn.connect();
   sockets.last().accept();
-  sockets.last().deliver({ type: "refused", reason: "no access to this model" });
+  sockets.last().deliver({ type: "refused", reason: "no-access" });
   sockets.last().drop();
   assert.equal(conn.status.state, "refused");
-  assert.equal(conn.status.reason, "no access to this model");
+  assert.equal(conn.status.reason, "no-access");
   assert.equal(received.length, 1);
   assert.equal(timers.pending(), 0);
+});
+
+test("a refusal that may pass (the server shuts down, a rate limit) is tried again", () => {
+  for (const reason of ["shutdown", "rate-limit", "timeout", "unavailable", "storage"]) {
+    const { conn, timers, sockets } = connection();
+    conn.connect();
+    sockets.last().accept();
+    sockets.last().deliver({ type: "refused", reason });
+    sockets.last().drop();
+    assert.equal(conn.status.state, "waiting", reason);
+    timers.advance(conn.status.retryAt - timers.now());
+    assert.equal(sockets.all.length, 2, reason);
+  }
 });
 
 test("closing on purpose closes the socket and never tries again", () => {

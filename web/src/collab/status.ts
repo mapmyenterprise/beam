@@ -33,6 +33,22 @@ export interface StatusView {
   retry: boolean;
 }
 
+/** Why the server refused the connection for good (beam-server's `hub::reason`), in words. */
+export function refusalText(reason: string, t: Translate): string {
+  switch (reason) {
+    case "protocol":
+      return t("This Beam is a different version than the server's. Reload the page.");
+    case "not-found":
+      return t("This model is not on the server.");
+    case "no-access":
+      return t("You have no access to this model. Its owner can give you a role.");
+    case "bad-request":
+      return t("The server could not read a message from this window. Reload the page.");
+    default:
+      return t("The server refused the connection: {reason}", { reason });
+  }
+}
+
 const waiting = (n: number, t: Translate) => (n === 1 ? t("1 change waiting") : t("{n} changes waiting", { n }));
 
 export function describeStatus(s: SyncState, t: Translate, now: number): StatusView {
@@ -40,7 +56,7 @@ export function describeStatus(s: SyncState, t: Translate, now: number): StatusV
   const readOnly = s.role === "viewer" ? " " + t("You can view this model but not change it.") : "";
   switch (link.state) {
     case "refused":
-      return { tone: "error", text: t("Not connected"), title: t("The server refused the connection: {reason}", { reason: link.reason ?? "" }), retry: false };
+      return { tone: "error", text: t("Not connected"), title: refusalText(link.reason ?? "", t), retry: false };
     case "closed":
       return { tone: "offline", text: t("Disconnected"), title: t("This window left the shared model."), retry: false };
     case "open":
@@ -92,6 +108,10 @@ export function droppedReason(d: Dropped, t: Translate, explain: (e: EditError) 
       return d.by ? t("changed meanwhile by {name}", { name: d.by }) : t("it was changed meanwhile");
     case "invalid-parent":
       return d.by ? t("its place was changed by {name}", { name: d.by }) : t("its place was changed meanwhile");
+    case "forbidden":
+      return t("you can view this model but not change it");
+    case "not-undoable":
+      return t("it is no longer in the shared history");
     default:
       return explain(d.error as EditError) || d.error.error;
   }

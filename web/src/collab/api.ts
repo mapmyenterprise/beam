@@ -3,13 +3,15 @@
 // .archimate as a new one, download the current file). The session is a cookie the server sets;
 // every request sends it (same origin).
 //
-// Endpoints (relative to the app's root):
-//   GET  api/me                     200 the account | 401 not signed in | anything else: no server
-//   POST api/login {username, password}  200 the account | 401 wrong name or password | 429 too many tries
-//   POST api/logout
-//   GET  api/models                 200 [{ id, name, role, version?, updated? }]
-//   POST api/models?name=<file>     body: the file's bytes → 200/201 { id, name, … }
-//   GET  api/models/<id>/file       the current file (Archi's format)
+// Endpoints of `beam-server` (crates/beam-server/src/api.rs), relative to the app's root; errors
+// are `{ error: <code>, message }`:
+//   GET  api/me                     200 { id, username, name, admin } | 401 not signed in |
+//                                   anything else (404, index.html of a plain web server): no server
+//   POST api/login {username, password}  200 the user and the session cookie | 401 | 429 too many tries
+//   POST api/logout                 204
+//   GET  api/models                 200 [{ id, name, created, role }]
+//   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role }
+//   GET  api/models/<id>/file       the current file (Archi's format), its version in X-Beam-Version
 //
 // No DOM: `fetch` is passed in (tested in Node: web/unit/collab-api.test.mjs).
 
@@ -24,10 +26,8 @@ export interface SharedModel {
   id: string;
   name: string;
   role: Role | null;
-  /** The model's version (number of committed transactions), if the server says. */
-  version: number | null;
-  /** Last change, ms since 1970, if the server says. */
-  updated: number | null;
+  /** When it was put on the server, ms since 1970. */
+  created: number | null;
 }
 
 /** No server answers (a plain web server or the release ZIP): local-only mode. */
@@ -58,21 +58,19 @@ const KINDS: Record<number, ApiErrorKind> = {
 };
 
 function account(data: unknown): Account {
-  const d = (data as { user?: unknown })?.user ?? data;
-  const a = d as { id?: unknown; name?: unknown; username?: unknown };
-  const id = typeof a.id === "string" ? a.id : typeof a.username === "string" ? a.username : "";
+  const a = data as { id?: unknown; name?: unknown; username?: unknown };
+  const id = typeof a.id === "string" ? a.id : "";
   const name = typeof a.name === "string" && a.name ? a.name : typeof a.username === "string" ? a.username : id;
   return { id, name };
 }
 
 function sharedModel(data: unknown): SharedModel {
-  const m = data as { id?: unknown; name?: unknown; role?: unknown; version?: unknown; updated?: unknown };
+  const m = data as { id?: unknown; name?: unknown; role?: unknown; created?: unknown };
   return {
-    id: typeof m.id === "string" ? m.id : typeof m.id === "number" ? String(m.id) : "",
+    id: typeof m.id === "string" ? m.id : "",
     name: typeof m.name === "string" ? m.name : "",
     role: m.role === "owner" || m.role === "editor" || m.role === "viewer" ? m.role : null,
-    version: typeof m.version === "number" ? m.version : null,
-    updated: typeof m.updated === "number" ? m.updated : typeof m.updated === "string" ? Date.parse(m.updated) || null : null,
+    created: typeof m.created === "number" ? m.created : null,
   };
 }
 
@@ -154,13 +152,16 @@ export class ServerApi {
 
   async models(): Promise<SharedModel[]> {
     const data = (await (await this.#call("models", { headers: { Accept: "application/json" } })).json()) as unknown;
-    const list = Array.isArray(data) ? data : ((data as { models?: unknown[] }).models ?? []);
-    return list.map(sharedModel);
+    return Array.isArray(data) ? data.map(sharedModel) : [];
   }
 
-  /** A new shared model from an .archimate file (plain XML or Archi's archive). */
-  async upload(fileName: string, bytes: Uint8Array): Promise<SharedModel> {
-    const response = await this.#call(`models?name=${encodeURIComponent(fileName)}`, {
+  /**
+   * A new shared model from an .archimate file (plain XML or Archi's archive), this user its
+   * owner. `name` for the list; without it the server takes the model's own name.
+   */
+  async upload(bytes: Uint8Array, name?: string): Promise<SharedModel> {
+    const query = name?.trim() ? `?name=${encodeURIComponent(name.trim())}` : "";
+    const response = await this.#call(`models${query}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", Accept: "application/json" },
       body: bytes as BlobPart as BodyInit,
@@ -168,9 +169,14 @@ export class ServerApi {
     return sharedModel(await response.json());
   }
 
-  /** The current file of a shared model, as the server writes it. */
-  async download(id: string): Promise<{ name: string | null; bytes: Uint8Array }> {
+  /** The current file of a shared model as the server writes it, and its version. */
+  async download(id: string): Promise<{ name: string | null; version: number | null; bytes: Uint8Array }> {
     const response = await this.#call(`models/${encodeURIComponent(id)}/file`);
-    return { name: dispositionName(response.headers.get("content-disposition")), bytes: new Uint8Array(await response.arrayBuffer()) };
+    const version = Number(response.headers.get("x-beam-version") ?? NaN);
+    return {
+      name: dispositionName(response.headers.get("content-disposition")),
+      version: Number.isFinite(version) ? version : null,
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
   }
 }

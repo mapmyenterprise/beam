@@ -74,7 +74,7 @@ export class MockServer {
 
   /** `joined` with the peers, then the snapshot (or a catch-up for a reconnect at the current version). */
   answerJoin(ws: WebSocketRoute, msg: Extract<ClientMsg, { type: "join" }>) {
-    if (msg.model !== this.o.model) return this.sendTo(ws, { type: "refused", reason: "unknown model" });
+    if (msg.model !== this.o.model) return this.sendTo(ws, { type: "refused", reason: "not-found" });
     this.sendTo(ws, { type: "joined", you: this.o.you, peers: [{ peer: this.o.you, presence: presence({}) }, ...this.o.peers] });
     if (msg.version === this.o.version) this.sendTo(ws, { type: "catchup", transactions: [] });
     else this.sendTo(ws, { type: "snapshot", version: this.o.version, file: this.o.file.toString("base64") });

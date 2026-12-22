@@ -13,7 +13,9 @@ import type { ServerMsg } from "../generated/ServerMsg";
 /**
  * - `idle`: not started; `connecting`: a socket is opening; `open`: messages flow;
  * - `waiting`: the link was lost or could not be made, the next try is at `retryAt`;
- * - `refused`: the server said no (unknown model, no access, other protocol), no more tries;
+ * - `refused`: the server said no for good (unknown model, no access, other protocol), no more
+ *   tries; a refusal that may pass (rate limit, timeout, the server shutting down) is a lost
+ *   link, tried again;
  * - `closed`: closed on purpose (the model was left).
  */
 export type LinkState = "idle" | "connecting" | "open" | "waiting" | "refused" | "closed";
@@ -67,6 +69,13 @@ export interface ConnectionOptions {
 export const FIRST_DELAY = 500;
 export const MAX_DELAY = 30_000;
 
+/**
+ * Refusals that trying again cannot change (beam-server's `hub::reason`): another protocol version,
+ * an unknown model, no access, a message it could not read. The others (`rate-limit`, `timeout`,
+ * `unavailable`, `storage`, `shutdown`) pass: the link is tried again after the backoff.
+ */
+export const FINAL_REFUSALS = new Set(["protocol", "not-found", "no-access", "bad-request"]);
+
 /** Delay before try `attempt` (1, 2, …): exponential, capped, with jitter in [½, 1) of it. */
 export function backoff(attempt: number, random: number, first = FIRST_DELAY, max = MAX_DELAY): number {
   const full = Math.min(max, first * 2 ** Math.max(0, attempt - 1));
@@ -79,7 +88,8 @@ const browserTimers: Timers = {
   clearTimeout: (h) => globalThis.clearTimeout(h as number),
 };
 
-type MessageListener = (msg: ServerMsg) => void;
+/** A message from the server, and its JSON text as it came (for the core's sync client). */
+type MessageListener = (msg: ServerMsg, text: string) => void;
 type StatusListener = (status: LinkStatus) => void;
 
 export class Connection {
@@ -148,8 +158,8 @@ export class Connection {
       if (this.#socket !== socket) return;
       const msg = this.#parse(ev.data);
       if (!msg) return;
-      if (msg.type === "refused") this.#set({ state: "refused", reason: msg.reason });
-      for (const listener of this.#messages) listener(msg);
+      if (msg.type === "refused" && FINAL_REFUSALS.has(msg.reason)) this.#set({ state: "refused", reason: msg.reason });
+      for (const listener of this.#messages) listener(msg, ev.data as string);
     };
     socket.onclose = () => {
       if (this.#socket !== socket) return;
@@ -163,19 +173,33 @@ export class Connection {
 
   /** Send a message; `false` when the link is not open (nothing is queued here). */
   send(msg: ClientMsg): boolean {
+    return this.sendRaw(JSON.stringify(msg));
+  }
+
+  /** Send a message that is JSON text already (as the core's sync client writes them). */
+  sendRaw(text: string): boolean {
     if (this.#status.state !== "open" || !this.#socket) return false;
-    this.#socket.send(JSON.stringify(msg));
+    this.#socket.send(text);
     return true;
   }
 
-  /** Try again now instead of waiting (the browser is online again, or the user asked). */
   /** The server answered as it should (the model arrived): the backoff starts over. */
   healthy() {
     if (this.#status.state === "open" && this.#status.attempt !== 0) this.#set({ attempt: 0 });
   }
 
+  /** Try again now instead of waiting (the browser is online again, or the user asked). */
   retryNow() {
     if (this.#status.state === "waiting") this.connect();
+  }
+
+  /** Drop the link and make it again (the model lost track of the server: a new join asks for what is missing). */
+  reconnect() {
+    if (this.#status.state !== "open" && this.#status.state !== "connecting") return;
+    const socket = this.#socket;
+    this.#socket = null;
+    socket?.close(4000, "resync");
+    this.#lost();
   }
 
   /** Close on purpose: no more tries. */

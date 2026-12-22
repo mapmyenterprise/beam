@@ -36,8 +36,8 @@ test("the first connect, a server out of reach, a refusal, a closed link", () =>
   const unreachable = describeStatus(state(link("waiting", { wasOpen: false, retryAt: 900 }), { joined: false }), t, 0);
   assert.equal(unreachable.text, "Offline");
   assert.equal(unreachable.title, "The server cannot be reached. Trying again in 1 s.");
-  const refused = describeStatus(state(link("refused", { reason: "no access" })), t, 0);
-  assert.deepEqual([refused.tone, refused.text, refused.title], ["error", "Not connected", "The server refused the connection: no access"]);
+  const refused = describeStatus(state(link("refused", { reason: "no-access" })), t, 0);
+  assert.deepEqual([refused.tone, refused.text, refused.title], ["error", "Not connected", "You have no access to this model. Its owner can give you a role."]);
   assert.equal(describeStatus(state(link("closed")), t, 0).text, "Disconnected");
 });
 

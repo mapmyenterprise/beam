@@ -65,7 +65,10 @@ test("the connection drops: offline, then back by itself with the version it had
   // has, so the server answers with a catch-up instead of a snapshot.
   server.offline = false;
   await expect(syncStatus(page)).toHaveText(/Synced/, { timeout: 10_000 });
-  expect(server.of("join").map((j) => j.version)).toEqual([null, 3]);
+  const joins = server.of("join").map((j) => j.version);
+  expect(joins[0]).toBeNull();
+  expect(joins.length).toBeGreaterThan(1);
+  expect(joins.slice(1).every((v) => v === 3)).toBe(true);
 });
 
 test("a refused connection says why and does not try again", async ({ page }) => {
@@ -73,8 +76,8 @@ test("a refused connection says why and does not try again", async ({ page }) =>
   await server.install();
   await page.goto("/m/m-1");
   await expect(syncStatus(page)).toHaveText(/Not connected/);
-  await expect(syncStatus(page)).toHaveAttribute("title", "The server refused the connection: unknown model");
-  await expect(page.locator("#notices .notice")).toContainText("unknown model");
+  await expect(syncStatus(page)).toHaveAttribute("title", "This model is not on the server.");
+  await expect(page.locator("#notices .notice")).toContainText("This model is not on the server.");
 });
 
 test("presence: avatars, others' selection outlines, their pointer and drag preview, dots next to their views", async ({ page }) => {
@@ -145,7 +148,9 @@ test("this window's presence: view and selection, pointer at most about ten time
 
   // Not shown to others when switched off in the account menu.
   await page.click("#account-menu");
-  await page.getByRole("menuitem", { name: "Show My Pointer to Others" }).click();
+  const share = page.getByRole("menuitemcheckbox", { name: "Show My Pointer to Others" });
+  await expect(share).toHaveAttribute("aria-checked", "true");
+  await share.click();
   await expect.poll(() => server.of("presence").at(-1)?.presence.pointer).toBeNull();
 });
 

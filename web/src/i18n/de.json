@@ -636,5 +636,14 @@
   "You have no access to this.": "Darauf hast du keinen Zugriff.",
   "Your session on the server has ended. Sign in again to go on with the shared model.": "Deine Sitzung auf dem Server ist abgelaufen. Melde dich erneut an, um mit dem geteilten Modell weiterzumachen.",
   "on {views}": "auf {views}",
-  "{name} (you)": "{name} (du)"
+  "{name} (you)": "{name} (du)",
+  "Put on the server": "Auf den Server gestellt",
+  "The server could not read a message from this window. Reload the page.": "Der Server konnte eine Nachricht dieses Fensters nicht lesen. Lade die Seite neu.",
+  "This Beam is a different version than the server's. Reload the page.": "Dieses Beam hat eine andere Version als der Server. Lade die Seite neu.",
+  "This model is not on the server.": "Dieses Modell ist nicht auf dem Server.",
+  "You have no access to this model. Its owner can give you a role.": "Du hast keinen Zugriff auf dieses Modell. Seine Eigentümer können dir eine Rolle geben.",
+  "it is no longer in the shared history": "es ist nicht mehr im gemeinsamen Verlauf",
+  "someone else": "jemand anderem",
+  "you can view this model but not change it": "du kannst dieses Modell ansehen, aber nicht ändern",
+  "{action} cannot be shared yet and was taken back.": "„{action}“ lässt sich noch nicht teilen und wurde zurückgenommen."
 }
