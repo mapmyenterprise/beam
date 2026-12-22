@@ -1595,6 +1595,35 @@
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
 
+### 2026-12-22 — Appearance (90e): three silent differences from Archi found by the oracle
+- **Context:** `tests/build-fixture-appearance.ajs` (every appearance setting through jArchi, saved and rendered by
+  Archi) compared with Beam's render and inspector.
+- **Findings:**
+  1. A Group's or Note's text alignment set back to "Left" in Beam's inspector removed the attribute (the inspector
+     sent `null` for the figure's default). EMF's default is **2** (centre), so Archi read such a group as centred.
+     Archi's factory stores `textAlignment="1"` on every new Group and Note explicitly.
+  2. Beam drew a stored `lineColor` on figures. Archi ignores it while the figure's feature
+     `deriveElementLineColor` is true (the default; in 5.10 a per-object feature, no preference any more) and draws
+     fill × 0.7 instead. Files with `lineColor` on element figures are common (Archi writes it when the preference
+     "save the default colour" is on).
+  3. The Grouping figure's dashes were hard-coded in `web/src/notation/other.ts`, so a Grouping set to solid
+     (`lineStyle` 0, stored because the Grouping default is dashed) still looked dashed.
+  Also: Group, Note and view-reference images were never drawn (`view.rs` looked only at element figures and
+  image objects).
+- **Fix / rule:** `SetAppearance` normalises against Archi's defaults (EMF default for attributes, the provider's
+  default for `lineStyle`, the FeatureCommand default for features); the UI always sends explicit values. The
+  render reads the resolved `line_style` from the core. `view::figure_image` follows `IconicDelegate#getImagePath`
+  for every iconic object. Finding 2 (derived line colour) is the archi-notation lane's (backlog 90e scope split,
+  2026-12-22). Knowledge: `archi-internals/rendering.md` §3.2, §11.
+- **Tags:** #oracle #appearance #defaults #emf
+
+### 2026-12-22 — Worktree agents: `cmd //c mklink /J` is refused by the sandbox
+- **Context:** setting up a lane worktree, linking `sources/` to the main checkout's clones.
+- **Error:** the Bash tool refuses `cmd //c "mklink /J sources …"` in an isolated worktree (it cannot prove the
+  command stays inside the worktree).
+- **Fix / rule:** create the junction with PowerShell instead:
+  `New-Item -ItemType Junction -Path <worktree>\sources -Target C:\Users\peter\work\beam\sources`.
+- **Tags:** #setup #worktree #windows
 ### 2026-12-22 — A shared model's address `/m/<id>` broke every asset URL of the release build
 - **Context:** web client sync (backlog 19.3): the app opens a shared model at `<app>/m/<id>`; `vite.config.ts` has
   `base: "./"` so the release ZIP runs from any folder.

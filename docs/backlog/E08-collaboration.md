@@ -54,6 +54,25 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 - Lock a folder or view for a time (the server rejects commands touching it); an alternative to
   scoped branches (58) for "this part is mine for now".
 
+### 139 · Invite links for a model · F · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** the rest of 19.7: sharing works only by user name, so the owner must know every account.
+- **Acceptance:** the owner creates a link with a role (editor or viewer) and an expiry (default 7
+  days), copies it, sees and revokes open links; opening the link signed in grants the role once (or
+  until it expires, as chosen); tokens are random, stored hashed, single-model; server tests (expired,
+  revoked, wrong model, viewer cannot create) and Playwright.
+
+### 140 · Without a server, every page load logs a 404 for `api/me` · Bug · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** the web-sync lane probes `api/me` on every load to find a server; in local-only mode (the
+  static web app, GitHub Release ZIP) this logs a 404 in the console and costs a request.
+- **Acceptance:** local-only mode makes no server request unless the page was opened from a server
+  (e.g. a `/m/<id>` address, a configured server URL, or a marker the server injects into
+  `index.html`); no console error on the static build (Playwright checks the console).
+- **State (2026-12-22, PR #33):** the app asks a server only when `index.html` carries
+  `<meta name="beam-server">`; tested in `web/e2e/collab.spec.ts` (no request, no console error on the static
+  build). Open: `beam-server` has to write the marker, and `<base href="../">` at `/m/<id>`.
+
 ## Done
 
 Nothing yet; see E7 for the foundations.

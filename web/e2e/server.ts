@@ -50,8 +50,14 @@ export async function openAs(browser: Browser, user: { username: string; passwor
   await context.addInitScript(() => localStorage.setItem("beam.canvas", JSON.stringify({ snapToGrid: false, guides: false, spacing: false })));
   await signIn(context.request, user);
   const page = await context.newPage();
+  // The server's <base> is there before the browser reads ahead: nothing is looked for below /m/.
+  const misplaced: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/m/assets/")) misplaced.push(r.url());
+  });
   await page.goto(`${SERVER}/m/${id}`);
   await expect(page.locator("#sync-status")).toHaveText(/Synced/, { timeout: 15_000 });
   await expect(page.locator("#status")).toContainText("13 elements, 9 relationships, 2 views");
+  expect(misplaced).toEqual([]);
   return { context, page };
 }
