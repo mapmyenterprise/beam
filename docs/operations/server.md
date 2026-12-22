@@ -154,7 +154,8 @@ JSON text frame per message:
    others with their presence), then `snapshot` (`version` and `file`: base64 of the model with
    all its images) or, when the log still reaches back to `version`, `catchup` (the transactions
    after it). Everyone else gets `peerJoined`.
-3. `submit {tx, base, command}`: the server runs the command on the current model, stores the
+3. `submit {tx, base, command, ids}` (`ids`: the start of the client's id stream, optional; the
+   server then creates the same ids): the server runs the command on the current model, stores the
    transaction, then answers `ack {applied}` to the sender and sends `applied {applied}` to the
    others, or answers `reject {tx, error}` (an `EditError`; `forbidden` for a viewer). A resent
    `tx` gets the same answer again.
@@ -169,8 +170,16 @@ unreadable JSON, a second join, another model than the URL), `rate-limit`, `time
 loaded), `storage` (the store failed; join again), `shutdown`. A message over `max_message_bytes`
 closes the connection.
 
-Undo and redo (`undo`, `redo`) are answered with `reject` until per-user undo is in the core
-(backlog 19.6).
+Undo and redo are per user (backlog 19.6): `undo {tx, base, of}` takes back the sender's own
+transaction at version `of` against the current model, `redo` the sender's own undo. Both are
+committed, stored and answered like a `submit`; someone else's transaction is rejected with
+`not-undoable`. They work across a restart, as far back as the log is kept (see below).
+
+## The web app's page
+
+Every `index.html` the server sends carries `<meta name="beam-server" content="1">`. The web app asks
+for a server only when it finds the marker, so the static build makes no request (bug 140). Below the
+root (`/m/<id>`) the page also gets a relative `<base>`, so its assets load from the root.
 
 ## How the server keeps models
 

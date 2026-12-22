@@ -27,7 +27,8 @@ starts with one or two sentences saying what it is about.
   without undo steps, and searched by value.
 - Beam server (`beam-server`, one Docker container): serves the web app, keeps shared models and lets several people
   edit one model at the same time over a WebSocket; every change is checked by the same core as in the browser, stored
-  before it is confirmed, and reaches the others at once. Sign-in with local accounts (created by the administrator),
+  before it is confirmed, and reaches the others at once. Undo takes back only your own changes, also after a restart
+  of the server. Sign-in with local accounts (created by the administrator),
   roles owner / editor / viewer per model, upload of an `.archimate` file as a shared model and download of the current
   file, which Archi opens. SQLite storage with snapshots; `docs/operations/server.md` explains install and upgrade.
 - History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it

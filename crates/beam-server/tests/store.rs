@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use archimate_core::edit::{Command, Editor, LoggedTransaction};
+use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
 use archimate_core::sync::{ClientMsg, Role, ServerMsg};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
 use beam_server::store::{FileStore, MemoryStore, ModelInfo, Store, StoreError, User, KEEP_SNAPSHOTS};
@@ -21,13 +21,15 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// Transactions as an editor logs them: renames of the Customer, seq 1…n.
+/// Transactions as an editor logs them: renames of the Customer, seq 1…n; the fifth is a restore
+/// of version 2 from the history (24c), whose mark every store must give back.
 fn transactions(n: usize) -> Vec<LoggedTransaction> {
     let mut ed = Editor::new(from_archimate_xml(BASIC).unwrap(), 5);
     let customer = ed.model().elements().find(|e| e.common.name.as_deref() == Some("Customer")).unwrap().common.id.clone();
     ed.set_author("u-anna");
     for i in 0..n {
-        ed.execute(Command::Rename { id: customer.clone(), name: format!("Name {i}") }).unwrap();
+        let rename = Command::Rename { id: customer.clone(), name: format!("Name {i}") };
+        ed.execute(if i == 4 { Command::Restore { reverts: 2, command: Box::new(rename) } } else { rename }).unwrap();
     }
     ed.log().to_vec()
 }
@@ -81,6 +83,7 @@ fn conformance(store: &dyn Store) {
     gap.seq = 9;
     assert!(store.append("m-1", &gap).is_err(), "a gap in the log is refused");
     assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
+    assert_eq!(store.transactions_after("m-1", 4).unwrap()[0].restores, Some(2));
     assert_eq!(store.transactions_after("m-1", 4).unwrap(), log[4..].to_vec());
     assert_eq!(store.transactions_after("m-2", 0).unwrap(), vec![]);
 
@@ -267,6 +270,79 @@ async fn a_restart_replays_the_log_to_the_same_model() {
         let (_d, _, state) = joined(third.addr, &model, &anna3, Some(2)).await;
         assert!(matches!(state, ServerMsg::Catchup { transactions } if transactions.len() == 3), "{kind:?}");
         third.stop().await;
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+/// Undo and the mark "restored in version N" across a restart (19.6, 24c), on every store that
+/// keeps data: with the changes only in the log before the snapshot, and with the log replayed.
+#[tokio::test]
+async fn undo_and_the_restored_mark_survive_a_restart() {
+    for (kind, snapshot_every) in disk_stores().into_iter().flat_map(|k| [(k, 1), (k, 100)]) {
+        let dir = temp_dir("undo-restart");
+        let config = Config { snapshot_every, ..disk_config(kind, &dir) };
+        let first = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let addr = first.addr;
+        let admin = login(addr, ADMIN.0, ADMIN.1).await;
+        let model = upload(addr, &admin, BASIC).await;
+        let anna = common::user(addr, &admin, "anna").await;
+        grant(addr, &admin, &model, "anna", "editor").await;
+        let (mut a, _, state) = joined(addr, &model, &anna, None).await;
+        let (mut b, _, _) = joined(addr, &model, &admin, None).await;
+        assert!(matches!(recv(&mut a).await, ServerMsg::PeerJoined { .. }));
+        let m = snapshot_model(&state).1;
+        let (customer, order) = (element(&m, "Customer"), element(&m, "Order"));
+        let rename = |id: &str, name: &str| Box::new(Command::Rename { id: id.into(), name: name.into() });
+        // 1 Anna, 2 the administrator, 3 Anna's undo of 1 past it, 4 her redo, 5 a restore of 1.
+        let steps = [
+            (true, ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: rename(&customer, "Client") }),
+            (false, ClientMsg::Submit { tx: "tx-2".into(), base: 1, ids: None, command: rename(&order, "Purchase") }),
+            (true, ClientMsg::Undo { tx: "tx-3".into(), base: 2, of: 1 }),
+            (true, ClientMsg::Redo { tx: "tx-4".into(), base: 3, of: 3 }),
+            (
+                false,
+                ClientMsg::Submit {
+                    tx: "tx-5".into(),
+                    base: 4,
+                    ids: None,
+                    command: Box::new(Command::Restore { reverts: 1, command: rename(&customer, "Customer") }),
+                },
+            ),
+        ];
+        let mut before = Vec::new();
+        for (by_anna, msg) in steps {
+            let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
+            send(me, &msg).await;
+            let ServerMsg::Ack { applied } = recv(me).await else { panic!("{kind:?}: {msg:?}") };
+            assert_eq!(recv(other).await, ServerMsg::Applied { applied: applied.clone() });
+            before.push(applied);
+        }
+        assert_eq!(before[4].restores, Some(1));
+        if snapshot_every == 100 {
+            // No snapshot yet: a second server on the same data replays every transaction.
+            let second = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+            let admin2 = login(second.addr, ADMIN.0, ADMIN.1).await;
+            let (_ws, _, state) = joined(second.addr, &model, &admin2, Some(0)).await;
+            assert_eq!(state, ServerMsg::Catchup { transactions: before.clone() }, "{kind:?}: replay");
+            second.stop().await;
+        }
+        first.stop().await;
+        drop((a, b));
+
+        let server = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let anna = login(server.addr, "anna", "anna-password").await;
+        let (mut a, _, state) = joined(server.addr, &model, &anna, Some(0)).await;
+        assert_eq!(state, ServerMsg::Catchup { transactions: before }, "{kind:?}: marks, authors, times and ops as before");
+        // The administrator's change is not Anna's; her own redo of before the restart is.
+        send(&mut a, &ClientMsg::Undo { tx: "tx-6".into(), base: 5, of: 2 }).await;
+        assert_eq!(recv(&mut a).await, ServerMsg::Reject { tx: "tx-6".into(), error: EditError::NotUndoable { seq: 2 } });
+        send(&mut a, &ClientMsg::Undo { tx: "tx-7".into(), base: 5, of: 4 }).await;
+        let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!("{kind:?}: undo after the restart") };
+        assert_eq!((applied.version, applied.of), (6, Some(4)));
+        send(&mut a, &ClientMsg::Redo { tx: "tx-8".into(), base: 6, of: 6 }).await;
+        let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!("{kind:?}: redo after the restart") };
+        assert_eq!((applied.version, applied.of), (7, Some(6)));
+        server.stop().await;
         std::fs::remove_dir_all(dir).ok();
     }
 }

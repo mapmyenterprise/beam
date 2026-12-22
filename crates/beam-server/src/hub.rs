@@ -435,8 +435,7 @@ impl Actor {
         Some(c.peer.user.clone())
     }
 
-    /// Per-user undo and redo (19.6) are being built in the core (`Authority`); until they are
-    /// there the server refuses them, and this is the one place to route them.
+    /// Per-user undo and redo (19.6): only the author's own changes, against the current model.
     fn undo(&mut self, author: &str, tx: &str, of: u64, redo: bool) -> Result<Applied, EditError> {
         if redo {
             self.authority.redo(author, tx, of)

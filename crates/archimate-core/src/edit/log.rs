@@ -291,7 +291,21 @@ impl Editor {
     /// Transactions up to `base_version` are already in the base: they are kept in the log as
     /// history (24) without running again, as far as they reach back without a gap.
     pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64) -> Result<Editor, String> {
+        Self::restore_with(base, base_version, log, saved, seed, true)
+    }
+
+    /// [`Editor::restore`] for a collaboration server: no undo and redo stacks, not even while the
+    /// log runs again. A logged undo is one user's and need not step back the newest change, so its
+    /// ops are applied as they were logged.
+    pub(crate) fn restore_shared(base: Model, base_version: u64, log: &[LoggedTransaction], seed: u64) -> Result<Editor, String> {
+        Self::restore_with(base, base_version, log, None, seed, false)
+    }
+
+    fn restore_with(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64, local_undo: bool) -> Result<Editor, String> {
         let mut ed = Editor::new(base, seed);
+        if !local_undo {
+            ed.without_undo_stacks();
+        }
         ed.base_version = base_version;
         ed.save_point = (saved == Some(base_version)).then_some(0);
         let split = log.partition_point(|t| t.seq <= base_version);
@@ -325,8 +339,10 @@ impl Editor {
                 TxKind::Undo | TxKind::Redo => {
                     let inverse = Arc::new(run(&mut ed.model, &mut ed.index, tx.ops.clone()).map_err(fail)?);
                     let seq = ed.record(&tx.label, tx.kind, tx.of, tx.ops.clone(), inverse.clone());
-                    let stack = if tx.kind == TxKind::Undo { &mut ed.redo } else { &mut ed.undo };
-                    stack.push(Transaction { label: tx.label.clone(), ops: inverse, seq });
+                    if local_undo {
+                        let stack = if tx.kind == TxKind::Undo { &mut ed.redo } else { &mut ed.undo };
+                        stack.push(Transaction { label: tx.label.clone(), ops: inverse, seq });
+                    }
                     ed.save_point = None;
                 }
                 TxKind::Replace => ed.commit(&tx.label, tx.ops.clone()).map_err(fail)?,

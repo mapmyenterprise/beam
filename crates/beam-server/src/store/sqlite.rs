@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use archimate_core::edit::{LoggedTransaction, Op, TxKind};
+use archimate_core::edit::{Command, LoggedTransaction, Op, TxKind};
 use archimate_core::sync::Role;
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -311,6 +311,12 @@ impl Store for SqliteStore {
         let rows: Vec<Row> = rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)?;
         rows.into_iter()
             .map(|(seq, id, author, time, label, kind, of, ids, command, ops, inverse)| {
+                let command: Option<Box<Command>> = command.map(|c| serde_json::from_str(&c)).transpose().map_err(backend)?;
+                // The mark "restored in version N" (24c) needs no column: the command names the version.
+                let restores = match command.as_deref() {
+                    Some(Command::Restore { reverts, .. }) => Some(*reverts),
+                    _ => None,
+                };
                 Ok(LoggedTransaction {
                     seq: seq as u64,
                     id,
@@ -318,8 +324,9 @@ impl Store for SqliteStore {
                     author,
                     label,
                     kind: parse_kind(&kind)?,
-                    command: command.map(|c| serde_json::from_str(&c)).transpose().map_err(backend)?,
+                    command,
                     of: of.map(|v| v as u64),
+                    restores,
                     ids: ids.parse().map_err(backend)?,
                     ops: serde_json::from_str(&ops).map_err(backend)?,
                     inverse: Arc::new(serde_json::from_str::<Vec<Op>>(&inverse).map_err(backend)?),
