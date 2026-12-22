@@ -470,6 +470,8 @@ impl Editor {
                 }
                 out
             }
+            // The concept shown got another type (story 97): it is a new concept.
+            (Op::SetConcept { id, concept }, Op::SetConcept { concept: old, .. }) if mine(id) => one(id, Field::Other, name(old), name(concept)),
             (Op::MoveConnectionEnd { id, source_end, object, .. }, Op::MoveConnectionEnd { object: old, .. }) if mine(id) && old != object => {
                 one(id, if *source_end { Field::Source } else { Field::Target }, name(old), name(object))
             }

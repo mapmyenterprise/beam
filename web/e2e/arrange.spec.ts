@@ -151,7 +151,7 @@ test("marquee on the empty canvas selects the figures fully inside; Shift adds",
   await page.mouse.up();
   await expect(page.locator("#canvas .selection")).toHaveCount(2);
   // Place Order is only partly inside a second marquee (440..580): not taken; Order (440..560 x 180..235) is.
-  const a = await screen(page, { x: 420, y: 60 });
+  const a = await screen(page, { x: 420, y: 110 });
   const b = await screen(page, { x: 570, y: 250 });
   await page.keyboard.down("Shift");
   await page.mouse.move(a.x, a.y);

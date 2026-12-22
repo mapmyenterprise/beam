@@ -55,20 +55,38 @@ test("new folder, view and element from the tree; move by drag and drop", async 
 
 test("delete a view and a folder with its content, undo restores both", async ({ page }) => {
   await loadSample(page);
-  page.on("dialog", (d) => d.accept());
-  await treeMenu(page, treeItem(page, "Second View"), "Delete View");
+  // Archi's question before a tree delete (tree.spec.ts tests it).
+  const yes = () => page.locator("dialog.delete-dialog").getByRole("button", { name: "Yes" }).click();
+  await treeItem(page, "Second View").click({ button: "right" });
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Delete/ })
+    .click();
+  await yes();
   await expect(page.locator("#status")).toContainText("1 views");
   await expect(page.locator("#status")).toContainText("13 elements");
 
+  // New objects open in editing (story 94); Enter keeps the default name.
+  const keepName = async () => {
+    await expect(page.locator(".inline-edit")).toBeFocused();
+    await page.keyboard.press("Enter");
+  };
   await treeMenu(page, folderRow(page, "Motivation"), "New", "Folder");
+  await keepName();
   await treeMenu(page, folderRow(page, "New Folder"), "New", "Goal");
+  await keepName();
   await expect(page.locator("#status")).toContainText("14 elements");
-  await treeMenu(page, folderRow(page, "New Folder"), "Delete Folder");
+  await folderRow(page, "New Folder").click({ button: "right" });
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Delete/ })
+    .click();
+  await yes();
   await expect(page.locator("#status")).toContainText("13 elements");
   await expect(folderRow(page, "New Folder")).toHaveCount(0);
   // Top-level folders can't be deleted.
   await folderRow(page, "Business").click({ button: "right" });
-  await expect(page.locator(".menu").getByRole("menuitem", { name: "Delete Folder" })).toBeDisabled();
+  await expect(page.locator(".menu").getByRole("menuitem", { name: /^Delete/ })).toBeDisabled();
   await page.keyboard.press("Escape");
 
   for (let i = 0; i < 4; i++) await page.keyboard.press("Control+z");

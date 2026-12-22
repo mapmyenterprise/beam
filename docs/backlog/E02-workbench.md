@@ -29,52 +29,6 @@ languages.
   browser takes these keys); more than two panes; maximise a pane by double-clicking its tab.
 - **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): add Quick Switch (Ctrl+E) and Next/Previous View, as Archi has them.
 
-### 93 · Delete in the model tree acts on the open view, not the model · Bug · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** in Archi, Delete in the tree deletes from the model, and asks first when the concept
-  appears in views (`ED/views/tree/TreeModelView.registerGlobalActions` → `actions/DeleteAction`;
-  `DeleteCommandHandler.hasDiagramReferences`; `SHOW_WARNING_ON_DELETE_FROM_TREE`, default on).
-  - In Beam, a tree click calls `selectOnView` (`web/src/main.ts`), which replaces the *canvas*
-    selection, and the global Delete key runs `deleteFromView`.
-  - So Delete after a tree click removes the figure from the open view, or does nothing. Verified.
-- **Acceptance:**
-  - With focus in the tree, Delete removes the selected concept, view or user folder from the model
-    after a confirm that names its view references. One undo step.
-  - Delete on the canvas still means "from view".
-  - Playwright: click the tree row of an element on the open view, press Delete. The concept count
-    drops by one, and no other figure is removed.
-
-### 102 · Model tree: multi-selection, cut/paste, keyboard · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi's tree is multi-select (`ED/views/tree/TreeModelViewer`, `SWT.MULTI`), and every tree
-  action works on the whole selection. Cut/Paste moves objects (`actions/CutAction`, `PasteAction`,
-  `TreeModelCutAndPaste`), and Enter opens a view (`TreeModelView.handleOpenAction`). Beam's rows are
-  single-click only (`main.ts` `itemRow`).
-- **Acceptance:**
-  - Ctrl/Shift+click selects rows.
-  - Drag, or Ctrl+X then Ctrl+V on a folder, moves all of them in one undo step, under Archi's
-    same-top-level-folder rule.
-  - Delete (93), Change Type (97), Generate View (116) and a drop on a view (98) take the whole
-    selection.
-  - Arrows, Enter and F2 work (shared with 83).
-  - Playwright tests.
-
-### 103 · Model tree order and labels like Archi · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:**
-  - Order: folders first, then alphabetical (Collator) on the shown label; top-level folders fixed
-    (`ED/views/tree/TreeModelViewer` comparator; `TREE_ALPHANUMERIC_SORT`).
-  - Relationship rows read "name (source - target)", with the default name when blank
-    (`ModelTreeViewerLabelProvider.getText`).
-  - Concepts on no view are italic (`HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE`, default on).
-  - Beam shows document order (`folder_node`, `crates/archimate-wasm/src/lib.rs`) and "(Serving)" for
-    unnamed relationships.
-- **Acceptance:**
-  - A unit test of the order against Archi's comparator, including folder label expressions.
-  - Relationship labels like Archi's.
-  - Italics update live after "add to view" and "delete from view".
-  - A Playwright screenshot.
-
 ### 117 · Search and filter like Archi's search widget · F · P2 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
 - **Why:** `ED/views/tree/search/SearchWidget.createToolBar` filters by: Name, Documentation, Property Value, several property keys, Specializations; element types, Relations, Views; Show All Folders, Match Case, Regular Expression, Reset. The result is the filtered tree. Beam has one key, a layer scope, a lower-case substring and a flat list (`query.rs` `search`).
@@ -115,3 +69,6 @@ languages.
 | 26 | Element hints: Archi's 110 hint texts (MIT, with attribution) as palette tooltips and a Hints tab | `workbench.spec.ts` |
 | 29 | UI languages: all texts from language files (English source, German complete), picker in the header, `web/tools/i18n-check.mjs`; ArchiMate terms stay English | `i18n.spec.ts`; contributor guide is part of 30 |
 | 43 | Editor tabs like Archi's: several views as tabs, close, reorder, the Visualiser as an equal tab, split into two panes; model tree Expand / Collapse | `web/src/editor-tabs.ts`, `tabs.spec.ts`, `knowledge/archi-internals/workbench.md`. Ideas: 43b |
+| 93 | Delete in the model tree acts on the open view, not the model | Tree Delete = Archi's `DeleteCommandHandler`: concepts, views, user folders in one step (`DeleteModelObjects`), Archi's question naming the views (in-app dialog); canvas Delete stays "from view". `tree_oracle.rs` (jArchi oracle `build-fixture-tree-delete.ajs`), `tree.spec.ts` |
+| 103 | Model tree order and labels like Archi | Tree order and labels = Archi's `TreeModelViewer` (folders first, user folders and items by label with Java's collation, stable; "name (source - target)", default names; unused concepts italic, live). `archimate_core::tree`, `web/src/tree-model.ts`; oracle `build-fixture-tree-order.ajs` (Java's Collator) in `web/unit/tree-model.test.mjs`; `tree.spec.ts` |
+| 102 | Model tree: multi-selection, cut/paste, keyboard | Several rows (Ctrl/Shift+click, Shift+arrows, Ctrl+A); drag onto a folder (all-or-nothing) and Cut/Paste (per object) in one step (`MoveItemsToFolder`, oracle `build-fixture-tree-move.ajs` in `tree_oracle.rs`); Delete takes the selection; arrows, Left/Right, Home/End, Enter opens views, F2. `web/src/tree-select.ts`, `web/src/tree-actions.ts`, `tree.spec.ts`. Drop of several rows on a view: story 98; Change Type: 97; Generate View: 116 |

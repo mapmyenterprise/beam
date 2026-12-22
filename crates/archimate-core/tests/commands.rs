@@ -155,6 +155,9 @@ fn every_command_type_survives_json() {
             specializations: vec![Specialization { id: None, name: s("VIP"), concept_type: s("BusinessActor"), image_path: Some(s("images/a.png")) }],
             images: vec![NewImage { path: s("images/a.png"), bytes: vec![137, 80] }],
         },
+        Command::DeleteModelObjects { ids: vec![s("e"), s("v"), s("f")] },
+        Command::MoveItemsToFolder { ids: vec![s("e"), s("f")], folder: s("g") },
+        Command::ChangeType { ids: vec![s("e")], kind: s("Goal"), convert: Some(vec![s("r")]), note: true },
         Command::Rename { id: s("e"), name: s("n") },
         Command::SetDocumentation { id: s("e"), text: s("t") },
         Command::SetPurpose { text: s("t") },
@@ -216,6 +219,9 @@ fn every_command_type_survives_json() {
             | Command::DeleteFolder { .. }
             | Command::Duplicate { .. }
             | Command::ChangeSpecializations { .. }
+            | Command::DeleteModelObjects { .. }
+            | Command::MoveItemsToFolder { .. }
+            | Command::ChangeType { .. }
             | Command::Rename { .. }
             | Command::SetDocumentation { .. }
             | Command::SetPurpose { .. }
