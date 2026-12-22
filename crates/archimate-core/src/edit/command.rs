@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::legend::LegendOptions;
 use crate::visualiser::VisualQuery;
 
 /// New bounds of one diagram object, relative to its parent (`-1` width/height = default size).
@@ -175,6 +176,20 @@ pub enum Command {
         width: i32,
         height: i32,
         text: String,
+    },
+    /// Archi's palette "Legend": a note named "Legend" with the feature `legend` (crate::legend);
+    /// `-1` width/height = 210 x 320.
+    CreateLegend {
+        parent: String,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
+    /// The options of legends, all of them replaced on each (Archi's `LegendSection`), one step.
+    SetLegendOptions {
+        ids: Vec<String>,
+        options: LegendOptions,
     },
     SetNoteText {
         id: String,
@@ -427,6 +442,8 @@ impl Editor {
             C::DeleteDiagramComponent { id } => self.cmd_delete_diagram_component(&id).map(|_| O::Done)?,
             C::CreateGroup { parent, x, y, width, height } => O::Id(self.cmd_create_group(&parent, x, y, width, height)?),
             C::CreateNote { parent, x, y, width, height, text } => O::Id(self.cmd_create_note(&parent, x, y, width, height, &text)?),
+            C::CreateLegend { parent, x, y, width, height } => O::Id(self.cmd_create_legend(&parent, x, y, width, height)?),
+            C::SetLegendOptions { ids, options } => self.cmd_set_legend_options(&ids, options).map(|_| O::Done)?,
             C::SetNoteText { id, text } => self.cmd_set_note_text(&id, &text).map(|_| O::Done)?,
             C::CreatePlainConnection { source, target } => O::Id(self.cmd_create_plain_connection(&source, &target)?),
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
@@ -722,6 +739,16 @@ impl Editor {
     /// New Note.
     pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
         self.execute(Command::CreateNote { parent: parent.into(), x, y, width, height, text: text.into() }).map(Outcome::id)
+    }
+
+    /// New legend of the view.
+    pub fn create_legend(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
+        self.execute(Command::CreateLegend { parent: parent.into(), x, y, width, height }).map(Outcome::id)
+    }
+
+    /// The options of one or more legends.
+    pub fn set_legend_options(&mut self, ids: &[String], options: LegendOptions) -> Result<(), EditError> {
+        self.execute(Command::SetLegendOptions { ids: owned(ids), options }).map(Outcome::done)
     }
 
     /// A note's text.

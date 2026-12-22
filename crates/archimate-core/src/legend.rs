@@ -75,6 +75,11 @@ fn parse_int(value: &str, prefix: &str, default: i64) -> i64 {
 }
 
 impl LegendOptions {
+    /// The values within the range of Archi's setters.
+    pub(crate) fn clamped(self) -> LegendOptions {
+        LegendOptions::parse(&self.to_feature_string())
+    }
+
     /// `new LegendOptions(note)`: read the feature value; missing parts are the defaults.
     pub fn parse(value: &str) -> LegendOptions {
         let display = parse_int(value, "display", DISPLAY_DEFAULTS);
@@ -87,6 +92,23 @@ impl LegendOptions {
             width_offset: parse_int(value, "offset", 0).clamp(-200, 200) as i32,
             color_scheme: parse_int(value, "color", 1).clamp(0, 2) as i32,
             sort_method: parse_int(value, "sort", 1).clamp(0, 1) as i32,
+        }
+    }
+
+    /// Archi's command label for the change from these options to `to` (`LegendSection`).
+    pub(crate) fn change_label(&self, to: &LegendOptions) -> &'static str {
+        if self.elements != to.elements || self.specialization_elements != to.specialization_elements {
+            "Legend Elements"
+        } else if self.relations != to.relations || self.specialization_relations != to.specialization_relations {
+            "Legend Relations"
+        } else if self.sort_method != to.sort_method {
+            "Legend Sort"
+        } else if self.color_scheme != to.color_scheme {
+            "Legend Color"
+        } else if self.rows_per_column != to.rows_per_column {
+            "Legend Rows"
+        } else {
+            "Legend Offset"
         }
     }
 
@@ -113,10 +135,16 @@ impl LegendOptions {
 
 /// The legend options of a diagram object, if it is a legend (a note with the feature).
 pub fn options_of(o: &DiagramObject) -> Option<LegendOptions> {
-    if o.kind != "Note" {
-        return None;
+    if o.kind == "Note" {
+        options_in(&o.common)
+    } else {
+        None
     }
-    o.common.extra_children.iter().find(|n| n.name == "feature" && n.attr("name") == Some(FEATURE)).map(|n| LegendOptions::parse(n.attr("value").unwrap_or("")))
+}
+
+/// The options in the feature `legend`, if the object has it.
+pub fn options_in(c: &Common) -> Option<LegendOptions> {
+    c.extra_children.iter().find(|n| n.name == "feature" && n.attr("name") == Some(FEATURE)).map(|n| LegendOptions::parse(n.attr("value").unwrap_or("")))
 }
 
 /// One row of a legend.
@@ -163,9 +191,34 @@ fn category(kind: &str, relationship: bool) -> u8 {
     }
 }
 
-/// `Collator.getInstance()` on these labels: letters before case, then the exact text.
+/// `Collator.getInstance()` (Java's rule-based collator, tertiary strength) on these labels:
+/// letters first, without spaces and hyphens and without accents; then accents, then fewer spaces
+/// and hyphens, then lower case before upper case. So "Workflow" comes before "Work Package".
 fn collate(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| b.cmp(a))
+    let ignorable = |c: &char| c.is_whitespace() || *c == '-';
+    let primary = |s: &str| s.to_lowercase().replace('ß', "ss").chars().filter(|c| !ignorable(c)).map(base_letter).collect::<String>();
+    let spaces = |s: &str| s.chars().filter(ignorable).count();
+    primary(a)
+        .cmp(&primary(b))
+        .then_with(|| a.to_lowercase().chars().filter(|c| !ignorable(c)).cmp(b.to_lowercase().chars().filter(|c| !ignorable(c))))
+        .then_with(|| spaces(a).cmp(&spaces(b)))
+        .then_with(|| b.cmp(a))
+}
+
+/// The letter without its accent (Latin-1); `_` sorts before all other signs.
+fn base_letter(c: char) -> char {
+    match c {
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' => 'o',
+        'ù'..='ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        '_' => '\u{1}',
+        c => c,
+    }
 }
 
 /// A concept as the legend counts it: its type, or its first (primary) specialization.
@@ -246,6 +299,19 @@ pub fn entries(model: &Model, diagram: &Diagram, options: &LegendOptions) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Labels sorted by Java's collator in Archi (tests/probe-legend-collator.ajs).
+    #[test]
+    fn labels_sort_like_javas_collator() {
+        let archi = "_Draft|(Old)|10 Items|2 Items|Arger|Ärger|Argument|database|Database|Data Object|Resume|Resumé|Resumes|\
+                     Strasse|Straße|Strate|Uber|Übergabe|Uhr|Value|Value-added|Valued|Value Stream|Workflow|Workpackage|\
+                     work package|Work Package";
+        let archi: Vec<&str> = archi.split('|').collect();
+        let mut labels = archi.clone();
+        labels.reverse();
+        labels.sort_by(|a, b| collate(a, b));
+        assert_eq!(labels, archi);
+    }
 
     #[test]
     fn options_read_and_write_like_archi() {

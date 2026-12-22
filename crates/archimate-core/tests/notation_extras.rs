@@ -4,6 +4,7 @@
 //! legends (100) and the relationship attributes (95).
 
 use archimate_core::edit::Editor;
+use archimate_core::legend::{LegendOptions, RenderLegend};
 use archimate_core::query;
 use archimate_core::view::{render_view, RenderNode, RenderView};
 use archimate_core::xml::{self, Node};
@@ -136,6 +137,120 @@ fn stored_and_derived_line_colours() {
     assert_eq!(ed.undo().as_deref(), Some("Derive line colour"));
     assert_eq!(ed.undo().as_deref(), Some("Derive line colour"));
     assert_eq!(to_archimate_xml(ed.model()), before);
+}
+
+fn legends(v: &RenderView) -> Vec<&RenderLegend> {
+    v.nodes.iter().filter_map(|n| n.legend.as_ref()).collect()
+}
+
+fn labels(l: &RenderLegend) -> Vec<&str> {
+    l.entries.iter().map(|e| e.label.as_str()).collect()
+}
+
+/// Backlog 100: the rows of the three legends in Archi's order, as in Archi's rendering
+/// (tests/fixtures/notation/extras-legend.png; the last rows are cut off there).
+#[test]
+fn legend_rows_like_archi() {
+    let m = model();
+    let v = view(&m, "Legend");
+    let l = legends(&v);
+    assert_eq!(l.len(), 3);
+    let relations = ["Access relation", "Assignment relation", "Owner", "Realization relation", "Serving relation"];
+    let elements = [
+        "Capability",
+        "Business Actor",
+        "Business Object",
+        "Business Process",
+        "Customer",
+        "Application Component",
+        "Application Service",
+        "Node",
+        "Goal",
+        "Work Package",
+    ];
+    assert_eq!(labels(l[0]), [&elements[..], &relations[..]].concat());
+    // Sorted by name, no colours, six rows, columns 20 px wider.
+    let by_name = [
+        "Application Component",
+        "Application Service",
+        "Business Actor",
+        "Business Object",
+        "Business Process",
+        "Capability",
+        "Customer",
+        "Goal",
+        "Node",
+        "Work Package",
+    ];
+    assert_eq!(labels(l[1]), [&by_name[..], &relations[..]].concat());
+    assert_eq!((l[1].options.rows_per_column, l[1].options.width_offset, l[1].options.color_scheme), (6, 20, 0));
+    // Without elements: specializations of elements stay.
+    assert_eq!(labels(l[2]), [&["Customer"][..], &relations[..]].concat());
+    let customer = &l[2].entries[0];
+    assert_eq!((customer.kind.as_str(), customer.relationship), ("BusinessActor", false));
+    // An ordinary note is no legend.
+    assert!(legends(&view(&m, "Borders")).is_empty());
+}
+
+/// A legend follows its view: a figure added, a concept taken off, another option.
+#[test]
+fn legend_follows_the_view() {
+    let mut ed = Editor::new(model(), 31);
+    let archi = to_archimate_xml(ed.model());
+    let vid = view(ed.model(), "Legend").id;
+    let rows = |ed: &Editor| labels(legends(&view(ed.model(), "Legend"))[0]).join(",");
+    ed.create_element(&vid, "Driver", "Costs", 20, 400, None, None).unwrap();
+    assert!(rows(&ed).contains("Node,Driver,Goal"));
+    let goal = node(&view(ed.model(), "Legend"), "Sell more").id.clone();
+    ed.delete_from_view(&vid, &[goal]).unwrap();
+    assert!(rows(&ed).contains("Node,Driver,Work Package"));
+    ed.undo();
+    ed.undo();
+    assert_eq!(to_archimate_xml(ed.model()), archi);
+}
+
+/// Create and options: the note and its feature string exactly as Archi (jArchi) writes them.
+#[test]
+fn legend_written_like_archi() {
+    let m = model();
+    let v = view(&m, "Legend");
+    let ids: Vec<String> = v.nodes.iter().filter(|n| n.legend.is_some()).map(|n| n.id.clone()).collect();
+    let element = |xml_text: &str, id: &str| {
+        let mut n = find(&xml::parse(xml_text).unwrap(), id).unwrap();
+        n.attrs.retain(|(k, _)| k != "id");
+        normalize(n)
+    };
+    let archi_xml = to_archimate_xml(&m);
+    let mut ed = Editor::new(model(), 32);
+    let id = ed.create_legend(&v.id, 500, 20, -1, -1).unwrap();
+    assert_eq!(element(&to_archimate_xml(ed.model()), &id), element(&archi_xml, &ids[0]), "a new legend");
+
+    // The first legend with the options of the second and third: the same feature.
+    let value = |ed: &Editor, id: &str| element(&to_archimate_xml(ed.model()), id).children.into_iter().find(|c| c.attr("name") == Some("legend")).unwrap();
+    for other in &ids[1..] {
+        let options = query::inspect(&m, other).unwrap().legend.unwrap();
+        ed.set_legend_options(std::slice::from_ref(&id), options).unwrap();
+        assert_eq!(value(&ed, &id), value(&ed, other));
+    }
+    // All three at once, one step; Archi's label names the option.
+    let options = LegendOptions { sort_method: 0, ..Default::default() };
+    ed.set_legend_options(&ids, options).unwrap();
+    assert!(ids.iter().all(|i| value(&ed, i).attr("value") == Some("display=15,rows=15,offset=0,color=1,sort=0")));
+    assert_eq!(ed.undo().as_deref(), Some("Legend Sort"));
+    // Nothing to change, or no legend: refused.
+    assert!(ed.set_legend_options(&ids[..1], LegendOptions::default()).is_err());
+    let note = view(&m, "Borders").nodes[0].id.clone();
+    assert!(ed.set_legend_options(&[note], options).is_err());
+
+    // For the Archi probe (tests/probe-notation-extras.ajs).
+    if let Ok(dir) = std::env::var("NOTATION_DUMP") {
+        let options = LegendOptions { relations: false, rows_per_column: 7, width_offset: -10, color_scheme: 2, sort_method: 0, ..Default::default() };
+        ed.set_legend_options(std::slice::from_ref(&id), options).unwrap();
+        let actor = node(&view(&m, "Line colours"), "Red stored, derived").id.clone();
+        ed.set_appearance(&[actor], "deriveElementLineColor", Some("false")).unwrap();
+        ed.set_attributes(&[view(&m, "Borders").nodes[0].id.clone()], "borderType", Some("2")).unwrap();
+        std::fs::write(format!("{dir}/notation-legend.archimate"), to_archimate_xml(ed.model())).unwrap();
+    }
 }
 
 fn concept_id(m: &Model, name: &str) -> String {

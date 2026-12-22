@@ -95,6 +95,8 @@ pub struct Inspection {
     pub directed: Option<bool>,
     /// Junctions only: `"and"` or `"or"`.
     pub junction_type: Option<String>,
+    /// Legends only (a note with the feature `legend`): the options.
+    pub legend: Option<crate::legend::LegendOptions>,
 }
 
 /// A stored attribute of a concept.
@@ -144,6 +146,7 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         strength: None,
         directed: None,
         junction_type: None,
+        legend: crate::legend::options_in(c),
     };
     let concept_extras = |mut i: Inspection| {
         i.relations = model

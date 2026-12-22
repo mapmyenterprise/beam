@@ -250,7 +250,9 @@ impl Editor {
         let changes: Vec<(String, Bounds)> = parts
             .iter()
             .filter_map(|p| {
-                let (w, h) = default_figure_size(&p.kind, p.element_kind.as_deref(), p.figure_type);
+                // A legend's own default (the UI, which can measure text, fits it to its rows).
+                let legend = self.indexed().object(&p.id).is_some_and(|(_, o)| crate::legend::options_of(o).is_some());
+                let (w, h) = if legend { crate::legend::DEFAULT_SIZE } else { default_figure_size(&p.kind, p.element_kind.as_deref(), p.figure_type) };
                 (p.bounds.width != w || p.bounds.height != h).then(|| (p.id.clone(), Bounds { width: w, height: h, ..p.bounds }))
             })
             .collect();
