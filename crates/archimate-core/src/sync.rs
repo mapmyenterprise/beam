@@ -151,7 +151,7 @@ pub struct Applied {
     /// A command (`do`, left out), or an undo or redo of version `of` (concept §3.6). Added in
     /// 0.3.0 (optional, so the format stays compatible).
     #[serde(default, skip_serializing_if = "is_do")]
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(as = "Option<TxKind>", optional))]
     pub kind: TxKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional, type = "number"))]

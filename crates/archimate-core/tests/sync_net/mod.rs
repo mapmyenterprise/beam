@@ -51,8 +51,8 @@ impl Net {
             .iter()
             .enumerate()
             .map(|(i, user)| {
-                let mut ed = Editor::new(from_archimate_xml(xml).unwrap(), 100 + i as u64);
-                let sync = SyncClient::new(&mut ed, 7_000 + i as u64, Some(0));
+                let mut ed = Editor::new(from_archimate_xml(xml).unwrap(), 100 + 2 * i as u64);
+                let sync = SyncClient::new(&mut ed, 7_000 + i as u64, Some(0)); // neighbouring seeds on purpose: they must not share id streams
                 Client {
                     ed,
                     sync,

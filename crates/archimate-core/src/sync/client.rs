@@ -388,14 +388,15 @@ impl SyncClient {
     fn rejected(&mut self, editor: &mut Editor, tx: &str, error: EditError, t: &mut Touched) {
         let Some(i) = self.position(tx) else { return };
         let p = self.pending[i].clone();
-        if p.state != (Local::Failed { told: true }) {
-            self.tell(editor, NoticeKind::Rejected, &p.tx, &p.label, error, None);
-        }
         self.forget(&p.tx);
         if p.state == Local::Applied {
-            self.rebase(editor, Vec::new(), vec![p.tx], t);
+            self.rebase(editor, Vec::new(), vec![p.tx.clone()], t);
         } else {
             self.pending.remove(i);
+        }
+        // Described on the model without it (the name as it is again, not as the change set it).
+        if p.state != (Local::Failed { told: true }) {
+            self.tell(editor, NoticeKind::Rejected, &p.tx, &p.label, error, None);
         }
     }
 

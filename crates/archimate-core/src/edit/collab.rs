@@ -32,7 +32,12 @@ impl Editor {
     /// Live collaboration: each command starts its own id stream drawn from `seed` (crypto-random
     /// per client), and the editor keeps no undo and redo stacks (undo is per user, `sync`).
     pub fn set_collaborative(&mut self, seed: u64) {
-        self.fresh_ids = Some(IdGen::new(seed));
+        // Mixed first (splitmix64): `IdGen::new` keeps the seed as it is but for bit 0, so the
+        // seeds 6 and 7 would give two clients the same streams.
+        let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        self.fresh_ids = Some(IdGen::new(z ^ (z >> 31)));
         self.local_undo = false;
         self.undo.clear();
         self.redo.clear();
