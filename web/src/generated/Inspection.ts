@@ -43,4 +43,20 @@ views: Array<Ref>,
 /**
  * Views only: the viewpoint id as stored (`""` = none).
  */
-viewpoint: string | null, };
+viewpoint: string | null, 
+/**
+ * Access relationships only: `accessType` (0 write, the default; 1 read; 2 access; 3 read/write).
+ */
+access_type: number | null, 
+/**
+ * Influence relationships only: `strength` (`""` = none).
+ */
+strength: string | null, 
+/**
+ * Association relationships only: `directed`.
+ */
+directed: boolean | null, 
+/**
+ * Junctions only: `"and"` or `"or"`.
+ */
+junction_type: string | null, };

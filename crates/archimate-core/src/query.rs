@@ -87,6 +87,19 @@ pub struct Inspection {
     pub views: Vec<Ref>,
     /// Views only: the viewpoint id as stored (`""` = none).
     pub viewpoint: Option<String>,
+    /// Access relationships only: `accessType` (0 write, the default; 1 read; 2 access; 3 read/write).
+    pub access_type: Option<u8>,
+    /// Influence relationships only: `strength` (`""` = none).
+    pub strength: Option<String>,
+    /// Association relationships only: `directed`.
+    pub directed: Option<bool>,
+    /// Junctions only: `"and"` or `"or"`.
+    pub junction_type: Option<String>,
+}
+
+/// A stored attribute of a concept.
+fn concept_attr<'a>(c: &'a Common, key: &str) -> Option<&'a str> {
+    c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
 fn concept_ref(model: &Model, id: &str) -> Ref {
@@ -127,6 +140,10 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         relations: Vec::new(),
         views: Vec::new(),
         viewpoint: None,
+        access_type: None,
+        strength: None,
+        directed: None,
+        junction_type: None,
     };
     let concept_extras = |mut i: Inspection| {
         i.relations = model
@@ -165,12 +182,23 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         return Some(base("folder".into(), "folder"));
     }
     if let Some(e) = model.element(id) {
-        return Some(concept_extras(base(e.kind.clone(), "element")));
+        let mut i = concept_extras(base(e.kind.clone(), "element"));
+        if e.kind == "Junction" {
+            i.junction_type = Some(if concept_attr(&e.common, "type") == Some("or") { "or" } else { "and" }.into());
+        }
+        return Some(i);
     }
     if let Some(r) = model.relationships().find(|r| r.common.id == id) {
         let mut i = concept_extras(base(r.kind.clone(), "relationship"));
         i.source = Some(concept_ref(model, &r.source));
         i.target = Some(concept_ref(model, &r.target));
+        // As Archi's sections show them: a value out of range is Write (AccessRelationshipSection#update).
+        match r.kind.as_str() {
+            "AccessRelationship" => i.access_type = Some(concept_attr(&r.common, "accessType").and_then(|v| v.parse().ok()).filter(|v| *v <= 3).unwrap_or(0)),
+            "InfluenceRelationship" => i.strength = Some(concept_attr(&r.common, "strength").unwrap_or_default().to_string()),
+            "AssociationRelationship" => i.directed = Some(concept_attr(&r.common, "directed") == Some("true")),
+            _ => {}
+        }
         return Some(i);
     }
     if let Some(d) = model.diagrams().find(|d| d.common.id == id) {

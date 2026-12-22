@@ -26,6 +26,11 @@ starts with one or two sentences saying what it is about.
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
 
+### Fixed
+- An Or junction is drawn as Archi draws it, an outline circle in the line colour, on the canvas and in image exports;
+  it was filled like an And junction.
+- A junction can no longer be resized (no resize handles; Match Size leaves it alone), as in Archi. It still moves.
+
 ## [0.2.0] - 2026-10-19
 
 Archi's analysis tools in the browser (Visualiser, Navigator, Validator), several views side by side, label

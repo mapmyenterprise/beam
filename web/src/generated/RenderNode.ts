@@ -50,4 +50,9 @@ label: string,
 /**
  * Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
  */
-ghost: boolean, };
+ghost: boolean, 
+/**
+ * Junctions: `"and"` (filled) or `"or"` (outlined), from the element's `type` attribute;
+ * anything but `or` is And (`JunctionFigure#paintFigure`). Empty for other figures.
+ */
+junction_type: string, };

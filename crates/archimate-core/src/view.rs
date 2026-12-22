@@ -51,6 +51,9 @@ pub struct RenderNode {
     pub label: String,
     /// Not allowed by the view's viewpoint: drawn faded ("ghosted"), as Archi does.
     pub ghost: bool,
+    /// Junctions: `"and"` (filled) or `"or"` (outlined), from the element's `type` attribute;
+    /// anything but `or` is And (`JunctionFigure#paintFigure`). Empty for other figures.
+    pub junction_type: String,
 }
 
 /// Pixel size from a PNG, GIF or JPEG header.
@@ -231,6 +234,10 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 image_position: attr(&o.common, "imagePosition").and_then(|v| v.parse().ok()).unwrap_or(2),
                 image_size: None,
                 ghost: false,
+                junction_type: match element {
+                    Some(e) if e.kind == "Junction" => if attr(&e.common, "type").as_deref() == Some("or") { "or" } else { "and" }.to_string(),
+                    _ => String::new(),
+                },
             });
             rects.insert(o.common.id.clone(), rect);
             pending.extend(o.source_connections.iter());

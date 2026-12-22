@@ -228,8 +228,21 @@ hollow `(10,7)` with a white background, line arrow `(8,5)`. Dashed `{4}`, dotte
 ## 7. Junction, Group, Note
 
 - **Junction** (`FIG/elements/JunctionFigure.java#paintFigure`): AND → `fillOval(bounds)` in the fill colour
-  (black). OR → oval outline only (`FigureUtils.drawOvalPath`) in the line colour with `lineWidth`, using
-  bounds after `applyLineWidthOffset`. No text. `EllipseAnchor`.
+  (black) at `alpha`. OR → oval outline only (`FigureUtils.drawOvalPath`) in the line colour at `lineAlpha` with
+  `lineWidth`, using bounds after `applyLineWidthOffset`. No text. `EllipseAnchor`.
+  - The type is the element's `type` attribute: `IJunction.AND_JUNCTION_TYPE` is `""` (never written), OR is
+    `"or"`; anything else draws as AND (`default:` branch). jArchi reads and writes it as `junctionType`
+    `"and"`/`"or"`.
+  - The OR line colour follows §3.2: derived from the fill (black → black, red → `#b20000`); with
+    `deriveElementLineColor` false it is `lineColor`, else `JunctionUIProvider.getDefaultLineColor()` = black.
+  - In SVG the outline of a `w × h` junction with line width `lw` is an ellipse at the centre with radii
+    `(w − lw)/2`, `(h − lw)/2` (a 15 px junction: r = 7). The hollow inside still selects it (Archi hit-tests
+    the bounds; SVG needs `pointer-events="visible"`).
+  - Not resizable: `JunctionUIProvider` creates a `LeafEditPart`, whose `NonResizableEditPolicy` shows no resize
+    handles and returns no command for GEF's `REQ_RESIZE`, so Match Width/Height/Size skip it (it can still be
+    the reference). Move and align work.
+  - Verified against Archi's rendering: `tests/build-fixture-notation-extras.ajs`, view "Junctions"
+    (`tests/fixtures/notation/extras-junctions.png`).
 - **Group** (`FIG/diagram/GroupFigure.java`): TABBED (default) = tab `tabWidth = max(w/2, textWidth+8)`
   (capped at w) × `tabHeight = max(18, fontHeight)`. The tab is filled with the darker colour and the body
   `(x, y+tabH, w, h-tabH)` with the fill colour. RECTANGLE = a plain rectangle.
@@ -270,4 +283,7 @@ and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px 
   screenshots Beam at the same scale. Compared side by side: shapes, icons, text placement match.
 - Known gaps: icons use stroke-width 1 (Archi's 150 % export draws 1-device-px hairlines, so ours look
   slightly heavier at HiDPI); no line curves/jumps yet; figures that position themselves from the text
-  assume CENTER/TOP; Grouping type 1 tab ignores label width; Junction OR type not drawn.
+  assume CENTER/TOP; Grouping type 1 tab ignores label width.
+- 2026-12-22 (backlog 96, 125): Or junctions drawn as outlines (`web/src/notation/diagram.ts`), no resize
+  handles on junctions. Second visual oracle `tests/build-fixture-notation-extras.ajs` (junctions, border
+  types, line colours, legends) with `web/e2e/notation-extras.spec.ts`.

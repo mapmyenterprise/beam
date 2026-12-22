@@ -1,0 +1,172 @@
+/*
+ * Visual and file oracle for the notation details of the archi-notation lane (backlog 95, 96, 100,
+ * 101, 106): And/Or junctions, note and group border types, stored versus derived line colours,
+ * legends, and the relationship attributes as Archi writes them.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-notation-extras.ajs
+ *
+ * Output: tests/fixtures/notation-extras.archimate
+ *         tests/fixtures/notation/extras-<view>.png  (Archi raster rendering, scale 1)
+ *         tests/fixtures/notation/extras-<view>.svg  (Archi SVG export)
+ * Figures carry names (junctions too, which Archi does not draw) so tests find them by name.
+ */
+console.log("=== build-fixture-notation-extras ===");
+
+var m = $.model.create("Fixture Notation Extras");
+
+// ── Junctions (96): And filled, Or outlined in the line colour ──
+var vJ = m.createArchimateView("Junctions");
+function junction(name, type, x, y, size, setup) {
+  var j = m.createElement("junction", name);
+  if (type === "or") { j.junctionType = "or"; }
+  var o = vJ.add(j, x, y, size, size);
+  if (setup) { setup(o); }
+  return o;
+}
+junction("And 15", "and", 20, 20, 15);
+junction("Or 15", "or", 80, 20, 15);
+junction("And 30", "and", 140, 20, 30);
+junction("Or 30", "or", 200, 20, 30);
+junction("And red", "and", 20, 80, 15, function (o) { o.fillColor = "#ff0000"; });
+junction("Or red", "or", 80, 80, 15, function (o) { o.fillColor = "#ff0000"; });
+junction("Or blue line", "or", 140, 80, 30, function (o) { o.deriveLineColor = false; o.lineColor = "#0000ff"; });
+junction("Or no line colour", "or", 200, 80, 30, function (o) { o.deriveLineColor = false; o.fillColor = "#ff0000"; });
+junction("Or wide", "or", 260, 80, 30, function (o) { o.lineWidth = 3; });
+// A process triggering two others through an Or junction.
+var pa = m.createElement("business-process", "Start");
+var pb = m.createElement("business-process", "Path A");
+var pc = m.createElement("business-process", "Path B");
+var jOr = m.createElement("junction", "Or split");
+jOr.junctionType = "or";
+var dpa = vJ.add(pa, 20, 160, 120, 55);
+var dj = vJ.add(jOr, 200, 180, 15, 15);
+var dpb = vJ.add(pb, 300, 130, 120, 55);
+var dpc = vJ.add(pc, 300, 210, 120, 55);
+vJ.add(m.createRelationship("triggering-relationship", "", pa, jOr), dpa, dj);
+vJ.add(m.createRelationship("triggering-relationship", "", jOr, pb), dj, dpb);
+vJ.add(m.createRelationship("triggering-relationship", "", jOr, pc), dj, dpc);
+
+// ── Border types (101): notes Dog Ear / Rectangle / None, groups Tabbed / Rectangle ──
+var vB = m.createArchimateView("Borders");
+function note(view, text, x, y, border, setup) {
+  var n = view.createObject("diagram-model-note", x, y, 185, 80);
+  n.text = text;
+  if (border !== 0) { n.borderType = border; }
+  if (setup) { setup(n); }
+  return n;
+}
+note(vB, "Dog Ear", 20, 20, 0);
+note(vB, "Rectangle", 225, 20, 1);
+note(vB, "None", 430, 20, 2);
+note(vB, "Rectangle filled", 20, 120, 1, function (n) { n.fillColor = "#e0f0ff"; });
+note(vB, "None filled", 225, 120, 2, function (n) { n.fillColor = "#ffe0e0"; });
+note(vB, "Dog Ear filled", 430, 120, 0, function (n) { n.fillColor = "#fff0c0"; });
+var gTab = vB.createObject("diagram-model-group", 20, 230, 290, 130);
+gTab.name = "Tabbed";
+var gRect = vB.createObject("diagram-model-group", 330, 230, 290, 130);
+gRect.name = "Rectangle";
+gRect.borderType = 1;
+gRect.add(m.createElement("application-component", "Inside"), 20, 40, 120, 55);
+var gRectFill = vB.createObject("diagram-model-group", 20, 380, 290, 100);
+gRectFill.name = "Rectangle filled";
+gRectFill.borderType = 1;
+gRectFill.fillColor = "#c0e0c0";
+
+// ── Line colours (106): a stored lineColor counts only when deriveElementLineColor is false ──
+var vL = m.createArchimateView("Line colours");
+function actor(name, x, y, setup) {
+  var o = vL.add(m.createElement("business-actor", name), x, y, 120, 55);
+  if (setup) { setup(o); }
+  return o;
+}
+actor("Red stored, derived", 20, 20, function (o) { o.lineColor = "#ff0000"; });
+actor("Red stored, not derived", 160, 20, function (o) { o.lineColor = "#ff0000"; o.deriveLineColor = false; });
+actor("None stored, not derived", 300, 20, function (o) { o.deriveLineColor = false; });
+var shape = vL.add(m.createElement("application-component", "Blue, type 1"), 440, 20, 120, 55);
+shape.figureType = 1;
+shape.lineColor = "#0000ff";
+shape.deriveLineColor = false;
+note(vL, "Note: red stored, derived", 20, 100, 0, function (n) { n.lineColor = "#ff0000"; });
+note(vL, "Note: red stored, not derived", 225, 100, 0, function (n) { n.lineColor = "#ff0000"; n.deriveLineColor = false; });
+note(vL, "Note: none stored, not derived", 430, 100, 1, function (n) { n.deriveLineColor = false; });
+var g1 = vL.createObject("diagram-model-group", 20, 200, 250, 100);
+g1.name = "Group: red stored, derived";
+g1.lineColor = "#ff0000";
+var g2 = vL.createObject("diagram-model-group", 290, 200, 250, 100);
+g2.name = "Group: red stored, not derived";
+g2.lineColor = "#ff0000";
+g2.deriveLineColor = false;
+
+// ── Legend (100): the concept types and specializations used on the view ──
+var vLeg = m.createArchimateView("Legend");
+m.createSpecialization("Customer", "business-actor");
+m.createSpecialization("Owner", "serving-relationship");
+var lActor = m.createElement("business-actor", "Clerk");
+var lCustomer = m.createElement("business-actor", "Buyer");
+lCustomer.specialization = "Customer";
+var lProc = m.createElement("business-process", "Handle order");
+var lApp = m.createElement("application-component", "Shop");
+var lSvc = m.createElement("application-service", "Ordering");
+var lNode = m.createElement("node", "Server");
+var lGoal = m.createElement("goal", "Sell more");
+var lCap = m.createElement("capability", "Sales");
+var lWp = m.createElement("work-package", "Rollout");
+var lObj = m.createElement("business-object", "Order");
+var dActor = vLeg.add(lActor, 20, 20, 120, 55);
+var dCustomer = vLeg.add(lCustomer, 20, 100, 120, 55);
+var dProc = vLeg.add(lProc, 180, 20, 120, 55);
+var dApp = vLeg.add(lApp, 180, 180, 120, 55);
+var dSvc = vLeg.add(lSvc, 180, 100, 120, 55);
+var dNode = vLeg.add(lNode, 180, 260, 120, 55);
+vLeg.add(lGoal, 340, 20, 120, 55);
+vLeg.add(lCap, 340, 100, 120, 55);
+vLeg.add(lWp, 340, 180, 120, 55);
+var dObj = vLeg.add(lObj, 20, 180, 120, 55);
+vLeg.add(m.createRelationship("assignment-relationship", "", lActor, lProc), dActor, dProc);
+var owner = m.createRelationship("serving-relationship", "", lSvc, lProc);
+owner.specialization = "Owner";
+vLeg.add(owner, dSvc, dProc);
+vLeg.add(m.createRelationship("serving-relationship", "", lApp, lSvc), dApp, dSvc);
+vLeg.add(m.createRelationship("access-relationship", "", lProc, lObj), dProc, dObj);
+vLeg.add(m.createRelationship("realization-relationship", "", lNode, lApp), dNode, dApp);
+var legend = vLeg.createObject("diagram-model-legend", 500, 20, 210, 320);
+var legend2 = vLeg.createObject("diagram-model-legend", 730, 20, 400, 160);
+// The proxy's bean property is `options` (a Map; `legendOptions` is only the attr() name).
+legend2.options = { rows: 6, offset: 20, color: 0, sort: 0 };
+var legend3 = vLeg.createObject("diagram-model-legend", 730, 200, 210, 160);
+legend3.options = { showElements: false, color: 2 };
+console.log("legend: " + legend.name + " " + legend.type + " " + legend.options);
+console.log("legend2: " + legend2.options);
+console.log("legend3: " + legend3.options);
+
+// ── Relationship attributes (95) as Archi writes them (no view needed) ──
+function rel(type, name, s, t, setup) {
+  var r = m.createRelationship(type, name, s, t);
+  if (setup) { setup(r); }
+  return r;
+}
+var rp = m.createElement("business-process", "Attr process");
+var ro = m.createElement("business-object", "Attr object");
+var rg1 = m.createElement("goal", "Attr goal 1");
+var rg2 = m.createElement("goal", "Attr goal 2");
+var ra = m.createElement("business-actor", "Attr actor");
+rel("access-relationship", "Attr access write", rp, ro, function (r) { r.accessType = "write"; });
+rel("access-relationship", "Attr access read", rp, ro, function (r) { r.accessType = "read"; });
+rel("access-relationship", "Attr access access", rp, ro, function (r) { r.accessType = "access"; });
+rel("access-relationship", "Attr access readwrite", rp, ro, function (r) { r.accessType = "readwrite"; });
+rel("influence-relationship", "Attr influence plain", rg1, rg2);
+rel("influence-relationship", "Attr influence strong", rg1, rg2, function (r) { r.influenceStrength = "++"; });
+rel("association-relationship", "Attr association plain", ra, ro);
+rel("association-relationship", "Attr association directed", ra, ro, function (r) { r.associationDirected = true; });
+var ja = m.createElement("junction", "Attr junction and");
+var jo = m.createElement("junction", "Attr junction or");
+jo.junctionType = "or";
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+m.save(dir + "/fixtures/notation-extras.archimate");
+[["extras-junctions", vJ], ["extras-borders", vB], ["extras-line-colours", vL], ["extras-legend", vLeg]].forEach(function (p) {
+  $.model.renderViewToFile(p[1], dir + "/fixtures/notation/" + p[0] + ".png", "PNG", { scale: 1, margin: 10 });
+  $.model.renderViewToSVG(p[1], dir + "/fixtures/notation/" + p[0] + ".svg", true);
+  console.log("rendered " + p[0]);
+});
+console.log("=== done ===");

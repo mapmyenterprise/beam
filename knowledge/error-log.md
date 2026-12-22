@@ -299,6 +299,8 @@
      hinzufügen (XML-Format verifiziert). Nicht im GUI-Workflow nutzbar.
 - **Verlinkt nach:** api-cheatsheet (Low-Level-Korrektur), patterns
 - **Tags:** #lineColor #deriveElementLineColor #feature #gui #archi-5 #no-proxy-bridge #xml-postprocessing
+- **Update 2026-12-22:** jArchi 1.12.0 sets it with `o.deriveLineColor = false` (the property name was the problem);
+  see the entry of that date.
 
 ### 2026-06-19 — `__DIR__` in der GUI undefiniert (ungespeichertes Skript) → ReferenceError beim Laden
 - **Engine:** beide | **jArchi:** 1.11.0 | **Kontext:** GUI
@@ -1594,3 +1596,28 @@
   comparisons are. Before committing a fixture written on Linux, check `git diff --stat` and either keep it LF on
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
+
+### 2026-12-22 — Legend options set from jArchi were silently ignored: the property is `options`, not `legendOptions`
+- **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless (`tests/build-fixture-notation-extras.ajs`)
+- **Symptom:** `legend.legendOptions = { rows: 6, color: 0 }` ran without an error, but the saved file had the default
+  feature `legend="display=15,rows=15,offset=0,color=1,sort=1"` for every legend; reading `legend.legendOptions` gave
+  `undefined`.
+- **Cause:** `DiagramModelLegendProxy` has the bean methods `getOptions()` / `setOptions(Map)`, so the JavaScript
+  property is `options`. `legendOptions` is only the name `attr()` understands (`IModelConstants.LEGEND_OPTIONS`);
+  assigning an unknown property on a proxy does nothing.
+- **Fix / rule:** `legend.options = { rows: 6, offset: 20, color: 0, sort: 0 }` (or `legend.attr("legendOptions", {...})`).
+  The keys are `showElements`, `showRelations`, `showSpecializationElements`, `showSpecializationRelations`, `rows`,
+  `offset`, `color` (0 none, 1 core, 2 user), `sort` (0 name, 1 category). A JS object passes as the `Map`. Printing
+  `legend.options` shows the Java map.
+- **Tags:** #legend #proxy #silent-no-op #api
+
+### 2026-12-22 — `deriveElementLineColor` *can* be set from jArchi 1.12: the property is `deriveLineColor`
+- **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless
+- **Finding:** the entry of 2026-06-19 (jArchi 1.11) found no way to switch the feature and suggested patching the XML.
+  `o.deriveLineColor = false` on a diagram object works (`IModelConstants.DERIVE_LINE_COLOR`,
+  `DiagramModelObjectProxy#setDeriveLineColor`): the saved file has `<feature name="deriveElementLineColor"
+  value="false"/>`. `deriveElementLineColor` is the feature name in the file, not the proxy property.
+- **Rule:** use `deriveLineColor`; no XML post-processing needed. Other names found while building the fixture: junction
+  type `junctionType` (`"and"`/`"or"`), `borderType` (0/1/2 on notes, 0/1 on groups), new legend
+  `view.createObject("diagram-model-legend", x, y, w, h)`.
+- **Tags:** #lineColor #deriveElementLineColor #feature #api

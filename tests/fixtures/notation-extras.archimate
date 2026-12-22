@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Fixture Notation Extras" id="id-9464241a7fa64a679fb395bb0e24f444" version="5.0.0">
+  <folder name="Strategy" id="id-09386e9c2e3749b6a779e385c6218130" type="strategy">
+    <element xsi:type="archimate:Capability" name="Sales" id="id-62d83869a2684f99b35e2ce3acec8233"/>
+  </folder>
+  <folder name="Business" id="id-96c5479da9c54272b776b81a8a585549" type="business">
+    <element xsi:type="archimate:BusinessProcess" name="Start" id="id-782d1356f08244b1afa1074cd77966e4"/>
+    <element xsi:type="archimate:BusinessProcess" name="Path A" id="id-5522a8b61eb74b91a5c1662c123f3bda"/>
+    <element xsi:type="archimate:BusinessProcess" name="Path B" id="id-ac20710071d143e08c9ea8158fc8ba9d"/>
+    <element xsi:type="archimate:BusinessActor" name="Red stored, derived" id="id-ec2516e39bb9495a9e2d950f4d0faea3"/>
+    <element xsi:type="archimate:BusinessActor" name="Red stored, not derived" id="id-3bcb1eb1b54a41d081493e7c4d5541f7"/>
+    <element xsi:type="archimate:BusinessActor" name="None stored, not derived" id="id-62c19dbb0bc94d378dfce87d78b43120"/>
+    <element xsi:type="archimate:BusinessActor" name="Clerk" id="id-a4793b2ef6b047239cb2bd4eb66ab872"/>
+    <element xsi:type="archimate:BusinessActor" name="Buyer" id="id-9aea595c32214e2a84fed242028025a6" profiles="id-741b5d8278044d9ea99191b6ed1871a9"/>
+    <element xsi:type="archimate:BusinessProcess" name="Handle order" id="id-82bc0b45f3b24d778a674f0dd3cdac8e"/>
+    <element xsi:type="archimate:BusinessObject" name="Order" id="id-a6201076b319453a8bcce95a213a7c90"/>
+    <element xsi:type="archimate:BusinessProcess" name="Attr process" id="id-2d52981fc2914da1a304a5f388f8471f"/>
+    <element xsi:type="archimate:BusinessObject" name="Attr object" id="id-0af4d46834f14403a6fc67a97f98c492"/>
+    <element xsi:type="archimate:BusinessActor" name="Attr actor" id="id-5729a5c210f3406d85d8a78e75d63a44"/>
+  </folder>
+  <folder name="Application" id="id-c09588c323d044109e0babc8f050af71" type="application">
+    <element xsi:type="archimate:ApplicationComponent" name="Inside" id="id-a88c13d71a8e404797d4bfb349aa8bbe"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Blue, type 1" id="id-3951d45a2b5748c2aaf0699072633a6b"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Shop" id="id-1c6d845b171640f4ab8fe25c421ff690"/>
+    <element xsi:type="archimate:ApplicationService" name="Ordering" id="id-d425d8b4d0124eb1b08d7c8965a9aa10"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="id-ba1b36bb23cc46a38f8cd64c8f206c63" type="technology">
+    <element xsi:type="archimate:Node" name="Server" id="id-87e6b89f84cb4585b6470d435c9193fd"/>
+  </folder>
+  <folder name="Motivation" id="id-d99b3a30e16c4c838fc10a79d62a21e7" type="motivation">
+    <element xsi:type="archimate:Goal" name="Sell more" id="id-24f777a0d519419fb902854e428d267a"/>
+    <element xsi:type="archimate:Goal" name="Attr goal 1" id="id-f490ee38ed0e4881b1ce7a23e27e2c89"/>
+    <element xsi:type="archimate:Goal" name="Attr goal 2" id="id-eb41c9077410468db73998bc4563d7bf"/>
+  </folder>
+  <folder name="Implementation &amp; Migration" id="id-dd733ff2b7e549fe987903061c375d78" type="implementation_migration">
+    <element xsi:type="archimate:WorkPackage" name="Rollout" id="id-5a16ab456b68426b8ea02be7516f3ca9"/>
+  </folder>
+  <folder name="Other" id="id-13edade354bd408db3928f2bae3198ea" type="other">
+    <element xsi:type="archimate:Junction" name="And 15" id="id-4548e5de0651461589e32dec84670f50"/>
+    <element xsi:type="archimate:Junction" name="Or 15" id="id-67c5cfa8a31942719dfb52eac0c2e5aa" type="or"/>
+    <element xsi:type="archimate:Junction" name="And 30" id="id-b8aae6d2e4c346cfbfd6d340c9cec953"/>
+    <element xsi:type="archimate:Junction" name="Or 30" id="id-d0dc5b70b65c4cf986f1de675cf1fb4f" type="or"/>
+    <element xsi:type="archimate:Junction" name="And red" id="id-d24be803146c4576baa1a5c6bc188589"/>
+    <element xsi:type="archimate:Junction" name="Or red" id="id-ee1c0f1e28bb4f5a979933118c0a3828" type="or"/>
+    <element xsi:type="archimate:Junction" name="Or blue line" id="id-3693641663d74e5892d43ea966b6c92b" type="or"/>
+    <element xsi:type="archimate:Junction" name="Or no line colour" id="id-c34429e27bf843f795437fa6539a0970" type="or"/>
+    <element xsi:type="archimate:Junction" name="Or wide" id="id-1559bc2342434a9d9412a138d24031f3" type="or"/>
+    <element xsi:type="archimate:Junction" name="Or split" id="id-851766c9164848699d22ebdf93adcdda" type="or"/>
+    <element xsi:type="archimate:Junction" name="Attr junction and" id="id-309f8d94c49449bc99e46b2487d562a3"/>
+    <element xsi:type="archimate:Junction" name="Attr junction or" id="id-cf69deae37eb48679cd7499ce5adcb64" type="or"/>
+  </folder>
+  <folder name="Relations" id="id-ebb3753492d94ed0bb2fe10f15c37731" type="relations">
+    <element xsi:type="archimate:TriggeringRelationship" id="id-d35b59e732bf4801be1e1ddf30adbb7f" source="id-782d1356f08244b1afa1074cd77966e4" target="id-851766c9164848699d22ebdf93adcdda"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="id-3230e4ffce5e4379b54e4913c685cc0f" source="id-851766c9164848699d22ebdf93adcdda" target="id-5522a8b61eb74b91a5c1662c123f3bda"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="id-a7349d7bde3647289d306ed20cdb608b" source="id-851766c9164848699d22ebdf93adcdda" target="id-ac20710071d143e08c9ea8158fc8ba9d"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="id-57c19969741848ffafa245cf4d33c763" source="id-a4793b2ef6b047239cb2bd4eb66ab872" target="id-82bc0b45f3b24d778a674f0dd3cdac8e"/>
+    <element xsi:type="archimate:ServingRelationship" id="id-e935ccdb275b4213aad646d614f67417" profiles="id-3b48325ef32b414c9a3647bb587fcecd" source="id-d425d8b4d0124eb1b08d7c8965a9aa10" target="id-82bc0b45f3b24d778a674f0dd3cdac8e"/>
+    <element xsi:type="archimate:ServingRelationship" id="id-3c55633a278b41029c9835a2eb3eb4d3" source="id-1c6d845b171640f4ab8fe25c421ff690" target="id-d425d8b4d0124eb1b08d7c8965a9aa10"/>
+    <element xsi:type="archimate:AccessRelationship" id="id-929a65b81569465f80703aa0e9621d71" source="id-82bc0b45f3b24d778a674f0dd3cdac8e" target="id-a6201076b319453a8bcce95a213a7c90"/>
+    <element xsi:type="archimate:RealizationRelationship" id="id-1b07785874d34622a97647718a17b8ed" source="id-87e6b89f84cb4585b6470d435c9193fd" target="id-1c6d845b171640f4ab8fe25c421ff690"/>
+    <element xsi:type="archimate:AccessRelationship" name="Attr access write" id="id-89b3635d8d2f4e4e972f253413b5f7f0" source="id-2d52981fc2914da1a304a5f388f8471f" target="id-0af4d46834f14403a6fc67a97f98c492"/>
+    <element xsi:type="archimate:AccessRelationship" name="Attr access read" id="id-d8f420150a8d410097d0b30c0b67b7c4" source="id-2d52981fc2914da1a304a5f388f8471f" target="id-0af4d46834f14403a6fc67a97f98c492" accessType="1"/>
+    <element xsi:type="archimate:AccessRelationship" name="Attr access access" id="id-492e5e8a0eca483fb5c8114a24b352da" source="id-2d52981fc2914da1a304a5f388f8471f" target="id-0af4d46834f14403a6fc67a97f98c492" accessType="2"/>
+    <element xsi:type="archimate:AccessRelationship" name="Attr access readwrite" id="id-48fefe529b3a400dbe301076e063431b" source="id-2d52981fc2914da1a304a5f388f8471f" target="id-0af4d46834f14403a6fc67a97f98c492" accessType="3"/>
+    <element xsi:type="archimate:InfluenceRelationship" name="Attr influence plain" id="id-40188f0697c8461a938be6c41789a5b4" source="id-f490ee38ed0e4881b1ce7a23e27e2c89" target="id-eb41c9077410468db73998bc4563d7bf"/>
+    <element xsi:type="archimate:InfluenceRelationship" name="Attr influence strong" id="id-9d04ebacbaea48e7862a61ab1298a77b" source="id-f490ee38ed0e4881b1ce7a23e27e2c89" target="id-eb41c9077410468db73998bc4563d7bf" strength="++"/>
+    <element xsi:type="archimate:AssociationRelationship" name="Attr association plain" id="id-9529d8eb1bd94b88ab2e835d0e920e67" source="id-5729a5c210f3406d85d8a78e75d63a44" target="id-0af4d46834f14403a6fc67a97f98c492"/>
+    <element xsi:type="archimate:AssociationRelationship" name="Attr association directed" id="id-22b46db0f9f04d72b2aa5c5f83090a2f" source="id-5729a5c210f3406d85d8a78e75d63a44" target="id-0af4d46834f14403a6fc67a97f98c492" directed="true"/>
+  </folder>
+  <folder name="Views" id="id-4533b8637ac9450990e6559aec3687fd" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Junctions" id="id-5f7993a30f3540c4bb70d66ccbb58b95">
+      <child xsi:type="archimate:DiagramObject" id="id-5d89feb8c86b49279b20a421f9c4f319" archimateElement="id-4548e5de0651461589e32dec84670f50">
+        <bounds x="20" y="20" width="15" height="15"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-fbb611d889ce4098bf41553007a0bce9" archimateElement="id-67c5cfa8a31942719dfb52eac0c2e5aa">
+        <bounds x="80" y="20" width="15" height="15"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-80e50db92b514db4953155390ba7f223" archimateElement="id-b8aae6d2e4c346cfbfd6d340c9cec953">
+        <bounds x="140" y="20" width="30" height="30"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-ac9aa05e6182428e946241f18b4e607f" archimateElement="id-d0dc5b70b65c4cf986f1de675cf1fb4f">
+        <bounds x="200" y="20" width="30" height="30"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-83294e9f5c674acfbbdd14eb73f217cb" fillColor="#ff0000" archimateElement="id-d24be803146c4576baa1a5c6bc188589">
+        <bounds x="20" y="80" width="15" height="15"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-652f1c4779c64406b4ab4d77578c21ed" fillColor="#ff0000" archimateElement="id-ee1c0f1e28bb4f5a979933118c0a3828">
+        <bounds x="80" y="80" width="15" height="15"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-f46d6e2b9f914bbf8f89a2f2dab596cb" lineColor="#0000ff" archimateElement="id-3693641663d74e5892d43ea966b6c92b">
+        <bounds x="140" y="80" width="30" height="30"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-162ef582217d4507a719bde1ebe38df0" fillColor="#ff0000" archimateElement="id-c34429e27bf843f795437fa6539a0970">
+        <bounds x="200" y="80" width="30" height="30"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-797ee3e0699c4b019f6eadcbce32c67b" lineWidth="3" archimateElement="id-1559bc2342434a9d9412a138d24031f3">
+        <bounds x="260" y="80" width="30" height="30"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-c201415e50284186aded6771e14a4432" archimateElement="id-782d1356f08244b1afa1074cd77966e4">
+        <bounds x="20" y="160" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-66eeeaa92fb44b3c88ff22d3f53f303b" source="id-c201415e50284186aded6771e14a4432" target="id-32327c7abc2c4eac89ecf84538d838a9" archimateRelationship="id-d35b59e732bf4801be1e1ddf30adbb7f"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-32327c7abc2c4eac89ecf84538d838a9" targetConnections="id-66eeeaa92fb44b3c88ff22d3f53f303b" archimateElement="id-851766c9164848699d22ebdf93adcdda">
+        <bounds x="200" y="180" width="15" height="15"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-38ddf069f5714304870f8ba5807974ad" source="id-32327c7abc2c4eac89ecf84538d838a9" target="id-c4afcb1ef2b84de6bc0e1d4790058e2c" archimateRelationship="id-3230e4ffce5e4379b54e4913c685cc0f"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-4e874863926b4dee9f990f70919bf4b3" source="id-32327c7abc2c4eac89ecf84538d838a9" target="id-78fd4788c02e41dba1dfa29b54c57eb6" archimateRelationship="id-a7349d7bde3647289d306ed20cdb608b"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-c4afcb1ef2b84de6bc0e1d4790058e2c" targetConnections="id-38ddf069f5714304870f8ba5807974ad" archimateElement="id-5522a8b61eb74b91a5c1662c123f3bda">
+        <bounds x="300" y="130" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-78fd4788c02e41dba1dfa29b54c57eb6" targetConnections="id-4e874863926b4dee9f990f70919bf4b3" archimateElement="id-ac20710071d143e08c9ea8158fc8ba9d">
+        <bounds x="300" y="210" width="120" height="55"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Borders" id="id-9689792cfc8d44a2bf717d5939a45f8e">
+      <child xsi:type="archimate:Note" id="id-fca734ee885f4a8f936b77d311c7dcae" textAlignment="1">
+        <bounds x="20" y="20" width="185" height="80"/>
+        <content>Dog Ear</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-ff63b5654d0148c7a65ec855be0e620f" textAlignment="1" borderType="1">
+        <bounds x="225" y="20" width="185" height="80"/>
+        <content>Rectangle</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-2fc7da2dedd245e49cbf75fbbe5eac79" textAlignment="1" borderType="2">
+        <bounds x="430" y="20" width="185" height="80"/>
+        <content>None</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-766902dec35e4205a98e30611dc46b15" textAlignment="1" fillColor="#e0f0ff" borderType="1">
+        <bounds x="20" y="120" width="185" height="80"/>
+        <content>Rectangle filled</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-e9c7d75547b54ef0a9770753f492605f" textAlignment="1" fillColor="#ffe0e0" borderType="2">
+        <bounds x="225" y="120" width="185" height="80"/>
+        <content>None filled</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-10be4dc995b348c29300a505601a6915" textAlignment="1" fillColor="#fff0c0">
+        <bounds x="430" y="120" width="185" height="80"/>
+        <content>Dog Ear filled</content>
+      </child>
+      <child xsi:type="archimate:Group" id="id-e72849ff22ab4e0f8c946c4bf9df4c47" name="Tabbed" textAlignment="1">
+        <bounds x="20" y="230" width="290" height="130"/>
+      </child>
+      <child xsi:type="archimate:Group" id="id-6a065d41c27944bbbf2f57311f571d82" name="Rectangle" textAlignment="1" borderType="1">
+        <bounds x="330" y="230" width="290" height="130"/>
+        <child xsi:type="archimate:DiagramObject" id="id-74cb823036604a7da02f00161bc3e92d" archimateElement="id-a88c13d71a8e404797d4bfb349aa8bbe">
+          <bounds x="20" y="40" width="120" height="55"/>
+        </child>
+      </child>
+      <child xsi:type="archimate:Group" id="id-284b2a1b0c3c451fa0a0f9853984841c" name="Rectangle filled" textAlignment="1" fillColor="#c0e0c0" borderType="1">
+        <bounds x="20" y="380" width="290" height="100"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Line colours" id="id-a56d0f4c1c604f74bdb5215d482c8940">
+      <child xsi:type="archimate:DiagramObject" id="id-2d5254295b4743e3a684489523cf89ad" lineColor="#ff0000" archimateElement="id-ec2516e39bb9495a9e2d950f4d0faea3">
+        <bounds x="20" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-2f051c01e5974775b0383c7c4ebbcea6" lineColor="#ff0000" archimateElement="id-3bcb1eb1b54a41d081493e7c4d5541f7">
+        <bounds x="160" y="20" width="120" height="55"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-ac0a2f4f3a5b41789610590054f1c05b" archimateElement="id-62c19dbb0bc94d378dfce87d78b43120">
+        <bounds x="300" y="20" width="120" height="55"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-68eedbc5f321496ab4194dbd1439dbaf" lineColor="#0000ff" archimateElement="id-3951d45a2b5748c2aaf0699072633a6b" type="1">
+        <bounds x="440" y="20" width="120" height="55"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-8cb47e047c9e425bbfc5613b409433d9" lineColor="#ff0000" textAlignment="1">
+        <bounds x="20" y="100" width="185" height="80"/>
+        <content>Note: red stored, derived</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-e1528bcada234547b6d36ffbaafebd75" lineColor="#ff0000" textAlignment="1">
+        <bounds x="225" y="100" width="185" height="80"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <content>Note: red stored, not derived</content>
+      </child>
+      <child xsi:type="archimate:Note" id="id-80dcc14aa1de42b29a4f7919a5b84f91" textAlignment="1" borderType="1">
+        <bounds x="430" y="100" width="185" height="80"/>
+        <feature name="deriveElementLineColor" value="false"/>
+        <content>Note: none stored, not derived</content>
+      </child>
+      <child xsi:type="archimate:Group" id="id-c0fe424111c64b50a9fea4159008de59" name="Group: red stored, derived" lineColor="#ff0000" textAlignment="1">
+        <bounds x="20" y="200" width="250" height="100"/>
+      </child>
+      <child xsi:type="archimate:Group" id="id-f60bbbc0bab54d1b9c9a650d9d16270b" name="Group: red stored, not derived" lineColor="#ff0000" textAlignment="1">
+        <bounds x="290" y="200" width="250" height="100"/>
+        <feature name="deriveElementLineColor" value="false"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Legend" id="id-311ee44bc8724cb5b57fe595fa6b14bf">
+      <child xsi:type="archimate:DiagramObject" id="id-c70fd6187bd34837a68f6b759ea1dd71" archimateElement="id-a4793b2ef6b047239cb2bd4eb66ab872">
+        <bounds x="20" y="20" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-6cb8ea23dd824866ab41f8cbbaaac927" source="id-c70fd6187bd34837a68f6b759ea1dd71" target="id-69392dc684ff4eb18d64a27a1a9137ba" archimateRelationship="id-57c19969741848ffafa245cf4d33c763"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-6f3fba9ecdb24ad18bbba232fc6ffc4b" archimateElement="id-9aea595c32214e2a84fed242028025a6">
+        <bounds x="20" y="100" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-69392dc684ff4eb18d64a27a1a9137ba" targetConnections="id-6cb8ea23dd824866ab41f8cbbaaac927 id-6c2fff7eabfa400eac28f19757eb17eb" archimateElement="id-82bc0b45f3b24d778a674f0dd3cdac8e">
+        <bounds x="180" y="20" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-808ad43dc45f4e2ab2accead40968407" source="id-69392dc684ff4eb18d64a27a1a9137ba" target="id-d22b676a36e946328c9f4ad6a86c694f" archimateRelationship="id-929a65b81569465f80703aa0e9621d71"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-13e737a2d3874568a3e082db5c1e9960" targetConnections="id-d9b173d9fc6048d5ae4818295ad5f071" archimateElement="id-1c6d845b171640f4ab8fe25c421ff690">
+        <bounds x="180" y="180" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-4d100e7ad1bf476b90f618a9101b26f5" source="id-13e737a2d3874568a3e082db5c1e9960" target="id-5f62f260cab34f9cac490c50a2af2803" archimateRelationship="id-3c55633a278b41029c9835a2eb3eb4d3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-5f62f260cab34f9cac490c50a2af2803" targetConnections="id-4d100e7ad1bf476b90f618a9101b26f5" archimateElement="id-d425d8b4d0124eb1b08d7c8965a9aa10">
+        <bounds x="180" y="100" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-6c2fff7eabfa400eac28f19757eb17eb" source="id-5f62f260cab34f9cac490c50a2af2803" target="id-69392dc684ff4eb18d64a27a1a9137ba" archimateRelationship="id-e935ccdb275b4213aad646d614f67417"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-14d6b810c4504b5d97aad2685cf5e330" archimateElement="id-87e6b89f84cb4585b6470d435c9193fd">
+        <bounds x="180" y="260" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="id-d9b173d9fc6048d5ae4818295ad5f071" source="id-14d6b810c4504b5d97aad2685cf5e330" target="id-13e737a2d3874568a3e082db5c1e9960" archimateRelationship="id-1b07785874d34622a97647718a17b8ed"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-ae89747526cd4d20a50f37e9a54f6479" archimateElement="id-24f777a0d519419fb902854e428d267a">
+        <bounds x="340" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-a8319f3a545946349a97608af0595189" archimateElement="id-62d83869a2684f99b35e2ce3acec8233">
+        <bounds x="340" y="100" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-79b77f5375c142699c8e7eab640d2a40" archimateElement="id-5a16ab456b68426b8ea02be7516f3ca9">
+        <bounds x="340" y="180" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="id-d22b676a36e946328c9f4ad6a86c694f" targetConnections="id-808ad43dc45f4e2ab2accead40968407" archimateElement="id-a6201076b319453a8bcce95a213a7c90">
+        <bounds x="20" y="180" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-16b18e0278184afda7d485f626302939" name="Legend" textAlignment="1">
+        <bounds x="500" y="20" width="210" height="320"/>
+        <feature name="legend" value="display=15,rows=15,offset=0,color=1,sort=1"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-5dd7a7410e80407fb2ec795dc9601de2" name="Legend" textAlignment="1">
+        <bounds x="730" y="20" width="400" height="160"/>
+        <feature name="legend" value="display=15,rows=6,offset=20,color=0,sort=0"/>
+      </child>
+      <child xsi:type="archimate:Note" id="id-5297fcf45fc0420394203befe90876ff" name="Legend" textAlignment="1">
+        <bounds x="730" y="200" width="210" height="160"/>
+        <feature name="legend" value="display=14,rows=15,offset=0,color=2,sort=1"/>
+      </child>
+    </element>
+  </folder>
+  <profile name="Customer" id="id-741b5d8278044d9ea99191b6ed1871a9" conceptType="BusinessActor"/>
+  <profile name="Owner" id="id-3b48325ef32b414c9a3647bb587fcecd" conceptType="ServingRelationship"/>
+</archimate:model>

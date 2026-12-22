@@ -6,6 +6,7 @@ import type { RenderNode } from "./generated/RenderNode";
 import type { RenderView } from "./generated/RenderView";
 import { t } from "./i18n";
 import { darker, defaultFill, derivedLine, figureFor, type Box, type Colors } from "./notation";
+import { junction } from "./notation/diagram";
 import { fmt, inner } from "./notation/shapes";
 
 // Render data from the core (view.rs), types generated from the Rust ones (backlog 51).
@@ -167,7 +168,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   if (n.ghost) g.classList.add("ghost");
 
   if (n.element_kind === "Junction") {
-    g.appendChild(el("circle", { cx: n.x + n.width / 2, cy: n.y + n.height / 2, r: n.width / 2, fill: n.fill_color ?? "#000000" }));
+    g.appendChild(markup(junction(n, colors, n.junction_type === "or")));
     return g;
   }
   if (n.kind === "Group") {
@@ -472,7 +473,8 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     const cls = n.id === primary && sel.length > 1 ? "selection primary" : "selection";
     svg.appendChild(el("rect", { class: cls, x: fmt(n.x - o), y: fmt(n.y - o), width: fmt(n.width + 2 * o), height: fmt(n.height + 2 * o), "data-id": n.id }));
   }
-  if (sel.length === 1) {
+  // A junction is not resizable (Archi's LeafEditPart installs a NonResizableEditPolicy): no handles.
+  if (sel.length === 1 && sel[0].element_kind !== "Junction") {
     // GEF ResizableEditPolicy: four corners and four edge midpoints; `data-dir` = the dragged edges.
     const n = sel[0];
     const h = HANDLE / scale;

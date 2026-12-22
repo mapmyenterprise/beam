@@ -301,6 +301,14 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
+    /// One of Archi's fixed attributes on several objects of one type, one step (`None` = the
+    /// default): `accessType`, `strength`, `directed`, junction `type`, `borderType`
+    /// (edit/attributes.rs).
+    SetAttributes {
+        ids: Vec<String>,
+        key: String,
+        value: Option<String>,
+    },
 }
 
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
@@ -431,6 +439,7 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
         })
     }
 }
@@ -672,6 +681,12 @@ impl Editor {
     /// Set or clear (`""` or `None`) a feature of one object, like Archi's `FeatureCommand`.
     pub fn set_feature(&mut self, id: &str, name: &str, value: Option<&str>) -> Result<(), EditError> {
         self.execute(Command::SetFeature { ids: vec![id.into()], name: name.into(), value: value.map(str::to_string) }).map(Outcome::done)
+    }
+
+    /// Access type, influence strength, directed association, junction type or border type on
+    /// several objects of one type, one undo step (`None` = the default; edit/attributes.rs).
+    pub fn set_attributes(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
+        self.execute(Command::SetAttributes { ids: owned(ids), key: key.into(), value: value.map(str::to_string) }).map(Outcome::done)
     }
 
     /// New Group on a view or in a container.
