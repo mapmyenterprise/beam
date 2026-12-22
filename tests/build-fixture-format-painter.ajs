@@ -1,0 +1,182 @@
+/*
+ * Oracle for the Format Painter (Archi's FormatPainterTool, story 90b).
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-format-painter.ajs
+ *
+ * Builds a NEW model "Fixture Format Painter" with one view "Paint View": styled sources (S1 a fully styled Business
+ * Actor, S2 a plain one, S3 a styled Note, S4 a styled Group, C1 a styled association, C2 a styled plain connection)
+ * and plain targets. Appearance is set on the EMF objects (some features have no jArchi API). Saved as
+ * expected/format-painter-before.archimate. Then real Archi paints, in this order, with its own code by reflection:
+ * FormatPainterInfo.updateWithSourceComponent(source) (package-private) and FormatPainterTool.createCommand(target)
+ * (package-private), executing the CompoundCommand if it can execute, exactly as handleButtonUp does:
+ *   S1 -> T1 Application Component     S2 -> T2 styled Application Component   S1 -> T3 Note
+ *   S3 -> T4 Note                      S4 -> T5 Note (no border type: other class)
+ *   S1 -> T6 Grouping (dashed by default) S2 -> T7 Grouping                    C1 -> T8 triggering connection
+ *   C2 -> T9 plain connection           S1 -> T10 association connection       C1 -> T11 Business Object
+ *   S2 -> T12 Business Role (same look: nothing to do)                         S1 -> T13 Group
+ *   S1 -> T14 view reference (icon visibility but no icon colour)
+ * Saved as expected/format-painter.archimate. Console: one "paint|<case>|<commands>|<executed>" line per case.
+ *
+ * Test: crates/archimate-core/tests/format_painter_oracle.rs. Facts: knowledge/archi-internals/canvas.md §7c.
+ */
+console.log("=== build-fixture-format-painter ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var out = dir + "/fixtures/expected/";
+
+var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
+var getEObject = EObjectProxy.class.getDeclaredMethod("getEObject");
+getEObject.setAccessible(true);
+function eo(proxy) { return getEObject.invoke(proxy); }
+
+var IDiagramModelComponent = Java.type("com.archimatetool.model.IDiagramModelComponent");
+var Tool = Java.type("com.archimatetool.editor.diagram.tools.FormatPainterTool");
+var Info = Java.type("com.archimatetool.editor.diagram.tools.FormatPainterInfo");
+var update = Info.class.getDeclaredMethod("updateWithSourceComponent", IDiagramModelComponent.class);
+update.setAccessible(true);
+var createCommand = Tool.class.getDeclaredMethod("createCommand", IDiagramModelComponent.class);
+createCommand.setAccessible(true);
+
+var FONT = "1|Arial|12.0|1|WINDOWS|1|-16|0|0|0|700|0|0|0|0|3|2|1|34|Arial";
+var FONT2 = "1|Courier New|9.0|2|WINDOWS|1|-12|0|0|0|400|1|0|0|0|3|2|1|49|Courier New";
+
+var m = $.model.create("Fixture Format Painter");
+var view = m.createArchimateView("Paint View");
+
+function el(type, name, x, y, w, h) {
+  var e = m.createElement(type, name);
+  return view.add(e, x, y, w || 120, h || 55);
+}
+function note(text, x, y) {
+  var n = view.createObject("note", x, y, 185, 80);
+  n.text = text;
+  return n;
+}
+function group(name, x, y) {
+  var g = view.createObject("diagram-model-group", x, y, 300, 140);
+  g.name = name;
+  return g;
+}
+function rel(type, a, b) {
+  var r = m.createRelationship(type, "", a.concept, b.concept);
+  return view.add(r, a, b);
+}
+
+// ── sources ──
+var s1 = el("business-actor", "S1 Styled Actor", 20, 20);
+var s1e = eo(s1);
+s1e.setFillColor("#ff8080");
+s1e.setAlpha(200);
+s1e.setLineAlpha(100);
+s1e.setFont(FONT);
+s1e.setFontColor("#0000ff");
+s1e.setLineColor("#00aa00");
+s1e.setLineWidth(3);
+s1e.setTextAlignment(1);
+s1e.setTextPosition(2);
+s1e.setGradient(1);
+s1e.setDeriveElementLineColor(false);
+s1e.setIconColor("#ff0000");
+s1e.setIconVisibleState(1);
+s1e.setLineStyle(1);
+s1e.setImageSource(1);
+
+var s2 = el("business-actor", "S2 Plain Actor", 180, 20);
+
+var s3 = note("S3 Styled Note", 340, 20);
+var s3e = eo(s3);
+s3e.setBorderType(1);
+s3e.setFillColor("#eeeeee");
+s3e.setTextAlignment(4);
+s3e.setTextPosition(1);
+s3e.setLineWidth(2);
+
+var s4 = group("S4 Styled Group", 560, 20);
+var s4e = eo(s4);
+s4e.setBorderType(1);
+s4e.setFillColor("#aabbcc");
+s4e.setTextPosition(2);
+s4e.setFontColor("#333333");
+
+var c1a = el("business-object", "C1 A", 20, 220);
+var c1b = el("business-object", "C1 B", 220, 220);
+var c1 = rel("association-relationship", c1a, c1b);
+var c1e = eo(c1);
+c1e.setLineColor("#ff00ff");
+c1e.setLineWidth(2);
+c1e.setFontColor("#00ffff");
+c1e.setFont(FONT2);
+c1e.setTextAlignment(1);
+c1e.setTextPosition(0);
+
+var c2a = note("C2 A", 420, 220);
+var c2b = note("C2 B", 660, 220);
+var c2 = view.createConnection(c2a, c2b);
+var c2e = eo(c2);
+c2e.setType(5);
+c2e.setLineColor("#884400");
+c2e.setTextPosition(2);
+
+// ── targets ──
+var t1 = el("application-component", "T1 Component", 20, 400);
+var t2 = el("application-component", "T2 Styled Component", 180, 400);
+var t2e = eo(t2);
+t2e.setFillColor("#123456");
+t2e.setLineWidth(2);
+t2e.setFont(FONT2);
+t2e.setTextAlignment(4);
+t2e.setGradient(2);
+t2e.setLineAlpha(50);
+t2e.setIconColor("#00ff00");
+t2e.setLineStyle(2);
+t2e.setAlpha(100);
+var t3 = note("T3 Note", 340, 400);
+var t4 = note("T4 Note", 560, 400);
+var t5 = note("T5 Note", 780, 400);
+var t6 = el("grouping", "T6 Grouping", 20, 520, 300, 120);
+var t7 = el("grouping", "T7 Grouping", 340, 520, 300, 120);
+var t8a = el("business-process", "T8 A", 20, 680);
+var t8b = el("business-process", "T8 B", 220, 680);
+var t8 = rel("triggering-relationship", t8a, t8b);
+var t9a = note("T9 A", 420, 680);
+var t9b = note("T9 B", 660, 680);
+var t9 = view.createConnection(t9a, t9b);
+var t10a = el("business-object", "T10 A", 20, 800);
+var t10b = el("business-object", "T10 B", 220, 800);
+var t10 = rel("association-relationship", t10a, t10b);
+var t11 = el("business-object", "T11 Object", 420, 800);
+var t12 = el("business-role", "T12 Role", 580, 800);
+var t13 = group("T13 Group", 20, 900);
+var other = m.createArchimateView("Other View");
+var t14 = view.createViewReference(other, 360, 900, 120, 55);
+
+m.save(out + "format-painter-before.archimate");
+
+var tool = new Tool();
+function paint(label, source, target) {
+  update.invoke(Info.INSTANCE, eo(source));
+  var cmd = createCommand.invoke(tool, eo(target));
+  var n = cmd.getCommands().size();
+  var ok = cmd.canExecute();
+  if (ok) cmd.execute();
+  console.log("paint|" + label + "|" + n + "|" + ok);
+}
+
+paint("S1->T1", s1, t1);
+paint("S2->T2", s2, t2);
+paint("S1->T3", s1, t3);
+paint("S3->T4", s3, t4);
+paint("S4->T5", s4, t5);
+paint("S1->T6", s1, t6);
+paint("S2->T7", s2, t7);
+paint("C1->T8", c1, t8);
+paint("C2->T9", c2, t9);
+paint("S1->T10", s1, t10);
+paint("C1->T11", c1, t11);
+paint("S2->T12", s2, t12);
+paint("S1->T13", s1, t13);
+paint("S1->T14", s1, t14);
+Info.INSTANCE.reset();
+
+m.save(out + "format-painter.archimate");
+console.log("=== done ===");

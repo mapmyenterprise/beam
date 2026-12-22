@@ -714,6 +714,30 @@ impl ArchiModel {
         to_js(&self.editor.rules().valid_relationships(source_id, target_id))
     }
 
+    /// The Magic Connector's menu for a connection from diagram component `source` to empty space:
+    /// `MagicRelation[]` (relationship types, each with groups of new element types; story 90a).
+    #[wasm_bindgen(js_name = magicMenu)]
+    pub fn magic_menu(&self, source: &str) -> Result<JsValue, JsError> {
+        to_js(&self.editor.magic_new_target_menu(source))
+    }
+
+    /// The Magic Connector's element groups `{ label, kinds }` in its order (Physical apart).
+    #[wasm_bindgen(js_name = magicGroups)]
+    pub fn magic_groups() -> Result<JsValue, JsError> {
+        let groups: Vec<archimate_core::magic::MagicGroup> = archimate_core::magic::GROUPS
+            .iter()
+            .map(|(label, kinds)| archimate_core::magic::MagicGroup { label: label.to_string(), kinds: kinds.iter().map(|k| k.to_string()).collect() })
+            .collect();
+        to_js(&groups)
+    }
+
+    /// The name Archi gives a new concept of this type (`ArchiLabelProvider.getDefaultName`):
+    /// "Business Actor", "Course of Action", "Junction".
+    #[wasm_bindgen(js_name = defaultName)]
+    pub fn default_name(kind: &str) -> String {
+        archimate_core::validator::default_name(kind)
+    }
+
     /// The 61 element types with their default folder, for the palette.
     #[wasm_bindgen(js_name = elementTypes)]
     pub fn element_types() -> Result<JsValue, JsError> {

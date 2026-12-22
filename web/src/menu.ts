@@ -11,6 +11,8 @@ export interface MenuItem {
   submenu?: MenuEntry[];
   /** A toggle or choice: shows a check mark when true (`false` keeps the space). */
   checked?: boolean;
+  /** A small picture before the label (made when the menu opens), e.g. an element type's icon. */
+  icon?: () => Element;
 }
 /** `"-"` = separator; `{ heading }` = small section title. */
 export type MenuEntry = MenuItem | "-" | { heading: string };
@@ -52,6 +54,7 @@ function build(entries: MenuEntry[], level: number): HTMLElement {
     b.setAttribute("role", "menuitem");
     b.disabled = !!e.disabled;
     b.textContent = e.label;
+    if (e.icon) b.prepend(e.icon());
     if (e.checked !== undefined) {
       b.setAttribute("role", "menuitemcheckbox");
       b.setAttribute("aria-checked", String(e.checked));
@@ -78,7 +81,8 @@ function build(entries: MenuEntry[], level: number): HTMLElement {
         for (const m of open.filter((m) => Number(m.dataset.level) > level)) m.remove();
         open = open.filter((m) => Number(m.dataset.level) <= level);
         const r = b.getBoundingClientRect();
-        place(build(e.submenu!, level + 1), r.right - 2, r.top - 4, r.left);
+        // A submenu goes the way its menu went, so deep menus do not fold back over their parents.
+        place(build(e.submenu!, level + 1), r.right - 2, r.top - 4, r.left, menu.dataset.flipped === "1");
       };
       b.addEventListener("mouseenter", openSub);
       b.addEventListener("click", openSub);
@@ -97,12 +101,17 @@ function build(entries: MenuEntry[], level: number): HTMLElement {
   return menu;
 }
 
-/** Add a menu at (x, y), kept inside the window; `flipX` = where to go if it doesn't fit right. */
-function place(menu: HTMLElement, x: number, y: number, flipX?: number) {
+/**
+ * Add a menu at (x, y), kept inside the window; `flipX` = where to go if it doesn't fit right
+ * (or first, with `preferLeft`, when it fits there).
+ */
+function place(menu: HTMLElement, x: number, y: number, flipX?: number, preferLeft = false) {
   document.body.appendChild(menu);
   open.push(menu);
   const r = menu.getBoundingClientRect();
-  const left = x + r.width > window.innerWidth - 4 ? (flipX !== undefined ? flipX - r.width + 2 : window.innerWidth - r.width - 4) : x;
+  const goLeft = flipX !== undefined && ((preferLeft && flipX - r.width + 2 >= 4) || x + r.width > window.innerWidth - 4);
+  if (goLeft) menu.dataset.flipped = "1";
+  const left = goLeft && flipX !== undefined ? flipX - r.width + 2 : x + r.width > window.innerWidth - 4 ? window.innerWidth - r.width - 4 : x;
   menu.style.left = `${Math.max(4, left)}px`;
   menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
 }

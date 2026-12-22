@@ -29,6 +29,8 @@ web/dist/
 # ── Lokale Werkzeug- und Agenten-Konfiguration ───────────────────────────────
 # Local Claude settings overrides
 .claude/settings.local.json
+# Git worktrees of parallel agent lanes (docs/HANDOFF.md)
+.claude/worktrees/
 # Local agent memory lives in ~/.claude/projects/, not in the repo
 memory/
 
