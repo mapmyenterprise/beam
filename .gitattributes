@@ -27,3 +27,5 @@ tests/fixtures/expected/*.png binary
 tests/fixtures/templates/** binary
 # Label expression oracle output (OUT| lines written by tests/build-fixture-labels.ajs, UTF-8): LF on purpose, same reason.
 tests/fixtures/expected/labels.txt -text
+# Manhattan router geometry (written by tests/build-fixture-manhattan.ajs): LF on purpose, same reason.
+tests/fixtures/expected/manhattan-geometry.txt -text

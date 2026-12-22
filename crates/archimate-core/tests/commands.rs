@@ -139,6 +139,16 @@ fn every_command_type_survives_json() {
         Command::SetNoteText { id: s("o"), text: s("t") },
         Command::CreatePlainConnection { source: s("a"), target: s("b") },
         Command::CreateElementAndConnection { parent: s("v"), kind: s("BusinessRole"), x: 1, y: 2, source: s("a"), relationship: s("AssignmentRelationship") },
+        Command::PasteFormat {
+            format: archimate_core::edit::FormatSource {
+                kind: s("element"),
+                element: Some(s("BusinessActor")),
+                attrs: vec![(s("fillColor"), s("#ff0000"))],
+                features: vec![(s("gradient"), s("1"))],
+            },
+            target: s("o"),
+        },
+        Command::SetConnectionRouter { view: s("v"), manhattan: true },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
         Command::SetRelationshipEnd { relationship: s("r"), concept: s("e"), source_end: false },
@@ -195,6 +205,8 @@ fn every_command_type_survives_json() {
             | Command::SetNoteText { .. }
             | Command::CreatePlainConnection { .. }
             | Command::CreateElementAndConnection { .. }
+            | Command::PasteFormat { .. }
+            | Command::SetConnectionRouter { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }
             | Command::SetRelationshipEnd { .. }

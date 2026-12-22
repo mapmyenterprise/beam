@@ -197,6 +197,17 @@ pub enum Command {
         source: String,
         relationship: String,
     },
+    /// Format Painter (Archi's `FormatPainterTool`): the appearance picked up from a figure or
+    /// connection (`Editor::copy_format`) onto `target`, as Archi copies it. One undo step.
+    PasteFormat {
+        format: FormatSource,
+        target: String,
+    },
+    /// A view's connection router (Archi's "Connection Router ▸ Manual / Manhattan").
+    SetConnectionRouter {
+        view: String,
+        manhattan: bool,
+    },
 
     // ── the model: concepts, folders, views ──
     CreateConcept {
@@ -420,6 +431,8 @@ impl Editor {
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
                 O::CreatedMany(self.cmd_create_element_and_connection(&parent, &kind, x, y, &source, &relationship)?)
             }
+            C::PasteFormat { format, target } => self.cmd_paste_format(&format, &target).map(|_| O::Done)?,
+            C::SetConnectionRouter { view, manhattan } => self.cmd_set_connection_router(&view, manhattan).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
                 O::Id(self.cmd_create_relationship(&kind, &name, &source, &target, folder.as_deref())?)
@@ -723,5 +736,15 @@ impl Editor {
         let command =
             Command::CreateElementAndConnection { parent: parent.into(), kind: kind.into(), x, y, source: source.into(), relationship: relationship.into() };
         self.execute(command).map(Outcome::created_many)
+    }
+
+    /// Format Painter: paste `format` (from [`Editor::copy_format`]) onto `target`, see [`Command::PasteFormat`].
+    pub fn paste_format(&mut self, format: &FormatSource, target: &str) -> Result<(), EditError> {
+        self.execute(Command::PasteFormat { format: format.clone(), target: target.into() }).map(Outcome::done)
+    }
+
+    /// Manhattan (`true`) or manual connection routing for a view, see [`Command::SetConnectionRouter`].
+    pub fn set_connection_router(&mut self, view: &str, manhattan: bool) -> Result<(), EditError> {
+        self.execute(Command::SetConnectionRouter { view: view.into(), manhattan }).map(Outcome::done)
     }
 }

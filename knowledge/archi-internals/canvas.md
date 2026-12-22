@@ -201,6 +201,83 @@ gesture; the elements-first menu has the Physical group; the type name is shown 
 pointer while the target is chosen. Not done: Archi's in-place name editing of the new element (Beam selects it).
 Palette create uses the same default names now (`ArchiModel.defaultName`; before: "Course Of Action", unnamed Junction).
 
+## 7c. Format Painter (story 90b)
+
+`ED/diagram/tools/FormatPainterTool` (a GEF `AbstractTool`, never unloads: it stays active until another tool),
+`FormatPainterInfo` (global singleton), `FormatPainterToolEntry` (palette entry, top of the palette). Help:
+`view_format_painter.html`.
+
+- **Pick up** (`handleButtonUp`, button 1, the edit part under the pointer): when empty, `updateWithSourceComponent`
+  keeps `component.getCopy()` (a snapshot: later changes to the source do not count, closing the model does not
+  matter, it works across views and models) plus the image bytes of an `IIconic` source. The cursor and palette icon
+  are tinted with the source's fill colour (connections: line colour; default colour when unset).
+- **Paste:** `createCommand(target)` → one `CompoundCommand` "Format Painter" per click, executed only if it holds a
+  command (nothing to change: no undo step). Paintable (`isPaintableObject`): figures and connections, **not Junctions,
+  not images** (`IDiagramModelImage`). Locked objects are skipped (Canvas plugin only).
+- **Clear:** double-click on empty canvas (`handleDoubleClick` on the root edit part) or on the palette entry
+  (`AbstractDiagramEditor` palette listener: `FormatPainterInfo.INSTANCE.reset()`).
+- **What is copied**, in this order (each an `EObjectFeatureCommand`/`FeatureCommand` that runs only if the value
+  differs; `shouldExposeFeature` only restricts junctions, images, view references (no icon colour) and legends):
+
+  | Feature | When | Value |
+  |---|---|---|
+  | `font`, `fontColor` | always (all are `IFontAttribute`) | source's (unset clears) |
+  | `lineColor`, `lineWidth` | always (`ILineObject`) | source's |
+  | `borderType` | Note→Note, Group→Group (same EClass) | source's |
+  | `textPosition` | figure→figure (`ITextPosition`) | source's |
+  | `textAlignment` | always | source's (unset = 2) |
+  | `fillColor` | figure→figure | the **drawn** colours are compared (unset = the type's default); if they differ the source's colour is written **explicitly** (a default actor painted onto a component writes `#ffffb5`) |
+  | `alpha` | figure→figure | source's |
+  | features `lineAlpha`, `lineStyle`, `gradient`, `deriveElementLineColor` | figure→figure | source's or default; `lineStyle` = the source's provider value (solid, dashed for a Grouping) against the **target's** default, so a plain actor onto a Grouping writes `lineStyle="0"` |
+  | features `iconVisible`, `iconColor` | target has an icon (ArchiMate figure, view reference; no icon colour for a view reference) | source's |
+  | feature `imageSource` | ArchiMate figure → ArchiMate figure | source's |
+  | connection `textPosition` (default 1 = middle) | connection→connection | source's |
+  | connection `type` (arrow heads, line) | connection→**plain** connection | source's |
+  | `imagePath`, `imagePosition` | `IIconic`→`IIconic` | source's; the image bytes are added to the target's archive |
+
+  A feature equal to the target's default is removed (`IFeatures.putString`); a new one is appended. Undo of a
+  removal appends it again, so the feature order can change after undo (Archi and Beam alike).
+- **Oracle** (2026-12-22): `tests/build-fixture-format-painter.ajs` builds 6 styled sources and 14 targets and calls
+  `updateWithSourceComponent` + `createCommand` by reflection; `crates/archimate-core/tests/format_painter_oracle.rs`
+  reproduces all 14 (13 change, 1 is empty) with the same XML, undo and redo.
+
+**Beam:** `Editor::copy_format` (snapshot `FormatSource`) and command `PasteFormat` (`edit/format.rs`); UI
+`web/src/format-painter.ts` and the **Format Painter** button in the view toolbar (stays active; the picked colour under
+its label; double-click on it or on empty canvas clears). Not done: copying an image into another model (Beam has one
+model open; the path is copied only when the model has that image).
+
+## 7d. Connection router: Manhattan (story 90f)
+
+- A view's `connectionRouterType` (EInt, default 0 = not written): 0 manual (bendpoints), 2 Manhattan; 1 (shortest
+  path) is commented out in `ConnectionRouterAction` and read as manual. Set by "Connection Router ▸ Manual / Manhattan"
+  (radio actions in the canvas context menu and the View menu; combo in the view's Properties) =
+  `ConnectionRouterTypeCommand` "Connection Router" (`EObjectFeatureCommand`).
+- `AbstractDiagramPart.setConnectionRouter`: Manhattan = a plain `ManhattanConnectionRouter` on the connection layer;
+  manual = `FanRouter` → `BendpointConnectionRouter`. With Manhattan, bendpoints stay in the file but are not used and
+  `DiagramConnectionEditPart.refreshBendpointEditPolicy` removes the bendpoint handles.
+- Draw2d `ManhattanConnectionRouter.route`: ends from the anchors as usual (`getStartPoint` = source anchor toward the
+  target's reference point); each end's direction = the side of its owner's bounds nearest to the end point
+  (`getDirection`: left, then up if ≤, down if ≤, right only if <); then one of four cases (normals orthogonal, parallel
+  same way, opposite) adds middle coordinates: the average of the ends, or 10 px out from an end
+  (`getSimilarity` = **abs** of the dot product, so negative coordinates flip). `processPositions` turns the alternating
+  coordinates into points (`intValue` truncates), keeping **degenerate double points** (a straight horizontal route is
+  `start, (mid, y), (mid, y), end`).
+- **Reserved rows and columns:** each middle segment takes its row/column in maps kept for the whole view
+  (`rowsUsed`, `colsUsed`, by absolute coordinate, not per area); a later connection wanting a taken one moves 2 px
+  (+2, −2, +4, …, bounded by its neighbouring segments). So the result depends on the routing order. On a fresh viewer
+  that is the order GEF makes the connection edit parts: figures in tree order, each **after the figures nested in it**
+  (`addNotify` → `refresh` → `refreshChildren` first), making its source connections, then its target connections,
+  each once; a new connection at once makes the connections attached to it. After edits in the GUI, re-routing frees
+  and retakes rows, so Archi's own result can depend on the editing history; a reload gives the fresh order.
+- **Oracle** (2026-12-22): `tests/build-fixture-manhattan.ajs`, 29 connections (all relative positions, overlap, odd
+  sizes, junctions, rounded figures, ignored bendpoints, two connections on one pair, a connection to a connection,
+  nesting, three connections sharing a middle row) read from an off-screen viewer →
+  `tests/fixtures/expected/manhattan-geometry.txt`; `crates/archimate-core/tests/manhattan_oracle.rs`: all 29 identical.
+
+**Beam:** `crates/archimate-core/src/manhattan.rs` (the port), `view.rs` (`gef_connection_order`, routing when the
+view's router is 2), command `SetConnectionRouter` (`edit/router.rs`), canvas context menu "Connection Router ▸ Manual /
+Manhattan", no bendpoint handles in Manhattan views (`noBendpoints` in `render.ts`).
+
 ## 7. Equal spacing (Beam only)
 
 Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:

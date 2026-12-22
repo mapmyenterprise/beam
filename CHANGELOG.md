@@ -30,6 +30,12 @@ starts with one or two sentences saying what it is about.
   the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
   elements the menu also offers the other direction ("Has Assigned", "Realized by", …). A drag from the source to the
   target works as well as two clicks.
+- Format Painter, as in Archi: pick up the look of a figure or connection (fill, line, font, text position and
+  alignment, opacity, gradient, icon, …) and click other figures or connections to give them the same, one undo step
+  each. It stays active until another tool; a double-click on it or on empty canvas empties it.
+- Manhattan connection router per view, as in Archi: **Connection Router ▸ Manhattan** in the canvas context menu draws
+  every connection of the view in horizontal and vertical lines, routed exactly as Archi routes them; saved in the file
+  as Archi saves it.
 
 ### Changed
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A

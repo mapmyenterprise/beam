@@ -19,6 +19,8 @@ import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 import { connectionEntries, newElementEntries } from "./magic-connector";
+import { formatHint, primed, setPrimed } from "./format-painter";
+import type { FormatSource } from "./generated/FormatSource";
 import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
@@ -98,7 +100,12 @@ interface Hit {
  * (Shift+click or double-click on its button, Archi's `PROPERTY_UNLOAD_WHEN_FINISHED = false`);
  * otherwise the Select tool comes back, as in Archi (story 82).
  */
-type Tool = { mode: "select" } | { mode: "create"; kind: string; sticky?: boolean } | { mode: "connect"; source: string | null; sticky?: boolean };
+type Tool =
+  | { mode: "select" }
+  | { mode: "create"; kind: string; sticky?: boolean }
+  | { mode: "connect"; source: string | null; sticky?: boolean }
+  /** Archi's Format Painter (story 90b): stays active, like Archi's. */
+  | { mode: "format" };
 
 interface NestOption {
   element: string;
@@ -207,6 +214,7 @@ function svgFor(v: RenderView) {
     invalid,
     selected: selection,
     connectSource: tool.mode === "connect" ? tool.source : null,
+    noBendpoints: !!model && model.isManhattan(v.id),
     minWidth: canvas.clientWidth / zoom,
     minHeight: canvas.clientHeight / zoom,
     scale: zoom,
@@ -993,6 +1001,8 @@ function setTool(next: Tool, redraw = true) {
   markPalette(paletteEl, next.mode === "create" ? next.kind : null, next.mode === "create" && !!next.sticky);
   canvas.classList.toggle("tool-create", next.mode === "create");
   canvas.classList.toggle("tool-connect", next.mode === "connect");
+  $("tool-format").classList.toggle("active", next.mode === "format");
+  canvas.classList.toggle("tool-format", next.mode === "format");
   hint.textContent = toolHint(next);
   closeMenu();
   if (redraw) draw();
@@ -1010,7 +1020,38 @@ function toolHint(tool: Tool): string {
       : tool.sticky
         ? t("Click the source element (Esc to stop connecting)")
         : t("Click the source element");
+  if (tool.mode === "format") return formatHint();
   return "";
+}
+
+/** When the Format Painter last clicked empty canvas (a double-click there clears it). */
+let lastEmptyFormatClick = 0;
+
+/** A Format Painter click (Archi's `handleButtonUp`): pick up the format, or paste it (one undo step). */
+function formatClick(id: string | null) {
+  const button = $("tool-format");
+  if (!id) {
+    const now = performance.now();
+    if (now - lastEmptyFormatClick < 400) {
+      setPrimed(null, button);
+      hint.textContent = formatHint();
+    }
+    lastEmptyFormatClick = now;
+    return;
+  }
+  const format = primed();
+  if (!format) {
+    const picked = model!.copyFormat(id) as FormatSource | undefined;
+    if (!picked) {
+      hint.textContent = t("Archi does not copy the format of junctions and images");
+      return;
+    }
+    setPrimed(picked, button);
+    hint.textContent = formatHint();
+    return;
+  }
+  const result = session.dispatch({ type: "pasteFormat", format, target: id });
+  if (!result.ok && result.error.error !== "empty") hint.textContent = describeRefusal(result.error);
 }
 
 /** After something was created: a sticky tool shows its hint again (a command clears the line). */
@@ -1270,6 +1311,16 @@ function viewEntries(anchor?: { clientX: number; clientY: number }): MenuEntry[]
     { label: t("Fit Page"), action: () => fitZoom("page") },
     "-",
     ...gridEntries(),
+  ];
+}
+
+/** Archi's "Connection Router ▸ Manual / Manhattan" for the open view (story 90f). */
+function routerEntries(): MenuEntry[] {
+  const manhattan = !!model && !!viewId && model.isManhattan(viewId);
+  const set = (on: boolean) => () => void (on !== manhattan && dispatch({ type: "setConnectionRouter", view: viewId!, manhattan: on }));
+  return [
+    { label: t("Manual"), action: set(false), checked: !manhattan },
+    { label: t("Manhattan"), action: set(true), checked: manhattan },
   ];
 }
 
@@ -1895,6 +1946,7 @@ canvas.addEventListener("contextmenu", (ev) => {
       { label: t("Select All"), action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: t("View Properties"), action: () => (inspect(viewId), focusInspector()) },
       { label: t("Zoom and Grid"), submenu: viewEntries(ev) },
+      { label: t("Connection Router"), submenu: routerEntries() },
       { label: t("Export View as Image…"), action: () => void exportViewDialog() },
       "-",
       ...commonEntries(),
@@ -1928,6 +1980,7 @@ canvas.addEventListener("contextmenu", (ev) => {
         ]
       : []),
     ...(n ? [{ label: t("Arrange"), submenu: arrangeEntries() }] : []),
+    { label: t("Connection Router"), submenu: routerEntries() },
     "-",
     { label: t("Copy"), action: copySelection, disabled: !selection.size || (!n && [...selection].every((id) => !nodeById(id))), hint: "Ctrl+C" },
     { label: t("Cut"), action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
@@ -2085,6 +2138,11 @@ canvas.addEventListener("pointerdown", (ev) => {
       connectPress = { x: ev.clientX, y: ev.clientY, moved: false };
     }
     // A first click on empty space starts nothing; the tool stays (GEF).
+    return;
+  }
+
+  if (tool.mode === "format") {
+    formatClick(nodeId ?? connId ?? nodeAt(p)?.id ?? connectionAt(p, "")?.id ?? null);
     return;
   }
 
@@ -3186,6 +3244,11 @@ async function main() {
   deleteViewBtn.addEventListener("click", deleteFromView);
   deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
+  // Format Painter: a double-click on its button clears what it picked up (Archi's palette entry).
+  $("tool-format").addEventListener("click", (ev) => {
+    if (ev.detail > 1) setPrimed(null, $("tool-format"));
+    setTool({ mode: "format" });
+  });
   // Shift+click or a double-click keeps the tool after a connection (Archi's palette listener).
   $("tool-connect").addEventListener("click", (ev) => setTool({ mode: "connect", source: null, sticky: ev.shiftKey || ev.detail > 1 }));
   $("zoom-in").addEventListener("click", () => zoomIn());

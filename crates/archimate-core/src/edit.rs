@@ -38,7 +38,10 @@ pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FO
 mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
+mod format;
 mod magic;
+pub use format::FormatSource;
+mod router;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
