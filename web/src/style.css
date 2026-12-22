@@ -76,6 +76,10 @@ main { flex: 1; display: flex; min-height: 0; }
 /* Several selected rows: the one the keyboard is on (story 102). */
 #sidebar .selected.lead { outline-width: 2px; }
 #sidebar .item.view { color: var(--accent); }
+/* Concepts on no view (Archi: HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE, story 103). */
+#sidebar .item.unused .name { font-style: italic; }
+/* Rows cut with Ctrl+X, waiting for a Paste onto a folder (story 102). */
+#sidebar .cut { opacity: 0.5; }
 #sidebar .item.view.active { font-weight: 600; }
 #sidebar .item.model { margin-left: 0; font-weight: 600; }
 #sidebar .item.invalid { color: #dc2626; }

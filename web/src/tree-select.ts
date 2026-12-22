@@ -58,6 +58,14 @@ export class TreeSelection {
     this.mark();
   }
 
+  /** Ctrl+A: every visible row (the lead stays). */
+  selectAll() {
+    const lead = this.lead;
+    this.ids = visibleRows(this.root()).map((r) => r.dataset.id!);
+    this.lead = lead && this.ids.includes(lead) ? lead : (this.ids[0] ?? null);
+    this.mark();
+  }
+
   /** Drop ids that are no longer shown (after a delete or an undo). */
   prune() {
     const sidebar = this.root().closest("#sidebar") ?? this.root();

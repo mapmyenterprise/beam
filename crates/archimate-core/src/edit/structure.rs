@@ -120,6 +120,42 @@ impl Editor {
         self.commit("Move", ops)
     }
 
+    /// Archi's model tree drag and drop and Cut/Paste (`TreeModelViewerDragDropHandler.moveTreeObjects`,
+    /// `PasteAction`): concepts, views and user folders into `folder` in one step, each appended to
+    /// its list. Skipped, as Paste does per object: objects already in `folder`, objects of another
+    /// top-level folder, a folder into itself or below itself, top-level folders. Refused
+    /// (`InvalidParent`) when nothing is left to move.
+    pub(crate) fn cmd_move_items_to_folder(&mut self, ids: &[String], folder: &str) -> Result<(), EditError> {
+        let at = self.indexed();
+        let invalid = || EditError::InvalidParent { id: folder.to_string() };
+        if at.folder(folder).is_none() {
+            return Err(invalid());
+        }
+        let to_top = self.top_of(folder).ok_or_else(invalid)?.common.id.clone();
+        let mut ops = Vec::new();
+        let mut seen = HashSet::new();
+        for id in ids {
+            let kind = at.kind(id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let same_top = self.top_of(id).is_some_and(|t| t.common.id == to_top);
+            if !seen.insert(id.as_str()) || !same_top || at.parent(id) == Some(folder) {
+                continue;
+            }
+            match kind {
+                Kind::Folder if at.folder(id).is_some_and(|f| f.kind.is_none()) && !self.index.is_within(folder, id) => {
+                    ops.push(Op::MoveFolder { id: id.clone(), parent: folder.to_string(), index: None })
+                }
+                Kind::Element | Kind::Relationship | Kind::Diagram => ops.push(Op::MoveItem { id: id.clone(), folder: folder.to_string(), index: None }),
+                _ => {}
+            }
+        }
+        if ops.is_empty() {
+            return Err(invalid());
+        }
+        // Archi: "Move Elements" for more than one object (`TreeModelViewerDragDropHandler_0`).
+        let label = if ops.len() > 1 { "Move Elements" } else { "Move" };
+        self.commit(label, ops)
+    }
+
     /// Put an element on a view without ARM (jArchi `view.add(element, x, y, w, h)`). `parent` is
     /// the view or a diagram object; bounds relative to it; -1 = the type's default size.
     pub(crate) fn cmd_add_element_to_view(&mut self, parent: &str, element: &str, b: Bounds) -> Result<String, EditError> {

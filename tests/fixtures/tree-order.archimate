@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Tree Order" id="id-885959ea887b4c98ae41d9aa2dcc3c7a" version="5.0.0">
+  <folder name="Strategy" id="id-55e5757cfaf84c63a73a10b64ff034c3" type="strategy"/>
+  <folder name="Business" id="id-ecff77e3b1134e5bbe71a10a21f71d58" type="business">
+    <folder name="zoo" id="id-aae43d2bb3aa41258eb88232bb8a7fe5"/>
+    <folder name="Apple" id="id-23d3642ddfd843e4b01744f70d6f7db0"/>
+    <folder name="apple" id="id-10b15cfc789345d9a9ecd38a1ff0ddd7"/>
+    <folder name="Äpfel" id="id-3910361188214934808016dfe22ad8b4"/>
+    <folder name="_folder" id="id-ac66fb8185cc4b8fa7a120d23aa4d31d"/>
+    <folder name="10 folder" id="id-b408d7f0753a4b848fbdae9c7adc84e1"/>
+    <folder name="9 folder" id="id-d40d7c12573947acbf14d67e6bf35cad"/>
+    <folder name="Coded" id="id-68afa288a3a445778cacefe2f679c948">
+      <feature name="labelExpression" value="${property:Code}"/>
+      <element xsi:type="archimate:BusinessActor" name="Zulu" id="id-cfa712635f674528bff96bb6effa4138">
+        <property key="Code" value="b2"/>
+      </element>
+      <element xsi:type="archimate:BusinessActor" name="Yankee" id="id-eb4ce699473a4ed48d75fbe58b31021c">
+        <property key="Code" value="B1"/>
+      </element>
+      <element xsi:type="archimate:BusinessActor" name="Xray" id="id-ad8de0e65f724c51b5a2b0902a193894">
+        <property key="Code" value="a3"/>
+      </element>
+      <element xsi:type="archimate:BusinessActor" name="Whiskey" id="id-3dd423f5a68444509d0c00547a7a7f05"/>
+      <element xsi:type="archimate:BusinessActor" name="Victor" id="id-f987567566db4238931963eb8dff45e6">
+        <property key="Code" value="a3"/>
+      </element>
+    </folder>
+    <element xsi:type="archimate:BusinessActor" name="beta" id="id-d47a4e3aba5b4f80a70ef7faf95a370d"/>
+    <element xsi:type="archimate:BusinessActor" name="Alpha" id="id-4a9918fbcaf24db7ac5d101a51ec843d"/>
+    <element xsi:type="archimate:BusinessActor" name="alpha" id="id-bf837a2fbee94570963ccfbabd3edf8c"/>
+    <element xsi:type="archimate:BusinessActor" name="Älpha" id="id-a2f62b4fc62c44678b4c3e2fd21fafba"/>
+    <element xsi:type="archimate:BusinessActor" name="_under" id="id-df4e445305374c358e950a527d3410cf"/>
+    <element xsi:type="archimate:BusinessActor" name="10 items" id="id-4338f5b351bf47e8a9f712da41d305f7"/>
+    <element xsi:type="archimate:BusinessActor" name="2 items" id="id-7b1d70779a2f4c4a918d930df5aa5316"/>
+    <element xsi:type="archimate:BusinessActor" name="Zeta" id="id-08cccd4924c64ca980d348970b4736a9"/>
+    <element xsi:type="archimate:BusinessActor" name="zeta" id="id-8685d9f3b70241289eead5984c82cebc"/>
+    <element xsi:type="archimate:BusinessActor" name="a-b" id="id-b2ffc3878fd44189948de55ead6d47fa"/>
+    <element xsi:type="archimate:BusinessActor" name="ab" id="id-49585ad3d7b9450d8390736a3dd6e3da"/>
+    <element xsi:type="archimate:BusinessActor" name="a b" id="id-023536612b7343a39f079dfa3002c022"/>
+    <element xsi:type="archimate:BusinessActor" name="Éclair" id="id-04cca0a185ff44b6b3dbece72c39fcae"/>
+    <element xsi:type="archimate:BusinessActor" name="eclair" id="id-4964f8db733c475293a02ce151204394"/>
+    <element xsi:type="archimate:BusinessActor" name="Ölbaum" id="id-2238361895fa43e4822b6e6ffa474317"/>
+    <element xsi:type="archimate:BusinessActor" name="Oz" id="id-0a7640735a514c2387ddf60f56acbaf3"/>
+    <element xsi:type="archimate:BusinessActor" name="x" id="id-bd2eecec76264f78b2a0c97f673cb052"/>
+    <element xsi:type="archimate:BusinessActor" name="X1" id="id-193c55c197af40d4ae2e1b7e62f96ec1"/>
+    <element xsi:type="archimate:BusinessActor" name="(paren)" id="id-f03ba6cb25bb4697beb2afdb466df221"/>
+    <element xsi:type="archimate:BusinessActor" name="#hash" id="id-3255f4b2e9e942e084339adc3e0103f7"/>
+    <element xsi:type="archimate:BusinessActor" name="émile" id="id-7cfafa3c60f54ce4868bb1c1ed4674de"/>
+    <element xsi:type="archimate:BusinessActor" name="Emil" id="id-58a2d16f0a7a40aa81a5cbd512b84868"/>
+    <element xsi:type="archimate:BusinessActor" name="alpha" id="id-bc4a7d929a704e709ef805fde178110e"/>
+    <element xsi:type="archimate:BusinessActor" name="Straße" id="id-5f64162b3ae04fb49545d876ebc943e6"/>
+    <element xsi:type="archimate:BusinessActor" name="Strasse" id="id-11be1be159294794bd948cbc94103462"/>
+    <element xsi:type="archimate:BusinessActor" id="id-b3c10b511a7c47a3ab56962d45447dea"/>
+    <element xsi:type="archimate:BusinessActor" name="Business Actor" id="id-8e71b52d968848f6981a027594fbd4b1"/>
+    <element xsi:type="archimate:BusinessActor" name="ß" id="id-b2a22515d1314d5997cc27e07904e2a2"/>
+    <element xsi:type="archimate:BusinessActor" name="ss" id="id-b79b6211cd104071992c6f42a126489e"/>
+    <element xsi:type="archimate:BusinessActor" name="Äb" id="id-00d462a371ce44348ed70f3bba014439"/>
+    <element xsi:type="archimate:BusinessActor" name="Ab" id="id-2358faa5fbca4a00867f243e74b8b1a9"/>
+    <element xsi:type="archimate:BusinessActor" name="aB" id="id-5df7ebeb2a614352bc58cbc8c835a2ba"/>
+    <element xsi:type="archimate:BusinessActor" name="  two spaces" id="id-323a962786d44a0f867d835f62d14eed"/>
+    <element xsi:type="archimate:BusinessActor" name="1" id="id-577e648fd72b48c88f8bb75a6e303dfb"/>
+    <element xsi:type="archimate:BusinessActor" name="01" id="id-4f7a0ba3337d481eb1b2ae3a0946409f"/>
+    <element xsi:type="archimate:BusinessActor" name="Ω" id="id-5956d49b6b714984bfb9bad3b6b3ad81"/>
+    <element xsi:type="archimate:BusinessActor" name="z9" id="id-8ca00fdcae7241888c9948f8bd404d1f"/>
+    <element xsi:type="archimate:BusinessActor" name="z10" id="id-a1440fc7a2e84b12bb156890fcc4e5d3"/>
+    <element xsi:type="archimate:BusinessRole" id="id-ede27a90245949b28052fb9185b2fb7e"/>
+  </folder>
+  <folder name="Application" id="id-53ad94696cce4aeebb8171556a7b7023" type="application"/>
+  <folder name="Technology &amp; Physical" id="id-4c39bce70121409786dcfd34a835cfe6" type="technology"/>
+  <folder name="Motivation" id="id-da531f0e95ca4b7f8abb65fa047500fd" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="id-30045e5c22354769984d7d9e4cbed332" type="implementation_migration"/>
+  <folder name="Other" id="id-3417039b60694da7a829536ab89002db" type="other"/>
+  <folder name="Relations" id="id-bea0c8f143b748eb8880bc69725249d7" type="relations">
+    <element xsi:type="archimate:AssociationRelationship" id="id-e45e6b3fe6f64fdaa41c10855263734e" source="id-d47a4e3aba5b4f80a70ef7faf95a370d" target="id-4a9918fbcaf24db7ac5d101a51ec843d"/>
+    <element xsi:type="archimate:ServingRelationship" id="id-bf28721d4d3b452c9a4f9126c5cd198a" source="id-d47a4e3aba5b4f80a70ef7faf95a370d" target="id-4a9918fbcaf24db7ac5d101a51ec843d"/>
+    <element xsi:type="archimate:AssociationRelationship" name="uses" id="id-49364c2a75724b68a5d896b40c673103" source="id-4a9918fbcaf24db7ac5d101a51ec843d" target="id-bf837a2fbee94570963ccfbabd3edf8c"/>
+    <element xsi:type="archimate:AssociationRelationship" name="Uses" id="id-e9965dc2828a44c2935ddc713733828b" source="id-bf837a2fbee94570963ccfbabd3edf8c" target="id-d47a4e3aba5b4f80a70ef7faf95a370d"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="id-5c8e774e1625439081e2b92a7a08463c" source="id-d47a4e3aba5b4f80a70ef7faf95a370d" target="id-ede27a90245949b28052fb9185b2fb7e"/>
+    <element xsi:type="archimate:AssociationRelationship" id="id-0de45153f5ad49c28fc2aa8a7d9d546b" source="id-bf837a2fbee94570963ccfbabd3edf8c" target="id-4a9918fbcaf24db7ac5d101a51ec843d"/>
+  </folder>
+  <folder name="Views" id="id-b670da0582604726b04bafa4f2259791" type="diagrams">
+    <folder name="Drafts" id="id-a17d25a980934e67b1b21f40439f7ecd"/>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Main" id="id-7e1c0e7e35fc4f919f668814e7198c52"/>
+    <element xsi:type="archimate:ArchimateDiagramModel" id="id-06d27d68dc4a4962be5930b51a1ebea5"/>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="annex" id="id-3d1d8f4310ae4c1d98517e1a7cc30414"/>
+  </folder>
+</archimate:model>

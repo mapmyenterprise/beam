@@ -1594,3 +1594,14 @@
   comparisons are. Before committing a fixture written on Linux, check `git diff --stat` and either keep it LF on
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
+
+### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
+- **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
+- **Finding:** `tests/build-fixture-tree-order.ajs` sorted awkward names with Java's Collator inside Archi:
+  "  two spaces" landed between "Straße" and "x", "a-b" after "Äb". Java's default collation rules list white
+  space and dashes as ignorable at the first level, so "Order Service" sorts after "Orders"; ICU (the browser)
+  sorts "Order Service" first. A plain `Intl.Collator` would put many everyday names in a different place.
+- **Fix / rule:** compare without white space and dashes first (`web/src/tree-model.ts`, `Collation`), then
+  accents, ignored characters and case; check orders against Java with a jArchi script, never by assumption.
+  One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
+- **Tags:** #collation #tree #oracle #i18n

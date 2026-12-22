@@ -88,3 +88,66 @@ for the question, which Beam names (an improvement: Archi's text does not say wh
 tree takes the key only while it has the focus (`#tree`/`#results` are focusable); on the canvas
 Delete stays "Delete from View". The tree menu's Delete View / Delete Folder / Delete from Model
 became one **Delete** (Del) for the whole selection, as Archi's.
+
+## 5. Model tree: order and labels (`ED/views/tree/TreeModelViewer`)
+
+- **Order:** a `ViewerComparator(Collator.getInstance())` (default locale). `category`: folders 0,
+  everything else 1, so folders come first. Two folders compare 0 unless both are **user** folders,
+  so the top-level folders keep the model's order. Otherwise the labels compare with the Collator
+  (or `AlphanumericComparator` when `TREE_ALPHANUMERIC_SORT` is set; default off). The label is the
+  ancestor folder's label-expression text (`getAncestorFolderRenderText`) or
+  `ArchiLabelProvider.getLabelNormalised` (name, else the type's default name; line breaks → one
+  space). A relationship's " (source - target)" is **not** part of the sort key. JFace sorts with
+  `Arrays.sort`, which is stable: equal labels keep the model's order.
+- **Java's Collator vs the browser:** Java's default rules make white space (`' '`, NBSP, the
+  U+2000 spaces, tab, CR, LF) and dashes (`-`, soft hyphen, U+2010–2015, minus) ignorable at the
+  first level: "Order Service" sorts as "OrderService", i.e. after "Orders", and "  two spaces"
+  sorts under T. `Intl.Collator` (ICU) does not ignore them ("Order Service" before "Orders").
+  Other punctuation sorts before digits in both, in nearly the same order (`_ ( #` …). Case and
+  accents are later levels in both (`ab < aB < Ab`, `alpha < Alpha < Älpha`, `ss < ß`). Verified
+  with `tests/build-fixture-tree-order.ajs` (Java's Collator in Archi's JVM, English and German give
+  the same order for these names).
+- **Labels** (`ModelTreeViewerLabelProvider.getText`): label-expression text, else the normalised
+  name or default name ("Serving relation", "Business Actor", "View", "Folder"); relationships add
+  `" (" + label(source) + " - " + label(target) + ")"` with the ends' plain labels (no label
+  expressions); the model gets a leading `*` when dirty.
+- **Fonts** (`getFont`): a concept that no diagram references (`DiagramModelUtils
+  .isArchimateConceptReferencedInDiagrams`) is italic when `HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE`
+  is on (default); search matches are bold (bold italic when unused). Views and folders never.
+
+Beam (story 103): `archimate_core::tree::model_tree` builds the rows with `label`, `ends` and
+`unused`; the UI sorts with `web/src/tree-model.ts` (`Collation`: compares without white space and
+dashes first, then accents, then the count of ignored characters, then case, with `Intl.Collator`
+in the UI language). Checked against Java's order in `web/unit/tree-model.test.mjs`; one known
+difference: Java's second level weighs accents and the ignored characters together ("Äb" between
+"a b" and "a-b"), Beam puts accents first. The tree is rebuilt after every change, so italics follow
+"add to view" and "delete from view" at once.
+
+## 6. Model tree: several rows, Cut/Paste, keys
+
+- The tree is `SWT.MULTI`: Ctrl+click toggles, Shift+click selects the range, Shift+arrows extend;
+  every action takes the whole selection.
+- **Drag and drop** (`TreeModelViewerDragDropHandler`): onto a folder only. The drop is refused as a
+  whole (no drop feedback) unless every dragged object has the same top-level folder as the target
+  (`hasCommonAncestorFolder`), is not the target, and is not a folder above the target
+  (`canDropObject`). Objects already in the target are skipped. One `MoveFolderCommand` /
+  `MoveObjectCommand` per object (remove, then **append** to the new folder's list); label
+  "Move Elements" for more than one, else "Move Folder" / "Move Element".
+- **Cut / Paste** (`CutAction`, `PasteAction`, `TreeModelCutAndPaste`): Cut remembers the selected
+  concepts, views and user folders (nothing changes yet). Paste needs a folder as the **first**
+  selected object and checks each cut object on its own (same model, not already in that folder,
+  same top-level folder, a folder not into itself or below), skipping the others. Afterwards the
+  cut list is cleared and the folder is expanded. Copying something else replaces the local
+  clipboard, which disables Paste.
+- **Keys:** Enter and double-click (`handleOpenAction`) open the selected views and, when anything
+  else is selected, show the Properties view (without focusing it); F2 renames in place
+  (`RenameAction`, one object); Delete deletes (§4); Ctrl+X / Ctrl+V cut and paste. The tree has no
+  Copy (it has Duplicate).
+
+Beam (story 102): `web/src/tree-select.ts` (selection, visible rows, range, arrows, Home/End,
+Ctrl+A), `web/src/tree-actions.ts` (drag, Cut/Paste, keys), core `Command::MoveItemsToFolder`
+(skips what Paste skips; refused when nothing is left; oracle `tests/build-fixture-tree-move.ajs`).
+Deviations: a single click on a view row still opens it (Beam's habit since 0.1; Enter does too);
+cut rows are shown dimmed (Archi shows nothing); a canvas copy does not clear the tree's cut list.
+The drag data (`application/x-beam-tree-item`) is the JSON list of all dragged ids, for the canvas
+drop of several elements (story 98).

@@ -25,6 +25,12 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- Model tree like Archi's: rows sorted as Archi sorts them (folders first, then alphabetically, with Java's
+  collation rules), relationships shown as "name (source - target)" with the default name when unnamed, unnamed
+  elements by their type, and concepts that no view shows in italics, updated as views change.
+- Model tree: select several rows with Ctrl+click and Shift+click (or Shift+arrows); drag them onto a folder, or
+  Cut (Ctrl+X) and Paste (Ctrl+V) them onto a folder, in one undo step; Delete takes them all. Keys: arrows,
+  Left/Right on folders, Home/End, Ctrl+A, Enter opens a view.
 
 ### Fixed
 - Delete in the model tree deletes the selected concepts, views and folders from the model, as in Archi (it acted on

@@ -3,6 +3,9 @@
 //! Delete: tests/build-fixture-tree-delete.ajs builds tree-delete-before.archimate and deletes a
 //! concept, a view and two user folders with jArchi (each `delete()` does what the tree's Delete
 //! does for that object); one `DeleteModelObjects` must give tree-delete.archimate.
+//!
+//! Move: tests/build-fixture-tree-move.ajs moves several objects with jArchi `folder.add` (the same
+//! remove-and-append as the tree's drag and drop and Paste); one `MoveItemsToFolder` per target.
 
 use archimate_core::edit::{Command, EditError, Editor};
 use archimate_core::xml::{self, Node};
@@ -66,6 +69,36 @@ fn tree_delete_matches_archi_in_one_step() {
     ed.redo().unwrap();
     assert_same_xml(&to_archimate_xml(ed.model()), AFTER);
     assert!(ed.index_mismatches().is_empty());
+}
+
+#[test]
+fn tree_moves_match_archi_one_step_each() {
+    const BEFORE: &str = include_str!("../../../tests/fixtures/expected/tree-move-before.archimate");
+    const AFTER: &str = include_str!("../../../tests/fixtures/expected/tree-move.archimate");
+    let mut ed = Editor::new(from_archimate_xml(BEFORE).unwrap(), 9);
+    let m = ed.model().clone();
+    let rel = |name: Option<&str>, kind: &str| m.relationships().find(|r| r.kind == kind && r.common.name.as_deref() == name).unwrap().common.id.clone();
+    let actors = folder(&m, "Actors");
+    // Skipped like Archi's Paste does: a goal (another top-level folder), the target itself, a
+    // top-level folder.
+    let ids = vec![element(&m, "Customer"), element(&m, "Grow Revenue"), actors.clone(), element(&m, "Buyer"), folder(&m, "Business"), folder(&m, "Moved")];
+    ed.move_items_to_folder(&ids, &actors).unwrap();
+    assert_eq!(ed.history().undo.as_deref(), Some("Move Elements"));
+    // Already there: nothing to move.
+    assert_eq!(ed.move_items_to_folder(&[element(&m, "Customer")], &actors), Err(EditError::InvalidParent { id: actors.clone() }));
+    // A folder can't go below itself.
+    assert!(ed.move_items_to_folder(&[actors.clone()], &folder(&m, "Sub")).is_err());
+    ed.move_items_to_folder(&[rel(Some("performs"), "AssignmentRelationship"), rel(None, "AccessRelationship")], &folder(&m, "Rels")).unwrap();
+    ed.execute(Command::MoveItemsToFolder { ids: vec![view(&m, "Second View")], folder: folder(&m, "Old Views") }).unwrap();
+    assert_eq!(ed.history().undo.as_deref(), Some("Move"));
+    assert_same_xml(&to_archimate_xml(ed.model()), AFTER);
+    assert!(ed.index_mismatches().is_empty(), "{:?}", ed.index_mismatches());
+
+    for _ in 0..3 {
+        ed.undo().unwrap();
+    }
+    assert_same_xml(&to_archimate_xml(ed.model()), BEFORE);
+    assert!(ed.undo().is_none(), "one undo step per move");
 }
 
 #[test]
