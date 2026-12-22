@@ -37,6 +37,14 @@ starts with one or two sentences saying what it is about.
 - The Properties view edits the attributes of relationships and junctions as Archi does: access type (Write, Read,
   Access, Read/Write), influence strength, directed association and junction type (And, Or). Several selected
   relationships of one type change together in one undo step; the file holds exactly what Archi writes.
+- Legends, as in Archi 5.10: a figure that lists the element and relationship types and the specializations shown in
+  the view, each with its icon, and follows the view as it changes. It is in the palette after Group; the inspector has
+  Archi's options (what to list, sort by name or category, colours, rows per column, width offset). Default Size fits it
+  to its rows. Legends in Archi files are drawn too; they were empty notes before.
+- Border types as in Archi: a note as Dog Ear, Rectangle or None, a group as Tabbed or Rectangle, for one or several
+  figures in the inspector. Files that use them are drawn correctly.
+- The line colour of elements, junctions, notes and groups in the inspector, with Archi's "Derive from fill colour".
+  Junctions also get line width and opacity.
 
 ### Changed
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
@@ -50,6 +58,7 @@ starts with one or two sentences saying what it is about.
   notes and view references show their own images.
 - An Or junction is drawn as Archi draws it, an outline circle in the line colour, on the canvas and in image exports;
   it was filled like an And junction.
+- A line colour stored on a figure shows only when "Derive from fill colour" is off, as in Archi; Beam always drew it.
 - A junction can no longer be resized (no resize handles; Match Size leaves it alone), as in Archi. It still moves.
 
 ## [0.2.0] - 2026-10-19
