@@ -340,6 +340,21 @@ impl ArchiModel {
         self.editor.export_log()
     }
 
+    /// Change history of one object (backlog 24): `HistoryEntry[]`, newest first.
+    #[wasm_bindgen(js_name = objectHistory)]
+    pub fn object_history(&self, id: &str) -> Result<JsValue, JsError> {
+        to_js(&self.editor.object_history(id))
+    }
+
+    /// A view as it was after version `seq` (`RenderView`); `null` when the log does not reach
+    /// back that far or the view did not exist then.
+    #[wasm_bindgen(js_name = renderViewAt)]
+    pub fn render_view_at(&self, view_id: &str, seq: f64) -> Result<JsValue, JsError> {
+        let Some(m) = self.editor.model_at(seq as u64) else { return Ok(JsValue::NULL) };
+        let shown = m.diagrams().find(|d| d.common.id == view_id).map(|d| render_view(&m, d));
+        shown.map_or(Ok(JsValue::NULL), |v| to_js(&v))
+    }
+
     /// Replace this model with another one (a script run), one undo step labelled `label`.
     #[wasm_bindgen(js_name = replaceWithXml)]
     pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {

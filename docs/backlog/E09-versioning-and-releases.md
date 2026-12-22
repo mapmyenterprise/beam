@@ -25,13 +25,79 @@ transaction log (47), not on a separate versioned database (TerminusDB, Dolt) or
 
 ## Open
 
-### 24 · Change history per object · F · P2 · [ ]
-- Who changed what and when, before and after, for every element, relationship, view and folder.
-  "History" in the inspector (field-level before/after, author, time), "show the view as it was",
-  restore a value. Requested 2026-10-14; design in `docs/collaboration-concept.md` §9.
-- Built as an index over the transaction log (47): each op names the objects it touches and holds
-  the value before (ops are invertible). Before a server exists, the log is kept with the model in
-  the browser (52) and can be saved next to the `.archimate` file as JSON with `beamFormat`.
+### Restoring from the history: rules (analysis 2026-10-24, accepted by the user 2026-12-22)
+The user's concern: restoring single values can have unintended consequences when other changes
+depend on them (rollback); it must be consistent in itself. State of story 24 (`restore_command` in
+`crates/archimate-core/src/edit/history.rs`): **Restore** is offered for single field values (name,
+documentation, purpose, viewpoint, note text, bounds, attribute, feature, one property) of an object
+that still exists and holds another value; not for structure (created, deleted, folder, ends,
+bendpoints, nesting). It runs as a new logged, undoable command. Gaps: it is offered on **every**
+change, so restoring an older one silently overwrites all later changes of the same field (24c);
+the old change gets no mark; a single field can be picked out of a change that touched many
+objects (Arrange, script, import), which yields a state that never existed.
+
+The rules (decision row in `docs/DECISIONS.md`, 2026-12-22):
+
+| Case | Allowed? | Behaviour |
+|---|---|---|
+| Newest change of a field | yes | New change "Restore …"; the old one is marked "restored in version N" |
+| Older change, the field changed again later | with confirmation | The dialog lists what is overwritten ("11 later changes to Name") |
+| Revert a whole change (all its fields) | only if no later change touched the same objects | Otherwise refused with the reason (24d) |
+| Bring back a deleted element | later | Only with its relationships and figures, and only if their other ends still exist (24g) |
+| Revert "created" (= delete) | no, not from the history | The normal Delete with its questions |
+| One field of a change that touched many objects | no | Only the whole change (24d) |
+
+Principle: **the log is never changed**; a restore is always a new, ordinary change that names the
+version it reverts (stored in the log, so also in `Save History…`).
+
+Facts for the retention stories (state 2026-10-24): the log holds every change since the file was
+opened; the browser copy (52) keeps the whole journal as long as the copy exists (unsaved copies
+always, clean ones the newest per file, at most 10; **Recent ▾ → Clear List** removes them; the
+browser may evict storage). The `.archimate` file holds no history; opening it again starts a new
+one (24b). There is no "delete history" and no switch: undo, redo and autosave run on the same log,
+so the log itself cannot be turned off, only keeping it beyond the session. There is one log per
+model; the History tab is a per-object view of it, and **Save History…** already saves the whole log.
+
+### 24c · Bug: Restore of an older change overwrites later changes; no mark on the restored change · Bug · P1 · [ ]
+- **Why:** Restore on version 2 of a name that was changed eleven times since sets the old value and
+  drops the later ones without a word; the history does not show that a change was restored.
+- **Acceptance:** Restore without asking only on the newest change of a field; on an older one a
+  confirmation names the later changes it overwrites; a restore transaction records the version it
+  reverts and the reverted change shows "restored in version N" (link); not offered for a single
+  field of a change that touched several objects. Test in `tests/history.rs` and `e2e/history.spec.ts`.
+
+### 24d · Revert a whole change (rollback) with a conflict check · F · P2 · [ ]
+- **Why:** an Arrange, a script run or an import must be taken back as one, not field by field, and
+  not only by undoing everything after it.
+- **Acceptance:** "Revert this change" on an entry applies its inverse ops as one new transaction
+  when no later transaction touched the same objects; otherwise it is refused and the conflicting
+  versions are listed; the model is valid afterwards (Archi's rules); marked as in 24c.
+
+### 24e · The model's whole change log as a view · F · P2 · [ ]
+- **Why:** the History tab shows one object; reviewing a session or finding who changed what across
+  the model needs the whole log.
+- **Acceptance:** a view (tab or editor tab) lists every transaction of the model, newest first, with
+  the same filter and search as the History tab plus author and time range; an entry links to its
+  objects; Save History… from there.
+
+### 24f · Keeping and deleting the history · F · P3 · [ ]
+- **Why:** the user asked how long changes stay, whether they can be deleted, switched on and off.
+- **Acceptance:** a setting how long the browser keeps the history (all, since the last save, none
+  beyond the session); "Delete history" for a model (keeps the model, drops the journal before now,
+  with confirmation); the size of the history shown in Recent ▾. The log for undo/redo stays.
+
+### 24g · Bring back a deleted element from the history · F · P3 · [ ]
+- **Why:** a deleted element is gone with its relationships and figures; the history knows them.
+- **Acceptance:** "Bring back" on a Deleted entry recreates the element, its relationships and its
+  figures as one new change, only those whose other ends still exist (the rest is reported); same
+  ids where free.
+
+### 24b · History across reopening a file; load a saved history · F · P3 · [ ]
+- **Why:** the history (24) starts when a model is opened from a file; opening the same file again
+  starts a new one, and a saved `<model>.history.json` cannot be read back yet.
+- **Acceptance:** Open offers the history file next to the model (or the working copy of the same
+  file) and shows its entries before the new ones, read-only; a history that does not belong to the
+  model (other model id, or the model differs from the log's end state) is refused with a message.
 
 ### 56 · Releases (baselines) · F · P2 · [ ]
 - **Why:** architecture boards approve a state of the model ("Target 2027, approved 2026-11-02");
@@ -76,5 +142,9 @@ transaction log (47), not on a separate versioned database (TerminusDB, Dolt) or
 
 ## Done
 
-Nothing yet. The basis exists: invertible ops (every op knows its before value), transactions,
-lossless XML (snapshots are real `.archimate` files).
+| # | Story | Proof |
+|---|---|---|
+| 24 | Change history per object (decision 2026-10-24). Read from the transaction log, nothing stored twice: `Editor::object_history(id)` (`crates/archimate-core/src/edit/history.rs`) pairs each op with its inverse and reports, newest first, who, when, the kind (do, undo, redo, replace) and each field change with before and after: created, deleted, added to or removed from a folder, name, documentation, purpose, viewpoint, note text, properties per key, attributes, features, bounds, bendpoints, source and target, folder (also a move in the tree, which is a remove and insert), parent figure, specializations, images, version. A view lists the changes to its figures and connections, deleted ones included (found through the log's insert ops); unnamed objects show their type. Each change carries the command that restores the value before while the object holds another value. `Editor::model_at(seq)` applies the inverses to a copy ("show the view as it was", WASM `renderViewAt`). The autosave journal now keeps every transaction; `Editor::restore` keeps those before the base as history. UI: **History** tab beside Analysis, **Restore**, **Show View as It Was** (the changed figure selected), **Save History…** (`<model>.history.json`, the log export with `beamFormat` 1). Found on the way: a new base skipped the journal entries written since the last write (harmless while they were deleted) | `tests/history.rs` (fields with before and after, author, time and order; restore of a name and of one property among others, nothing to restore once equal or deleted; a view with a figure moved and deleted, its type and the view as it was, `model_at(0)` equals the opened file; a folder's added and removed items and a move in the tree; undo, redo and a script run; a restored copy keeps the history before its base, with and without a gap); `web/unit/autosave.test.mjs` (a new base keeps the whole journal and the restored history equals the original); `e2e/history.spec.ts` (an element's history and Restore, a view's history with a deleted figure and the view as it was, the history after a reload and Save History…); 113 UI tests |
+
+The basis: invertible ops (every op knows its before value), transactions, lossless XML (snapshots
+are real `.archimate` files).

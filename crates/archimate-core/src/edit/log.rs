@@ -276,10 +276,24 @@ impl Editor {
     /// An undo or redo of a transaction before the base (no longer on the restored stacks)
     /// applies its logged ops; whether the model is saved is then unknown, so it counts as unsaved.
     /// New ids come from `seed`: the restored generator could repeat ids that an import used.
+    ///
+    /// Transactions up to `base_version` are already in the base: they are kept in the log as
+    /// history (24) without running again, as far as they reach back without a gap.
     pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64) -> Result<Editor, String> {
         let mut ed = Editor::new(base, seed);
         ed.base_version = base_version;
         ed.save_point = (saved == Some(base_version)).then_some(0);
+        let split = log.partition_point(|t| t.seq <= base_version);
+        let (earlier, log) = log.split_at(split);
+        let mut seq = base_version;
+        let reach = earlier.iter().rev().take_while(|t| {
+            let next = t.seq == seq;
+            seq = seq.wrapping_sub(1);
+            next
+        });
+        let mut kept: Vec<LoggedTransaction> = reach.cloned().collect();
+        kept.reverse();
+        ed.log = kept;
         for tx in log {
             let seq = ed.version() + 1;
             if tx.seq != seq {

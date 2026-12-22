@@ -23,7 +23,7 @@ function memoryStore() {
     async read(id) {
       const c = copies.get(id);
       if (!c) return null;
-      const journal = [...c.journal.entries()].filter(([seq]) => seq > c.meta.baseVersion).sort(([a], [b]) => a - b);
+      const journal = [...c.journal.entries()].sort(([a], [b]) => a - b);
       return structuredClone({ meta: c.meta, base: c.base, journal: journal.map(([, json]) => json) });
     },
     async write(meta, change) {
@@ -31,10 +31,7 @@ function memoryStore() {
       store.writes++;
       const c = copies.get(meta.id) ?? { journal: new Map() };
       c.meta = structuredClone(meta);
-      if (change.base) {
-        c.base = change.base.slice();
-        for (const seq of c.journal.keys()) if (seq <= meta.baseVersion) c.journal.delete(seq);
-      }
+      if (change.base) c.base = change.base.slice();
       for (const e of change.journal ?? []) c.journal.set(e.seq, e.json);
       copies.set(meta.id, c);
     },
@@ -42,6 +39,7 @@ function memoryStore() {
       copies.delete(id);
     },
     journalLength: (id) => copies.get(id).journal.size,
+    baseVersion: (id) => copies.get(id).meta.baseVersion,
   };
   return store;
 }
@@ -127,7 +125,7 @@ test("changes made before the first write keep their undo steps", async () => {
   assert.equal(b.session.undo(), "New Goal");
 });
 
-test("a long session gets a new base; the restored model is the same", async () => {
+test("a long session gets a new base; the restored model and its history are the same", async () => {
   const store = memoryStore();
   const locks = sharedLocks();
   const a = opened(store, locks);
@@ -138,11 +136,14 @@ test("a long session gets a new base; the restored model is the same", async () 
   }
   await a.autosave.flush();
   const id = a.autosave.copyId;
-  assert.ok(store.journalLength(id) < 100, `journal after the new base: ${store.journalLength(id)}`);
+  assert.ok(store.baseVersion(id) > 500, `base at ${store.baseVersion(id)}`);
+  assert.equal(store.journalLength(id), a.session.version, "the journal keeps every transaction");
   const b = tab(store, () => ({ ...locks(), acquire: async () => true }));
   await b.autosave.open(id);
   assert.equal(b.session.model.toXml(), a.session.model.toXml());
   assert.equal(b.session.version, a.session.version);
+  assert.deepEqual(b.session.model.objectHistory(goal), a.session.model.objectHistory(goal), "the history from before the base too");
+  assert.equal(b.session.model.objectHistory(goal).length, 521);
 });
 
 test("whether the model is saved comes back too", async () => {

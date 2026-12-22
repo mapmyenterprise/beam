@@ -19,6 +19,12 @@ starts with one or two sentences saying what it is about.
   crashed tab brings it back with its open views, undo and redo; unsaved changes left in a closed tab are offered at
   the next start. **Recent ▾** lists the models kept in this browser (Clear List removes them). Two tabs never write the
   same copy; a full browser storage stops autosave with a message, and the model can still be saved.
+- History per object: the **History** tab lists who changed the selected element, relationship, view, folder or the
+  model, when, and what, field by field with the value before and after. **Restore** sets a value back (one undo step);
+  a view also lists the changes to its figures and connections and can be shown as it was after any change. The history
+  survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
+  The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
+  without undo steps, and searched by value.
 
 ## [0.2.0] - 2026-10-19
 
@@ -39,6 +45,7 @@ keeps large models fast. The first release published on GitHub, with the web app
   millisecond. Scripts, imports and the relationship checks while drawing connections benefit.
 
 ### Fixed
+- Dragging the bottom panel's splitter while Scripts, Hints, Analysis or Validator was shown started from zero height.
 - Big models no longer freeze the browser after every change: the model tree measured its icons one row at a time,
   which made the browser lay the page out again for every row. With 5,000 elements an edit took about 4 seconds to
   show, now about half a second; a model with 50,000 elements opens in about 8 seconds instead of not at all.
