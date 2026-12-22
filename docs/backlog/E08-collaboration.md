@@ -33,6 +33,14 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 | 19.7 | P7 Accounts and sharing: roles owner / editor / viewer per model, invite links (needs 71) | Viewer submits are rejected (server test) |
 | 19.8 | P8 History UI: transaction list with author, "view at version", restore (with 24) | Playwright |
 
+- **19.3 state (2026-12-22, PR #33, in progress):** `web/src/collab/`: the WebSocket with backoff, sign-in page,
+  shared-models list, `/m/<id>` route, status in the header and the title, notices worded from the core's, and
+  `SharedSession`, which routes a shared model through the core's `SyncClient`. Waiting for collab-core's WASM binding
+  (requested on PR #31) and for the server in `main`, so the two-browser tests (`e2e/collab-server.spec.ts`) can run.
+- **19.5 state (2026-12-22, PR #33, in progress):** avatars, outlines with names, drag preview, pointers (can be hidden),
+  tree dots, presence at most 10/s; tested against a stand-in server (`e2e/collab.spec.ts`). The two-browser test
+  waits like 19.3.
+
 ### 85 · Comments and threads on elements and views · F · P3 · [ ]
 - Decided 2026-10-14: after presence. Comments are Beam data (not in the Archi file), with
   `beamFormat`, mentions, resolve; visible in the inspector and as markers on views.
