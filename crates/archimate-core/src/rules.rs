@@ -9,7 +9,7 @@
 //! relationships. [`validate`] reports them instead of rejecting the file.
 //! See knowledge/archi-internals/relationship-rules.md.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::index::{Indexed, ModelIndex};
 use crate::model::Model;
@@ -51,7 +51,7 @@ pub fn allowed_relationships(source_kind: &str, target_kind: &str) -> Vec<&'stat
 }
 
 /// Why a relationship is not allowed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "reason", rename_all = "kebab-case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Violation {

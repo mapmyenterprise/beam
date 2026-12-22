@@ -46,6 +46,21 @@ label or milestone, the fields below as labels).
 
 ## Next up
 
+**The MVP = release 0.3.0** (decided 2026-12-22, `docs/DECISIONS.md`): Beam works like Archi, plus live
+collaboration. Built in parallel lanes, tracked on GitHub (milestone `0.3.0 MVP`, one issue per story):
+
+1. **24c** Bug: restore of an older change (history)
+2. Collaboration: **19.1** rebase in the core, **19.6** per-user undo (core part)
+3. Server: **69** foundation, **19.2** sync server, **70** + **19.4** storage, **71** step 1 + **19.7** accounts and roles, **73** Docker
+4. **19.3** web client sync, **19.5** presence (after 2 and 3)
+5. Archi parity: **82** Connect tool, **90** the remaining editor actions, **14** Specializations Manager
+6. **30** open-source readiness; the repository becomes public with 0.3.0
+
+Moved to 0.4.0: the rest of phase B (84, 23, 27, 28, 66, 67, 50, 61, 60, 59, 56); after the MVP: 72, 74, 75,
+76, 65.
+
+### Earlier: phases A and B
+
 Phase A of the roadmap (review §7): the foundation, before the next big features (decision D1,
 accepted 2026-10-16).
 
@@ -88,13 +103,13 @@ accepted 2026-10-16).
 | 11 | Views, folders, notes, groups; move between folders | E1 | F | – | [x] |
 | 12 | Reconnect a connection end | E1 | F | – | [x] |
 | 13 | Copy / paste | E1 | F | – | [x] |
-| 14 | Specializations and images: editing | E6 | F | P2 | [~] |
+| 14 | Specializations and images: editing | E6 | F | P1 | [~] |
 | 14b | Property Workbench | E6 | F | P2 | [?] |
 | 15 | Viewpoints | E6 | F | – | [x] |
 | 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |
 | 17 | Layout and design tools | E1 | F | – | [x] |
 | 18 | Export a view as PNG / JPEG / SVG / PDF | E3 | F | – | [x] |
-| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P2 | [ ] |
+| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [ ] |
 | 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
 | 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
 | 22 | coArchi2 bridge | E10 | F | P3 | [ ] |
@@ -112,7 +127,7 @@ accepted 2026-10-16).
 | 27 | Analysis / Navigator: generated query, table and graph views | E5 | F | P2 | [~] |
 | 28 | SQL over the relational view | E5 | F | P2 | [ ] |
 | 29 | UI languages | E2 | F | – | [x] |
-| 30 | Open-source readiness | E12 | NF | P2 | [ ] |
+| 30 | Open-source readiness | E12 | NF | P1 | [ ] |
 | 31 | Label expressions | E6 | F | – | [x] |
 | 32 | Markdown in documentation | E6 | F | P3 | [ ] |
 | 33 | Report export: HTML and Markdown | E3 | F | P3 | [ ] |
@@ -155,11 +170,11 @@ accepted 2026-10-16).
 | 66 | MCP server for language models | E10 | F | P2 | [ ] |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [ ] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
-| 69 | Server foundation | E11 | NF | P2 | [ ] |
-| 70 | Storage and migrations | E11 | NF | P2 | [ ] |
-| 71 | Accounts, roles and sign-in | E11 | NF | P2 | [ ] |
+| 69 | Server foundation | E11 | NF | P1 | [ ] |
+| 70 | Storage and migrations | E11 | NF | P1 | [ ] |
+| 71 | Accounts, roles and sign-in | E11 | NF | P1 | [ ] |
 | 72 | Backup and restore | E11 | NF | P2 | [ ] |
-| 73 | Deployment and upgrades | E11 | NF | P2 | [ ] |
+| 73 | Deployment and upgrades | E11 | NF | P1 | [ ] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
@@ -168,7 +183,7 @@ accepted 2026-10-16).
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
-| 82 | Connect tool after a connection is created | E1 | F | P3 | [ ] |
+| 82 | Connect tool after a connection is created | E1 | F | P1 | [ ] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |
@@ -176,6 +191,6 @@ accepted 2026-10-16).
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
 | 89 | Webhooks | E10 | F | P3 | [ ] |
-| 90 | Archi parity: the remaining editor actions | E1 | F | P2 | [ ] |
+| 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [ ] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |

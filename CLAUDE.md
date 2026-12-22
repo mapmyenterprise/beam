@@ -18,6 +18,10 @@ jArchi is the **test oracle**.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
 
 ## Planning documents
+- Parallel work (decided 2026-12-22): lanes in their own git worktrees and branches, each a pull
+  request into `main`, tracked by the GitHub milestone `0.3.0 MVP` and one issue per story. A lane
+  updates only its own stories and adds its `CHANGELOG.md` lines; `docs/HANDOFF.md` and "Next up"
+  belong to the coordinating session.
 - `docs/BACKLOG.md`: rules, epic list, "Next up", index of all stories; one file per epic in
   `docs/backlog/`. New ideas get the next free story number in their epic, typed `F`, `NF` or `Bug`.
 - `docs/requirements/non-functional.md`: testable quality requirements (performance, security,
@@ -62,8 +66,9 @@ cd web && npm run bench            # WASM + browser benchmark on the large model
 
 ## UI tests (Playwright)
 - `web/e2e/*.spec.ts` drive the real UI in headless Chromium against the production build
-  (`vite preview`, port 4173). Key screens are saved to `web/test-results/screens/`. **Look at them**
-  after UI changes; that is how rendering mistakes get caught.
+  (`vite preview`, port 4173; `BEAM_PORT=4174` etc. when several checkouts test at once). Key
+  screens are saved to `web/test-results/screens/`. **Look at them** after UI changes; that is how
+  rendering mistakes get caught.
 - Assert geometry from the figure's own attributes (`geom()` helper), not `boundingBox()`, which
   includes the hover outline.
 - The model logic is oracle-tested in Rust; UI tests check that the canvas drives it correctly.
@@ -76,6 +81,8 @@ powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
 ```sh
 tools/run-jarchi.sh -s tests/<name>.ajs [-m <file>.archimate] -t 180   # Linux
 ```
+- Only one headless Archi runs at a time on the machine: `run-jarchi.ps1` waits on a named mutex,
+  so parallel lanes can call it safely (Windows; `run-jarchi.sh` has no lock yet).
 - Linux setup (Archi, jArchi in `~/.archi/dropins`, the scripts folder): `knowledge/headless-cli.md`,
   section "Linux". Archi on Linux saves `.archimate` with LF, the committed fixtures are CRLF: check
   `git diff --stat` before committing a regenerated fixture (error-log 2026-10-23).

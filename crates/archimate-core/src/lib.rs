@@ -20,6 +20,7 @@ pub mod query;
 pub mod rules;
 pub mod script;
 pub mod snap;
+pub mod sync;
 pub mod tables;
 pub mod template;
 pub mod validator;
