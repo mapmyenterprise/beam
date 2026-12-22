@@ -6,6 +6,7 @@ import type { RenderNode } from "./generated/RenderNode";
 import type { RenderView } from "./generated/RenderView";
 import { t } from "./i18n";
 import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
+import { legendRows } from "./legend";
 import { darker, defaultFill, figureFor, type Box, type Colors } from "./notation";
 import { group, junction, lineColour, note } from "./notation/diagram";
 import { fmt, inner } from "./notation/shapes";
@@ -229,6 +230,43 @@ function drawImage(g: SVGGElement, n: RenderNode, url: string) {
   g.append(clip, box);
 }
 
+/** A legend: a rectangle with the rows on top, clipped to the bounds (`LegendFigure`). */
+function drawLegend(
+  g: SVGGElement,
+  n: RenderNode,
+  colors: Colors,
+  stand: Colors,
+  fontColor: string,
+  font: FontSpec,
+  imageUrl?: (path: string) => string | undefined,
+) {
+  const outline = outlineBox(n);
+  g.classList.add("legend");
+  g.appendChild(markup(note(n, outline, stand, 1)));
+  paint(g, n, colors, outline);
+  const { icons, texts } = legendRows(n, n.legend!, (s) => textWidth(s, font), lineHeight(font), imageUrl);
+  const clipId = `clip-${n.id}`;
+  const clip = el("clipPath", { id: clipId });
+  clip.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height }));
+  const rows = markup(icons);
+  rows.setAttribute("clip-path", `url(#${clipId})`);
+  for (const row of texts) {
+    const text = el("text", { x: fmt(row.x), y: fmt(row.y), fill: fontColor });
+    styleFont(text, font);
+    text.textContent = row.text;
+    rows.appendChild(text);
+  }
+  g.append(clip, rows);
+}
+
+/** The size a legend's rows need: Archi's Default Size (`LegendGraphics#getDefaultSize`); 210 × 320 without rows. */
+export function legendSize(n: RenderNode): { width: number; height: number } {
+  if (!n.legend?.entries.length) return { width: 210, height: 320 };
+  const font = parseFont(n.font);
+  const { width, height } = legendRows(n, n.legend, (s) => textWidth(s, font), lineHeight(font));
+  return { width: Math.round(width), height: Math.round(height) };
+}
+
 function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string) => string | undefined): SVGGElement {
   // data-bounds: absolute model geometry "x y width height", for tests.
   const g = el("g", { class: "node", "data-id": n.id, "data-name": n.name, "data-bounds": `${n.x} ${n.y} ${n.width} ${n.height}` });
@@ -270,6 +308,10 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
       paint(frame, n, { ...colors, line: n.border_color }, n);
       g.appendChild(frame);
     }
+    return g;
+  }
+  if (n.legend) {
+    drawLegend(g, n, colors, stand, fontColor, font, imageUrl);
     return g;
   }
   if (n.kind === "Note") {

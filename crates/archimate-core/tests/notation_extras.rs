@@ -49,9 +49,16 @@ fn write_reproduces_archi_output() {
 fn junction_type_reaches_the_renderer() {
     let m = model();
     let v = view(&m, "Junctions");
-    for (name, ty) in
-        [("And 15", "and"), ("Or 15", "or"), ("And 30", "and"), ("Or 30", "or"), ("And red", "and"), ("Or red", "or"), ("Or blue line", "or"), ("Or split", "or")]
-    {
+    for (name, ty) in [
+        ("And 15", "and"),
+        ("Or 15", "or"),
+        ("And 30", "and"),
+        ("Or 30", "or"),
+        ("And red", "and"),
+        ("Or red", "or"),
+        ("Or blue line", "or"),
+        ("Or split", "or"),
+    ] {
         assert_eq!(node(&v, name).junction_type, ty, "{name}");
     }
     // Other figures carry no junction type.
@@ -190,6 +197,39 @@ fn legend_rows_like_archi() {
     assert_eq!((customer.kind.as_str(), customer.relationship), ("BusinessActor", false));
     // An ordinary note is no legend.
     assert!(legends(&view(&m, "Borders")).is_empty());
+}
+
+/// Every concept type: the order by category and by name, as Archi drew it
+/// (tests/build-fixture-legend.ajs, tests/fixtures/notation/legend-all.png).
+#[test]
+fn legend_order_of_all_types_like_archi() {
+    let m = from_archimate_xml(include_str!("../../../tests/fixtures/legend-all.archimate")).unwrap();
+    let v = view(&m, "All types");
+    let relations = "Access relation, Aggregation relation, Assignment relation, Association relation, Composition relation, Flow relation, \
+                     Influence relation, Realization relation, Serving relation, Specialization relation, Triggering relation";
+    let by_category = "Capability, Course of Action, Resource, Value Stream, \
+                       Business Actor, Business Collaboration, Business Event, Business Function, Business Interaction, Business Interface, \
+                       Business Object, Business Process, Business Role, Business Service, Contract, Product, Representation, \
+                       Application Collaboration, Application Component, Application Event, Application Function, Application Interaction, \
+                       Application Interface, Application Process, Application Service, Data Object, \
+                       Artifact, Communication Network, Device, Material, Node, Path, System Software, Technology Collaboration, Technology Event, \
+                       Technology Function, Technology Interaction, Technology Interface, Technology Process, Technology Service, \
+                       Distribution Network, Equipment, Facility, \
+                       Assessment, Constraint, Driver, Goal, Meaning, Outcome, Principle, Requirement, Stakeholder, Value, \
+                       Deliverable, Gap, Implementation Event, Plateau, Work Package, \
+                       Grouping, Junction, Location";
+    let by_name = "Application Collaboration, Application Component, Application Event, Application Function, Application Interaction, \
+                   Application Interface, Application Process, Application Service, Artifact, Assessment, Business Actor, \
+                   Business Collaboration, Business Event, Business Function, Business Interaction, Business Interface, Business Object, \
+                   Business Process, Business Role, Business Service, Capability, Communication Network, Constraint, Contract, \
+                   Course of Action, Data Object, Deliverable, Device, Distribution Network, Driver, Equipment, Facility, Gap, Goal, Grouping, \
+                   Implementation Event, Junction, Location, Material, Meaning, Node, Outcome, Path, Plateau, Principle, Product, \
+                   Representation, Requirement, Resource, Stakeholder, System Software, Technology Collaboration, Technology Event, \
+                   Technology Function, Technology Interaction, Technology Interface, Technology Process, Technology Service, Value, \
+                   Value Stream, Work Package";
+    let l = legends(&v);
+    assert_eq!(labels(l[0]).join(", "), format!("{by_category}, {relations}"));
+    assert_eq!(labels(l[1]).join(", "), format!("{by_name}, {relations}"));
 }
 
 /// A legend follows its view: a figure added, a concept taken off, another option.

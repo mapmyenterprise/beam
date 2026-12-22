@@ -35,10 +35,10 @@ pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
 pub use diff::{diff, patch};
 pub use history::{Field, FieldChange, HistoryEntry};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
+mod attributes;
 mod layout;
 mod legend;
 mod structure;
-mod attributes;
 pub use layout::{default_figure_size, Align, Match, Order};
 mod magic;
 

@@ -394,5 +394,5 @@ Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
 - Bendpoints from an absolute point P: `start = P - a1`, `end = P - a2` with integer centres
   (diagram-model.md §6); the renderer uses the same integer centres, so a bendpoint lands where it
   was dropped (unit test, not oracle-checked against Archi's GUI policy).
-- Appearance: element figures get no line colour in the UI (Archi's default preference derives
-  element line colours from the fill and ignores the attribute).
+- Appearance: the line colour of figures has Archi's "Derive from fill colour" (feature
+  `deriveElementLineColor`, on by default: the stored `lineColor` is then ignored; rendering.md §3.2).

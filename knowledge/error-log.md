@@ -1669,3 +1669,23 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — Legend order: Java's collator ignores spaces, and Material counts as a technology element
+- **Context:** the rows of Archi's legend (`LegendGraphics#update`) in the core (`legend.rs`, backlog 100).
+- **Finding 1:** `Collator.getInstance()` gives spaces and hyphens no primary weight: "Workflow" sorts before
+  "Work Package", "Value-added" before "Valued" before "Value Stream" (`tests/probe-legend-collator.ajs`; the same for
+  `de` and `en`). A plain lower-case comparison puts them the other way round.
+- **Finding 2:** sorted by category, Material is listed among the technology elements, not with Equipment, Facility and
+  Distribution Network: its EClass has `TechnologyElement` as a super type and Archi asks for that before
+  `PhysicalElement` (`tests/fixtures/notation/legend-all.png`).
+- **Fix / rule:** use `legend::collate` where Archi sorts with a `Collator`; check an order against a fixture with
+  every type, not a sample.
+- **Linked to:** archi-internals/legend.md §2 ✔
+- **Tags:** #oracle #legend #sorting
+
+### 2026-12-22 — UI test: a second `page.goto("/")` after an edit restores the edited model
+- **Context:** `web/e2e/inspector-attributes.spec.ts` opened a second fixture in the same test.
+- **Error:** the status showed "Restored notation.archimate" instead of "Ready.": autosave (52) brings the changed model
+  back on a reload, as it should.
+- **Fix / rule:** one model per test; a second fixture gets a test of its own.
+- **Tags:** #playwright #autosave

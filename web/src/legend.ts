@@ -13,10 +13,6 @@ const LEFT_MARGIN = 5;
 const ICON_MARGIN = 26;
 const VERTICAL_START = 5;
 const VERTICAL_SPACING = 22;
-/** Font height of Archi's default view font (Segoe UI 9 pt at 96 DPI), as Beam's text lines. */
-const FONT_HEIGHT = 16;
-/** Baseline below the text top (Beam's text drawing). */
-const ASCENT = 12;
 
 /**
  * `getIconOrigin()` of each element figure (`FIG/elements/*Figure.java`) as (right − dx, top + dy):
@@ -96,10 +92,44 @@ lo(5, -5, "Product", "Representation", "SystemSoftware", "WorkPackage");
 lo(8, -5, "Requirement");
 lo(4, -5, "Resource", "Value", "ValueStream");
 
-/** Closed shapes of an icon take the background colour (Archi's delegates fill them when one is given). */
-function withBackground(svg: string, fill: string): string {
-  return svg.replace(/<(ellipse|circle|rect|polygon|path)\b([^>]*)\bfill="none"/g, (m, tag: string, attrs: string) =>
-    tag !== "path" || /d="[^"]*Z\s*"/.test(attrs) ? `<${tag}${attrs}fill="${fill}"` : m,
+/**
+ * Areas Archi fills that the icon's own strokes do not enclose, on the 120 × 55 box of `icon()`
+ * (each delegate's `backgroundColor != null` branches).
+ */
+const EVENT = "M100.5,6.5 H112.5 A4,4.5 0 0 1 112.5,15.5 H100.5 A4,4.5 0 0 0 100.5,6.5 Z";
+const UNDERLAY: Record<string, string> = {
+  BusinessEvent: EVENT,
+  ApplicationEvent: EVENT,
+  TechnologyEvent: EVENT,
+  ImplementationEvent: EVENT,
+  BusinessRole: "M104.5,7.5 H114.5 V15.5 H104.5 Z",
+  Stakeholder: "M104.5,9.5 H111.5 V16.5 H104.5 Z",
+  Meaning: "M104,9.5 H113.5 V15.5 H104 Z",
+  DistributionNetwork: "M101.5,10.5 H114.5 L116.5,12.5 L114.5,14.5 H101.5 L99.5,12.5 Z",
+};
+/** Icons whose own paths stay unfilled: lines and arrowheads, or filled by the underlay. */
+const LINES_ONLY = new Set([
+  "Path",
+  "Plateau",
+  "WorkPackage",
+  "DistributionNetwork",
+  "BusinessEvent",
+  "ApplicationEvent",
+  "TechnologyEvent",
+  "ImplementationEvent",
+]);
+
+/** An icon with the background colour behind it, as Archi's icon delegates fill it when one is given. */
+function withBackground(kind: string, svg: string, fill: string): string {
+  const under = UNDERLAY[kind] ? `<path d="${UNDERLAY[kind]}" fill="${fill}"/>` : "";
+  if (LINES_ONLY.has(kind)) return under + svg;
+  // Archi fills a cog's outline, the hub included: each closed ring on its own.
+  if (kind === "Equipment") return `<path d="${(svg.match(/M[^MZ]*Z/g) ?? []).join(" ")}" fill="${fill}"/>` + svg;
+  // The driver's wheel is one path with holes.
+  const rule = kind === "Driver" ? ' fill-rule="evenodd"' : "";
+  // A 2 px stroke is a thick line (the arrow of Course of Action), not an outline.
+  return (
+    under + svg.replace(/<[^>]*fill="none"[^>]*>/g, (tag) => (tag.includes('stroke-width="2"') ? tag : tag.replace('fill="none"', `fill="${fill}"${rule}`)))
   );
 }
 
@@ -116,7 +146,9 @@ function relationIcon(kind: string, x: number, y: number): string {
   const dashed = (d: string, dash: string) => line(d, ` stroke-dasharray="${dash}"`);
   switch (kind) {
     case "CompositionRelationship":
-      return `<rect x="${fmt(x + 0.5)}" y="${fmt(y + 9.5)}" width="4" height="4" fill="#000000" stroke="#000000"/>` + line(`M${p(x + 4, y + 9)} L${p(x + 13, y)}`);
+      return (
+        `<rect x="${fmt(x + 0.5)}" y="${fmt(y + 9.5)}" width="4" height="4" fill="#000000" stroke="#000000"/>` + line(`M${p(x + 4, y + 9)} L${p(x + 13, y)}`)
+      );
     case "AggregationRelationship":
       return `<rect x="${fmt(x + 0.5)}" y="${fmt(y + 9.5)}" width="4" height="4" fill="none" stroke="#000000"/>` + line(`M${p(x + 4, y + 9)} L${p(x + 13, y)}`);
     case "AssignmentRelationship":
@@ -174,7 +206,7 @@ function icon(e: LegendEntry, iconX: number, midY: number, scheme: number, image
   // Drawn as a corner icon on a 120 × 55 box, then moved so its origin lands on the legend's.
   const box: Box = { x: 0, y: 0, width: 120, height: 55 };
   const svg = fig.icon(box, { fill: bg ?? "none", line: "#000000", darker: bg ?? "none", icon: "#000000" });
-  return `<g transform="translate(${fmt(ox - (120 - dx))},${fmt(oy - dy)})">${bg ? withBackground(svg, bg) : svg}</g>`;
+  return `<g transform="translate(${fmt(ox - (120 - dx))},${fmt(oy - dy)})">${bg ? withBackground(e.kind, svg, bg) : svg}</g>`;
 }
 
 export interface LegendText {
@@ -185,18 +217,20 @@ export interface LegendText {
 
 /**
  * The rows of a legend inside `b`: icon markup plus the texts (drawn by the caller in the figure's
- * font and colour). `textWidth` measures a label in the view font.
+ * font and colour). `textWidth` measures a label in that font, `fontHeight` is its line height.
+ * `width` and `height` are what the rows need (Archi's Default Size of a legend).
  */
 export function legendRows(
   b: Box,
   legend: RenderLegend,
   textWidth: (s: string) => number,
+  fontHeight: number,
   imageUrl?: (path: string) => string | undefined,
 ): { icons: string; texts: LegendText[]; width: number; height: number } {
-  const rows = Math.max(1, legend.options.rows_per_column);
-  const step = Math.max(FONT_HEIGHT, VERTICAL_SPACING);
+  const rows = Math.max(1, legend.options.rowsPerColumn);
+  const step = Math.max(fontHeight, VERTICAL_SPACING);
   const half = Math.trunc(step / 2);
-  const textDy = Math.max(0, Math.trunc((VERTICAL_SPACING - FONT_HEIGHT) / 2));
+  const textDy = Math.max(0, Math.trunc((VERTICAL_SPACING - fontHeight) / 2));
   let iconX = b.x + LEFT_MARGIN;
   let textX = iconX + ICON_MARGIN;
   let y = b.y + VERTICAL_START;
@@ -205,18 +239,19 @@ export function legendRows(
   let height = 0;
   let icons = "";
   const texts: LegendText[] = [];
+  const baseline = textDy + Math.round((fontHeight * 3) / 4);
   legend.entries.forEach((e, i) => {
     if (i !== 0 && i % rows === 0) {
       y = b.y + VERTICAL_START;
-      widthOffset += legend.options.width_offset;
+      widthOffset += legend.options.widthOffset;
       iconX += widthOffset;
       textX += widthOffset;
       maxText = 0;
     }
     maxText = Math.max(textWidth(e.label), maxText);
     widthOffset = Math.ceil(maxText) + LEFT_MARGIN + ICON_MARGIN;
-    icons += icon(e, iconX, y + half, legend.options.color_scheme, imageUrl);
-    texts.push({ x: textX, y: y + textDy + ASCENT, text: e.label });
+    icons += icon(e, iconX, y + half, legend.options.colorScheme, imageUrl);
+    texts.push({ x: textX, y: y + baseline, text: e.label });
     y += step;
     height = Math.max(y - b.y + VERTICAL_START, height);
   });

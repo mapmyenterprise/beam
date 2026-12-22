@@ -45,9 +45,11 @@ Built in Beam by backlog 100 (core `crates/archimate-core/src/legend.rs`, drawin
   a specialization shows its name.
 - One row per distinct `ClassInfo(eObject, label, backgroundColor)` (a record in a `HashSet`).
 - Order: relationships last (rank 50); with sort by category the elements rank strategy 0, business 1,
-  application 2, technology 3, physical 4 (Equipment, Facility, DistributionNetwork, Material), motivation 5,
+  application 2, technology 3 (Material too: it is a `TechnologyElement` and that is asked first), physical 4
+  (Equipment, Facility, DistributionNetwork), motivation 5,
   implementation & migration 6, others 10 (Location, Grouping, Junction); then `Collator.getInstance()` on the
-  label. Sort by name puts all elements in rank 0.
+  label: spaces and hyphens do not count, so "Workflow" comes before "Work Package" (`tests/probe-legend-collator.ajs`).
+  Sort by name puts all elements in rank 0.
 
 ## 3. Drawing: `LegendFigure` + `LegendGraphics#drawLegend`
 

@@ -100,5 +100,5 @@ test("junction type", async ({ page }) => {
   expect(elementTag(await savedXml(page), "And 30")).toContain('type="or"');
   await field(page, "junctionType").selectOption("and");
   await expect(and.locator("ellipse")).toHaveClass("junction-and");
-  expect(elementTag(await savedXml(page), "And 30")).not.toContain('type="');
+  expect(elementTag(await savedXml(page), "And 30")).not.toContain(' type="');
 });

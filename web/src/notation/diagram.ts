@@ -44,9 +44,7 @@ export function group(outline: Box, c: Colors, border: number, nameWidth: number
   const r = inner(outline);
   if (border !== 0) return box(r, c.fill, c.line);
   const tabWidth = Math.min(r.width, Math.max(r.width / 2, nameWidth + 8));
-  return (
-    box({ ...r, width: tabWidth, height: tabHeight }, c.darker, c.line) + box({ ...r, y: r.y + tabHeight, height: r.height - tabHeight }, c.fill, c.line)
-  );
+  return box({ ...r, width: tabWidth, height: tabHeight }, c.darker, c.line) + box({ ...r, y: r.y + tabHeight, height: r.height - tabHeight }, c.fill, c.line);
 }
 
 /**
@@ -58,7 +56,8 @@ export function junction(b: Box, c: Colors, or: boolean, lineWidth = 1, alpha = 
   const opacity = (name: string, a: number) => (a < 255 ? ` ${name}="${fmt(a / 255)}"` : "");
   const cx = fmt(b.x + b.width / 2);
   const cy = fmt(b.y + b.height / 2);
-  if (!or) return `<ellipse class="junction-and" cx="${cx}" cy="${cy}" rx="${fmt(b.width / 2)}" ry="${fmt(b.height / 2)}" fill="${c.fill}"${opacity("fill-opacity", alpha)}/>`;
+  if (!or)
+    return `<ellipse class="junction-and" cx="${cx}" cy="${cy}" rx="${fmt(b.width / 2)}" ry="${fmt(b.height / 2)}" fill="${c.fill}"${opacity("fill-opacity", alpha)}/>`;
   const rx = Math.max(0, (b.width - lineWidth) / 2);
   const ry = Math.max(0, (b.height - lineWidth) / 2);
   // pointer-events: the hollow inside still selects the junction, as Archi hit-tests the bounds.

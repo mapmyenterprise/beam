@@ -8,9 +8,7 @@ impl Editor {
     /// named "Legend", text left, with the default options in the feature `legend`.
     pub(crate) fn cmd_create_legend(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
         self.container_view(parent)?;
-        let feature = crate::xml::Node::new("feature")
-            .with_attr("name", Some(FEATURE))
-            .with_attr("value", Some(&LegendOptions::default().to_feature_string()));
+        let feature = crate::xml::Node::new("feature").with_attr("name", Some(FEATURE)).with_attr("value", Some(&LegendOptions::default().to_feature_string()));
         let object = DiagramObject {
             common: Common {
                 id: self.ids.next_id(),

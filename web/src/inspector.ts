@@ -3,10 +3,12 @@
 // views that show it (Analysis tab). Every change is one undo step in the core.
 
 import type { Inspection as CoreInspection } from "./generated/Inspection";
+import type { LegendOptions } from "./generated/LegendOptions";
 import type { Property } from "./generated/Property";
 import type { Ref } from "./generated/Ref";
 import { FONT_NAMES, fontData, parseFont, type FontSpec } from "./font";
 import { t } from "./i18n";
+import { legendOptionRows } from "./inspector-legend";
 import { conceptAttributeRows, type SetAttribute } from "./inspector-relations";
 import { defaultLine } from "./notation/diagram";
 import { elementIcon, fitIcons, label } from "./palette";
@@ -45,6 +47,8 @@ export interface Appearance {
   deriveLine: boolean;
   /** Notes and groups: `borderType`. */
   borderType: number;
+  /** A legend: its options. */
+  legend: LegendOptions | null;
   /** Font colour. */
   font: string | null;
   /** Fill opacity (`alpha`) and outline opacity (`lineAlpha`), 0..255. */
@@ -99,6 +103,8 @@ export interface InspectorHandlers {
   appearance: (key: AppearanceKey, value: string | null) => void;
   /** Notes and groups: the border type. */
   border: (value: string) => void;
+  /** Legends: all options at once, as Archi writes them. */
+  legend: (options: LegendOptions) => void;
   /** Archi's "Reset Image Aspect Ratio". */
   resetAspectRatio: () => void;
   clearBendpoints: () => void;
@@ -352,6 +358,7 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(...labelRows(a, handlers));
     return col;
   }
+  if (a.legend) col.append(...legendOptionRows(a.legend, handlers.legend));
   // Which sections Archi shows depends on the object (its UI provider's shouldExposeFeature).
   const image = a.objectKind === "DiagramModelImage";
   const junction = a.elementKind === "Junction";
@@ -374,7 +381,7 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     );
   }
   const borders = BORDER[a.objectKind];
-  if (borders) col.append(choiceRow(t("Border"), "borderType", borders, a.borderType, Number.NaN, (v) => handlers.border(v!)));
+  if (borders && !a.legend) col.append(choiceRow(t("Border"), "borderType", borders, a.borderType, Number.NaN, (v) => handlers.border(v!)));
   if (a.objectKind === "DiagramObject" && !junction) col.append(colourRow(t("Icon colour"), "iconColor", a.iconColor, "#000000", set("iconColor")));
   if (image || a.imageFits) {
     const reset = h("button", { disabled: !a.imageFits }, t("Reset Image Aspect Ratio"));
@@ -382,11 +389,13 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(h("div", { className: "appear-row" }, h("span", {}), reset));
   }
   if (!junction && !image) {
-    col.append(
-      choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, Number.NaN, set("textAlignment")),
-      choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, Number.NaN, set("textPosition")),
-      ...fontRows(a, set),
-    );
+    if (!a.legend) {
+      col.append(
+        choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, Number.NaN, set("textAlignment")),
+        choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, Number.NaN, set("textPosition")),
+      );
+    }
+    col.append(...fontRows(a, set));
   }
   if (a.hasType1) {
     col.append(
@@ -444,7 +453,7 @@ export function renderInspector(
 
   // ── main: name + documentation / purpose ──
   const main = h("div", { className: "insp-col insp-main" });
-  if (info.kind !== "Note") {
+  if (info.kind !== "Note" || info.legend) {
     const name = field("input", "name", info.name, handlers.rename);
     if (info.fixed_name) (name as HTMLInputElement).readOnly = true;
     main.append(h("label", {}, t("Name"), name));
@@ -463,7 +472,9 @@ export function renderInspector(
   }
   // Access type, strength, directed, junction type (inspector-relations.ts).
   main.append(...conceptAttributeRows(info, handlers.attribute));
-  if (info.kind === "Note") {
+  if (info.legend) {
+    main.append(h("p", { className: "muted small" }, t("Lists the concept types and specializations shown in the view.")));
+  } else if (info.kind === "Note") {
     main.append(h("label", { className: "grow" }, t("Text"), field("textarea", "text", info.text ?? "", handlers.noteText)));
   } else if (info.category === "model") {
     main.append(h("label", { className: "grow" }, t("Purpose"), field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));

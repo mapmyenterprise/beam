@@ -252,7 +252,7 @@ hollow `(10,7)` with a white background, line arrow `(8,5)`. Dashed `{4}`, dotte
 - **Grouping** (`FIG/elements/GroupingFigure.java`): same idea, but `tabWidth = w/1.4`, both parts use the
   fill colour, and the outline is dashed by default.
 - **Note** (`FIG/diagram/NoteFigure.java`): DOGEAR = path with the bottom-right corner cut by 13 px.
-  RECTANGLE, or NONE (no border). Text uses soft wrap, LEFT/TOP by default.
+  RECTANGLE, or NONE (the fill over the whole bounds, no border). Only DOGEAR paints the gradient. Text uses soft wrap, LEFT/TOP by default.
 - **Diagram reference**: a rectangle plus the diagram-type glyph at `(right-18-lineWidth, y+6)`, text inset 22.
 
 ## 8. SVG export plugin (reference implementation)
@@ -288,7 +288,8 @@ and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px 
   slightly heavier at HiDPI); no line curves/jumps yet; figures that position themselves from the text
   assume CENTER/TOP; Grouping type 1 tab ignores label width.
 - 2026-12-22 (backlog 96, 125): Or junctions drawn as outlines (`web/src/notation/diagram.ts`), no resize
-  handles on junctions. Second visual oracle `tests/build-fixture-notation-extras.ajs` (junctions, border
+  handles on junctions. Backlog 101, 106: note and group border types, derived or stored line colour
+  (`lineColour()` in the same file). Backlog 100: legends (`legend.md`). Second visual oracle `tests/build-fixture-notation-extras.ajs` (junctions, border
   types, line colours, legends) with `web/e2e/notation-extras.spec.ts`.
 
 ## 11. The Appearance tab: what Archi offers per object and stores (backlog 90e, 2026-12-22)

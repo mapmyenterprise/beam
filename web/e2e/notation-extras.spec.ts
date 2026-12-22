@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
-const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/notation-extras.archimate");
+const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures");
 const VIEWS: [string, string][] = [
   ["Junctions", "junctions"],
   ["Borders", "borders"],
@@ -16,11 +16,11 @@ const VIEWS: [string, string][] = [
   ["Legend", "legend"],
 ];
 
-async function openView(page: Page, title: string) {
+async function openView(page: Page, title: string, file = "notation-extras.archimate", model = "Fixture Notation Extras") {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");
-  await page.setInputFiles("#file", FIXTURE);
-  await expect(page.locator("#status")).toContainText("Fixture Notation Extras");
+  await page.setInputFiles("#file", path.join(FIXTURES, file));
+  await expect(page.locator("#status")).toContainText(model);
   await page.locator("#tree .item.view", { hasText: new RegExp(`^${title}$`) }).click();
   await expect(page.locator("#tree .item.view.active")).toHaveText(title);
 }
@@ -34,6 +34,27 @@ async function centre(page: Page, name: string) {
   const r = (await svg.boundingBox())!;
   const z = await svg.evaluate((s) => Number(s.getAttribute("width")) / Number(s.getAttribute("viewBox")!.split(" ")[2]));
   return { x: r.x + (x + w / 2) * z, y: r.y + (y + h / 2) * z };
+}
+
+async function click(page: Page, name: string, modifier?: "Shift") {
+  await node(page, name).evaluate((e) => e.scrollIntoView({ block: "center", inline: "center" }));
+  const c = await centre(page, name);
+  if (modifier) await page.keyboard.down(modifier);
+  await page.mouse.click(c.x, c.y);
+  if (modifier) await page.keyboard.up(modifier);
+}
+
+const field = (page: Page, name: string) => page.locator(`#inspector [data-field="${name}"]`);
+
+async function savedXml(page: Page) {
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+  return fs.readFile(await download.path(), "utf8");
+}
+
+/** Ctrl+Z with the focus out of the inspector's fields. */
+async function undo(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Control+z");
 }
 
 test.describe("screens at Archi's 150 %", () => {
@@ -106,4 +127,148 @@ test("a junction has no resize handles but still moves (125)", async ({ page }) 
   expect(x1).toBeGreaterThan(x0 + 20);
   expect(y1).toBeGreaterThan(y0 + 5);
   expect([w1, h1]).toEqual([30, 30]);
+});
+
+test("note and group border types, chosen for several notes at once (101)", async ({ page }) => {
+  await openView(page, "Borders");
+  const figure = (name: string) => node(page, name).locator("path, rect").first();
+  await expect(figure("Dog Ear")).toHaveAttribute("d", /L/);
+  // Rectangle: with an outline; None: the fill over the whole bounds without one.
+  await expect(figure("Rectangle filled")).toHaveAttribute("stroke", /^#/);
+  await expect(figure("None filled")).toHaveAttribute("stroke", "none");
+  await expect(figure("None filled")).toHaveAttribute("width", "185");
+  await expect(node(page, "Tabbed").locator("rect")).toHaveCount(2);
+  // The second "Rectangle filled" is the group: one rectangle, no tab.
+  await expect(page.locator('#canvas g.node[data-name="Rectangle filled"]').nth(1).locator("rect")).toHaveCount(1);
+
+  // Two notes at once, one undo step.
+  await click(page, "Dog Ear");
+  await click(page, "Dog Ear filled", "Shift");
+  const border = field(page, "borderType");
+  await expect(border).toHaveValue("0");
+  await expect(border.locator("option")).toHaveText(["Dog Ear", "Rectangle", "None"]);
+  await page.screenshot({ path: "test-results/screens/inspector-border-type.png" });
+  await border.selectOption("2");
+  for (const name of ["Dog Ear", "Dog Ear filled"]) await expect(figure(name)).toHaveAttribute("stroke", "none");
+  expect((await savedXml(page)).match(/borderType="2"/g)?.length).toBe(4);
+  await undo(page);
+  expect((await savedXml(page)).match(/borderType="2"/g)?.length).toBe(2);
+  // A group offers Tabbed and Rectangle.
+  await click(page, "Tabbed");
+  await expect(border.locator("option")).toHaveText(["Tabbed", "Rectangle"]);
+  await border.selectOption("1");
+  await expect(node(page, "Tabbed").locator("rect")).toHaveCount(1);
+});
+
+test("a stored line colour counts only when it is not derived (106)", async ({ page }) => {
+  await openView(page, "Line colours");
+  const stroke = (name: string, colour: string) => expect(node(page, name).locator("[stroke]").first()).toHaveAttribute("stroke", colour);
+  await stroke("Red stored, derived", "#b2b27e");
+  await stroke("Red stored, not derived", "#ff0000");
+  await stroke("None stored, not derived", "#5c5c5c");
+  await stroke("Note: red stored, derived", "#b2b2b2");
+  await stroke("Note: red stored, not derived", "#ff0000");
+  await stroke("Group: red stored, derived", "#939696");
+  await stroke("Group: red stored, not derived", "#ff0000");
+
+  await click(page, "Red stored, derived");
+  await expect(field(page, "deriveElementLineColor")).toBeChecked();
+  await expect(field(page, "lineColor")).toBeDisabled();
+  const features = async () => (await savedXml(page)).match(/<feature name="deriveElementLineColor" value="false"\/>/g)?.length ?? 0;
+  const before = await features();
+  await field(page, "deriveElementLineColor").uncheck();
+  await stroke("Red stored, derived", "#ff0000");
+  await expect(field(page, "lineColor")).toBeEnabled();
+  await page.screenshot({ path: "test-results/screens/inspector-line-colour.png" });
+  expect(await features()).toBe(before + 1);
+  await field(page, "deriveElementLineColor").check();
+  await stroke("Red stored, derived", "#b2b27e");
+  expect(await features()).toBe(before);
+
+  await page.locator("#tree .item.view", { hasText: /^Junctions$/ }).click();
+  const or = (name: string) => node(page, name).locator("ellipse");
+  await expect(or("Or blue line")).toHaveAttribute("stroke", "#0000ff");
+  await expect(or("Or no line colour")).toHaveAttribute("stroke", "#000000");
+  await expect(or("Or wide")).toHaveAttribute("stroke-width", "3");
+  await expect(or("Or wide")).toHaveAttribute("rx", "13.5");
+});
+
+test("a legend lists what the view shows and follows it (100)", async ({ page }) => {
+  await openView(page, "Legend");
+  const legend = page.locator("#canvas g.node.legend");
+  await expect(legend).toHaveCount(3);
+  const first = legend.first().locator("text");
+  await expect(first).toHaveText([
+    "Capability",
+    "Business Actor",
+    "Business Object",
+    "Business Process",
+    "Customer",
+    "Application Component",
+    "Application Service",
+    "Node",
+    "Goal",
+    "Work Package",
+    "Access relation",
+    "Assignment relation",
+    "Owner",
+    "Realization relation",
+    "Serving relation",
+  ]);
+  // Live: the goal leaves the view, then comes back.
+  await click(page, "Sell more");
+  await page.keyboard.press("Delete");
+  await expect(first.filter({ hasText: /^Goal$/ })).toHaveCount(0);
+  await undo(page);
+  await expect(first.filter({ hasText: /^Goal$/ })).toHaveCount(1);
+
+  // The options in the inspector write Archi's feature string.
+  await click(page, "Legend");
+  await expect(field(page, "legend-rowsPerColumn")).toHaveValue("15");
+  await expect(field(page, "borderType")).toHaveCount(0);
+  await expect(field(page, "textAlignment")).toHaveCount(0);
+  await field(page, "legend-relations").uncheck();
+  await expect(first).toHaveCount(11);
+  await field(page, "legend-sortMethod").selectOption({ label: "Name" });
+  await field(page, "legend-colorScheme").selectOption({ label: "None" });
+  await field(page, "legend-rowsPerColumn").fill("6");
+  await field(page, "legend-rowsPerColumn").press("Tab");
+  await field(page, "legend-widthOffset").fill("-300");
+  await field(page, "legend-widthOffset").press("Tab");
+  // Width offset clamped to Archi's -200.
+  await expect(field(page, "legend-widthOffset")).toHaveValue("-200");
+  await page.screenshot({ path: "test-results/screens/inspector-legend.png" });
+  expect(await savedXml(page)).toContain('<feature name="legend" value="display=13,rows=6,offset=-200,color=0,sort=0"/>');
+});
+
+test("a legend from the palette, fitted by Default Size (100)", async ({ page }) => {
+  await openView(page, "Line colours");
+  await page.locator('.palette-item[data-kind="Legend"]').click();
+  const svg = (await page.locator("#canvas svg").boundingBox())!;
+  await page.mouse.click(svg.x + 20, svg.y + 330);
+  const legend = page.locator("#canvas g.node.legend");
+  await expect(legend.locator("text")).toHaveText(["Business Actor", "Application Component"]);
+  await expect(legend).toHaveAttribute("data-bounds", /210 320$/);
+  const xml = await savedXml(page);
+  expect(xml).toMatch(/<child xsi:type="archimate:Note" id="[^"]*" name="Legend" textAlignment="1">/);
+  expect(xml.match(/value="display=15,rows=15,offset=0,color=1,sort=1"/g)?.length).toBe(2);
+  await page.click("#arrange-menu");
+  await page.locator(".menu").getByRole("menuitem", { name: "Default Size" }).click();
+  // Two rows of 22 px between margins of 5 px.
+  await expect(legend).toHaveAttribute("data-bounds", / 54$/);
+  await page.locator("#canvas svg").screenshot({ path: "test-results/screens/legend-new.png" });
+});
+
+test.describe("every concept type in a legend, at Archi's 150 %", () => {
+  test.use({ deviceScaleFactor: 1.5, viewport: { width: 1700, height: 1500 } });
+  test("legend with all types (100)", async ({ page }) => {
+    // Archi's rendering: tests/fixtures/notation/legend-all.png.
+    await openView(page, "All types", "legend-all.archimate", "Fixture Legend");
+    const legend = page.locator("#canvas g.node.legend");
+    await expect(legend.first().locator("text")).toHaveCount(72);
+    // Behind the icons: the layer colour in the first legend (scheme Core), nothing in the second (None).
+    await expect(legend.first().locator('[fill="#c9e7b7"]')).not.toHaveCount(0);
+    await expect(legend.nth(1).locator('[fill="#c9e7b7"]')).toHaveCount(0);
+    await page.locator("#canvas svg").screenshot({ path: "test-results/screens/legend-all.png" });
+  });
 });

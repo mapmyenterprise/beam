@@ -171,13 +171,14 @@ pub struct RenderLegend {
 }
 
 /// Category for Archi's "sort by category" (`LegendGraphics#update`): strategy, business,
-/// application, technology, physical, motivation, implementation & migration, the rest
+/// application, technology (Material included), physical, motivation, implementation & migration, the rest
 /// (location, grouping, junction); relationships always last.
 fn category(kind: &str, relationship: bool) -> u8 {
     if relationship {
         return 50;
     }
-    if matches!(kind, "Equipment" | "Facility" | "DistributionNetwork" | "Material") {
+    // Material is a technology element too (tests/fixtures/notation/legend-all.png), and Archi asks for that first.
+    if matches!(kind, "Equipment" | "Facility" | "DistributionNetwork") {
         return 4;
     }
     match crate::catalog::element_type(kind).map(|t| t.folder) {
@@ -290,7 +291,15 @@ pub fn entries(model: &Model, diagram: &Diagram, options: &LegendOptions) -> Vec
     }
     let by_name = options.sort_method == 0;
     rows.sort_by(|a, b| {
-        let rank = |e: &LegendEntry| if e.relationship { 50 } else if by_name { 0 } else { category(&e.kind, false) };
+        let rank = |e: &LegendEntry| {
+            if e.relationship {
+                50
+            } else if by_name {
+                0
+            } else {
+                category(&e.kind, false)
+            }
+        };
         rank(a).cmp(&rank(b)).then_with(|| collate(&a.label, &b.label))
     });
     rows
