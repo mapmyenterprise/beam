@@ -25,7 +25,7 @@ transaction log (47), not on a separate versioned database (TerminusDB, Dolt) or
 
 ## Open
 
-### Restoring from the history: rules (analysis 2026-10-24, proposal waiting for the user)
+### Restoring from the history: rules (analysis 2026-10-24, accepted by the user 2026-12-22)
 The user's concern: restoring single values can have unintended consequences when other changes
 depend on them (rollback); it must be consistent in itself. State of story 24 (`restore_command` in
 `crates/archimate-core/src/edit/history.rs`): **Restore** is offered for single field values (name,
@@ -36,7 +36,7 @@ change, so restoring an older one silently overwrites all later changes of the s
 the old change gets no mark; a single field can be picked out of a change that touched many
 objects (Arrange, script, import), which yields a state that never existed.
 
-Proposed rules (decision row in `docs/DECISIONS.md`, "Proposed"):
+The rules (decision row in `docs/DECISIONS.md`, 2026-12-22):
 
 | Case | Allowed? | Behaviour |
 |---|---|---|

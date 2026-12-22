@@ -1,6 +1,6 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-10-24. Start a new session by reading this file, then
+Last updated 2026-12-22. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## State of the repository
@@ -8,7 +8,7 @@ Last updated 2026-10-24. Start a new session by reading this file, then
 - **`main`** holds everything: the old work branch `workbench-inspector-palette-search` was merged
   with the 0.2.0 release (PR #1, merge commit `acaf8a4`, 2026-10-20). New work starts on a branch
   from `main` and comes back by pull request. GitHub repo **`mapmyenterprise/beam`** (moved from
-  `smartRes1/beam` on 2026-10-20) is private; going public is the user's call (story 30).
+  `smartRes1/beam` on 2026-10-20) is private; it goes public with release 0.3.0 (story 30, decided 2026-12-22).
 - **Released: Beam 0.2.0** (2026-10-20), tag `v0.2.0` on `acaf8a4`, GitHub Release with
   `beam-web-0.2.0.zip` + `.sha256` published by `.github/workflows/release.yml`.
 - Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.
@@ -169,7 +169,8 @@ asked to fix 44 and 45, then to turn the review into a web page:
   on the old one, and asked about retention, deleting, switching off and a central log. Analysis and
   proposed rules: E09 ("Restoring from the history: rules"), proposal in `docs/DECISIONS.md`
   ("Proposed"), stories **24c** (bug, P1), 24d (rollback), 24e (whole log view), 24f (retention),
-  24g (bring back deleted). **Wait for the user's decision on the rules before 24c.**
+  24g (bring back deleted). **The user accepted the rules as proposed on 2026-12-22** (`docs/DECISIONS.md`);
+  24c is next.
 - Serde-wasm-bindgen sends `None` as `undefined` while ts-rs types say `null`: compare with
   `== null` in the UI.
 
@@ -265,8 +266,9 @@ P0 is now story 46 in phase A, the Analysis area and history are phase B.
 ## Waiting for the user
 
 The list is in `docs/BACKLOG.md` ("Waiting for the user"): the D4 design session,
-Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), Connect tool (82),
-table export defaults, public repo.
+Property Workbench feedback (14b), colour schemes (35), EDGY licence (37), Sketch/Canvas views (39), plugins (36),
+table export defaults. Decided 2026-12-22: the restore rules (24c–24g), public with 0.3.0 (30),
+the Connect tool falls back to Select like Archi (82, now an open story).
 
 ## Working agreements (also in CLAUDE.md)
 

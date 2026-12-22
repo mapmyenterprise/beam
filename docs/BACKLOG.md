@@ -58,21 +58,18 @@ accepted 2026-10-16).
 7. ~~**49** Model diff and patch~~ (done 2026-10-16)
 8. ~~**51** Typed WASM boundary, panic hook~~ (done 2026-10-16)
 
-~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), ~~24 history~~ (done 2026-10-24; bug **24c** next, once the user has decided the restore rules), 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
-56, 28. Story 54 (large models in the browser) could come first instead: the user's call.
+~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), ~~24 history~~ (done 2026-10-24; bug **24c** next, the restore rules were accepted 2026-12-22), 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
+56, 28, and **30** open-source readiness: the repository becomes public with 0.3.0 (decided
+2026-12-22). Story 54 (large models in the browser) could come first instead: the user's call.
 
 ## Waiting for the user
 
 - **D4** versioning per folder: a short design session on the real use case before story 58.
-- **Restore rules** for the history (E9, analysis 2026-10-24; `docs/DECISIONS.md`, "Proposed"):
-  confirm or change them before 24c, 24d and 24g.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
-  **39** Sketch and Canvas views in or out; **82** Connect tool after a connection; **36** plugins.
+  **39** Sketch and Canvas views in or out; **36** plugins.
 - Confirm the table export defaults of 2026-10-15 (ZIP by default, "ANSI" = Windows-1252, a partial
   export without the model row) and the Visualiser size limit (1,000 elements / 3,000 relationships).
-- Make the repository public (story 30). (The branch is merged into `main` and 0.2.0 is released,
-  2026-10-20.)
 
 ## All stories
 
@@ -171,7 +168,7 @@ accepted 2026-10-16).
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
-| 82 | Connect tool after a connection is created | E1 | F | P3 | [?] |
+| 82 | Connect tool after a connection is created | E1 | F | P3 | [ ] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |

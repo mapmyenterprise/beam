@@ -37,9 +37,18 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-### 82 · Connect tool after a connection is created · F · P3 · [?]
-- **Decision needed:** stay active (like draw.io) or fall back to Select (Archi's default
-  preference); asked on 2026-10-15.
+### 82 · Connect tool after a connection is created · F · P3 · [ ]
+- **Decided 2026-12-22:** fall back to the Select tool after a connection is created, like Archi
+  (`docs/DECISIONS.md`). Beam stays in the Connect tool today (like draw.io;
+  `showRelationshipMenu` in `web/src/main.ts`).
+- **Archi:** every connection tool entry has `PROPERTY_UNLOAD_WHEN_FINISHED = true`
+  (`ArchimateDiagramEditorPalette.createConnectionCreationToolEntry`); Shift+click or a double-click
+  on a palette entry makes a creation tool sticky (`AbstractDiagramEditor`, mouse listener on the
+  palette viewer).
+- **Acceptance:** after a relationship or a plain connection is created, the Select tool is active
+  and the new connection selected; Shift+click or double-click on the Connect tool (and the element
+  tools, same rule in Archi) keeps it active until Esc or another tool; a Playwright test in
+  `web/e2e/`.
 
 ## Done
 

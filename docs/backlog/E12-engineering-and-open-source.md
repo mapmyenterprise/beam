@@ -82,7 +82,8 @@ change, measured performance, safe dependencies, clear releases, English documen
 - Translate the remaining German parts of `knowledge/` to English; `CONTRIBUTING.md` (how to build,
   test and use the Archi oracle; how to add a UI language); issue and pull-request templates; code
   of conduct; security policy (`SECURITY.md`: how to report a vulnerability); then the public repo.
-  Decided 2026-10-14.
+  Decided 2026-10-14. **When (decided 2026-12-22):** part of phase B; the repository becomes public
+  with release 0.3.0.
 
 ### 86 · Architecture documentation · NF · P2 · [ ]
 - A short architecture description kept current (building blocks, the write path, data flows,
