@@ -185,6 +185,18 @@ pub enum Command {
         source: String,
         target: String,
     },
+    /// Magic Connector to empty space (Archi's "Create Element"): a new element of type `kind` with
+    /// its default name and size at `(x, y)` in `parent` (the view or a Group), and a relationship
+    /// of type `relationship` from the concept of `source` (a figure or a relationship's
+    /// connection) to it, drawn as a connection. One undo step.
+    CreateElementAndConnection {
+        parent: String,
+        kind: String,
+        x: i32,
+        y: i32,
+        source: String,
+        relationship: String,
+    },
     /// Archi's "Reset Image Aspect Ratio" on image objects and figures filled by their image.
     ResetAspectRatio {
         ids: Vec<String>,
@@ -409,6 +421,9 @@ impl Editor {
             C::CreateNote { parent, x, y, width, height, text } => O::Id(self.cmd_create_note(&parent, x, y, width, height, &text)?),
             C::SetNoteText { id, text } => self.cmd_set_note_text(&id, &text).map(|_| O::Done)?,
             C::CreatePlainConnection { source, target } => O::Id(self.cmd_create_plain_connection(&source, &target)?),
+            C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
+                O::CreatedMany(self.cmd_create_element_and_connection(&parent, &kind, x, y, &source, &relationship)?)
+            }
             C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
@@ -702,5 +717,21 @@ impl Editor {
     /// Plain connection (no relationship) between two objects of one view.
     pub fn create_plain_connection(&mut self, source: &str, target: &str) -> Result<String, EditError> {
         self.execute(Command::CreatePlainConnection { source: source.into(), target: target.into() }).map(Outcome::id)
+    }
+
+    /// Magic Connector to empty space: a new element and a relationship from `source` to it, see
+    /// [`Command::CreateElementAndConnection`]. Returns the element and the relationship, each with its figure.
+    pub fn create_element_and_connection(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        x: i32,
+        y: i32,
+        source: &str,
+        relationship: &str,
+    ) -> Result<Vec<Created>, EditError> {
+        let command =
+            Command::CreateElementAndConnection { parent: parent.into(), kind: kind.into(), x, y, source: source.into(), relationship: relationship.into() };
+        self.execute(command).map(Outcome::created_many)
     }
 }

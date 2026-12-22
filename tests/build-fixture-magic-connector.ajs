@@ -1,0 +1,186 @@
+/*
+ * Oracle for the Magic Connector (Archi's MagicConnectionCreationTool, story 90a).
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-magic-connector.ajs
+ *
+ * Part 1, the file: real Archi runs the tool's own commands on tests/fixtures/basic.archimate. Clicking a
+ * source and then empty space (or a Group) and picking a relationship and an element type in the tool's menu
+ * executes CompoundCommand "Create Element" = CreateNewDiagramObjectCommand(parent, type, location, viewer)
+ * + CreateNewConnectionCommand(source, newObject, relationshipType). Both are private nested classes of the
+ * tool; they are built here by reflection with viewer = null (no in-place rename), so the saved file is
+ * exactly what the GUI writes. Scenarios (each from a fresh load):
+ *   magic-new-role       : Customer -> empty view at (840, 40): new Business Role, Assignment
+ *   magic-into-group     : Customer -> into the Group "Strategy" at (24, 36): new Grouping, Association
+ *   magic-junction       : Place Order -> view at (840, 200): new Junction, Triggering
+ *   magic-from-relation  : the assignment connection Customer -> Buyer -> view at (840, 320): new Course of
+ *                          Action, Association (a relationship as source)
+ * Each scenario also undoes and redoes the compound command and checks that undo restores the model.
+ *
+ * Part 2, the menus (magic-connector-menus.txt): what the tool offers, computed with the same calls the tool
+ * makes (ArchimateModelUtils.isValidRelationshipStart / isValidRelationship with a new concept of the type /
+ * getValidRelationships), no viewpoint on these views. Lines:
+ *   new|<source name>|<relationship>|<group>|<Type>,<Type>,...   (relationship-first menu, non-empty groups)
+ *   pair|<source>|<target>|<forward types>|<reverse types>        (source and target on the view)
+ * Groups in the tool's order: Strategy, Business, Application, Technology, Physical, Motivation,
+ * Implementation & Migration, Other (Location, Grouping, Junction).
+ *
+ * Output: tests/fixtures/expected/<scenario>.archimate, tests/fixtures/expected/magic-connector-menus.txt
+ */
+console.log("=== build-fixture-magic-connector ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var source = dir + "/fixtures/basic.archimate";
+var out = dir + "/fixtures/expected/";
+
+var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
+var getEObject = EObjectProxy.class.getDeclaredMethod("getEObject");
+getEObject.setAccessible(true);
+function getEO(proxy) { return getEObject.invoke(proxy); }
+
+var Pkg = Java.type("com.archimatetool.model.IArchimatePackage").eINSTANCE;
+var Factory = Java.type("com.archimatetool.model.IArchimateFactory").eINSTANCE;
+var Utils = Java.type("com.archimatetool.model.util.ArchimateModelUtils");
+var Point = Java.type("org.eclipse.draw2d.geometry.Point");
+var CompoundCommand = Java.type("org.eclipse.gef.commands.CompoundCommand");
+var Tool = Java.type("com.archimatetool.editor.diagram.tools.MagicConnectionCreationTool");
+
+function nested(simpleName) {
+  var classes = Tool.class.getDeclaredClasses();
+  for (var i = 0; i < classes.length; i++) {
+    if (String(classes[i].getSimpleName()) === simpleName) return classes[i];
+  }
+  throw new Error("no nested class " + simpleName);
+}
+var NewObjectCmd = nested("CreateNewDiagramObjectCommand");
+var NewConnCmd = nested("CreateNewConnectionCommand");
+var newObjectCtor = NewObjectCmd.getDeclaredConstructors()[0];
+newObjectCtor.setAccessible(true);
+var newConnCtor = NewConnCmd.getDeclaredConstructors()[0];
+newConnCtor.setAccessible(true);
+var getNewObject = NewObjectCmd.getDeclaredMethod("getNewObject");
+getNewObject.setAccessible(true);
+
+function named(coll, name) {
+  return coll.filter(function (o) { return !!(o.name === name); }).first();
+}
+
+/** The tool's "Create Element" compound command, as createElementAndConnection builds it. */
+function magic(parentEO, sourceEO, elementType, relationshipType, x, y) {
+  var cmd1 = newObjectCtor.newInstance(parentEO, Pkg.getEClassifier(elementType), new Point(x, y), null);
+  var cmd2 = newConnCtor.newInstance(sourceEO, getNewObject.invoke(cmd1), Pkg.getEClassifier(relationshipType));
+  var cmd = new CompoundCommand("Create Element");
+  cmd.add(cmd1);
+  cmd.add(cmd2);
+  return cmd;
+}
+
+function scenario(name, build) {
+  var m = $.model.load(source);
+  var view = named($(m).find("view"), "Main View");
+  var cmd = build(m, view);
+  if (!cmd.canExecute()) throw new Error(name + ": cannot execute");
+  var countBefore = $(m).find("element").size() + $(m).find("relationship").size();
+  cmd.execute();
+  var countAfter = $(m).find("element").size() + $(m).find("relationship").size();
+  cmd.undo();
+  var countUndone = $(m).find("element").size() + $(m).find("relationship").size();
+  cmd.redo();
+  console.log(name + ": concepts " + countBefore + " -> " + countAfter + ", undo -> " + countUndone);
+  m.save(out + name + ".archimate");
+}
+
+function objectIn(view, name) {
+  return named($(view).find("element"), name);
+}
+
+scenario("magic-new-role", function (m, view) {
+  return magic(getEO(view), getEO(objectIn(view, "Customer")), "BusinessRole", "AssignmentRelationship", 840, 40);
+});
+
+scenario("magic-into-group", function (m, view) {
+  var group = named($(view).find("diagram-model-group"), "Strategy");
+  return magic(getEO(group), getEO(objectIn(view, "Customer")), "Grouping", "AssociationRelationship", 24, 36);
+});
+
+scenario("magic-junction", function (m, view) {
+  return magic(getEO(view), getEO(objectIn(view, "Place Order")), "Junction", "TriggeringRelationship", 840, 200);
+});
+
+scenario("magic-from-relation", function (m, view) {
+  var customer = objectIn(view, "Customer");
+  var conn = $(customer).outRels().filter(function (c) { return !!(c.type === "assignment-relationship"); }).first();
+  return magic(getEO(view), getEO(conn), "CourseOfAction", "AssociationRelationship", 840, 320);
+});
+
+// ── Part 2: the menus ──
+var GROUPS = [
+  ["Strategy", Utils.getStrategyClasses()],
+  ["Business", Utils.getBusinessClasses()],
+  ["Application", Utils.getApplicationClasses()],
+  ["Technology", Utils.getTechnologyClasses()],
+  ["Physical", Utils.getPhysicalClasses()],
+  ["Motivation", Utils.getMotivationClasses()],
+  ["Implementation & Migration", Utils.getImplementationMigrationClasses()],
+  ["Other", Java.from(Utils.getOtherClasses()).concat(Java.from(Utils.getConnectorClasses()))]
+];
+var RELS = Utils.getRelationsClasses();
+
+var m = $.model.load(source);
+var view = named($(m).find("view"), "Main View");
+var lines = [];
+
+function newTargetLines(label, concept) {
+  for (var r = 0; r < RELS.length; r++) {
+    var rel = RELS[r];
+    if (!Utils.isValidRelationshipStart(concept, rel)) continue;
+    for (var g = 0; g < GROUPS.length; g++) {
+      var types = GROUPS[g][1];
+      var ok = [];
+      for (var i = 0; i < types.length; i++) {
+        var target = Factory.create(types[i]);
+        if (Utils.isValidRelationship(concept, target, rel)) ok.push(String(types[i].getName()));
+      }
+      if (ok.length) lines.push("new|" + label + "|" + rel.getName() + "|" + GROUPS[g][0] + "|" + ok.join(","));
+    }
+  }
+}
+
+function names(list) {
+  var out = [];
+  for (var i = 0; i < list.size(); i++) out.push(String(list.get(i).getName()));
+  return out.join(",");
+}
+
+var customer = named($(m).find("element"), "Customer");
+var placeOrder = named($(m).find("element"), "Place Order");
+var buyer = named($(m).find("element"), "Buyer");
+var junction = $(m).find("junction").first();
+var sales = named($(m).find("element"), "Sales");
+var performs = named($(m).find("relationship"), "performs");
+
+newTargetLines("Customer", getEO(customer));
+newTargetLines("Junction", getEO(junction));
+newTargetLines("performs", getEO(performs));
+newTargetLines("Sales", getEO(sales));
+
+var PAIRS = [
+  ["Customer", customer, "Buyer", buyer],
+  ["Place Order", placeOrder, "Customer", customer],
+  ["Buyer", buyer, "Junction", junction],
+  ["Customer", customer, "performs", performs],
+  ["Sales", sales, "Place Order", placeOrder]
+];
+PAIRS.forEach(function (p) {
+  var s = getEO(p[1]);
+  var t = getEO(p[3]);
+  lines.push("pair|" + p[0] + "|" + p[2] + "|" + names(Utils.getValidRelationships(s, t)) + "|" + names(Utils.getValidRelationships(t, s)));
+});
+
+var text = lines.join("\n") + "\n";
+console.log("menu lines: " + lines.length);
+var Files = Java.type("java.nio.file.Files");
+var Paths = Java.type("java.nio.file.Paths");
+var JString = Java.type("java.lang.String");
+Files.write(Paths.get(out + "magic-connector-menus.txt"), new JString(text).getBytes("UTF-8"));
+
+console.log("=== done ===");
