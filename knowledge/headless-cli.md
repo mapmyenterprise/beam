@@ -124,3 +124,28 @@ Eigenheiten:
 4. `--importModel` gibt **keine** Statusmeldungen (added/synchronized) aus, nur `[Model Import] Model Imported!`.
 5. `tools/run-jarchi.ps1` kennt nur `-Script`/`-Model`. Für reine Provider-Läufe Archi direkt per `Start-Process` mit EINEM
    Argument-String starten (Muster in Quirk 5 oben).
+
+## Linux
+
+Verified 2026-10-23 with Archi 5.10.0 and jArchi 1.12.0 (error-log 2026-10-23).
+
+- Archi: the `Archi-Linux64-5.10.0.tgz` unpacked to `~/.local/opt/Archi`; the binary is `~/.local/opt/Archi/Archi`
+  (it has its own JRE in `jre/`). Run it directly for headless work, not a desktop wrapper that sets GUI variables.
+- jArchi: unpack the `.archiplugin` (a ZIP) into `~/.archi/dropins`, leaving out the `archi-plugin` marker entry:
+  `unzip jArchi_1.12.0.archiplugin -x archi-plugin -d ~/.archi/dropins`. This is what *Manage Plug-ins* does.
+- Create `~/Documents/Archi/scripts` before the first headless run, otherwise every script fails with
+  `Invalid CommonJS root folder`.
+- Wrapper: `tools/run-jarchi.sh -s script.ajs [-m model.archimate] [-t seconds]` (Archi path: `$ARCHI_BIN`
+  or `archiLinux` in `tools/archi-config.json`; creates the scripts folder; exit 124 on timeout; warns
+  when the output shows an error, since Archi exits 0 when a script throws). Plain command:
+  ```sh
+  timeout 180 ~/.local/opt/Archi/Archi -application com.archimatetool.commandline.app -consoleLog -nosplash \
+      [--loadModel model.archimate] --script.runScript script.ajs
+  ```
+  stdout works directly on Linux (no temp-file redirect needed). Ignore the line
+  `WARNING: Using incubator modules: jdk.incubator.vector`.
+- `timeout` also ends the JVM: the launcher `Archi` starts `jre/bin/java` as a child, and after a
+  timeout on a hanging script (`while (true) {}`) no headless process was left (2026-10-23).
+- A headless run worked while the Archi GUI was open (2026-10-23, probe and fixture script);
+  close the GUI anyway if a run hangs or reports a locked workspace (point 5 above).
+- Saved models are LF, not CRLF (see error-log 2026-10-23).

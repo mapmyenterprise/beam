@@ -1,6 +1,8 @@
 # ── Grosse / abgeleitete Artefakte ───────────────────────────────────────────
 # Portable Archi (large binaries, optional)
 tools/archi/
+# Downloaded installers (Archi, jArchi), kept locally
+/download/
 
 # Sandbox test models (large, derived copies of real models).
 # Rebuild with tests/build-*.ajs; mapping in tests/MODELS.md.

@@ -1561,3 +1561,36 @@
 - **Fix / rule:** on this machine list or unpack a ZIP with `C:\Windows\System32\tar.exe -t|-x -f …` (PowerShell or the
   full path in bash); the release workflow packs with `zip` on Linux and is not affected.
 - **Tags:** #tooling #windows #release
+
+### 2026-10-23 — Fresh jArchi on Linux: `Invalid CommonJS root folder` before the first script runs
+- **Engine:** GraalJS (default)
+- **jArchi:** 1.12.0 on Archi 5.10.0, Linux (Archi in `~/.local/opt/Archi`)
+- **Context:** Headless, first run after unpacking `jArchi_1.12.0.archiplugin` into `~/.archi/dropins`
+  (the dropins folder set in Linux `Archi.ini`: `-Dorg.eclipse.equinox.p2.reconciler.dropins.directory=%user.home%/.archi/dropins`)
+- **Error:**
+  ```
+  Error: Invalid CommonJS root folder: /home/peter/Documents/Archi/scripts
+  ```
+- **Triggering code:** any script, e.g. `console.log("x");`, run with `--script.runScript`.
+- **Cause:** jArchi needs its user scripts folder (`<data.location>/scripts`; Linux `Archi.ini` sets
+  `-Ddata.location=@user.home/Documents/Archi`). The GUI creates it on its first start with jArchi; the CLI does not.
+- **Fix / rule:** on a new machine create the folder before the first headless run: `mkdir -p ~/Documents/Archi/scripts`.
+  Then `build-fixture-basic.ajs` ran headless in 7 s.
+- **Second finding (my probe, not the platform):** `model.create(...)` fails with
+  `invokeMember (create) on ...CurrentModel failed due to: Unknown identifier: create`. A new model is
+  `$.model.create(name)` (api-cheatsheet already says so); `model` is the *current* model.
+- **Linked to:** headless-cli ✔ (section "Linux")
+- **Tags:** #headless #linux #setup #api
+
+### 2026-10-23 — Archi on Linux saves `.archimate` with LF; the committed fixtures are CRLF
+- **Context:** checking jArchi on Linux: a copy of `tests/build-fixture-basic.ajs` saving to `tests/models/` compared
+  with `tests/fixtures/basic.archimate`.
+- **Finding:** with ids stripped and `diff --strip-trailing-cr` the two files are identical; without it every line
+  differs. The fixtures were written by Archi on Windows (CRLF, kept by the `-text` rules in `.gitattributes`); Archi
+  on Linux writes LF (EMF uses the platform line separator). Only `.archimate` checked; CSV and Open Exchange output
+  from Linux Archi not compared yet.
+- **Fix / rule:** regenerating a committed `.archimate` fixture on Linux changes every line ending. Tests that parse
+  the fixture are not affected (Beam's reader normalises CRLF, the round trip compares trees), but byte-identical
+  comparisons are. Before committing a fixture written on Linux, check `git diff --stat` and either keep it LF on
+  purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
+- **Tags:** #fixtures #linux #line-endings #oracle
