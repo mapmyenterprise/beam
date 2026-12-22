@@ -39,6 +39,10 @@ mod layout;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
 mod magic;
+mod specializations;
+mod tree;
+pub use specializations::{concept_types, NewImage, Specialization, SpecializationInfo};
+pub use tree::{FindMatch, FindQuery};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
@@ -70,6 +74,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// A specialization's name is blank or used twice for one concept type, or the type of one in
+    /// use would change (Archi's Specializations Manager refuses these edits).
+    #[error("invalid specialization: {name}")]
+    InvalidSpecialization { name: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
