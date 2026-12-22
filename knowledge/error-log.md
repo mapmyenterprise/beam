@@ -1612,8 +1612,9 @@
   image objects).
 - **Fix / rule:** `SetAppearance` normalises against Archi's defaults (EMF default for attributes, the provider's
   default for `lineStyle`, the FeatureCommand default for features); the UI always sends explicit values. The
-  render reads `derive_line_color` and the resolved `line_style` from the core. `view::figure_image` follows
-  `IconicDelegate#getImagePath` for every iconic object. Knowledge: `archi-internals/rendering.md` §3.2, §11.
+  render reads the resolved `line_style` from the core. `view::figure_image` follows `IconicDelegate#getImagePath`
+  for every iconic object. Finding 2 (derived line colour) is the archi-notation lane's (backlog 90e scope split,
+  2026-12-22). Knowledge: `archi-internals/rendering.md` §3.2, §11.
 - **Tags:** #oracle #appearance #defaults #emf
 
 ### 2026-12-22 — Worktree agents: `cmd //c mklink /J` is refused by the sandbox
