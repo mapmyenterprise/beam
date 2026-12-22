@@ -25,6 +25,9 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- The Properties view edits the attributes of relationships and junctions as Archi does: access type (Write, Read,
+  Access, Read/Write), influence strength, directed association and junction type (And, Or). Several selected
+  relationships of one type change together in one undo step; the file holds exactly what Archi writes.
 
 ### Fixed
 - An Or junction is drawn as Archi draws it, an outline circle in the line colour, on the canvas and in image exports;

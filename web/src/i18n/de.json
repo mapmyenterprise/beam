@@ -553,5 +553,16 @@
   "Filter changes": "Änderungen filtern",
   "Show the steps that undid or redid a change": "Schritte zeigen, die eine Änderung rückgängig gemacht oder wiederhergestellt haben",
   "Undo and redo": "Rückgängig und Wiederholen",
-  "Search values…": "Werte durchsuchen…"
+  "Search values…": "Werte durchsuchen…",
+  "Access": "Zugriff",
+  "Read": "Lesen",
+  "Write": "Schreiben",
+  "Read/Write": "Lesen/Schreiben",
+  "Access type": "Zugriffsart",
+  "Set strength": "Stärke festlegen",
+  "Strength": "Stärke",
+  "Directed": "Gerichtet",
+  "And": "Und",
+  "Or": "Oder",
+  "Junction type": "Junction-Typ"
 }

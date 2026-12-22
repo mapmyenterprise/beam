@@ -6,6 +6,7 @@ import type { Inspection as CoreInspection } from "./generated/Inspection";
 import type { Property } from "./generated/Property";
 import type { Ref } from "./generated/Ref";
 import { t } from "./i18n";
+import { conceptAttributeRows, type SetAttribute } from "./inspector-relations";
 import { elementIcon, fitIcons, label } from "./palette";
 
 // The inspector's data from the core (query.rs), types generated from the Rust ones (backlog 51).
@@ -73,6 +74,8 @@ export interface InspectorHandlers {
   viewpoint: (id: string) => void;
   /** Inspect another object (relation, source/target) or open a view. */
   open: (ref: Ref) => void;
+  /** Relationship and junction attributes (inspector-relations.ts). */
+  attribute: SetAttribute;
 }
 
 const CATEGORY: Record<Inspection["category"], string> = {
@@ -288,6 +291,8 @@ export function renderInspector(
   if (info.category === "relationship" && info.source && info.target) {
     main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));
   }
+  // Access type, strength, directed, junction type (inspector-relations.ts).
+  main.append(...conceptAttributeRows(info, handlers.attribute));
   if (info.kind === "Note") {
     main.append(h("label", { className: "grow" }, t("Text"), field("textarea", "text", info.text ?? "", handlers.noteText)));
   } else if (info.category === "model") {
