@@ -1594,3 +1594,16 @@
   comparisons are. Before committing a fixture written on Linux, check `git diff --stat` and either keep it LF on
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
