@@ -80,7 +80,8 @@ fn a_change_restores_the_value_before_until_the_object_holds_it_again() {
 
     let h = ed.object_history(&goal);
     let rename = change(&h, Field::Name);
-    assert_eq!(rename.restore, Some(Command::Rename { id: goal.clone(), name: "Grow".into() }));
+    let rename_back = Command::Rename { id: goal.clone(), name: "Grow".into() };
+    assert_eq!(rename.restore, Some(Command::Restore { reverts: 2, command: Box::new(rename_back) }));
     // Restoring one property sets only it back, the other keeps its value now.
     let owner = h[0].changes.iter().find(|c| c.key.as_deref() == Some("Owner")).unwrap();
     ed.execute(owner.restore.clone().unwrap()).unwrap();
@@ -89,7 +90,7 @@ fn a_change_restores_the_value_before_until_the_object_holds_it_again() {
     assert_eq!(ed.model().elements().find(|e| e.common.id == goal).unwrap().common.name.as_deref(), Some("Grow"));
 
     let h = ed.object_history(&goal);
-    assert_eq!(h[0].label, "Rename", "a restore is a change of its own");
+    assert_eq!(h[0].label, "Restore Name", "a restore is a change of its own");
     assert_eq!(change(&h[1..], Field::Name).restore, None, "the name is 'Grow' again: nothing to restore");
     assert!(change(&h, Field::Documentation).restore.is_some(), "the documentation before was empty");
 
@@ -210,7 +211,8 @@ fn a_restore_names_the_version_it_sets_back_and_that_change_shows_it() {
     let rename = change(&ed.object_history(&customer), Field::Name).clone();
     assert_eq!(rename.later, 0, "the newest change of the name: restored without asking");
     let command = rename.restore.clone().unwrap();
-    ed.execute_restore(command.clone(), 1).unwrap();
+    let Command::Restore { reverts: 1, command: inner } = command.clone() else { panic!("a restore of version 1: {command:?}") };
+    ed.execute(command.clone()).unwrap();
 
     let last = ed.log().last().unwrap();
     assert_eq!((last.kind, last.restores, last.label.as_str()), (TxKind::Do, Some(1), "Restore Name"));
@@ -222,10 +224,10 @@ fn a_restore_names_the_version_it_sets_back_and_that_change_shows_it() {
     assert_eq!(h[1].changes[0].restore, None, "the name is 'Customer' again");
     assert_eq!(h[0].changes[0].restored_in, None);
 
-    // The same command without the mark changes the model the same way: one write path.
+    // The command inside, run alone, changes the model the same way: one write path.
     let mut plain = editor();
     plain.rename(&customer, "Client").unwrap();
-    plain.execute(command).unwrap();
+    plain.execute(*inner).unwrap();
     assert_eq!(plain.log()[1].ops, ed.log()[1].ops);
     assert_eq!((plain.log()[1].restores, plain.log()[1].label.as_str()), (None, "Rename"));
 
@@ -256,7 +258,7 @@ fn an_older_change_counts_the_later_changes_to_the_same_field_it_overwrites() {
     assert_eq!(at(&h, 14).changes[0].later, 0);
     let restore = at(&h, 2).changes[0].restore.clone().expect("offered, after a question");
 
-    ed.execute_restore(restore, 2).unwrap();
+    ed.execute(restore).unwrap();
     let name = |ed: &Editor| ed.model().elements().find(|e| e.common.id == customer).unwrap().common.name.clone();
     assert_eq!(name(&ed), s("Client"));
     assert_eq!(ed.log().len(), 16, "the later changes stay in the log");
@@ -318,14 +320,23 @@ fn created_is_never_reverted_from_the_history() {
 }
 
 #[test]
-fn a_restore_refuses_a_version_that_is_not_in_the_past() {
+fn a_restore_refuses_a_version_not_in_the_past_and_a_restore_inside_a_restore() {
     let mut ed = editor();
     let customer = id_of(&ed, "Customer");
     ed.rename(&customer, "Client").unwrap();
     let command = Command::Rename { id: customer, name: "Customer".into() };
-    assert_eq!(ed.execute_restore(command.clone(), 0), Err(EditError::NotFound { id: "version 0".into() }));
-    assert_eq!(ed.execute_restore(command, 2), Err(EditError::NotFound { id: "version 2".into() }));
+    let refused = |reason: &str| Err(EditError::InvalidRestore { reason: reason.into() });
+    assert_eq!(ed.execute_restore(command.clone(), 0), refused("version 0 is not in the past"));
+    assert_eq!(ed.execute_restore(command.clone(), 2), refused("version 2 is not in the past"));
+    let nested = Command::Restore { reverts: 1, command: Box::new(command.clone()) };
+    assert_eq!(ed.execute_restore(nested, 1), refused("a restore inside a restore"));
     assert_eq!(ed.version(), 1, "nothing changed");
+    // From JSON, as a collaborator or a script sends it.
+    let json = r#"{ "type": "restore", "reverts": 1, "command": { "type": "rename", "id": "ID", "name": "Customer" } }"#;
+    let sent: Command = serde_json::from_str(&json.replace("ID", &id_of(&ed, "Client"))).unwrap();
+    assert_eq!(sent, Command::Restore { reverts: 1, command: Box::new(command) });
+    ed.execute(sent).unwrap();
+    assert_eq!(ed.log()[1].restores, Some(1));
 }
 
 #[test]
@@ -335,7 +346,7 @@ fn the_restore_mark_is_an_optional_field_of_log_format_1() {
     ed.rename(&customer, "Client").unwrap();
     ed.set_documentation(&customer, "Buys from us").unwrap();
     let restore = change(&ed.object_history(&customer), Field::Name).restore.clone().unwrap();
-    ed.execute_restore(restore, 1).unwrap();
+    ed.execute(restore).unwrap();
     let json = ed.export_log();
     let file = LogFile::from_json(&json).unwrap();
     assert_eq!(file.beam_format, 1);
@@ -350,15 +361,14 @@ fn the_restore_mark_is_an_optional_field_of_log_format_1() {
     replayed.replay(&file.transactions).unwrap();
     assert_eq!((replayed.log()[2].restores, replayed.log()[2].label.as_str()), (Some(1), "Restore Name"));
 
-    // An older Beam's log lacks the field: the restore replays as the plain command. A newer
-    // Beam's log may carry fields this one does not know: they are skipped.
-    let mut older: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let tx = older["transactions"][2].as_object_mut().unwrap();
+    // `restores` repeats the command's version: a log without it replays to the same log. Fields
+    // this Beam does not know (a newer Beam's) are skipped.
+    let mut other: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let tx = other["transactions"][2].as_object_mut().unwrap();
     tx.remove("restores");
     tx.insert("addedLater".into(), serde_json::json!({ "any": "thing" }));
-    let older = LogFile::from_json(&older.to_string()).unwrap();
-    assert_eq!(older.transactions[2].restores, None);
-    let plain = Editor::restore(from_archimate_xml(BASIC).unwrap(), 0, &older.transactions, None, 7).unwrap();
-    assert_eq!(to_archimate_xml(plain.model()), to_archimate_xml(ed.model()));
-    assert_eq!((plain.log()[2].restores, plain.log()[2].label.as_str()), (None, "Rename"));
+    let other = LogFile::from_json(&other.to_string()).unwrap();
+    assert_eq!(other.transactions[2].restores, None);
+    let back = Editor::restore(from_archimate_xml(BASIC).unwrap(), 0, &other.transactions, None, 7).unwrap();
+    assert_eq!(back.log(), ed.log());
 }

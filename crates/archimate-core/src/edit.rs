@@ -69,6 +69,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// A restore from the history that cannot run: its version is not in the past, or it holds
+    /// another restore (24c).
+    #[error("cannot restore: {reason}")]
+    InvalidRestore { reason: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
@@ -773,7 +777,7 @@ pub struct Editor {
     tx_ids: IdGen,
     /// The command being executed and the id generator state it started from.
     pending: Option<(Command, u64)>,
-    /// While a restore from the history runs (`Editor::execute_restore`, 24c): the version whose
+    /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
     /// change it sets back, and its undo label.
     restoring: Option<(u64, &'static str)>,
 }

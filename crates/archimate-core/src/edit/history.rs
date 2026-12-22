@@ -8,7 +8,7 @@
 //! - A change carries the command that sets the value before again, while the object is there
 //!   and holds another value ("restore a value"). The rules (24c; decision 2026-12-22, table in
 //!   `docs/backlog/E09-versioning-and-releases.md`): the log is never changed, a restore is a new
-//!   ordinary change that names the version it sets back ([`Editor::execute_restore`]); a change
+//!   ordinary change that names the version it sets back ([`Command::Restore`]); a change
 //!   that later ones overwrote says how many, so the user is asked first; one field of a change
 //!   to several objects (Arrange, a script run, an import, a paste) is not restored alone;
 //!   "created" is never reverted here (that is Delete).
@@ -81,9 +81,8 @@ pub struct FieldChange {
     pub key: Option<String>,
     pub before: Option<String>,
     pub after: Option<String>,
-    /// Sets `before` again; `None` when the object is gone, already holds it, the field has no
-    /// command of its own, or the change touched several objects. Run it with
-    /// [`Editor::execute_restore`] and the entry's `seq`.
+    /// Sets `before` again: a [`Command::Restore`] of this version; `None` when the object is gone,
+    /// already holds it, the field has no command of its own, or the change touched several objects.
     pub restore: Option<Command>,
     /// How many later transactions changed the same field of the same object (`0`: this is its
     /// newest change). A restore overwrites them, so the user is asked first.
@@ -305,7 +304,7 @@ impl Editor {
                 let field: FieldKey = (c.object.clone(), c.field, c.key.clone());
                 c.later = later.get(&field).copied().unwrap_or(0);
                 c.restored_in = restored.get(&(tx.seq, field)).copied();
-                c.restore = self.restore_command(c);
+                c.restore = self.restore_command(c).map(|command| Command::Restore { reverts: tx.seq, command: Box::new(command) });
                 if several && c.restore.is_some() {
                     c.restore = None;
                     c.whole_change_only = true;

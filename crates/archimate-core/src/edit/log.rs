@@ -7,12 +7,14 @@
 //!   again on the same model with that state creates the same ids.
 //! - The core has no clock (WebAssembly has none): the editor's clock function gives the time,
 //!   `0` when none is set.
-//! - A restore from the history (24c) is an ordinary `do` transaction that names the version
-//!   whose change it sets back (`restores`).
+//! - A restore from the history (24c) is an ordinary `do` transaction: its command is `restore`
+//!   (the version whose change it sets back and the command that does it), and `restores`
+//!   repeats the version for readers of the log.
 //!
-//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions"). Format 1 grows only
-//! by optional fields: a reader skips fields it does not know and takes a missing one as unset,
-//! so older and newer Beam read each other's logs. Added within format 1: `restores` (0.3.0).
+//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions"). Format 1 grows by
+//! optional fields and new command types: a reader skips fields it does not know and takes a
+//! missing one as unset. Added within format 1 in 0.3.0: the `restores` field and the `restore`
+//! command (no released Beam before 0.3.0 reads logs back).
 
 use std::sync::Arc;
 
@@ -59,8 +61,8 @@ pub struct LoggedTransaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
     pub of: Option<u64>,
-    /// A restore from the history (24c): the `seq` of the transaction whose change it sets back.
-    /// Optional within `beamFormat` 1 (since 0.3.0); an older Beam skips it and replays the command.
+    /// A restore from the history (24c): the `seq` of the transaction whose change it sets back,
+    /// as its `restore` command names it. Optional within `beamFormat` 1 (since 0.3.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
     pub restores: Option<u64>,
@@ -260,7 +262,7 @@ impl Editor {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or(EditError::Empty)?;
                     self.ids = IdGen::from_state(tx.ids);
-                    self.execute_logged(*command, tx.restores)?;
+                    self.execute(*command)?;
                 }
                 TxKind::Undo => {
                     self.undo().ok_or(EditError::Empty)?;
@@ -313,7 +315,7 @@ impl Editor {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or_else(|| fail(EditError::Empty))?;
                     ed.ids = IdGen::from_state(tx.ids);
-                    ed.execute_logged(*command, tx.restores).map_err(fail)?;
+                    ed.execute(*command).map_err(fail)?;
                 }
                 TxKind::Undo if ed.undo.last().map(|t| t.seq) == tx.of => {
                     ed.undo();

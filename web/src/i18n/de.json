@@ -531,6 +531,7 @@
   "Set the value before this change again; asks first, as {n} later changes are overwritten": "Den Wert vor dieser Änderung wieder setzen; fragt vorher, da {n} spätere Änderungen überschrieben werden",
   "Part of a change to several objects: one value is not set back alone": "Teil einer Änderung an mehreren Objekten: ein einzelner Wert wird nicht allein zurückgesetzt",
   "restored in version {n}": "in Version {n} wiederhergestellt",
+  "This value cannot be restored from the history": "Dieser Wert kann nicht aus der Historie wiederhergestellt werden",
   "restores version {n}": "stellt Version {n} wieder her",
   "Restore an older value?": "Älteren Wert wiederherstellen?",
   "Set {field} back to its value before version {n}:": "{field} auf den Wert vor Version {n} zurücksetzen:",

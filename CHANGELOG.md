@@ -29,8 +29,8 @@ starts with one or two sentences saying what it is about.
   sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
   once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and
   asks. A single value of a change to several objects (Arrange, a script run, an import) is not restored alone, and
-  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the optional field
-  `restores`; older Beam versions read it as before.
+  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the `restore` command and the
+  optional field `restores`.
 
 ## [0.2.0] - 2026-10-19
 

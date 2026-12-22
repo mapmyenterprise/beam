@@ -24,9 +24,8 @@ objectKind: string | null, field: Field,
  */
 key: string | null, before: string | null, after: string | null, 
 /**
- * Sets `before` again; `None` when the object is gone, already holds it, the field has no
- * command of its own, or the change touched several objects. Run it with
- * [`Editor::execute_restore`] and the entry's `seq`.
+ * Sets `before` again: a [`Command::Restore`] of this version; `None` when the object is gone,
+ * already holds it, the field has no command of its own, or the change touched several objects.
  */
 restore: Command | null, 
 /**

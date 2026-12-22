@@ -301,6 +301,15 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
+    /// A restore from the history (24c): `command` sets back the change of version `reverts`
+    /// (the history offers it, [`FieldChange::restore`]). It runs like `command`, labelled
+    /// "Restore …" and logged with [`LoggedTransaction::restores`]; `reverts` must be a version
+    /// before now, and a restore inside a restore is refused.
+    Restore {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        reverts: u64,
+        command: Box<Command>,
+    },
 }
 
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
@@ -383,26 +392,24 @@ impl Editor {
         result
     }
 
-    /// Run `command` as a restore from the history (24c): an ordinary command, checked and
-    /// committed like any other, logged with the version whose change it sets back
-    /// ([`LoggedTransaction::restores`]) and labelled "Restore …". The history offers the command
-    /// ([`FieldChange::restore`]); `reverts` must be a version before now.
+    /// Run `command` as a restore from the history that sets back the change of version `reverts`
+    /// (24c): a shortcut for [`Command::Restore`].
     pub fn execute_restore(&mut self, command: Command, reverts: u64) -> Result<Outcome, EditError> {
-        if reverts == 0 || reverts > self.version() {
-            return Err(EditError::NotFound { id: format!("version {reverts}") });
-        }
-        self.restoring = Some((reverts, restore_label(&command)));
-        let result = self.execute(command);
-        self.restoring = None;
-        result
+        self.execute(Command::Restore { reverts, command: Box::new(command) })
     }
 
-    /// A logged command run again: as a restore when it was one.
-    pub(super) fn execute_logged(&mut self, command: Command, restores: Option<u64>) -> Result<Outcome, EditError> {
-        match restores {
-            Some(version) => self.execute_restore(command, version),
-            None => self.execute(command),
+    /// [`Command::Restore`]: the inner command, labelled "Restore …" and logged with the version.
+    fn cmd_restore(&mut self, reverts: u64, command: Command) -> Result<Outcome, EditError> {
+        if matches!(command, Command::Restore { .. }) {
+            return Err(EditError::InvalidRestore { reason: "a restore inside a restore".into() });
         }
+        if reverts == 0 || reverts > self.version() {
+            return Err(EditError::InvalidRestore { reason: format!("version {reverts} is not in the past") });
+        }
+        self.restoring = Some((reverts, restore_label(&command)));
+        let result = self.dispatch(command);
+        self.restoring = None;
+        result
     }
 
     fn dispatch(&mut self, command: Command) -> Result<Outcome, EditError> {
@@ -469,6 +476,7 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })
     }
 }

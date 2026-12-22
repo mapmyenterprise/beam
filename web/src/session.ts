@@ -85,14 +85,11 @@ export class ModelSession {
     this.#emit({ kind: "open", version: this.#version, label: fileName, touched: [] });
   }
 
-  /**
-   * Run a command (one undo step): its outcome, or why it did not run. `restores`: the command is
-   * a restore from the history (24c) that sets back the change of that version; it is logged so.
-   */
-  dispatch(command: Command, restores?: number): Result<Outcome> {
+  /** Run a command (one undo step): its outcome, or why it did not run. */
+  dispatch(command: Command): Result<Outcome> {
     if (this.#broken !== null) return { ok: false, error: { error: "broken", message: this.#broken } };
     try {
-      const value = this.#need().execute(command, restores) as Outcome;
+      const value = this.#need().execute(command) as Outcome;
       this.#sync();
       return { ok: true, value };
     } catch (e) {

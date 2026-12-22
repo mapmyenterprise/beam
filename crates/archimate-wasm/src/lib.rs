@@ -310,16 +310,11 @@ impl ArchiModel {
 
     /// Run one command (backlog 46; the types are in web/src/commands.ts): `{ type, ...fields }` in,
     /// the outcome out (`undefined`, an id, ids, or created `{ concept, diagram }` pairs). One
-    /// undo step. Errors are `EditError` JSON, as for the other edits. `restores`: the command is a
-    /// restore from the History tab (24c) that sets back the change of that version; it is logged
-    /// with it and labelled "Restore …".
-    pub fn execute(&mut self, command: JsValue, restores: Option<f64>) -> Result<JsValue, JsError> {
+    /// undo step. Errors are `EditError` JSON, as for the other edits.
+    pub fn execute(&mut self, command: JsValue) -> Result<JsValue, JsError> {
         let command: archimate_core::edit::Command = from_js(command)?;
-        let outcome = match restores {
-            Some(version) => self.editor.execute_restore(command, version as u64),
-            None => self.editor.execute(command),
-        };
-        to_js(&outcome.map_err(edit_err)?)
+        let outcome = self.editor.execute(command).map_err(edit_err)?;
+        to_js(&outcome)
     }
 
     /// The model's version: the number of the last logged change (backlog 47).

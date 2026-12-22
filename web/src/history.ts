@@ -20,8 +20,8 @@ export type { HistoryEntry };
 export interface HistoryHandlers {
   /** The entries for the object, newest first; `null` when nothing is open. */
   history(): { id: string; name: string; isView: boolean; entries: HistoryEntry[] } | null;
-  /** Run a restore: `command` sets back the change of version `seq`. */
-  restore(command: Command, seq: number): void;
+  /** Run a restore (a `restore` command from the core, naming the version it sets back). */
+  restore(command: Command): void;
   /** Show the view as it was after `seq`, with `object` picked out. */
   showView(seq: number, object: string | null): void;
   /** Inspect another object (a figure's concept, for instance). */
@@ -224,7 +224,7 @@ function changeRow(c: FieldChange, entry: HistoryEntry, ctx: Context): HTMLEleme
         : t("Set the value before this change again; asks first, as {n} later changes are overwritten", { n: c.later });
     const command = c.restore;
     b.addEventListener("click", async () => {
-      if (c.later === 0 || (await confirmOlder(c, entry, ctx))) handlers.restore(command, entry.seq);
+      if (c.later === 0 || (await confirmOlder(c, entry, ctx))) handlers.restore(command);
     });
     actions.append(b);
   } else if (c.wholeChangeOnly) {
