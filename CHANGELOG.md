@@ -31,6 +31,10 @@ starts with one or two sentences saying what it is about.
 - Model tree: select several rows with Ctrl+click and Shift+click (or Shift+arrows); drag them onto a folder, or
   Cut (Ctrl+X) and Paste (Ctrl+V) them onto a folder, in one undo step; Delete takes them all. Keys: arrows,
   Left/Right on folders, Home/End, Ctrl+A, Enter opens a view.
+- Names are edited in place, as in Archi: click the label of a selected figure or connection, double-click it, or press
+  F2 (also in the model tree). Enter or a click elsewhere commits, Esc cancels; notes take several lines and commit with
+  Ctrl+Enter. New figures and new objects in the tree open with their name in editing (Settings > Canvas switches it off
+  for figures). A double-click beside the text goes to the properties.
 - Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
   relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
   the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two

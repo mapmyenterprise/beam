@@ -11,6 +11,8 @@ import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
+import { afterPress } from "./inline-edit";
+import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
 import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
@@ -330,6 +332,22 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
 /** How the model tree compares labels (Archi: java.text.Collator), in the UI language. */
 const collation = new Collation(lang);
 
+// Names are edited in place, on the canvas and in the tree (story 94).
+initNameEdit({
+  canvas,
+  zoom: () => zoom,
+  node: nodeById,
+  connection: (id) => view?.connections.find((c) => c.id === id),
+  text: (id) => {
+    const info = model?.inspect(id) as Inspection | undefined;
+    return info?.text ?? info?.name ?? "";
+  },
+  setName: (id, name) => dispatch({ type: "rename", id, name }),
+  setNoteText: (id, text) => dispatch({ type: "setNoteText", id, text }),
+  treeRow: (id) => treeSel.row(id),
+  focusTree: () => treeEl.focus(),
+});
+
 /** The model tree's selection (several rows: story 102); the inspected object is always in it. */
 const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl));
 
@@ -344,10 +362,7 @@ initTreeActions({
   },
   openViews: (ids) => ids.forEach(openView),
   showProperties: () => showTab("inspector"),
-  rename: (id) => {
-    const row = treeSel.row(id);
-    renameConcept(id, row?.dataset.name ?? "");
-  },
+  rename: editInTree,
   delete: () => void deleteFromTree(),
   hint: (text) => (hint.textContent = text),
 });
@@ -1233,10 +1248,12 @@ interface CanvasSettings {
   guides: boolean;
   /** Beyond Archi: snap moved figures to equal gaps with their neighbours. */
   spacing: boolean;
+  /** New figures open with their name in editing (Archi's EDIT_NAME_ON_NEW_OBJECT). */
+  editNewName: boolean;
 }
 const CANVAS_KEY = "beam.canvas";
 /** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
-const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true };
+const CANVAS_DEFAULTS: CanvasSettings = { gridSize: 12, gridVisible: false, snapToGrid: true, guides: true, spacing: true, editNewName: true };
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
   canvasSettings = { ...CANVAS_DEFAULTS, ...(JSON.parse(localStorage.getItem(CANVAS_KEY) ?? "{}") as Partial<CanvasSettings>) };
@@ -1534,21 +1551,22 @@ function createAt(kind: string, p: { x: number; y: number }) {
   if (kind === "Note" || kind === "Group") {
     const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
     const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
-    if (id) {
-      select([id]);
-      stickyHint();
-    }
+    if (id) selectNew(id);
     return;
   }
   // Archi's palette factory names it after its type: "Course of Action", "Junction".
   const name = ArchiModel.defaultName(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
     const created = dispatch({ type: "createElement", parent: parent?.id ?? viewId!, kind, name, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) {
-      select([created.diagram]);
-      stickyHint();
-    }
+    if (created) selectNew(created.diagram);
   });
+}
+
+/** A new figure is selected, and its name opens in editing (Archi's `editNameOfNewObject`). */
+function selectNew(id: string) {
+  select([id]);
+  stickyHint();
+  if (canvasSettings.editNewName) editOnCanvas(id);
 }
 
 function descendantsOf(ids: Set<string>): Set<string> {
@@ -1582,6 +1600,22 @@ function topSelected(): string[] {
 // Double clicks are detected by hand: selecting on the first click redraws the SVG, so the second
 // click hits a new DOM node and the browser never fires `dblclick`.
 let lastClick = { id: "", time: 0 };
+function doubleClick(ev: PointerEvent, id: string): boolean {
+  const now = performance.now();
+  const second = !ev.shiftKey && lastClick.id === id && now - lastClick.time < 400;
+  lastClick = second ? { id: "", time: 0 } : { id, time: now };
+  return second;
+}
+
+/** A double-click (GEF's REQ_OPEN): on the text it edits the name, elsewhere and on notes it goes to the properties. */
+function openObject(id: string, p: { x: number; y: number }) {
+  if (nodeById(id)?.kind !== "Note" && canEditOnCanvas(id) && onText(id, p)) editOnCanvas(id);
+  else {
+    showTab("inspector");
+    afterPress(focusInspector);
+  }
+}
+
 /** A press on an already selected figure: what the release does if there was no drag. */
 let clickSelect: { id: string; mode: "only" | "append" | "toggle" } | null = null;
 
@@ -1699,10 +1733,7 @@ function newElementMenu(ev: MouseEvent, sourceId: string, parent: RenderNode | u
         source: sourceId,
         relationship,
       }) as Created[] | undefined;
-      if (created) {
-        select([created[0].diagram]);
-        stickyHint();
-      }
+      if (created) selectNew(created[0].diagram);
     },
   );
   if (!entries.length && !extra.length) {
@@ -1883,7 +1914,7 @@ function registerSettings() {
     id: "canvas",
     label: t("Canvas"),
     render: (root) => {
-      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing") => {
+      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "editNewName") => {
         const l = document.createElement("label");
         l.className = "opt";
         const i = Object.assign(document.createElement("input"), { type: "checkbox", name: key, checked: canvasSettings[key] });
@@ -1904,6 +1935,7 @@ function registerSettings() {
         box(t("Snap to Alignment Guides"), "guides"),
         box(t("Snap to Equal Spacing"), "spacing"),
         row,
+        box(t("Edit the name of a new object"), "editNewName"),
       );
     },
   });
@@ -1940,7 +1972,7 @@ canvas.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
   const target = ev.target as Element;
   const nodeId = target.closest("g.node")?.getAttribute("data-id") ?? null;
-  const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
+  const connId = target.closest(".conn-hit, .conn-label")?.getAttribute("data-id") ?? null;
   const hitId = nodeId ?? connId;
   if (tool.mode !== "select") setTool({ mode: "select" });
 
@@ -1975,7 +2007,7 @@ canvas.addEventListener("contextmenu", (ev) => {
   const concept = n?.element_id ?? conn?.relationship_id ?? null;
   const many = selection.size > 1;
   showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
-    { label: t("Rename…"), action: () => (n ? rename(n.id) : renameConcept(concept!, conn!.name)), disabled: many || n?.kind === "Note" || (!n && !concept) },
+    { label: t("Rename"), action: () => renameOnCanvas(hitId), disabled: many || !canRename(hitId), hint: "F2" },
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
@@ -2025,7 +2057,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     const folderName = name.replace(/ \(\d+\)$/, "");
     const branch = branchEntries(row.closest("details"));
     showMenu(ev.clientX, ev.clientY, title, [
-      ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName),
+      ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top),
       ...treeEditEntries(),
       "-",
       ...branch,
@@ -2048,7 +2080,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
           },
         ]
       : []),
-    { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name), disabled: many, hint: "F2" },
+    { label: t("Rename"), action: () => editInTree(id), disabled: many, hint: "F2" },
     { label: t("Properties"), action: focusInspector },
     ...(isConcept
       ? [
@@ -2065,12 +2097,12 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
 });
 
 /** "New ▸" and folder commands for a folder in the model tree (Archi's tree "New" menu). */
-function folderEntries(id: string, folderType: string, top: boolean, name: string): MenuEntry[] {
+function folderEntries(id: string, folderType: string, top: boolean): MenuEntry[] {
   const types = (ArchiModel.elementTypes() as { kind: string; folder: string }[]).filter((t) => t.folder === folderType);
   const created = (newId: string | undefined) => {
     if (!newId) return;
     revealInTree(newId);
-    focusInspector();
+    editInTree(newId);
   };
   const newEntries: MenuEntry[] = [
     { label: t("Folder"), action: () => created(dispatch({ type: "createFolder", parent: id, name: "New Folder" }) as string | undefined) },
@@ -2096,7 +2128,7 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
   ];
   return [
     { label: t("New"), submenu: newEntries },
-    { label: t("Rename…"), action: () => renameConcept(id, name), disabled: top },
+    { label: t("Rename"), action: () => editInTree(id), disabled: top || treeSel.size > 1, hint: "F2" },
   ];
 }
 
@@ -2142,7 +2174,7 @@ canvas.addEventListener("pointerdown", (ev) => {
   const p = svgPoint(ev);
   const handle = target.closest("[data-handle]")?.getAttribute("data-handle");
   const nodeId = target.closest("g.node")?.getAttribute("data-id") ?? null;
-  const connId = target.closest(".conn-hit")?.getAttribute("data-id") ?? null;
+  const connId = target.closest(".conn-hit, .conn-label")?.getAttribute("data-id") ?? null;
 
   if (tool.mode === "create") {
     const kind = tool.kind;
@@ -2175,18 +2207,20 @@ canvas.addEventListener("pointerdown", (ev) => {
   } else if (bend) {
     const insert = bend.hasAttribute("data-bend-new");
     const conn = bend.getAttribute(insert ? "data-bend-new" : "data-bend")!;
+    // The handle in the middle lies over the label: a double-click there means the label.
+    if (doubleClick(ev, conn) && onText(conn, p)) {
+      editOnCanvas(conn);
+      return;
+    }
     drag = { type: "bend", conn, index: Number(bend.getAttribute("data-index")), insert, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (handle) {
     const dir = HANDLE_DIRS[target.closest("[data-dir]")?.getAttribute("data-dir") ?? "se"] ?? SOUTH | EAST;
     drag = { type: "resize", id: handle, dir, x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (nodeId) {
-    const now = performance.now();
-    if (!ev.shiftKey && lastClick.id === nodeId && now - lastClick.time < 400) {
-      lastClick = { id: "", time: 0 };
-      rename(nodeId);
+    if (doubleClick(ev, nodeId)) {
+      openObject(nodeId, p);
       return;
     }
-    lastClick = { id: nodeId, time: now };
     // GEF SelectEditPartTracker: a press on an unselected figure selects it at once (Shift or
     // Ctrl adds it); on a selected one the choice waits for the release, so a multi-selection can
     // be dragged. Released without dragging: Ctrl deselects it, Shift makes it the primary
@@ -2205,6 +2239,12 @@ canvas.addEventListener("pointerdown", (ev) => {
     while (primary && !ids.includes(primary.id)) primary = nodeById(primary.parent_id);
     drag = { type: "move", ids, primary: primary?.id ?? ids[0], moving: descendantsOf(new Set(ids)), x0: p.x, y0: p.y, dx: 0, dy: 0 };
   } else if (connId) {
+    if (doubleClick(ev, connId)) {
+      openObject(connId, p);
+      return;
+    }
+    // A click on the label of a selected connection edits its name (story 94).
+    if (selection.has(connId) && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) clickToEdit(connId, p);
     select(ev.shiftKey ? [...selection, connId] : [connId]);
   } else {
     // Empty canvas: marquee (GEF MarqueeSelectionTool; Ctrl toggles, Shift appends).
@@ -2531,9 +2571,11 @@ canvas.addEventListener("pointerup", (ev) => {
     return;
   }
   if (!d || !d.started || (d.dx === 0 && d.dy === 0)) {
+    if (d?.type === "bend" && !d.started) clickToEdit(d.conn, svgPoint(ev));
     if (pending && !d?.started) {
       const rest = [...selection].filter((id) => id !== pending.id);
       select(pending.mode === "toggle" ? rest : pending.mode === "append" ? [...rest, pending.id] : [pending.id]);
+      if (pending.mode === "only") clickToEdit(pending.id, svgPoint(ev));
     } else if (d) draw();
     return;
   }
@@ -2567,22 +2609,16 @@ canvas.addEventListener("pointerup", (ev) => {
   }
 });
 
-function rename(nodeId: string) {
-  const n = nodeById(nodeId);
-  if (!n) return;
-  if (n.kind === "Note") {
-    inspect(n.id);
-    inspectorEl.querySelector<HTMLTextAreaElement>('[data-field="text"]')?.focus();
-    return;
-  }
-  const name = prompt(t("Rename {type}", { type: label(n.element_kind ?? n.kind) }), n.name);
-  if (name !== null && name !== n.name) dispatch({ type: "rename", id: n.element_id ?? n.id, name });
+/** Rename (F2, the menu) the selected figure or connection in place; a junction, which shows no name, in the tree. */
+function renameOnCanvas(id: string) {
+  const n = nodeById(id);
+  if (n?.element_kind === "Junction") {
+    revealInTree(n.element_id!);
+    editInTree(n.element_id!);
+  } else editOnCanvas(id);
 }
 
-function renameConcept(id: string, current: string) {
-  const name = prompt("Rename", current);
-  if (name !== null && name !== current) dispatch({ type: "rename", id, name });
-}
+const canRename = (id: string) => canEditOnCanvas(id) || nodeById(id)?.element_kind === "Junction";
 
 // Drop onto the view: an element from the model tree / search results, or a new one from the palette.
 canvas.addEventListener("dragover", (ev) => {
@@ -2696,6 +2732,9 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && ev.key.toLowerCase() === "f") {
     ev.preventDefault();
     searchEl.focus();
+  } else if (ev.key === "F2" && !mod && selection.size === 1) {
+    ev.preventDefault();
+    renameOnCanvas([...selection][0]);
   } else if (ev.key === "Delete" || ev.key === "Backspace") {
     ev.preventDefault();
     if (ev.shiftKey) deleteFromModel();
