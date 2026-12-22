@@ -28,6 +28,11 @@ command?: Command | null,
  */
 of?: number | undefined, 
 /**
+ * A restore from the history (24c): the `seq` of the transaction whose change it sets back,
+ * as its `restore` command names it. Optional within `beamFormat` 1 (since 0.3.0).
+ */
+restores?: number | undefined, 
+/**
  * The id generator's state before the transaction (above 2^53: JavaScript reads it rounded).
  */
 ids: number, 

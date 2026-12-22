@@ -38,7 +38,7 @@ test("viewpoint select ghosts figures, filters the palette and greys the tree; u
   await expect(page.locator("#canvas g.conn.ghost")).toHaveCount(5);
   await expect(page.locator("#canvas g.conn:not(.ghost)")).toHaveCount(1);
   const customer = page.locator('#canvas g.node.ghost[data-name="Customer"]');
-  await expect(customer.locator("g[fill-opacity]")).toHaveAttribute("fill-opacity", "0.39");
+  await expect(customer.locator('[fill="#ffffb5"]').first()).toHaveAttribute("fill-opacity", "0.39");
   await expect(customer.locator("text")).toHaveAttribute("fill", "#a0a0a0");
   // A ghosted parent does not ghost its allowed child, notes and groups are never ghosted.
   await expect(page.locator('#canvas g.node[data-name="Shop App"]')).not.toHaveClass(/ghost/);

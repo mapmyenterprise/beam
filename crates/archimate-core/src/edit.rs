@@ -82,6 +82,10 @@ pub enum EditError {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         seq: u64,
     },
+    /// A restore from the history that cannot run: its version is not in the past, or it holds
+    /// another restore (24c).
+    #[error("cannot restore: {reason}")]
+    InvalidRestore { reason: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
@@ -803,6 +807,9 @@ pub struct Editor {
     fresh_ids: Option<IdGen>,
     /// Keep the undo and redo stacks; off in collaboration, where undo is per user (`sync`).
     local_undo: bool,
+    /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
+    /// change it sets back, and its undo label.
+    restoring: Option<(u64, &'static str)>,
 }
 
 fn no_clock() -> i64 {
@@ -827,6 +834,7 @@ impl Editor {
             pending: None,
             fresh_ids: None,
             local_undo: true,
+            restoring: None,
         }
     }
 
@@ -894,6 +902,7 @@ impl Editor {
             }
         }
         let inverses = Arc::new(inverses);
+        let label = self.restoring.map_or(label, |(_, restore)| restore);
         let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
         if !self.local_undo {
             return Ok(());
@@ -1296,9 +1305,6 @@ impl Editor {
         })
     }
 
-    /// Appearance of diagram objects/connections (Archi's Fill/Line/Font colour, alignment,
-    /// position, figure type sections), one undo step. `None` = back to the default, which Archi
-    /// does not write (the attribute is removed).
     /// Archi's "Import Model…": merge `imported` into this model, one undo step.
     pub fn import_model(
         &mut self,
@@ -1332,18 +1338,36 @@ impl Editor {
         }
     }
 
+    /// Appearance of diagram objects/connections (Archi's Appearance tab: fill colour, gradient,
+    /// opacity, line colour / width / opacity / style, icon colour, text alignment and position,
+    /// font and font colour, border colour; the figure type), one undo step. `None`, `""` or the
+    /// default value = back to the default, which Archi does not write.
     pub(crate) fn cmd_set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
-        let label = match key {
-            "fillColor" => "Fill Colour",
-            "lineColor" => "Line Colour",
-            "fontColor" => "Font Colour",
-            "textAlignment" => "Text Alignment",
-            "textPosition" => "Text Position",
-            "type" => "Figure",
-            _ => return Err(EditError::UnknownType { kind: key.to_string() }),
-        };
-        let ops = ids.iter().map(|id| Op::SetAttr { id: id.clone(), key: key.to_string(), value: value.map(str::to_string) }).collect();
-        self.commit(label, ops)
+        let look = appearance(key).ok_or_else(|| EditError::UnknownType { kind: key.to_string() })?;
+        let mut ops = Vec::new();
+        for id in ids {
+            let at = self.indexed();
+            let default = match key {
+                // `getDefaultFeatureValue(lineStyle)`: dashed for a Grouping, else solid.
+                "lineStyle" => {
+                    let element = at.object(id).and_then(|(_, o)| o.archimate_element.clone());
+                    let grouping = element.and_then(|e| at.element(&e).map(|e| e.kind == "Grouping")).unwrap_or(false);
+                    Some(if grouping { "1" } else { "0" })
+                }
+                // A connection's text position defaults to the middle (`DiagramModelConnection`).
+                "textPosition" if at.kind(id) == Some(Kind::Connection) => Some("1"),
+                _ => look.default,
+            };
+            // EMF does not write an attribute equal to its default; Archi's FeatureCommand removes a
+            // feature set to its default: both mean "unset".
+            let value = value.filter(|v| !v.is_empty() && Some(*v) != default).map(str::to_string);
+            ops.push(if look.feature {
+                Op::SetFeature { id: id.clone(), name: key.to_string(), value }
+            } else {
+                Op::SetAttr { id: id.clone(), key: key.to_string(), value }
+            });
+        }
+        self.commit(look.label, ops)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
@@ -1399,6 +1423,39 @@ impl Editor {
         removals.sort();
         ops.extend(removals.into_iter().map(|(_, _, id)| Op::RemoveItem { id: id.to_string() }));
         Ok(ops)
+    }
+}
+
+/// One appearance setting of figures and connections (Archi's Appearance tab).
+struct Look {
+    /// Stored as a `<feature>` (`IDiagramModelObject.FEATURE_*`) instead of an attribute.
+    feature: bool,
+    /// The EMF default, or the FeatureCommand default: setting it removes the value.
+    default: Option<&'static str>,
+    /// Undo label (Archi's command label for the settings Beam did not have before).
+    label: &'static str,
+}
+
+/// The keys `SetAppearance` accepts (knowledge/archi-internals/rendering.md §3–§5).
+fn appearance(key: &str) -> Option<Look> {
+    let attr = |default, label| Some(Look { feature: false, default, label });
+    let feature = |default, label| Some(Look { feature: true, default, label });
+    match key {
+        "fillColor" => attr(None, "Fill Colour"),
+        "alpha" => attr(Some("255"), "Change Opacity"),
+        "lineColor" => attr(None, "Line Colour"),
+        "lineWidth" => attr(Some("1"), "Line Width"),
+        "font" => attr(None, "Change Font"),
+        "fontColor" => attr(None, "Font Colour"),
+        "textAlignment" => attr(Some("2"), "Text Alignment"),
+        "textPosition" => attr(Some("0"), "Text Position"),
+        "type" => attr(Some("0"), "Figure"),
+        "borderColor" => attr(None, "Change Border Colour"),
+        "lineAlpha" => feature(Some("255"), "Change Opacity"),
+        "gradient" => feature(Some("-1"), "Gradient"),
+        "lineStyle" => feature(None, "Change Line Style"),
+        "iconColor" => feature(None, "Icon Colour"),
+        _ => None,
     }
 }
 

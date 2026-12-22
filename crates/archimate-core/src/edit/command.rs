@@ -197,6 +197,10 @@ pub enum Command {
         source: String,
         relationship: String,
     },
+    /// Archi's "Reset Image Aspect Ratio" on image objects and figures filled by their image.
+    ResetAspectRatio {
+        ids: Vec<String>,
+    },
 
     // ── the model: concepts, folders, views ──
     CreateConcept {
@@ -313,6 +317,15 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
+    /// A restore from the history (24c): `command` sets back the change of version `reverts`
+    /// (the history offers it, [`FieldChange::restore`]). It runs like `command`, labelled
+    /// "Restore …" and logged with [`LoggedTransaction::restores`]; `reverts` must be a version
+    /// before now, and a restore inside a restore is refused.
+    Restore {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        reverts: u64,
+        command: Box<Command>,
+    },
 }
 
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
@@ -359,6 +372,22 @@ impl Outcome {
     }
 }
 
+/// The undo label of a restore from the history, after the field the command sets.
+fn restore_label(command: &Command) -> &'static str {
+    match command {
+        Command::Rename { .. } => "Restore Name",
+        Command::SetDocumentation { .. } => "Restore Documentation",
+        Command::SetPurpose { .. } => "Restore Purpose",
+        Command::SetViewpoint { .. } => "Restore Viewpoint",
+        Command::SetNoteText { .. } => "Restore Note Text",
+        Command::SetBounds { .. } => "Restore Position and Size",
+        Command::SetProperties { .. } => "Restore Property",
+        Command::SetAttribute { .. } => "Restore Attribute",
+        Command::SetFeature { .. } => "Restore Feature",
+        _ => "Restore",
+    }
+}
+
 /// Debug builds: every command survives JSON unchanged (checks the wire format in every test).
 #[cfg(debug_assertions)]
 fn json_round_trip(command: &Command) {
@@ -392,6 +421,26 @@ impl Editor {
         self.pending = Some((command.clone(), self.ids.state()));
         let result = self.dispatch(command);
         self.pending = None;
+        result
+    }
+
+    /// Run `command` as a restore from the history that sets back the change of version `reverts`
+    /// (24c): a shortcut for [`Command::Restore`].
+    pub fn execute_restore(&mut self, command: Command, reverts: u64) -> Result<Outcome, EditError> {
+        self.execute(Command::Restore { reverts, command: Box::new(command) })
+    }
+
+    /// [`Command::Restore`]: the inner command, labelled "Restore …" and logged with the version.
+    fn cmd_restore(&mut self, reverts: u64, command: Command) -> Result<Outcome, EditError> {
+        if matches!(command, Command::Restore { .. }) {
+            return Err(EditError::InvalidRestore { reason: "a restore inside a restore".into() });
+        }
+        if reverts == 0 || reverts > self.version() {
+            return Err(EditError::InvalidRestore { reason: format!("version {reverts} is not in the past") });
+        }
+        self.restoring = Some((reverts, restore_label(&command)));
+        let result = self.dispatch(command);
+        self.restoring = None;
         result
     }
 
@@ -436,6 +485,7 @@ impl Editor {
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
                 O::CreatedMany(self.cmd_create_element_and_connection(&parent, &kind, x, y, &source, &relationship)?)
             }
+            C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
                 O::Id(self.cmd_create_relationship(&kind, &name, &source, &target, folder.as_deref())?)
@@ -462,6 +512,7 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })
     }
 }
@@ -582,6 +633,11 @@ impl Editor {
     /// Appearance of diagram objects/connections; `None` = back to the default.
     pub fn set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
         self.execute(Command::SetAppearance { ids: owned(ids), key: key.into(), value: value.map(str::to_string) }).map(Outcome::done)
+    }
+
+    /// Archi's "Reset Image Aspect Ratio".
+    pub fn reset_aspect_ratio(&mut self, ids: &[String]) -> Result<(), EditError> {
+        self.execute(Command::ResetAspectRatio { ids: owned(ids) }).map(Outcome::done)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.

@@ -156,6 +156,11 @@ pub struct Applied {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
     pub of: Option<u64>,
+    /// A restore from the history (24c): the version whose change it sets back, so every client's
+    /// history shows the mark. Added in 0.3.0 (optional, so the format stays compatible).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    pub restores: Option<u64>,
 }
 
 fn is_do(kind: &TxKind) -> bool {
@@ -164,7 +169,17 @@ fn is_do(kind: &TxKind) -> bool {
 
 impl From<&LoggedTransaction> for Applied {
     fn from(t: &LoggedTransaction) -> Self {
-        Applied { version: t.seq, tx: t.id.clone(), author: t.author.clone(), time: t.time, label: t.label.clone(), ops: t.ops.clone(), kind: t.kind, of: t.of }
+        Applied {
+            version: t.seq,
+            tx: t.id.clone(),
+            author: t.author.clone(),
+            time: t.time,
+            label: t.label.clone(),
+            ops: t.ops.clone(),
+            kind: t.kind,
+            of: t.of,
+            restores: t.restores,
+        }
     }
 }
 
@@ -180,6 +195,7 @@ impl Applied {
             kind: self.kind,
             command: None,
             of: self.of,
+            restores: self.restores,
             ids: 0,
             ops: self.ops.clone(),
             inverse: Default::default(),

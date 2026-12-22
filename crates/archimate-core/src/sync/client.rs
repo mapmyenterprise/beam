@@ -20,6 +20,9 @@
 //!   twice.
 //! - Undo and redo are per user: they revert the user's own transactions against the current model
 //!   ([`Editor::revert`], the same code the server runs) and are sent as `undo` / `redo`.
+//! - A restore from the history (24c) names a version. When that is an own change still pending,
+//!   its version can move with a rebase: the client follows the change by its transaction id and
+//!   sends the restore after that change's ack, with the server's version number.
 //!
 //! No model is copied per message: rollback, server ops and re-runs are ops on the one model.
 
@@ -143,6 +146,9 @@ struct Pending {
     action: Action,
     /// The id generator state the command first ran with.
     ids: u64,
+    /// A restore (24c) of an own change that is not confirmed yet: that change's transaction id.
+    /// Its version is written into the command once the server has given it one.
+    restores: Option<String>,
     label: String,
     /// Sent on the current connection.
     sent: bool,
@@ -296,10 +302,12 @@ impl SyncClient {
             let seq = self.known + 1;
             let Some(tx) = editor.logged(seq) else { break };
             if let (TxKind::Do, Some(command)) = (tx.kind, &tx.command) {
+                let unconfirmed = tx.restores.filter(|v| *v > self.confirmed);
                 let p = Pending {
                     tx: tx.id.clone(),
                     action: Action::Command(command.clone()),
                     ids: tx.ids,
+                    restores: unconfirmed.and_then(|v| editor.logged(v)).map(|t| t.id.clone()),
                     label: tx.label.clone(),
                     sent: false,
                     state: Local::Applied,
@@ -337,6 +345,7 @@ impl SyncClient {
 
     /// A transaction the server committed (`ack`, `applied`).
     fn committed(&mut self, editor: &mut Editor, a: Applied, t: &mut Touched) {
+        self.settle_restores(&a);
         if a.version <= self.confirmed {
             // Already in the model (a resend answered again, or a snapshot that holds it).
             if self.position(&a.tx).is_some() {
@@ -351,7 +360,7 @@ impl SyncClient {
             if editor.logged(a.version).is_some_and(|l| l.ops == a.ops) {
                 // As predicted: the pending transaction is confirmed in place.
                 let l = editor.logged_mut(a.version).expect("checked above");
-                (l.author, l.time, l.kind, l.of) = (a.author, a.time, a.kind, a.of);
+                (l.author, l.time, l.kind, l.of, l.restores) = (a.author, a.time, a.kind, a.of, a.restores);
                 self.confirmed = a.version;
                 self.pending.pop_front();
                 return;
@@ -368,6 +377,7 @@ impl SyncClient {
         let mut batch = Vec::new();
         let mut done = Vec::new();
         for a in transactions {
+            self.settle_restores(&a);
             if a.version > next + 1 {
                 return self.lost(false);
             }
@@ -381,6 +391,16 @@ impl SyncClient {
         }
         if !batch.is_empty() || done.iter().any(|tx| self.position(tx).is_some()) {
             self.rebase(editor, batch, done, t);
+        }
+    }
+
+    /// `a` has its version from the server now: pending restores of it name that version.
+    fn settle_restores(&mut self, a: &Applied) {
+        for p in self.pending.iter_mut().filter(|p| p.restores.as_deref() == Some(a.tx.as_str())) {
+            if let Action::Command(command) = &mut p.action {
+                **command = restoring(command, a.version);
+            }
+            p.restores = None;
         }
     }
 
@@ -470,7 +490,12 @@ impl SyncClient {
     fn rerun(&self, editor: &mut Editor, p: &Pending) -> Result<(), EditError> {
         match &p.action {
             Action::Command(command) => {
-                editor.execute_with_ids((**command).clone(), p.ids)?;
+                let command = match &p.restores {
+                    // The change it sets back may have another version now.
+                    Some(tx) => restoring(command, editor.seq_of(tx).ok_or_else(change_gone)?),
+                    None => (**command).clone(),
+                };
+                editor.execute_with_ids(command, p.ids)?;
             }
             Action::Undo(of) | Action::Redo(of) => {
                 let kind = if matches!(p.action, Action::Undo(_)) { TxKind::Undo } else { TxKind::Redo };
@@ -495,7 +520,7 @@ impl SyncClient {
                 } else {
                     self.undo.push(tx.clone());
                 }
-                self.pending.push_back(Pending { tx, action, ids: 0, label: label.clone(), sent: false, state: Local::Applied });
+                self.pending.push_back(Pending { tx, action, ids: 0, restores: None, label: label.clone(), sent: false, state: Local::Applied });
                 self.known = editor.version();
                 Some(label)
             }
@@ -545,7 +570,8 @@ impl SyncClient {
     }
 
     /// The pending transactions not sent on this connection yet, in order. An undo or redo waits
-    /// until the transaction it reverts is confirmed (the message names its version).
+    /// until the transaction it reverts is confirmed (the message names its version), and so does
+    /// a restore of an own change.
     fn outbox(&mut self, editor: &Editor) -> Vec<String> {
         let mut out = Vec::new();
         if self.link != Link::Online {
@@ -556,6 +582,18 @@ impl SyncClient {
             let p = &self.pending[i];
             if p.sent {
                 i += 1;
+                continue;
+            }
+            if let Some(of) = &p.restores {
+                if self.position(of).is_some() {
+                    break;
+                }
+                // The change it sets back was dropped or refused, so it does not run here either.
+                let p = self.pending.remove(i).expect("in the queue");
+                self.forget(&p.tx);
+                if p.state != (Local::Failed { told: true }) {
+                    self.tell(editor, NoticeKind::Discarded, &p.tx, &p.label, change_gone(), None);
+                }
                 continue;
             }
             let (tx, base) = (p.tx.clone(), self.confirmed);
@@ -578,6 +616,19 @@ impl SyncClient {
         }
         out
     }
+}
+
+/// The restore `command` naming version `version` (any other command as it is).
+fn restoring(command: &Command, version: u64) -> Command {
+    match command {
+        Command::Restore { command, .. } => Command::Restore { reverts: version, command: command.clone() },
+        other => other.clone(),
+    }
+}
+
+/// A restore whose change never became a version of the model.
+fn change_gone() -> EditError {
+    EditError::InvalidRestore { reason: "the change it sets back was discarded".into() }
 }
 
 fn json(msg: &ClientMsg) -> String {

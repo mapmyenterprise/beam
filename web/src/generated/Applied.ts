@@ -34,4 +34,9 @@ ops: Array<Op>,
  * A command (`do`, left out), or an undo or redo of version `of` (concept §3.6). Added in
  * 0.3.0 (optional, so the format stays compatible).
  */
-kind?: TxKind, of?: number, };
+kind?: TxKind, of?: number, 
+/**
+ * A restore from the history (24c): the version whose change it sets back, so every client's
+ * history shows the mark. Added in 0.3.0 (optional, so the format stays compatible).
+ */
+restores?: number, };

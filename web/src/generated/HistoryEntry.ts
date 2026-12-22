@@ -5,4 +5,8 @@ import type { TxKind } from "./TxKind";
 /**
  * One transaction that changed the object.
  */
-export type HistoryEntry = { seq: number, time: number, author: string, label: string, kind: TxKind, changes: Array<FieldChange>, };
+export type HistoryEntry = { seq: number, time: number, author: string, label: string, kind: TxKind, 
+/**
+ * A restore from the history: the version whose change it set back.
+ */
+restores: number | null, changes: Array<FieldChange>, };

@@ -10,6 +10,7 @@ mod sync_net;
 
 use proptest::prelude::*;
 
+use archimate_core::edit::{Command, Editor};
 use common::{Rng, FIXTURES};
 use sync_net::Net;
 
@@ -19,6 +20,8 @@ enum Step {
     Edit(usize),
     Undo(usize),
     Redo(usize),
+    /// Client `c` restores a value from the history (24c), often of a change still pending.
+    Restore(usize),
     /// Deliver client `c`'s oldest message to the server.
     Up(usize),
     /// Deliver the server's oldest message to client `c`.
@@ -35,6 +38,7 @@ fn step() -> impl Strategy<Value = Step> {
         5 => c.clone().prop_map(Step::Edit),
         1 => c.clone().prop_map(Step::Undo),
         1 => c.clone().prop_map(Step::Redo),
+        1 => c.clone().prop_map(Step::Restore),
         5 => c.clone().prop_map(Step::Up),
         5 => c.clone().prop_map(Step::Down),
         1 => (c.clone(), any::<bool>()).prop_map(|(c, d)| Step::Disconnect(c, d)),
@@ -49,6 +53,18 @@ struct Seen {
     remote_changes: usize,
     reloads: usize,
     undone: usize,
+    restored: usize,
+    /// Restores of an own change the server had not confirmed.
+    restored_pending: usize,
+}
+
+/// A restore the history offers for one of the newest changes in `ed`, and the version it names.
+fn restore(ed: &Editor, rng: &mut Rng) -> Option<(u64, Command)> {
+    let recent = ed.log().iter().rev().take(6);
+    let ids: std::collections::BTreeSet<String> = recent.flat_map(|t| t.change("").touched).collect();
+    let entries = ids.iter().flat_map(|id| ed.object_history(id));
+    let offers: Vec<_> = entries.flat_map(|e| e.changes.into_iter().filter_map(move |c| Some((e.seq, c.restore?)))).collect();
+    (!offers.is_empty()).then(|| offers[rng.below(offers.len())].clone())
 }
 
 fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
@@ -65,6 +81,14 @@ fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
             }
             Step::Redo(c) => {
                 net.redo(c);
+            }
+            Step::Restore(c) => {
+                if let Some((seq, command)) = restore(&net.clients[c].ed, &mut rng) {
+                    let pending = seq > net.clients[c].sync.state().version;
+                    let done = net.exec(c, command).is_ok();
+                    seen.restored += usize::from(done);
+                    seen.restored_pending += usize::from(done && pending);
+                }
             }
             Step::Up(c) => {
                 net.deliver_up(c);
@@ -112,13 +136,14 @@ fn a_long_busy_session_converges() {
         let steps: Vec<Step> = (0..800)
             .map(|_| {
                 let c = rng.below(3);
-                match rng.below(22) {
+                match rng.below(24) {
                     0..=6 => Step::Edit(c),
                     7..=8 => Step::Undo(c),
                     9 => Step::Redo(c),
                     10..=14 => Step::Up(c),
                     15..=19 => Step::Down(c),
                     20 => Step::Disconnect(c, rng.below(2) == 0),
+                    21..=22 => Step::Restore(c),
                     _ => Step::Connect(c, rng.below(3) == 0),
                 }
             })
@@ -127,6 +152,8 @@ fn a_long_busy_session_converges() {
         for (k, n) in seen.notices {
             *total.notices.entry(k).or_default() += n;
         }
+        total.restored += seen.restored;
+        total.restored_pending += seen.restored_pending;
         (total.remote_changes, total.reloads, total.undone) =
             (total.remote_changes + seen.remote_changes, total.reloads + seen.reloads, total.undone + seen.undone);
     }
@@ -135,4 +162,5 @@ fn a_long_busy_session_converges() {
         assert!(total.notices.get(kind).is_some_and(|n| *n > 0), "no {kind} notice in the whole session: {total:?}");
     }
     assert!(total.remote_changes > 100 && total.undone > 10 && total.reloads > 0, "{total:?}");
+    assert!(total.restored > 10 && total.restored_pending > 0, "{total:?}");
 }

@@ -23,6 +23,7 @@ import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
+import type { Property } from "./generated/Property";
 import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
@@ -432,21 +433,30 @@ function showInspector() {
     propertyKeys,
     {
       appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
+      resetAspectRatio: () => look && dispatch({ type: "resetAspectRatio", ids: look.ids }),
       clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
         info!.category === "folder"
           ? dispatch({ type: "setFeature", ids: [info!.id], name: "labelExpression", value })
           : look && dispatch({ type: "setFeature", ids: look.ids, name: "labelExpression", value }),
       nameVisible: (visible) => look && dispatch({ type: "setFeature", ids: look.ids, name: "nameVisible", value: visible ? "" : "false" }),
-      rename: (name) => dispatch({ type: "rename", id: info!.id, name }),
-      documentation: (text) => dispatch({ type: "setDocumentation", id: info!.id, text }),
-      purpose: (text) => dispatch({ type: "setPurpose", text }),
-      noteText: (text) => dispatch({ type: "setNoteText", id: info!.id, text }),
+      // A text equal to the current value is no change (Archi's EObjectFeatureCommand.canExecute):
+      // a field drawn before a refresh can still hold an older value and commit it on blur.
+      rename: (name) => changed(info!.id, "name", name) && dispatch({ type: "rename", id: info!.id, name }),
+      documentation: (text) => changed(info!.id, "documentation", text) && dispatch({ type: "setDocumentation", id: info!.id, text }),
+      purpose: (text) => changed(info!.id, "purpose", text) && dispatch({ type: "setPurpose", text }),
+      noteText: (text) => changed(info!.id, "text", text) && dispatch({ type: "setNoteText", id: info!.id, text }),
       addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
       // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
       removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
-      setKey: (i, key) => dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] }),
-      setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
+      setKey: (i, key) => {
+        dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], key });
+      },
+      setValue: (i, value) => {
+        dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], value });
+      },
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       open: (ref: Ref) => {
@@ -684,6 +694,29 @@ function showAnalysis() {
   });
 }
 
+/**
+ * After an edit of property `i` from the inspector showing `info`: if the model now holds `edited`, `info`
+ * takes it over. Commits run after the blur, so the value of a property can be waiting while its name is
+ * committed; without this the inspector's own edit of the name would count as "changed meanwhile".
+ */
+function followProperty(info: Inspection, i: number, edited: Property) {
+  try {
+    const now = (model?.inspect(info.id) as Inspection | undefined)?.properties[i];
+    if (now && (now.key ?? "") === (edited.key ?? "") && (now.value ?? "") === (edited.value ?? "")) info.properties[i] = now;
+  } catch {
+    // Gone meanwhile: the next edit is refused by the core.
+  }
+}
+
+/** Whether `value` differs from the inspected object's current `field` (read now, not when drawn). */
+function changed(id: string, field: "name" | "documentation" | "purpose" | "text", value: string): boolean {
+  try {
+    return ((model?.inspect(id) as Inspection | undefined)?.[field] ?? "") !== value;
+  } catch {
+    return true;
+  }
+}
+
 /** The History tab (backlog 24): the changes to the inspected object, from the transaction log. */
 function showHistory() {
   const host = $("history");
@@ -796,7 +829,16 @@ function appearanceOf(shownId: string): Appearance | null {
       fill: null,
       defaultFill: "#ffffff",
       line: c.line_color,
-      font: null,
+      font: c.font_color,
+      alpha: 255,
+      lineAlpha: 255,
+      gradient: -1,
+      lineWidth: c.line_width,
+      lineStyle: 0,
+      iconColor: null,
+      borderColor: null,
+      fontData: c.font,
+      imageFits: false,
       align: null,
       defaultAlign: 2,
       position: null,
@@ -819,6 +861,15 @@ function appearanceOf(shownId: string): Appearance | null {
     defaultFill: defaultFill(n.element_kind, n.kind),
     line: n.line_color,
     font: n.font_color,
+    alpha: n.alpha,
+    lineAlpha: n.line_alpha,
+    gradient: n.gradient,
+    lineWidth: n.line_width,
+    lineStyle: n.line_style,
+    iconColor: n.icon_color,
+    borderColor: n.border_color,
+    fontData: n.font,
+    imageFits: !!n.image_size && (n.kind === "DiagramModelImage" || n.image_position === 9),
     align: n.text_alignment,
     defaultAlign: leftByDefault ? 1 : 2,
     position: n.text_position,
@@ -947,6 +998,8 @@ function describeRefusal(r: Refusal): string {
       return t("That object cannot be connected here");
     case "changed":
       return t("This was changed meanwhile; your edit was not applied");
+    case "invalid-restore":
+      return t("This value cannot be restored from the history");
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":
@@ -1307,12 +1360,22 @@ function arrangeEntries(): MenuEntry[] {
     { label: t("Distribute Vertically"), action: run({ type: "distribute", ids, horizontal: false }), disabled: n < 3, hint: "Alt+Shift+V" },
     "-",
     { label: t("Default Size"), action: run({ type: "defaultSize", ids }), disabled: n < 1 },
+    resetAspectRatioEntry(ids),
     "-",
     order(t("Bring To Front"), "bring-to-front", "Ctrl+Shift+F"),
     order(t("Bring Forward"), "bring-forward"),
     order(t("Send Backward"), "send-backward"),
     order(t("Send To Back"), "send-to-back", "Ctrl+Shift+B"),
   ];
+}
+
+/** Archi's "Reset Image Aspect Ratio" (Position menu): image objects and figures their image fills. */
+function resetAspectRatioEntry(ids: string[]): MenuEntry {
+  const fits = ids.some((id) => {
+    const n = nodeById(id);
+    return !!n?.image_size && (n.kind === "DiagramModelImage" || n.image_position === 9);
+  });
+  return { label: t("Reset Image Aspect Ratio"), action: () => void dispatch({ type: "resetAspectRatio", ids }), disabled: !fits };
 }
 
 /** Keyboard shortcuts of the Arrange menu (draw.io's; Archi has none by default). */

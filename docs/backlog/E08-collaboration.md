@@ -24,7 +24,7 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 
 | # | Phase | Acceptance |
 |---|---|---|
-| 19.1 | P1 Rebase in the core: confirmed state + pending queue, `apply_remote`, rebase of pending commands, drop with reason. **[x] Done 2026-12-22** (PR #31): `sync::SyncClient`, WASM API in `docs/architecture/collaboration-client.md` | Property tests: N simulated clients, random commands and interleavings converge to the server's model (identical XML); the conflict table of concept §3.5 as named tests. Met: `tests/sync_props.rs` (3 clients, random edits, undo, delays, disconnects, snapshots; every ack as predicted), `tests/sync_conflicts.rs`, `web/unit/sync.test.mjs`, scale benchmark phases |
+| 19.1 | P1 Rebase in the core: confirmed state + pending queue, `apply_remote`, rebase of pending commands, drop with reason. **[x] Done 2026-12-22** (PR #31): `sync::SyncClient`, WASM API in `docs/architecture/collaboration-client.md` | Property tests: N simulated clients, random commands and interleavings converge to the server's model (identical XML); the conflict table of concept §3.5 as named tests. Met: `tests/sync_props.rs` (3 clients, random edits, undo, delays, disconnects, snapshots; every ack as predicted), `tests/sync_conflicts.rs`, `tests/sync_restore.rs` (a restore from the history, 24c, keeps its mark and names the server's version), `web/unit/sync.test.mjs`, scale benchmark phases |
 | 19.2 | P2 Server MVP: WebSocket, one actor per model, join / snapshot / submit / ack / applied / reject (needs 69) | Rust integration test with two WebSocket clients |
 | 19.3 | P3 Web client sync: collaboration mode via `/m/<id>`, status indicator (synced / syncing / offline), discard notices | Playwright with two browser contexts: create in A appears in B; concurrent move; delete-vs-edit shows the notice in B |
 | 19.4 | P4 Persistence: transaction committed to storage before `ack`, snapshots, reload after restart (needs 70) | Restart and replay equals the XML before the restart; oracle: Archi opens the export of a scripted multi-user session |
@@ -45,6 +45,22 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 ### 19.10 · Locks on folders or views · F · P3 · [ ]
 - Lock a folder or view for a time (the server rejects commands touching it); an alternative to
   scoped branches (58) for "this part is mine for now".
+
+### 139 · Invite links for a model · F · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** the rest of 19.7: sharing works only by user name, so the owner must know every account.
+- **Acceptance:** the owner creates a link with a role (editor or viewer) and an expiry (default 7
+  days), copies it, sees and revokes open links; opening the link signed in grants the role once (or
+  until it expires, as chosen); tokens are random, stored hashed, single-model; server tests (expired,
+  revoked, wrong model, viewer cannot create) and Playwright.
+
+### 140 · Without a server, every page load logs a 404 for `api/me` · Bug · P1 · [ ]
+- Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
+- **Why:** the web-sync lane probes `api/me` on every load to find a server; in local-only mode (the
+  static web app, GitHub Release ZIP) this logs a 404 in the console and costs a request.
+- **Acceptance:** local-only mode makes no server request unless the page was opened from a server
+  (e.g. a `/m/<id>` address, a configured server URL, or a marker the server injects into
+  `index.html`); no console error on the static build (Playwright checks the console).
 
 ## Done
 

@@ -36,6 +36,7 @@ function committed(model, msg, version, author) {
     .find((t) => t.id === msg.tx);
   const applied = { version, tx: msg.tx, author, time: 1, label: logged.label, ops: logged.ops };
   if (logged.kind !== "do") Object.assign(applied, { kind: logged.kind, of: msg.of });
+  if (logged.restores != null) applied.restores = logged.restores;
   return applied;
 }
 
@@ -105,6 +106,27 @@ test("undo in a shared model is per user and waits for the change it reverts", (
   assert.deepEqual([undo.type, undo.of, undo.base], ["undo", 1, 1]);
   const confirmed = anna.syncReceive(text({ type: "ack", applied: committed(anna, undo, 2, "anna") }));
   assert.deepEqual(confirmed.status, { status: "synced", version: 2, pending: 0 });
+});
+
+test("a restore from the history shows its mark to the others", () => {
+  const anna = joined("anna", 1n);
+  const bob = joined("bob", 2n);
+  const commit = (model, user, version) => {
+    const submit = JSON.parse(model.syncFlush().send[0]);
+    const applied = committed(model, submit, version, user);
+    model.syncReceive(text({ type: "ack", applied }));
+    (model === anna ? bob : anna).syncReceive(text({ type: "applied", applied }));
+    return submit;
+  };
+  anna.execute({ type: "rename", id: CUSTOMER, name: "Client" });
+  commit(anna, "anna", 1);
+  bob.execute(bob.objectHistory(CUSTOMER)[0].changes[0].restore);
+  const submit = commit(bob, "bob", 2);
+  assert.deepEqual([submit.command.type, submit.command.reverts], ["restore", 1]);
+  const [restore, renamed] = anna.objectHistory(CUSTOMER);
+  assert.deepEqual([restore.author, restore.label, restore.restores], ["bob", "Restore Name", 1]);
+  assert.equal(renamed.changes[0].restoredIn, 2);
+  assert.equal(nameOf(anna, CUSTOMER), "Customer");
 });
 
 test("changes that replace the whole model are refused in a shared model", () => {

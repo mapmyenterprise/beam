@@ -5,7 +5,7 @@ Date: 2026-12-22. Backlog 19.1 (rebase in the core) and 19.6 (per-user undo), fo
 `crates/archimate-core/src/sync/client.rs` (`SyncClient`), `src/edit/collab.rs` (the editor's
 primitives), `src/sync.rs` (wire format, `Authority`), WASM methods in `crates/archimate-wasm`.
 Tests: `crates/archimate-core/tests/sync_props.rs` (property tests), `sync_conflicts.rs`
-(concept §3.5 row by row), `sync_undo.rs`, `web/unit/sync.test.mjs` (the WASM API in Node).
+(concept §3.5 row by row), `sync_undo.rs`, `sync_restore.rs`, `web/unit/sync.test.mjs` (the WASM API in Node).
 
 ## The model on the client
 
@@ -30,6 +30,11 @@ server's ops and runs the pending commands again.
   to it); what it deleted comes back only if everything it refers to still exists, else the undo is
   skipped with a notice (`undoSkipped`: "Can't undo Move: 'Order' was deleted by Bob"). An undo of a
   change that is still pending is applied at once but sent after that change's ack.
+- **Restore from the history** (24c) is an ordinary command (`restore`) and shared like any other.
+  `applied` carries `restores`, so every client's history shows "restored in version N". The version
+  it names (`reverts`) is always one of the server's when it is sent: a restore of an own change
+  that is still pending follows that change by its transaction id through rebases and waits for its
+  ack. If that change is dropped or refused, so is the restore (`discarded`, `invalid-restore`).
 - **Not shareable yet**: imports, merges and script runs replace the whole model; in a shared model
   `replaceWithXml`, `importCsv` and `importModel` throw, and anything else that is not a command is
   taken back by `syncFlush` with an `unsupported` notice.
@@ -79,7 +84,9 @@ All messages cross as JSON **text**, exactly what goes over the WebSocket (no nu
   through the session's listeners like a local change and set the session's version to `seq`. The
   version can go **down** (a rejected pending change taken back), and the entries above the
   confirmed version are rewritten by a rebase, so after a report do not use `changesSince` with an
-  older version.
+  older version. For the same reason, read an object's history again after a report: a `restore`
+  command taken from it earlier may name a pending version that is someone else's change now (also
+  after the question for an older change was open for a while).
 - `reload: boolean`: a snapshot replaced the whole model: refresh everything as after opening a
   model (`change` is then `null`); the model's version is `model.version()`.
 - `notices: Notice[]`: `{ kind: discarded | rejected | undoSkipped | redoSkipped | unsupported, tx,

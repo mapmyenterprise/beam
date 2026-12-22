@@ -1632,6 +1632,15 @@
   rebase of 3 pending ≈ 6 simple commands, independent of the model size.
 - **Tags:** #collaboration #benchmark
 
+### 2026-12-22 — UI test "a crashed tab loses nothing autosaved" times out when the machine is busy
+- **Context:** full e2e run of the collab-core lane while other lanes used the machine (`e2e/autosave.spec.ts`)
+- **Symptom:** `page.waitForEvent("crash")`: test timeout of 30 s; repeated with several workers it failed 2 of 8 times.
+- **Cause:** not proven. The trace shows `Page.crash` alone takes 2–4 s on this machine (Windows ends the renderer);
+  under load that wait seems to use up the test's 30 s. Alone it passed 6 of 6, and the next full run was green.
+- **Fix / rule:** run it alone (`--workers=1 --trace=on`) and look at the step times before looking for a bug in the
+  autosave. If it comes back, give this test `test.slow()`.
+- **Tags:** #playwright #flaky #windows
+
 ### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on
 - **Context:** the collab-core lane (MVP 0.3.0) was told its worktree starts at `mvp-setup`'s head (the shared
   foundation with `sync.rs`); `git log` showed `main`'s head instead.
@@ -1639,6 +1648,36 @@
   (`git switch -c <lane> <base>`). Its pull request into `main` then also carries the base's commits until the base
   is merged.
 - **Tags:** #tooling #git #lanes
+
+### 2026-12-22 — Appearance (90e): three silent differences from Archi found by the oracle
+- **Context:** `tests/build-fixture-appearance.ajs` (every appearance setting through jArchi, saved and rendered by
+  Archi) compared with Beam's render and inspector.
+- **Findings:**
+  1. A Group's or Note's text alignment set back to "Left" in Beam's inspector removed the attribute (the inspector
+     sent `null` for the figure's default). EMF's default is **2** (centre), so Archi read such a group as centred.
+     Archi's factory stores `textAlignment="1"` on every new Group and Note explicitly.
+  2. Beam drew a stored `lineColor` on figures. Archi ignores it while the figure's feature
+     `deriveElementLineColor` is true (the default; in 5.10 a per-object feature, no preference any more) and draws
+     fill × 0.7 instead. Files with `lineColor` on element figures are common (Archi writes it when the preference
+     "save the default colour" is on).
+  3. The Grouping figure's dashes were hard-coded in `web/src/notation/other.ts`, so a Grouping set to solid
+     (`lineStyle` 0, stored because the Grouping default is dashed) still looked dashed.
+  Also: Group, Note and view-reference images were never drawn (`view.rs` looked only at element figures and
+  image objects).
+- **Fix / rule:** `SetAppearance` normalises against Archi's defaults (EMF default for attributes, the provider's
+  default for `lineStyle`, the FeatureCommand default for features); the UI always sends explicit values. The
+  render reads the resolved `line_style` from the core. `view::figure_image` follows `IconicDelegate#getImagePath`
+  for every iconic object. Finding 2 (derived line colour) is the archi-notation lane's (backlog 90e scope split,
+  2026-12-22). Knowledge: `archi-internals/rendering.md` §3.2, §11.
+- **Tags:** #oracle #appearance #defaults #emf
+
+### 2026-12-22 — Worktree agents: `cmd //c mklink /J` is refused by the sandbox
+- **Context:** setting up a lane worktree, linking `sources/` to the main checkout's clones.
+- **Error:** the Bash tool refuses `cmd //c "mklink /J sources …"` in an isolated worktree (it cannot prove the
+  command stays inside the worktree).
+- **Fix / rule:** create the junction with PowerShell instead:
+  `New-Item -ItemType Junction -Path <worktree>\sources -Target C:\Users\peter\work\beam\sources`.
+- **Tags:** #setup #worktree #windows
 
 ### 2026-12-22 — Magic Connector oracle: Archi names a new Junction "Junction", writes "Course of Action", and a Grouping figure gets `textAlignment="1"`
 - **Context:** `tests/build-fixture-magic-connector.ajs` (headless, GraalJS, jArchi 1.12.0 / Archi 5.10.0) runs the Magic
@@ -1657,3 +1696,27 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci

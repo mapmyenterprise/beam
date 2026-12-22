@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use archimate_core::edit::{ChangeInfo, Command, EditError, Editor, Outcome};
+use archimate_core::edit::{ChangeInfo, Command, EditError, Editor, LoggedTransaction, Outcome};
 use archimate_core::sync::{Authority, ClientMsg, Notice, Peer, Role, ServerMsg, SyncClient, SyncStatus};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
 
@@ -237,6 +237,12 @@ impl Net {
             assert_eq!(state.version, self.server.version(), "client {c} ({}) version", cl.user);
             assert_eq!(cl.ed.version(), self.server.version(), "client {c} ({}) editor version", cl.user);
             assert!(cl.ed.index_mismatches().is_empty(), "client {c} index: {:?}", cl.ed.index_mismatches());
+            // The same history: who, what, and which change an undo or a restore names.
+            for t in cl.ed.log() {
+                let s = self.server.editor().logged(t.seq).expect("the server's log goes back to version 0");
+                let entry = |t: &LoggedTransaction| (t.seq, t.id.clone(), t.author.clone(), t.label.clone(), t.kind, t.of, t.restores);
+                assert_eq!(entry(t), entry(s), "client {c} ({}) logged another transaction", cl.user);
+            }
             if to_archimate_xml(cl.ed.model()) != server {
                 panic!("client {c} ({}) differs from the server:\n{}", cl.user, first_difference(&to_archimate_xml(cl.ed.model()), &server));
             }
