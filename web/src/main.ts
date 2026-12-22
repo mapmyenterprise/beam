@@ -6,7 +6,7 @@ import { renderHistory } from "./history";
 import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
-import { sameTypeConcepts } from "./inspector-relations";
+import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, para, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
@@ -433,6 +433,7 @@ function showInspector() {
     propertyKeys,
     {
       appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
+      border: (value) => look && dispatch({ type: "setAttributes", ids: sameKind(look, view), key: "borderType", value }),
       resetAspectRatio: () => look && dispatch({ type: "resetAspectRatio", ids: look.ids }),
       clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
@@ -799,6 +800,8 @@ function appearanceOf(shownId: string): Appearance | null {
       fill: null,
       defaultFill: "#ffffff",
       line: c.line_color,
+      deriveLine: false,
+      borderType: 0,
       font: c.font_color,
       alpha: 255,
       lineAlpha: 255,
@@ -830,6 +833,8 @@ function appearanceOf(shownId: string): Appearance | null {
     fill: n.fill_color,
     defaultFill: defaultFill(n.element_kind, n.kind),
     line: n.line_color,
+    deriveLine: n.derive_line_color,
+    borderType: n.border_type,
     font: n.font_color,
     alpha: n.alpha,
     lineAlpha: n.line_alpha,

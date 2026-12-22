@@ -611,5 +611,10 @@
   "Directed": "Gerichtet",
   "And": "Und",
   "Or": "Oder",
-  "Junction type": "Junction-Typ"
+  "Junction type": "Junction-Typ",
+  "Derive from fill colour": "Aus der Füllfarbe ableiten",
+  "Border": "Rahmen",
+  "Dog Ear": "Eselsohr",
+  "Rectangle": "Rechteck",
+  "Tabbed": "Mit Reiter"
 }

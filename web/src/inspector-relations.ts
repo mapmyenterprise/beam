@@ -96,6 +96,11 @@ export function conceptAttributeRows(info: Inspection, set: SetAttribute): HTMLE
   return [];
 }
 
+/** The selected figures of the kind the inspector shows (all notes, or all groups). */
+export function sameKind(look: { ids: string[]; objectKind: string }, view: RenderView | null): string[] {
+  return (view?.nodes ?? []).filter((n) => look.ids.includes(n.id) && n.kind === look.objectKind && !n.legend).map((n) => n.id);
+}
+
 /**
  * The concepts an attribute change applies to: the inspected one, plus the concepts behind the
  * other selected figures and connections of the same type (Archi's sections act on every
