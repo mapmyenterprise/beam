@@ -347,6 +347,22 @@ impl Outcome {
     }
 }
 
+/// The undo label of a restore from the history, after the field the command sets.
+fn restore_label(command: &Command) -> &'static str {
+    match command {
+        Command::Rename { .. } => "Restore Name",
+        Command::SetDocumentation { .. } => "Restore Documentation",
+        Command::SetPurpose { .. } => "Restore Purpose",
+        Command::SetViewpoint { .. } => "Restore Viewpoint",
+        Command::SetNoteText { .. } => "Restore Note Text",
+        Command::SetBounds { .. } => "Restore Position and Size",
+        Command::SetProperties { .. } => "Restore Property",
+        Command::SetAttribute { .. } => "Restore Attribute",
+        Command::SetFeature { .. } => "Restore Feature",
+        _ => "Restore",
+    }
+}
+
 /// Debug builds: every command survives JSON unchanged (checks the wire format in every test).
 #[cfg(debug_assertions)]
 fn json_round_trip(command: &Command) {
@@ -365,6 +381,28 @@ impl Editor {
         let result = self.dispatch(command);
         self.pending = None;
         result
+    }
+
+    /// Run `command` as a restore from the history (24c): an ordinary command, checked and
+    /// committed like any other, logged with the version whose change it sets back
+    /// ([`LoggedTransaction::restores`]) and labelled "Restore …". The history offers the command
+    /// ([`FieldChange::restore`]); `reverts` must be a version before now.
+    pub fn execute_restore(&mut self, command: Command, reverts: u64) -> Result<Outcome, EditError> {
+        if reverts == 0 || reverts > self.version() {
+            return Err(EditError::NotFound { id: format!("version {reverts}") });
+        }
+        self.restoring = Some((reverts, restore_label(&command)));
+        let result = self.execute(command);
+        self.restoring = None;
+        result
+    }
+
+    /// A logged command run again: as a restore when it was one.
+    pub(super) fn execute_logged(&mut self, command: Command, restores: Option<u64>) -> Result<Outcome, EditError> {
+        match restores {
+            Some(version) => self.execute_restore(command, version),
+            None => self.execute(command),
+        }
     }
 
     fn dispatch(&mut self, command: Command) -> Result<Outcome, EditError> {
