@@ -13,7 +13,7 @@ jArchi is the **test oracle**.
   relevant file **before** implementing a model, file-format, rendering or editing feature.
 - `sources/archi` (release_5.10.0), `sources/jarchi` (v1.12.0), `sources/coarchi`, `sources/gef` (GEF Classic
   + Draw2d at tag R_3_29 = the bundles Archi 5.10 ships; zoom, snapping, anchors): read-only
-  shallow clones (gitignored, `tools/clone-sources.ps1`). Never edit them.
+  shallow clones (gitignored, `tools/clone-sources.ps1`, on Linux `tools/clone-sources.sh`). Never edit them.
 - When the source and the knowledge files disagree, the source wins: fix the knowledge file.
 - `tests/fixtures/*.archimate` are written by real Archi. They define correct output.
 
@@ -42,8 +42,14 @@ jArchi is the **test oracle**.
 - The JS boundary passes plain objects (serde-wasm-bindgen, maps as objects). Keep the model on
   the Rust side. Types crossing it get `#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]`;
   `cargo test -p archimate-core --features ts` writes them to `web/src/generated/` (commit them; CI checks).
-- Toolchain on this machine: `stable-x86_64-pc-windows-gnu` (no Visual Studio), target
-  `wasm32-unknown-unknown`. wasm-pack is an npm devDependency of `web/` (`cargo install wasm-pack` fails on GNU: no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+- Toolchains: target `wasm32-unknown-unknown`; wasm-pack is an npm devDependency of `web/`, so it
+  is never installed through cargo.
+  - Windows: `stable-x86_64-pc-windows-gnu` (no Visual Studio; `cargo install wasm-pack` fails on GNU:
+    no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+  - Linux: rustup stable (`rustup-init -y --profile minimal -c clippy -c rustfmt -t wasm32-unknown-unknown`,
+    in `~/.cargo`; a fresh shell has it on PATH). A fresh checkout also needs `cd web && npm ci`
+    and `npx playwright install chromium`. TS typecheck, lint and unit tests need `npm run wasm` first
+    (`web/src/pkg` is generated, not committed).
 
 ## Commands
 ```sh
@@ -72,8 +78,14 @@ cd web && npm run bench            # WASM + browser benchmark on the large model
 powershell -ExecutionPolicy Bypass -File "tools\run-jarchi.ps1" `
   -Script "tests\<name>.ajs" [-Model "<file>.archimate"] -TimeoutSec 180
 ```
+```sh
+tools/run-jarchi.sh -s tests/<name>.ajs [-m <file>.archimate] -t 180   # Linux
+```
 - Only one headless Archi runs at a time on the machine: `run-jarchi.ps1` waits on a named mutex,
-  so parallel lanes can call it safely.
+  so parallel lanes can call it safely (Windows; `run-jarchi.sh` has no lock yet).
+- Linux setup (Archi, jArchi in `~/.archi/dropins`, the scripts folder): `knowledge/headless-cli.md`,
+  section "Linux". Archi on Linux saves `.archimate` with LF, the committed fixtures are CRLF: check
+  `git diff --stat` before committing a regenerated fixture (error-log 2026-10-23).
 - To add a fixture, write a `tests/build-fixture-*.ajs` that builds the case with the jArchi API and
   saves to `tests/fixtures/`, run it, commit the output, and add a Rust test that reads it.
 - To verify output, have Beam write a file, then load it in Archi with a probe script. Archi must

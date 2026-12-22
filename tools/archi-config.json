@@ -1,6 +1,7 @@
 {
   "_comment": "Local Archi/jArchi setup used by tools/run-jarchi.ps1 to generate and verify reference .archimate files (test oracle). Adjust paths per machine, or point archiExe at a portable Archi (e.g. tools/archi/Archi.exe).",
   "archiExe": "C:\\Program Files\\Archi\\Archi.exe",
+  "archiLinux": "~/.local/opt/Archi/Archi",
   "archiVersion": "5.10.0",
   "cliApplication": "com.archimatetool.commandline.app",
   "jArchiVersion": "1.12.0",
