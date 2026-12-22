@@ -18,6 +18,9 @@ import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } 
 import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
+import { connectionEntries, newElementEntries } from "./magic-connector";
+import type { MagicGroup } from "./generated/MagicGroup";
+import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
 import { ModelSession, type Change, type Refusal } from "./session";
@@ -91,7 +94,12 @@ interface Hit {
   detail: string;
 }
 
-type Tool = { mode: "select" } | { mode: "create"; kind: string } | { mode: "connect"; source: string | null };
+/**
+ * The active canvas tool. `sticky`: a creation tool that stays active after it created something
+ * (Shift+click or double-click on its button, Archi's `PROPERTY_UNLOAD_WHEN_FINISHED = false`);
+ * otherwise the Select tool comes back, as in Archi (story 82).
+ */
+type Tool = { mode: "select" } | { mode: "create"; kind: string; sticky?: boolean } | { mode: "connect"; source: string | null; sticky?: boolean };
 
 interface NestOption {
   element: string;
@@ -557,7 +565,7 @@ function showTabs() {
       zoom = live.zoom;
       selection = new Set(live.selection);
       zoomLevelBtn.textContent = `${Math.round(zoom * 100)}%`;
-      if (tool.mode === "connect") tool = { mode: "connect", source: null };
+      if (tool.mode === "connect") tool = { mode: "connect", source: null, sticky: tool.sticky };
       moved = true;
       draw();
       // The properties follow the active editor, as Archi's Properties view does.
@@ -996,23 +1004,39 @@ function dispatch(command: Command): Outcome | undefined {
   return undefined;
 }
 
-function setTool(next: Tool) {
+/** `redraw: false` keeps the canvas as it is (a menu opening from a canvas click needs its target in the page). */
+function setTool(next: Tool, redraw = true) {
+  cancelConnectFeedback();
   tool = next;
   $("tool-select").classList.toggle("active", next.mode === "select");
   $("tool-connect").classList.toggle("active", next.mode === "connect");
-  markPalette(paletteEl, next.mode === "create" ? next.kind : null);
+  $("tool-connect").classList.toggle("sticky", next.mode === "connect" && !!next.sticky);
+  markPalette(paletteEl, next.mode === "create" ? next.kind : null, next.mode === "create" && !!next.sticky);
   canvas.classList.toggle("tool-create", next.mode === "create");
   canvas.classList.toggle("tool-connect", next.mode === "connect");
-  hint.textContent =
-    next.mode === "create"
-      ? t("Click on the view to place a {type}", { type: label(next.kind) })
-      : next.mode === "connect"
-        ? next.source
-          ? t("Now click the target element")
-          : t("Click the source element")
-        : "";
+  hint.textContent = toolHint(next);
   closeMenu();
-  draw();
+  if (redraw) draw();
+}
+
+/** What to do next with the active tool (the hint line). */
+function toolHint(tool: Tool): string {
+  if (tool.mode === "create")
+    return tool.sticky
+      ? t("Click on the view to place a {type} (stays active: Esc to stop)", { type: label(tool.kind) })
+      : t("Click on the view to place a {type}", { type: label(tool.kind) });
+  if (tool.mode === "connect")
+    return tool.source
+      ? t("Now click the target element")
+      : tool.sticky
+        ? t("Click the source element (Esc to stop connecting)")
+        : t("Click the source element");
+  return "";
+}
+
+/** After something was created: a sticky tool shows its hint again (a command clears the line). */
+function stickyHint() {
+  if (tool.mode !== "select") hint.textContent = toolHint(tool);
 }
 
 function selectedConcepts(): string[] {
@@ -1463,13 +1487,20 @@ function createAt(kind: string, p: { x: number; y: number }) {
   if (kind === "Note" || kind === "Group") {
     const where = { parent: parent?.id ?? viewId!, x: at.x, y: at.y, width: -1, height: -1 };
     const id = dispatch(kind === "Note" ? { type: "createNote", ...where, text: "" } : { type: "createGroup", ...where }) as string | undefined;
-    if (id) select([id]);
+    if (id) {
+      select([id]);
+      stickyHint();
+    }
     return;
   }
-  const name = kind === "Junction" ? "" : label(kind);
+  // Archi's palette factory names it after its type: "Course of Action", "Junction".
+  const name = ArchiModel.defaultName(kind);
   void askForNewChild(parent, name, () => model!.nestingOptionsForNew(parent!.id, kind) as string[]).then((relation) => {
     const created = dispatch({ type: "createElement", parent: parent?.id ?? viewId!, kind, name, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) select([created.diagram]);
+    if (created) {
+      select([created.diagram]);
+      stickyHint();
+    }
   });
 }
 
@@ -1515,40 +1546,176 @@ function connectEnd(id: string): { name: string; concept: string | null; kind: s
   return c && { name: c.name, concept: c.relationship_id, kind: c.relationship_kind ?? "" };
 }
 
+/**
+ * A connection gesture ended (created, cancelled or refused): Archi unloads the tool and the Select
+ * tool is active again, unless the tool was made sticky (`AbstractTool.handleFinished`, story 82).
+ */
+function connectDone(redraw = true) {
+  const sticky = tool.mode === "connect" && !!tool.sticky;
+  setTool(sticky ? { mode: "connect", source: null, sticky } : { mode: "select" }, redraw);
+}
+
+/** A plain line (Archi's "Connection" tool): notes, groups and other figures without a concept. */
+function plainConnection(sourceId: string, targetId: string) {
+  connectDone();
+  const id = dispatch({ type: "createPlainConnection", source: sourceId, target: targetId }) as string | undefined;
+  if (id) {
+    select([id]);
+    stickyHint();
+  }
+}
+
+/** The concepts at the ends of a relationship's connection (none for a figure). */
+function endConcepts(id: string): (string | null)[] {
+  const c = view?.connections.find((c) => c.id === id);
+  return c ? [c.source_id, c.target_id].map((e) => connectEnd(e)?.concept ?? null) : [];
+}
+
+/**
+ * The second click (or the release of a drag) of the Connect tool, Archi's Magic Connector
+ * (`MagicConnectionCreationTool.handleCreateConnection`, story 90a). `targetId`: the figure or
+ * connection under the pointer, if any; `p`: the pointer in view coordinates.
+ */
+function magicConnect(ev: MouseEvent, sourceId: string, targetId: string | null, p: { x: number; y: number }) {
+  cancelConnectFeedback();
+  const source = connectEnd(sourceId);
+  const target = targetId ? connectEnd(targetId) : undefined;
+  if (!source) return connectDone();
+  if (!source.concept) {
+    // From a note or group: a plain line, or nothing on empty space.
+    if (targetId) plainConnection(sourceId, targetId);
+    else connectDone();
+    return;
+  }
+  const targetNode = nodeById(targetId);
+  // Archi's veto (`setTargetEditPart`, hasDirectRelationship): a relationship and one of its own
+  // ends are no target for each other; the click counts as one on empty space.
+  const ownEnd = !!target?.concept && (endConcepts(sourceId).includes(target.concept) || endConcepts(targetId!).includes(source.concept));
+  if (target?.concept && !ownEnd) return showRelationshipMenu(ev, sourceId, targetId!);
+  if (targetId && !ownEnd && targetNode?.kind !== "Group") return plainConnection(sourceId, targetId);
+  // Empty space, a Group (the new element goes into it, Beam adds the plain line), or a vetoed
+  // target (the new element goes into its container, as Archi does).
+  const parent = targetNode?.kind === "Group" ? targetNode : ownEnd && targetNode ? nodeById(targetNode.parent_id) : undefined;
+  const extra: MenuEntry[] =
+    targetNode?.kind === "Group" ? [{ label: t("Connection"), hint: t("plain line"), action: () => plainConnection(sourceId, targetId!) }] : [];
+  newElementMenu(ev, sourceId, parent, p, extra);
+}
+
 function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string) {
   const source = connectEnd(sourceId)!;
   const target = connectEnd(targetId)!;
-  if (!source.concept || !target.concept) {
-    // Notes and groups connect with a plain line (Archi's "Connection" tool).
-    tool = { mode: "connect", source: null };
-    const id = dispatch({ type: "createPlainConnection", source: sourceId, target: targetId }) as string | undefined;
-    if (id) select([id]);
-    return;
-  }
-  const kinds = model!.validRelationships(source.concept, target.concept) as string[];
-  if (kinds.length === 0) {
+  const forward = model!.validRelationships(source.concept!, target.concept!) as string[];
+  const reverse = model!.validRelationships(target.concept!, source.concept!) as string[];
+  if (forward.length + reverse.length === 0) {
+    connectDone();
     hint.textContent = t("Archi allows no relationship from {source} to {target}", {
       source: source.name || label(source.kind),
       target: target.name || label(target.kind),
     });
-    tool = { mode: "connect", source: null };
-    draw();
     return;
   }
+  // Dismissing the menu ends the gesture too. The source stays marked while the menu is open.
+  connectDone(false);
   showMenu(
     ev.clientX,
     ev.clientY,
     `${source.name || label(source.kind)} → ${target.name || label(target.kind)}`,
-    kinds.map((kind) => ({
-      label: label(kind),
-      action: () => {
-        tool = { mode: "connect", source: null };
-        const created = dispatch({ type: "createConnection", view: viewId!, source: sourceId, target: targetId, kind }) as Created | undefined;
-        if (created) select([created.diagram]);
-        hint.textContent = t("Click the source element (Esc to stop connecting)");
-      },
-    })),
+    // Archi's Magic Connector: forward, then the reverse types (a relationship from target to source).
+    connectionEntries(forward, reverse, (kind, reverse) => {
+      const [from, to] = reverse ? [targetId, sourceId] : [sourceId, targetId];
+      const created = dispatch({ type: "createConnection", view: viewId!, source: from, target: to, kind }) as Created | undefined;
+      if (created) {
+        select([created.diagram]);
+        stickyHint();
+      }
+    }),
   );
+}
+
+/** Magic Connector to empty space: a new element and a relationship to it, in `parent` (the view if none). */
+function newElementMenu(ev: MouseEvent, sourceId: string, parent: RenderNode | undefined, p: { x: number; y: number }, extra: MenuEntry[]) {
+  const viewpoint = view?.viewpoint ?? "";
+  const allowed = (kind: string) => ArchiModel.isAllowedInViewpoint(viewpoint, kind);
+  const entries = newElementEntries(
+    model!.magicMenu(sourceId) as MagicRelation[],
+    ArchiModel.magicGroups() as MagicGroup[],
+    allowed,
+    ev.ctrlKey || ev.metaKey,
+    (relationship, kind) => {
+      const at = relative(p, parent);
+      const created = dispatch({
+        type: "createElementAndConnection",
+        parent: parent?.id ?? viewId!,
+        kind,
+        x: at.x,
+        y: at.y,
+        source: sourceId,
+        relationship,
+      }) as Created[] | undefined;
+      if (created) {
+        select([created[0].diagram]);
+        stickyHint();
+      }
+    },
+  );
+  if (!entries.length && !extra.length) {
+    connectDone();
+    return;
+  }
+  connectDone(false);
+  const source = connectEnd(sourceId)!;
+  showMenu(ev.clientX, ev.clientY, t("{source} → new element", { source: source.name || label(source.kind) }), [
+    ...extra,
+    ...(extra.length && entries.length ? (["-"] as MenuEntry[]) : []),
+    ...entries,
+  ]);
+}
+
+/** Pointer position while the Connect tool has a source: a line follows it (Archi's feedback). */
+let connectPointer: { x: number; y: number } | null = null;
+let connectFrame = 0;
+/** A press on the source that may become a drag to the target (Beam: release completes it). */
+let connectPress: { x: number; y: number; moved: boolean } | null = null;
+
+function cancelConnectFeedback() {
+  if (connectFrame) cancelAnimationFrame(connectFrame);
+  connectFrame = 0;
+  connectPointer = null;
+  connectPress = null;
+}
+
+/** Centre of a connect end (a figure's middle, a connection's midpoint), in view coordinates. */
+function endCentre(id: string): [number, number] | null {
+  const n = nodeById(id);
+  if (n) return [n.x + n.width / 2, n.y + n.height / 2];
+  const c = view?.connections.find((c) => c.id === id);
+  if (!c || c.points.length < 2) return null;
+  const mid = Math.floor((c.points.length - 1) / 2);
+  const [a, b] = [c.points[mid], c.points[mid + 1]];
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+function drawConnectFeedback() {
+  connectFrame = 0;
+  if (!view || tool.mode !== "connect" || !tool.source || !connectPointer) return;
+  const from = endCentre(tool.source);
+  if (!from) return;
+  const svg = svgFor(view);
+  canvas.replaceChildren(svg);
+  const ns = "http://www.w3.org/2000/svg";
+  const over = nodeAt(connectPointer);
+  const conn = over ? undefined : connectionAt(connectPointer, tool.source);
+  if (over && over.id !== tool.source) showNestTarget(svg, { target: over });
+  else if (conn) {
+    const outline = document.createElementNS(ns, "polyline");
+    outline.setAttribute("class", "connect-outline");
+    outline.setAttribute("points", conn.points.map((q) => q.join(",")).join(" "));
+    svg.appendChild(outline);
+  }
+  const line = document.createElementNS(ns, "line");
+  line.setAttribute("class", "reconnect-preview");
+  for (const [k, v] of Object.entries({ x1: from[0], y1: from[1], x2: connectPointer.x, y2: connectPointer.y })) line.setAttribute(k, String(v));
+  svg.appendChild(line);
 }
 
 /**
@@ -1920,7 +2087,7 @@ canvas.addEventListener("pointerdown", (ev) => {
 
   if (tool.mode === "create") {
     const kind = tool.kind;
-    setTool({ mode: "select" });
+    if (!tool.sticky) setTool({ mode: "select" });
     createAt(kind, p);
     return;
   }
@@ -1928,14 +2095,17 @@ canvas.addEventListener("pointerdown", (ev) => {
   if (tool.mode === "connect") {
     // Either end may be a relationship's connection (Archi allows associations from and to
     // relationships, and notes attached to them).
-    const clicked = nodeId ?? (connId !== tool.source ? connId : null);
-    if (!clicked) {
-      setTool({ mode: "connect", source: null });
-    } else if (!tool.source) {
-      setTool({ mode: "connect", source: clicked });
-    } else {
-      showRelationshipMenu(ev, tool.source, clicked);
+    // A selection handle on top counts as the figure or connection under it.
+    const under = nodeId || connId ? null : (nodeAt(p)?.id ?? connectionAt(p, tool.source ?? "")?.id ?? null);
+    const clicked = nodeId ?? (connId !== tool.source ? connId : null) ?? under;
+    if (tool.source) {
+      magicConnect(ev, tool.source, clicked, p);
+    } else if (clicked) {
+      setTool({ mode: "connect", source: clicked, sticky: tool.sticky });
+      // Releasing over a target after a drag completes the connection too (beyond Archi).
+      connectPress = { x: ev.clientX, y: ev.clientY, moved: false };
     }
+    // A first click on empty space starts nothing; the tool stays (GEF).
     return;
   }
 
@@ -2058,6 +2228,12 @@ canvas.addEventListener("pointermove", (ev) => {
   if (pan) {
     canvas.scrollLeft = pan.left - (ev.clientX - pan.x);
     canvas.scrollTop = pan.top - (ev.clientY - pan.y);
+    return;
+  }
+  if (tool.mode === "connect" && tool.source) {
+    connectPointer = svgPoint(ev);
+    if (connectPress && Math.hypot(ev.clientX - connectPress.x, ev.clientY - connectPress.y) >= 3) connectPress.moved = true;
+    if (!connectFrame) connectFrame = requestAnimationFrame(drawConnectFeedback);
     return;
   }
   if (!drag) return;
@@ -2265,6 +2441,17 @@ canvas.addEventListener("pointerup", (ev) => {
   if (pan) {
     pan = null;
     canvas.classList.remove("panning");
+    return;
+  }
+  if (connectPress) {
+    // A drag from the source released over a target or empty space: the second click.
+    const press = connectPress;
+    connectPress = null;
+    if (press.moved && tool.mode === "connect" && tool.source) {
+      const p = svgPoint(ev);
+      const over = nodeAt(p)?.id ?? connectionAt(p, tool.source)?.id ?? null;
+      if (over !== tool.source) magicConnect(ev, tool.source, over, p);
+    }
     return;
   }
   const d = drag;
@@ -2941,12 +3128,12 @@ async function main() {
     paletteEl,
     [{ kind: "Note", folder: "view" }, { kind: "Group", folder: "view" }, ...(ArchiModel.elementTypes() as { kind: string; folder: string }[])],
     {
-      pick: (kind) => {
+      pick: (kind, sticky) => {
         if (!model || !viewId) {
           hint.textContent = t("Open a view first");
           return;
         }
-        setTool(tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind });
+        setTool(!sticky && tool.mode === "create" && tool.kind === kind ? { mode: "select" } : { mode: "create", kind, sticky });
       },
       hover: (kind) => renderHint($("hints"), hintFor(kind)),
     },
@@ -3021,7 +3208,8 @@ async function main() {
   deleteViewBtn.addEventListener("click", deleteFromView);
   deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
-  $("tool-connect").addEventListener("click", () => setTool({ mode: "connect", source: null }));
+  // Shift+click or a double-click keeps the tool after a connection (Archi's palette listener).
+  $("tool-connect").addEventListener("click", (ev) => setTool({ mode: "connect", source: null, sticky: ev.shiftKey || ev.detail > 1 }));
   $("zoom-in").addEventListener("click", () => zoomIn());
   $("zoom-out").addEventListener("click", () => zoomOut());
   zoomLevelBtn.addEventListener("click", () => showMenuBelow(zoomLevelBtn, zoomEntries()));

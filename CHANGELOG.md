@@ -35,6 +35,20 @@ starts with one or two sentences saying what it is about.
 - Presence on shared models: avatars of the people on the model in the header (a click goes to their view), coloured
   outlines with their names on what they selected, a live preview of what they are dragging, their pointers on the same
   view (your own can be hidden in the account menu), and a dot next to the views they have open in the model tree.
+- Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
+  relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
+  the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
+  elements the menu also offers the other direction ("Has Assigned", "Realized by", …). A drag from the source to the
+  target works as well as two clicks.
+
+### Changed
+- After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
+  Shift+click or a double-click on Connect or on a palette entry keeps that tool until Esc or another tool is chosen
+  (marked on its button).
+
+### Fixed
+- A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
+  Grouping placed on a view gets Archi's left text alignment in the file.
 
 ## [0.2.0] - 2026-10-19
 

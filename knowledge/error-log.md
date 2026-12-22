@@ -1633,3 +1633,21 @@
   C:\Users\peter\work\beam\sources`); run git as plain single commands from the worktree root; write scratch files
   with the Write tool instead of heredocs in long chains.
 - **Tags:** #tooling #git #worktree
+
+### 2026-12-22 — Magic Connector oracle: Archi names a new Junction "Junction", writes "Course of Action", and a Grouping figure gets `textAlignment="1"`
+- **Context:** `tests/build-fixture-magic-connector.ajs` (headless, GraalJS, jArchi 1.12.0 / Archi 5.10.0) runs the Magic
+  Connector's private `CreateNewDiagramObjectCommand` / `CreateNewConnectionCommand` by reflection on `basic.archimate`.
+- **Finding:** the figures come from `ArchimateDiagramModelFactory`, the same factory as the palette: the element is named
+  `ArchiLabelProvider.getDefaultName(type)`, so a new Junction is `name="Junction"` and a Course of Action is
+  "Course of Action" (lower-case "of"); the Grouping figure carries `textAlignment="1"` (`GroupingUIProvider`), as do
+  the Grouping figures jArchi's `view.add` made in `notation.archimate` and `anchors.archimate`. Beam's palette created
+  Junctions without a name and "Course Of Action" (TS `label()`), and `Editor::new_object` (palette, tree drop, jArchi
+  `view.add`, ARM) wrote no `textAlignment` for a Grouping.
+- **Fix / rule:** new elements take `ArchiModel.defaultName(kind)` (core `validator::default_name`); `new_object` adds the
+  Grouping's `textAlignment="1"`. A new figure's attributes come from Archi's factory, not from what looks right:
+  check new creation paths against an oracle that uses the factory.
+- **Second finding (UI):** a popup menu opened from a canvas `pointerdown` closed at once when the handler redrew the SVG
+  first: the document `pointerdown` listener closes menus whose event target is outside the canvas, and the redraw had
+  detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
+- **Linked to:** archi-internals/canvas.md §7b ✔
+- **Tags:** #oracle #magic-connector #defaults #ui

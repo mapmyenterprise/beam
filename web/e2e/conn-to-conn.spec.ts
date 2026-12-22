@@ -36,14 +36,14 @@ test("associate an element with a relationship, move the end to another one, sta
   await page.mouse.click(assignment.x, assignment.y);
   const menu = page.locator(".menu");
   await expect(menu).toContainText("Order →");
-  await menu.getByRole("menuitem", { name: "Association" }).click();
+  await menu.getByRole("menuitem", { name: "Associated to" }).click();
   await expect(page.locator("#status")).toContainText("10 relationships");
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New Association (Ctrl+Z)");
   await page.screenshot({ path: `${SCREENS}/73-association-to-relationship.png` });
 
-  // The new connection is selected; its target end sits on the assignment's midpoint. Connect stays
-  // active after a connection: switch back to Select (keeps the selection).
-  await page.click("#tool-select");
+  // The new connection is selected; its target end sits on the assignment's midpoint. The Select
+  // tool is back after a connection, as in Archi (story 82).
+  await expect(page.locator("#tool-select")).toHaveClass(/active/);
   const end = (await page.locator(`svg .conn-end[data-end="target"]`).boundingBox())!;
   expect(Math.abs(end.x + end.width / 2 - assignment.x)).toBeLessThan(4);
   expect(Math.abs(end.y + end.height / 2 - assignment.y)).toBeLessThan(4);
@@ -66,8 +66,9 @@ test("associate an element with a relationship, move the end to another one, sta
   await expect(page.locator("svg polyline.connect-outline")).toHaveCount(1);
   await page.mouse.click(service.x, service.y);
   await expect(menu).toContainText("performs → Order Service");
-  await expect(menu.getByRole("menuitem")).toHaveCount(1); // only an association, as in Archi
-  await menu.getByRole("menuitem", { name: "Association" }).click();
+  // Only an association, both ways (Archi's Magic Connector offers the reverse direction too).
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await menu.getByRole("menuitem", { name: "Associated to" }).click();
   await expect(page.locator("#status")).toContainText("11 relationships");
   await page.click("#tool-select");
   await expect(page.locator("#inspector .insp-ends")).toContainText("performs → Order Service");
