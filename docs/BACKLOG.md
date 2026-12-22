@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 137) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 142) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -58,7 +58,9 @@ collaboration. Built in parallel lanes, tracked on GitHub (milestone `0.3.0 MVP`
    **93**–**103** (tree delete, in-place names, relationship attributes, Or junction, Change Type, drop
    rules, reuse a relationship, Legend, border types, tree multi-selection and order) and the bugs
    **106**, **121**, **125**
-6. **30** open-source readiness; the repository becomes public with 0.3.0
+6. Team use of the server: **137** user management, **138** change your password, **139** invite links;
+   bug **140**; at the end **141** MVP acceptance against Archi
+7. **30** open-source readiness; the repository becomes public with 0.3.0
 
 Moved to 0.4.0: the rest of phase B (84, 23, 27, 28, 66, 67, 50, 61, 60, 59, 56); after the MVP: 72, 74, 75,
 76, 65.
@@ -242,3 +244,8 @@ accepted 2026-10-16).
 | 134 | Open Exchange export: Dublin Core metadata | E3 | F | P3 | [ ] |
 | 135 | Document report like Archi's Jasper report (DOCX/PDF) | E3 | F | P3 | [ ] |
 | 136 | jArchi priority C: type change, merge, duplicate, view references, rendering | E4 | F | P3 | [ ] |
+| 137 | User management in the UI | E11 | F | P1 | [ ] |
+| 138 | Change your own password | E11 | F | P1 | [ ] |
+| 139 | Invite links for a model | E8 | F | P1 | [ ] |
+| 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
+| 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
