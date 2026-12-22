@@ -1662,3 +1662,20 @@
   concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
 - **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
 - **Tags:** #jarchi #selectors #oracle
+
+### 2026-12-22 — A class added to the drawing printed as a black box in every export
+- **Context:** story 94 added `rect.conn-label` (the click area over a connection's name, `fill: transparent` in
+  `style.css`) to `render.ts`. PNG, JPEG, SVG and PDF exports, copied and printed views are standalone SVG without that
+  style sheet.
+- **Error:** a rect without `fill` is black there: the names of connections were covered. No export test looked at a view
+  with a named connection; the printed PDF of story 90g showed it.
+- **Fix / rule:** `exportSvg` removes `.conn-label` as it does the other interaction shapes. Anything `render.ts` draws only
+  for interaction must be in that list, or carry its colours as attributes. `view-actions.spec.ts` checks it.
+- **Tags:** #export #svg #ui
+
+### 2026-12-22 — `IdGen` seeds 4 and 5 give the same ids
+- **Context:** a clipboard test built a model with `IdGen::new(4)` and an `Editor` on it with seed 5.
+- **Error:** `NotFound` for a view that had just been created: `IdGen::new` sets the lowest bit (`seed | 1`), so the
+  editor's first id was the model's own id again.
+- **Fix / rule:** in tests, use seeds that differ in more than the lowest bit for ids that meet in one model.
+- **Tags:** #rust #tests

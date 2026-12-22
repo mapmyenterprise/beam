@@ -30,3 +30,6 @@ tests/fixtures/templates/** binary
 tests/fixtures/expected/labels.txt -text
 # Manhattan router geometry (written by tests/build-fixture-manhattan.ajs): LF on purpose, same reason.
 tests/fixtures/expected/manhattan-geometry.txt -text
+# Oracle output of Archi (story 98), LF
+tests/fixtures/expected/tree-drop.archimate -text
+tests/fixtures/expected/tree-drop.txt -text

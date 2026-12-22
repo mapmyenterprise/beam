@@ -46,7 +46,9 @@ import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, same
 import { confirmTreeDelete } from "./tree-delete";
 import { Collation, sortTree } from "./tree-model";
 import type { TreeNode } from "./generated/TreeNode";
-import { cutPasteEntries, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
+import { cutPasteEntries, draggedFor, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
+import { dropTreeItems, wantsConnections, type TreeDropHost } from "./tree-drop";
+import { chooseRelationship } from "./reuse-relationship";
 
 interface Summary {
   id: string;
@@ -129,8 +131,6 @@ function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
   if (d.mode === "append") return select([...[...selection].filter((id) => !inside.includes(id)), ...inside]);
   select([...[...selection].filter((id) => !inside.includes(id)), ...inside.filter((id) => !selection.has(id))]);
 }
-
-const ELEMENT_MIME = "application/x-beam-element";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $("status");
@@ -299,9 +299,8 @@ function itemRow(id: string, name: string, kind: string, text = name || `(${labe
   });
   div.draggable = true;
   div.addEventListener("dragstart", (e) => {
-    // The whole selection moves onto a folder (story 102); onto a view, the dragged element.
+    // The whole selection, onto a folder (story 102) or onto a view (story 98).
     dragStart(e, id);
-    if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
     if (kind === "view") e.dataTransfer?.setData(VIEW_MIME, id);
   });
   return div;
@@ -1616,7 +1615,7 @@ async function nestInto(target: RenderNode | undefined, ids: string[], dx: numbe
   dispatch({ type: "nest", parent: target?.id ?? viewId!, moves, relations });
 }
 
-/** ARM choice for one element placed into `parent` (palette create or drop from the tree). */
+/** ARM choice for one new element placed into `parent` (palette create). */
 async function askForNewChild(parent: RenderNode | undefined, name: string, kinds: () => string[]): Promise<string | null> {
   if (!parent?.element_id) return null;
   const options = kinds();
@@ -1789,13 +1788,24 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
     // Archi's Magic Connector: forward, then the reverse types (a relationship from target to source).
     connectionEntries(forward, reverse, (kind, reverse) => {
       const [from, to] = reverse ? [targetId, sourceId] : [sourceId, targetId];
-      const created = dispatch({ type: "createConnection", view: viewId!, source: from, target: to, kind }) as Created | undefined;
-      if (created) {
-        select([created.diagram]);
-        stickyHint();
-      }
+      void createOrReuse(from, to, kind);
     }),
   );
+}
+
+/** A new relationship with its connection, or a connection to an existing one of that type (story 99). */
+async function createOrReuse(from: string, to: string, kind: string) {
+  const existing = model!.existingRelationships(kind, from, to) as Ref[];
+  const name = (id: string) => connectEnd(id)!.name || label(connectEnd(id)!.kind);
+  const choice = existing.length ? await chooseRelationship(existing, name(from), name(to)) : "new";
+  if (!choice) return;
+  const id =
+    choice === "new"
+      ? (dispatch({ type: "createConnection", view: viewId!, source: from, target: to, kind }) as Created | undefined)?.diagram
+      : (dispatch({ type: "addRelationshipToView", relationship: choice, source: from, target: to }) as string | undefined);
+  if (!id) return;
+  select([id]);
+  stickyHint();
 }
 
 /** Magic Connector to empty space: a new element and a relationship to it, in `parent` (the view if none). */
@@ -2735,10 +2745,19 @@ function renameOnCanvas(id: string) {
 
 const canRename = (id: string) => canEditOnCanvas(id) || nodeById(id)?.element_kind === "Junction";
 
-// Drop onto the view: an element from the model tree / search results, or a new one from the palette.
+const treeDrop: TreeDropHost = {
+  elements: (parent, items) => model!.dropElements(parent, items),
+  nesting: (parent, elements) => model!.nestingOptions(parent, elements) as NestOption[],
+  ask: askNestedRelations,
+  inspect: (id) => model!.inspect(id) as Inspection,
+  dispatch,
+  select,
+};
+
+// Drop onto the view: items from the model tree / search results, or a new element from the palette.
 canvas.addEventListener("dragover", (ev) => {
   const types = ev.dataTransfer?.types ?? [];
-  if (viewId && (types.includes(ELEMENT_MIME) || types.includes(PALETTE_MIME))) {
+  if (viewId && (draggedFor(viewId).length || types.includes(PALETTE_MIME))) {
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
     canvas.classList.add("drop-target");
@@ -2756,17 +2775,12 @@ canvas.addEventListener("drop", (ev) => {
     createAt(newKind, p);
     return;
   }
-  const elementId = ev.dataTransfer?.getData(ELEMENT_MIME);
-  if (!elementId) return;
+  const items = draggedFor(viewId);
+  if (!items.length) return;
   ev.preventDefault();
   const parent = containerAt(p);
-  const at = relative(p, parent);
-  const name = document.querySelector<HTMLElement>(`#sidebar .item[data-id="${elementId}"] .name`)?.textContent ?? "";
-  const options = () => (model!.nestingOptions(parent!.id, [elementId]) as NestOption[])[0]?.kinds ?? [];
-  void askForNewChild(parent, name, options).then((relation) => {
-    const created = dispatch({ type: "addToView", parent: parent?.id ?? viewId!, element: elementId, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) select([created.diagram]);
-  });
+  const into = parent?.element_id ? displayName(parent) : null;
+  void dropTreeItems(treeDrop, items, parent?.id ?? viewId, relative(p, parent), wantsConnections(ev), into);
 });
 
 document.addEventListener("keydown", (ev) => {

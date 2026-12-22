@@ -825,6 +825,19 @@ impl ArchiModel {
         to_js(&options)
     }
 
+    /// Ids of the elements that dropping tree items on `parent` adds (for `nestingOptions`; story 98).
+    #[wasm_bindgen(js_name = dropElements)]
+    pub fn drop_elements(&self, parent: &str, items: Vec<String>) -> Vec<String> {
+        self.editor.drop_elements(parent, &items)
+    }
+
+    /// The relationships of type `kind` from the concept of diagram component `source` to that of
+    /// `target` as `Ref[]`: ones a new connection could show instead (story 99).
+    #[wasm_bindgen(js_name = existingRelationships)]
+    pub fn existing_relationships(&self, kind: &str, source: &str, target: &str) -> Result<JsValue, JsError> {
+        to_js(&self.editor.existing_relationships(kind, source, target))
+    }
+
     /// As `nestingOptions` for a new element of type `kind` (palette create).
     #[wasm_bindgen(js_name = nestingOptionsForNew)]
     pub fn nesting_options_for_new(&self, parent: &str, kind: &str) -> Result<JsValue, JsError> {

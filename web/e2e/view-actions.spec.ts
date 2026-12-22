@@ -96,14 +96,14 @@ test("print: tiled or fitted to the page", async ({ page }) => {
   await dialog.locator("#print-mode").selectOption("tile");
   await dialog.getByRole("button", { name: "Print…" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed?: string }).printed)).toBe("Main View");
-  // What the printer gets: two A4 pages with nothing but the view.
-  const pdf = (await page.pdf({ preferCSSPageSize: true, path: `${SCREENS}/90g-print.pdf` })).toString("latin1");
-  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
   // Only the drawing: no click areas or handles, which have no colour of their own outside the page's style.
   const picture = await page.evaluate(() => fetch(document.querySelector<HTMLImageElement>("#print-root img")!.src).then((r) => r.text()));
   expect(picture).toContain("performs");
   expect(picture).not.toMatch(/conn-label|conn-hit|class="handle"/);
-  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  // What the printer gets: two A4 pages with nothing but the view.
+  const pdf = (await page.pdf({ preferCSSPageSize: true, path: `${SCREENS}/90g-print.pdf` })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
+  // Printing ends with `afterprint`: the pages are gone.
   await expect(page.locator("#print-root")).toHaveCount(0);
 });
 

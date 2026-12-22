@@ -21,8 +21,9 @@ source and are checked against real Archi (oracle).
     comparator), which story 103 brings to Beam.
   - ~~Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
     opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
-  - ~~**Connection router** per view~~ (90f, done 2026-12-22, see "Done"); **Select same type**;
-    **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
+  - ~~**Connection router** per view~~ (90f, done 2026-12-22, see "Done").
+  - ~~**Select same type**; **Paste Special**; **copy view as image to the clipboard**; **Print**; full
+    screen~~ (90g, done 2026-12-22, see "Done").
   - **Specializations Manager** (`ProfilesManagerDialog`): see 14 in E6.
 - **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): 90e must also *render* font, line width, alpha, outline alpha and gradient (`RenderNode` has no such fields, `render.ts` uses a fixed font) and take the figure line style (`lineStyle`, `LineSection2`); 90g also covers the Visualiser's Copy As Image to Clipboard (`zest/CopyZestViewAsImageToClipboardAction`).
 
@@ -65,42 +66,6 @@ source and are checked against real Archi (oracle).
   - An Or junction in the notation fixture (built with jArchi) renders as an outline with
     stroke = line colour, in screenshots and in SVG/PNG export.
   - And junctions are unchanged.
-
-### 98 · Drop from the model tree like Archi: connections, several items, relationships, views · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** `ED/diagram/policies/ArchimateDNDEditPolicy.getDropCommand`:
-  - Dropped elements get connections to figures already on the view. No connections with Ctrl held
-    (`ADD_ELEMENT_CONNECTIONS` in `dnd/ArchimateDiagramTransferDropTargetListener`).
-  - A dropped relationship adds its missing ends and its connection (`addRelationshipConcepts`).
-  - A dropped view becomes a view reference (`AddDiagramModelReferenceCommand`).
-  - Several items are laid out at x += 150, wrapping after 400, y += 100.
-
-  Beam accepts one element and adds no connections: canvas `dragover` takes only
-  `ELEMENT_MIME`/`PALETTE_MIME`, and `cmd_add_to_view` runs ARM only for a container. Verified.
-- **Acceptance:**
-  - Dropping an element next to its neighbours on a view draws the connections. With Ctrl held,
-    none.
-  - A relationship drop adds both ends and the connection. A view drop creates a
-    `DiagramModelReference`.
-  - A multi-item drop uses Archi's grid (needs 102).
-  - One undo step.
-  - Oracle: Archi loads the saved file, and a probe reports the same objects and connections in the
-    same order.
-  - P3 part: the same drop from Navigator rows (`views/navigator/NavigatorViewerDragHandler`).
-
-### 99 · Reuse an existing relationship when connecting · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** if a relationship of the chosen type already links the two concepts, Archi offers
-  "Select" (reuse it) or "New" (`ED/diagram/commands/CreateDiagramArchimateConnectionWithDialogCommand.checkToReuseExistingRelationship`,
-  `ChooseRelationDialog`). Beam always dispatches `createConnection` (`showRelationshipMenu`;
-  verified). Models fill with duplicates that the Validator then reports.
-- **Acceptance:**
-  - A dialog lists the existing relationships.
-  - "Select" adds only a connection to the chosen relationship (`AddRelationshipToView`). "New"
-    creates one.
-  - Undo removes only what was added.
-  - Oracle: a probe finds one relationship with two diagram connections.
-  - Works with Connect, the palette tools (109) and the Magic Connector (90a).
 
 ### 100 · Legend: render, create, options · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
@@ -220,6 +185,9 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
+| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | One command `DropOnView`, "Add Elements" (`edit/drop.rs`, after `ArchimateDNDEditPolicy.getDropCommand`): Archi's grid, connections to what the view shows (none with Ctrl; Alt on a Mac), missing ends of relationships, view references, the nesting dialog for several elements. Oracle: the policy itself on 19 views (`tests/build-fixture-tree-drop.ajs`, `tree_drop_oracle.rs`): same figures, places and connections; the order of the connections is random in Archi (hash sets). `tree-drop.spec.ts`. Open: the same drop from Navigator rows (Beam has no Navigator, 118) |
+| 99 | Reuse an existing relationship when connecting | Archi's New Connection dialog (`ChooseRelationDialog`) for the Connect tool / Magic Connector: "Select" adds only a connection (also to and from relationships), "New" creates another. Esc creates nothing (in Archi it means "New"). `web/src/reuse-relationship.ts`, `tree-drop.spec.ts`; Archi probe `tests/probe-tree-drop.ajs`: one relationship, two connections. The palette tools (109) will use the same function |
+| 90g | Paste Special (by reference, Ctrl+Shift+V), Select Objects of Same Type, Copy as Image to Clipboard (view and Visualiser, Ctrl+Shift+C), Print (Tiled, Fit Page / Width / Height as Draw2d cuts the pages; paper and orientation; Ctrl+P), Full Screen (F11) | `web/src/view-actions.ts`, `print-view.ts`, command `PasteSpecial`; `clipboard.rs` tests, `view-actions.spec.ts`. Archi's preference "Paste Special: always copy" is not built |
 | 90f | Connection router per view (`ConnectionRouterAction`, `connectionRouterType` 2): "Connection Router ▸ Manual / Manhattan", one undo step; Draw2d's `ManhattanConnectionRouter` ported with its reserved rows and columns and GEF's routing order; bendpoints kept but not used, no bendpoint handles | `crates/archimate-core/tests/manhattan_oracle.rs` (Archi's routed points for 29 connections from an off-screen viewer, `tests/build-fixture-manhattan.ajs`), `web/e2e/router.spec.ts` |
 | 90b | Format Painter (`FormatPainterTool`, `FormatPainterInfo`): pick up a snapshot of a figure's or connection's appearance, paste it per click as one undo step "Format Painter", exactly the features Archi copies (fill compared as drawn colours, features with the target's defaults, connection text position and line type, border type only between the same class, no junctions or images); stays active; double-click on the button or empty canvas clears | `crates/archimate-core/tests/format_painter_oracle.rs` (Archi's `createCommand` by reflection on 14 pairs, `tests/build-fixture-format-painter.ajs`: identical XML, undo, redo), `web/e2e/format-painter.spec.ts` |
 | 90a | Magic Connector (`MagicConnectionCreationTool`): to empty space or a Group, relationship ▸ layer ▸ element (Ctrl: element first), only valid combinations and viewpoint; "Create Element" = element + figure + relationship + connection in one undo step; between concepts both directions with Archi's phrases; from a relationship too; click-click or drag. Fixed on the way: palette names ("Junction", "Course of Action"), Grouping `textAlignment` | `crates/archimate-core/tests/magic_oracle.rs` (Archi's own commands by reflection, `tests/build-fixture-magic-connector.ajs`: identical XML, menus for 4 sources and 5 pairs), `web/e2e/connect-tool.spec.ts` |

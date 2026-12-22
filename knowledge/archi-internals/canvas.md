@@ -308,6 +308,47 @@ Manhattan", no bendpoint handles in Manhattan views (`noBendpoints` in `render.t
   `render.ts` puts the text's box on each figure and label as `data-text`. The midpoint handle of a selected connection
   covers its label: a double-click or a click without a drag on the handle counts for the label.
 
+## 7f. View actions: Paste Special, same type, image, print, full screen (story 90g)
+
+- **Paste Special** (`PasteSpecialAction`, `CopySnapshot.getPasteCommand(…, true)`): preference
+  `DIAGRAM_PASTE_SPECIAL_BEHAVIOR` 0 (default) refers to the copied concepts also on a view that shows them; 1 always
+  copies. From another model it copies either way. The undo step is "Paste".
+- **Select Objects of Same Type** (`SelectSameObjectTypeAction`): the concept's EClass, else the diagram object's own
+  class, over everything on the view; does nothing if only one object matches.
+- **Copy As Image to Clipboard** (`ExportAsImageToClipboardAction`, M1+M2+C): `DiagramUtils.createImage(model, 1, 10)` at
+  the device zoom. The Visualiser has its own action on the same key (`CopyZestViewAsImageToClipboardAction`).
+- **Print** (`PrintDiagramAction`): `PrintModeDialog` (Tiled is preselected), then the system's printer dialog, then
+  Draw2d's `PrintFigureOperation`: tiled = scale printer dpi / display dpi, else fitted; pages row by row from the figure's
+  top left. Browsers break pages only downwards, so Beam (`print-view.ts`) makes one picture per page itself.
+- **Full Screen** (`FullScreenAction`, F11): the editor in a maximised shell with a floating palette; Esc or F11 closes.
+
+## 7g. Drop from the model tree (story 98)
+
+`ED/diagram/policies/ArchimateDNDEditPolicy.getDropCommand`, one compound command "Add Elements":
+
+1. **Gather** (`getElementsToAdd`), in the tree's order, each once: elements; relationships with the elements at their
+   ends that the view does not show; other views. A relationship to or from a relationship only counts if the view shows
+   that one by a connection that is not hidden by nesting. A relationship from an element to itself needs two figures and
+   adds the element until there are two. Folders, the model and the view itself add nothing.
+2. **Figures**: elements, then view references (120 x 55), at x += 150; beyond 400 px a new row, y += 100.
+3. **Dropped relationships** between all pairs of figures the view already showed, where not drawn yet.
+4. **Relationships of everything added** (step 2 elements, step 3 connections) to what the view showed and to each other;
+   with the copy key held (Ctrl, Alt on a Mac) only the dropped relationships.
+5. **Into an element figure**: `CreateNestedArchimateConnectionsWithDialogCommand` with all the new figures (§ ARM); it
+   runs after the other commands, so it adds no connection twice.
+
+`getAllRelationshipsForConcept` and `findDiagramModelObjectsForElement` go through `HashSet`s, so the order of the new
+connections changes from run to run. **Beam** (`edit/drop.rs`) uses the model's order. Oracle: the policy on 19 views
+(`tests/build-fixture-tree-drop.ajs`), compared without that order. Archi leaves the selection alone after a drop; Beam
+selects what was added.
+
+## 7h. New connection where a relationship exists (story 99)
+
+`CreateDiagramArchimateConnectionWithDialogCommand.execute` (palette relation tools and Magic Connector) looks for
+relationships of the chosen type from source to target concept (`getExistingRelationshipsOfType`, exactly this
+direction) and opens `ChooseRelationDialog`: a list (name or default name, plus the specialization in brackets), "Select"
+(OK) and "New" (Cancel, so Esc also creates a new one). **Beam** (`reuse-relationship.ts`): the same, but Esc creates nothing.
+
 ## 7. Equal spacing (Beam only)
 
 Not in Archi; modelled on draw.io and Figma. While **moving**, after Archi's alignment guides and before the grid:

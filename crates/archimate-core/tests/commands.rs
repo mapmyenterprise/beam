@@ -2,7 +2,7 @@
 //! and serialisable ops. Every other test exercises `Editor::execute` too: the typed methods build
 //! a command, and debug builds send each one through JSON and back.
 
-use archimate_core::edit::{Command, EditError, Editor, Op, Outcome};
+use archimate_core::edit::{Command, EditError, Editor, NestRelation, Op, Outcome};
 use archimate_core::{from_archimate_xml, Bounds, Common, Element, Item, Property};
 
 const BASIC: &str = include_str!("../../../tests/fixtures/basic.archimate");
@@ -155,6 +155,14 @@ fn every_command_type_survives_json() {
             dx: 0,
             dy: 0,
         },
+        Command::DropOnView {
+            parent: s("v"),
+            items: vec![s("e"), s("r")],
+            x: 1,
+            y: 2,
+            connections: true,
+            relations: vec![NestRelation { child: s("e"), kind: s("CompositionRelationship") }],
+        },
         Command::ResetAspectRatio { ids: vec![s("o")] },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
@@ -218,6 +226,7 @@ fn every_command_type_survives_json() {
             | Command::PasteFormat { .. }
             | Command::SetConnectionRouter { .. }
             | Command::PasteSpecial { .. }
+            | Command::DropOnView { .. }
             | Command::ResetAspectRatio { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }

@@ -50,6 +50,11 @@ starts with one or two sentences saying what it is about.
 - Manhattan connection router per view, as in Archi: **Connection Router ▸ Manhattan** in the canvas context menu draws
   every connection of the view in horizontal and vertical lines, routed exactly as Archi routes them; saved in the file
   as Archi saves it.
+- Dropping from the model tree works as in Archi: several items at once in Archi's grid, with the connections to what
+  the view already shows (none while Ctrl is held); a relationship brings its missing ends; a view becomes a view
+  reference; into an element, Beam asks for the relationships as before. One undo step "Add Elements".
+- Connecting two elements that already have a relationship of the chosen type offers to show that one instead of
+  creating another, as in Archi.
 - **Paste Special** (Ctrl+Shift+V), as in Archi: shows the copied elements again on the view instead of making copies.
 - **Select Objects of Same Type** in the canvas context menu, as in Archi.
 - **Copy as Image to Clipboard** (Ctrl+Shift+C) for a view and for the Visualiser's graph, as in Archi.
@@ -67,6 +72,7 @@ starts with one or two sentences saying what it is about.
   (marked on its button).
 
 ### Fixed
+- View references show the name of their view.
 - Delete in the model tree deletes the selected concepts, views and folders from the model, as in Archi (it acted on
   the open view). Beam asks first, like Archi, and names the views they appear in; one undo step. On the canvas,
   Delete still removes from the view.

@@ -28,6 +28,7 @@ mod change_type;
 mod clipboard;
 mod command;
 mod diff;
+mod drop;
 mod history;
 mod log;
 mod reconnect;

@@ -216,6 +216,18 @@ pub enum Command {
         dx: i32,
         dy: i32,
     },
+    /// Tree items (elements, relationships, views) dropped on `parent` (a view or a figure to nest
+    /// into) at `(x, y)` relative to it, as Archi lays them out. `connections`: also draw the new
+    /// figures' relationships to what the view shows (off while Ctrl is held). `relations`: the
+    /// nesting dialog's picks, `child` = the element.
+    DropOnView {
+        parent: String,
+        items: Vec<String>,
+        x: i32,
+        y: i32,
+        connections: bool,
+        relations: Vec<NestRelation>,
+    },
     /// Archi's "Reset Image Aspect Ratio" on image objects and figures filled by their image.
     ResetAspectRatio {
         ids: Vec<String>,
@@ -469,6 +481,10 @@ impl Editor {
             C::PasteFormat { format, target } => self.cmd_paste_format(&format, &target).map(|_| O::Done)?,
             C::SetConnectionRouter { view, manhattan } => self.cmd_set_connection_router(&view, manhattan).map(|_| O::Done)?,
             C::PasteSpecial { view, clip, dx, dy } => O::Ids(self.cmd_paste_special(&view, &clip, dx, dy)?),
+            C::DropOnView { parent, items, x, y, connections, relations } => {
+                let relations: Vec<(String, String)> = relations.into_iter().map(|r| (r.child, r.kind)).collect();
+                O::Ids(self.cmd_drop_on_view(&parent, &items, x, y, connections, &relations)?)
+            }
             C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
@@ -806,6 +822,11 @@ impl Editor {
     /// Manhattan (`true`) or manual connection routing for a view, see [`Command::SetConnectionRouter`].
     pub fn set_connection_router(&mut self, view: &str, manhattan: bool) -> Result<(), EditError> {
         self.execute(Command::SetConnectionRouter { view: view.into(), manhattan }).map(Outcome::done)
+    }
+
+    /// Drop tree items on a view or figure, see [`Command::DropOnView`].
+    pub fn drop_on_view(&mut self, parent: &str, items: &[String], x: i32, y: i32, connections: bool) -> Result<Vec<String>, EditError> {
+        self.execute(Command::DropOnView { parent: parent.into(), items: owned(items), x, y, connections, relations: Vec::new() }).map(Outcome::ids)
     }
 
     /// Paste Special: `clip` onto `view` referring to the copied concepts, see [`Command::PasteSpecial`].

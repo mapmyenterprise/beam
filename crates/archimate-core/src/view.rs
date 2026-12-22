@@ -566,6 +566,14 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
     let renderer = crate::labels::shared();
     for n in &mut nodes {
+        // A view reference has its view's name (`DiagramModelReference.getName`).
+        if let Some((_, view)) =
+            objs.get(n.id.as_str()).filter(|o| o.kind == "DiagramModelReference").and_then(|o| o.common.extra_attrs.iter().find(|(k, _)| k == "model"))
+        {
+            if let Some(d) = model.diagrams().find(|d| &d.common.id == view) {
+                n.name = d.common.name.clone().unwrap_or_default();
+            }
+        }
         n.label = match (&ix, objs.get(n.id.as_str())) {
             (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),
             _ => n.name.clone(),

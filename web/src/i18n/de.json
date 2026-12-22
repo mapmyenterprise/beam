@@ -637,5 +637,8 @@
   "Full Screen": "Vollbild",
   "Show Palette": "Palette anzeigen",
   "Close Full Screen": "Vollbild schließen",
-  "Full screen: Esc or F11 to close": "Vollbild: Esc oder F11 zum Schließen"
+  "Full screen: Esc or F11 to close": "Vollbild: Esc oder F11 zum Schließen",
+  "Add Elements": "Elemente hinzufügen",
+  "A relationship of this type already exists between '{source}' and '{target}'.": "Eine Beziehung dieses Typs gibt es schon zwischen '{source}' und '{target}'.",
+  "Select the relationship to show and click \"Select\", or click \"New\" to create a new relationship.": "Die Beziehung auswählen, die gezeigt werden soll, und auf \"Auswählen\" klicken, oder mit \"Neu\" eine neue Beziehung anlegen."
 }

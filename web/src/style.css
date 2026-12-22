@@ -459,3 +459,4 @@ body.full-screen.no-palette #palette { display: none; }
   .print-page:last-of-type { break-after: auto; }
   .print-page img { display: block; }
 }
+.reuse-dialog .relationship-list { width: 100%; font: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 2px; }
