@@ -331,6 +331,14 @@ impl Editor {
         Ok(ed)
     }
 
+    /// Log the last transaction under another id: a collaboration server keeps the client's
+    /// transaction id (`sync::Authority`).
+    pub(crate) fn rename_last_transaction(&mut self, id: &str) {
+        if let Some(last) = self.log.last_mut() {
+            last.id = id.to_string();
+        }
+    }
+
     /// Record a committed transaction; returns its `seq`.
     pub(super) fn record(&mut self, label: &str, kind: TxKind, of: Option<u64>, ops: Vec<Op>, inverse: Arc<Vec<Op>>) -> u64 {
         let seq = self.version() + 1;

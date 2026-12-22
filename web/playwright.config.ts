@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // UI tests run against the production build (`npm run build` first; `npm run test:e2e` does both).
+// BEAM_PORT moves the preview server off 4173, so several checkouts can run their tests at once.
+const port = Number(process.env.BEAM_PORT ?? 4173);
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -9,7 +12,7 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     // BEAM_URL points the tests at an already running server (e.g. `vite` dev on 5173) instead.
-    baseURL: process.env.BEAM_URL ?? "http://localhost:4173",
+    baseURL: process.env.BEAM_URL ?? `http://localhost:${port}`,
     viewport: { width: 1400, height: 1100 },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -29,8 +32,8 @@ export default defineConfig({
   webServer: process.env.BEAM_URL
     ? undefined
     : {
-        command: "npx vite preview --port 4173 --strictPort",
-        url: "http://localhost:4173",
+        command: `npx vite preview --port ${port} --strictPort`,
+        url: `http://localhost:${port}`,
         reuseExistingServer: !process.env.CI,
       },
 });

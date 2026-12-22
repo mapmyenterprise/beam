@@ -83,14 +83,31 @@ Write-Host "Script: $Script"
 Write-Host "Args  : $argString"
 Write-Host "==========================="
 
-$proc = Start-Process -FilePath $ArchiExe -ArgumentList $argString `
-    -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
-    -PassThru -NoNewWindow
+# One headless Archi at a time on this machine: Archi locks its workspace, so a second run
+# (another checkout or agent working in parallel) would fail. Wait for the others.
+$mutex = New-Object System.Threading.Mutex($false, 'Global\BeamArchiHeadless')
+try {
+    if (-not $mutex.WaitOne(0)) {
+        Write-Host "[run-jarchi] another Archi run is active, waiting ..." -ForegroundColor Yellow
+        if (-not $mutex.WaitOne(($TimeoutSec + 600) * 1000)) { throw "Timed out waiting for another Archi run to finish" }
+    }
+} catch [System.Threading.AbandonedMutexException] {
+    # The previous holder died; the mutex is ours now.
+}
 
-if (-not $proc.WaitForExit($TimeoutSec * 1000)) {
-    try { $proc.Kill() } catch {}
-    Write-Host "`n[run-jarchi] TIMEOUT after ${TimeoutSec}s - process killed." -ForegroundColor Red
-    Write-Host "  Likely a blocking GUI call (window.prompt/alert/file picker) in the script." -ForegroundColor Yellow
+try {
+    $proc = Start-Process -FilePath $ArchiExe -ArgumentList $argString `
+        -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+        -PassThru -NoNewWindow
+
+    if (-not $proc.WaitForExit($TimeoutSec * 1000)) {
+        try { $proc.Kill() } catch {}
+        Write-Host "`n[run-jarchi] TIMEOUT after ${TimeoutSec}s - process killed." -ForegroundColor Red
+        Write-Host "  Likely a blocking GUI call (window.prompt/alert/file picker) in the script." -ForegroundColor Yellow
+    }
+} finally {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
 }
 
 # jArchi's CLI console output is written in the system ANSI codepage (Windows-1252),
