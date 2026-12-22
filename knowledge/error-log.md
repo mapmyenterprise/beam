@@ -1690,11 +1690,3 @@
   `<base href="../">` right after `<head>`, next to its `<meta name="beam-server">` marker (bug 140). The inline script
   stays for web servers that only fall back to `index.html`.
 - **Tags:** #web #server #browser
-
-### 2026-12-22 — Building `beam-server` on the GNU toolchain needs `dlltool` on the PATH
-- **Context:** `cargo build -p beam-server` on this machine (`stable-x86_64-pc-windows-gnu`, no Visual Studio).
-- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `windows-sys` (a dependency of
-  tokio), also without the SQLite store.
-- **Fix / rule:** put the `mingw64/bin` folder of WinLibs (`winget install BrechtSanders.WinLibs.POSIX.MSVCRT`) at the
-  front of `PATH` for the build; it has `dlltool` and the `gcc` that bundled SQLite needs.
-- **Tags:** #toolchain #windows #server
