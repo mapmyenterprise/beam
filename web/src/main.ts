@@ -24,6 +24,7 @@ import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
+import { initCollab } from "./collab";
 
 interface TreeNode {
   id: string;
@@ -162,6 +163,25 @@ const autosave = new Autosave(session, {
   tabs: () => (model ? tabs.tabsState() : null),
   failed: (e) => void autosaveFailed(e),
   written: (meta) => autosaveWritten(meta),
+  keep: () => !collab.openingShared,
+});
+/** Shared models from a Beam server and the people on them (backlog 19.3, 19.5). */
+const collab = initCollab({
+  session,
+  canvas,
+  tree: treeEl,
+  results: resultsEl,
+  view: () => view,
+  selection: () => [...selection],
+  inspected: () => inspected,
+  dragging: () => (drag?.type === "move" && drag.started ? { ids: drag.ids, dx: drag.dx, dy: drag.dy } : null),
+  zoom: () => zoom,
+  openView: (id) => openView(id),
+  viewName: (id) => viewNames.get(id) ?? null,
+  modelFromBytes: (bytes) => ArchiModel.fromBytes(bytes, randomSeed()),
+  download: (name, content, type) => download(name, content, type),
+  updateButtons: () => updateButtons(),
+  saveButton: saveBtn,
 });
 /** `session.model`, for reading; changes go through `session`. */
 let model: ArchiModel | null = null;
@@ -246,7 +266,7 @@ function updateButtons() {
   redoBtn.disabled = !h?.redo;
   undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
   redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
-  document.title = `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
+  document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
@@ -2580,6 +2600,7 @@ const randomSeed = () => crypto.getRandomValues(new BigUint64Array(1))[0];
 
 /** Unsaved changes in the open model may be thrown away? */
 function mayReplace(): boolean {
+  if (collab.shared) return collab.mayLeave();
   return !model || !(model.history() as History).dirty || confirm(t("The open model has unsaved changes. Discard them?"));
 }
 
@@ -3027,7 +3048,7 @@ async function main() {
   restoreLayout();
   initResizers();
   window.addEventListener("beforeunload", (ev) => {
-    if (model && (model.history() as History).dirty) ev.preventDefault();
+    if (collab.shared ? collab.pending > 0 : model && (model.history() as History).dirty) ev.preventDefault();
   });
   // Leaving or hiding the page writes what autosave has not written yet; a crash loses at most
   // the last two seconds (REL-2).
@@ -3036,7 +3057,8 @@ async function main() {
     if (document.visibilityState === "hidden") void autosave.flush();
   });
   status.textContent = t("Ready.");
-  await restoreAtStart();
+  // A /m/<id> address opens a shared model from the server instead of the copy kept in the browser.
+  if (!(await collab.start())) await restoreAtStart();
 }
 
 void main();

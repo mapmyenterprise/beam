@@ -83,6 +83,8 @@ export interface AutosaveOptions {
   failed(error: AutosaveError): void;
   /** A write finished. */
   written?(meta: CopyMeta): void;
+  /** Keep the model just opened as a working copy? Default yes; a shared model lives on the server (19.3). */
+  keep?(): boolean;
   /** Milliseconds from a change to its write, and at most while changes keep coming. */
   delay?: number;
   maxDelay?: number;
@@ -258,7 +260,7 @@ export class Autosave {
       this.#base = null;
       return;
     }
-    if (!model) {
+    if (!model || this.#o.keep?.() === false) {
       this.#meta = null;
       this.#base = null;
       return;

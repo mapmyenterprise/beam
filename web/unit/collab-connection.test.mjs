@@ -98,7 +98,7 @@ test("messages go out as JSON once open and come in typed; nothing is sent befor
   assert.deepEqual(states, ["connecting", "open"]);
 });
 
-test("a lost link is tried again with growing delays, and the count starts over once it is open", () => {
+test("a lost link is tried again with growing delays, and the count starts over once the server answers", () => {
   const { conn, timers, sockets, states } = connection();
   conn.connect();
   sockets.last().accept();
@@ -120,8 +120,24 @@ test("a lost link is tried again with growing delays, and the count starts over 
   assert.equal(conn.status.retryAt, timers.now() + 1500);
   timers.advance(1500);
   sockets.last().accept();
+  // Open is not enough: a server that drops every connection at once is still asked less often.
+  assert.equal(conn.status.attempt, 3);
+  conn.healthy();
   assert.equal(conn.status.attempt, 0);
-  assert.deepEqual(states, ["connecting", "open", "waiting", "connecting", "waiting", "connecting", "waiting", "connecting", "open"]);
+  assert.deepEqual(states, ["connecting", "open", "waiting", "connecting", "waiting", "connecting", "waiting", "connecting", "open", "open"]);
+});
+
+test("a server that accepts and drops at once is asked less and less often", () => {
+  const { conn, timers, sockets } = connection();
+  conn.connect();
+  const delays = [];
+  for (let i = 0; i < 4; i++) {
+    sockets.last().accept();
+    sockets.last().drop();
+    delays.push(conn.status.retryAt - timers.now());
+    timers.advance(delays[i]);
+  }
+  assert.deepEqual(delays, [375, 750, 1500, 3000]);
 });
 
 test("the backoff doubles up to its cap and keeps a jitter of half", () => {

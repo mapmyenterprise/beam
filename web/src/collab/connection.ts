@@ -20,7 +20,10 @@ export type LinkState = "idle" | "connecting" | "open" | "waiting" | "refused" |
 
 export interface LinkStatus {
   state: LinkState;
-  /** Failed tries since the link was last open (0 while open). */
+  /**
+   * Failed tries since the link last worked: a socket that opens is not enough, the server has to
+   * answer (`healthy`), so a server that accepts and drops at once is not asked every half second.
+   */
   attempt: number;
   /** When the next try starts (ms, the timers' clock), while `waiting`. */
   retryAt: number | null;
@@ -139,7 +142,7 @@ export class Connection {
     this.#socket = socket;
     socket.onopen = () => {
       if (this.#socket !== socket) return;
-      this.#set({ state: "open", attempt: 0, wasOpen: true });
+      this.#set({ state: "open", wasOpen: true });
     };
     socket.onmessage = (ev) => {
       if (this.#socket !== socket) return;
@@ -166,6 +169,11 @@ export class Connection {
   }
 
   /** Try again now instead of waiting (the browser is online again, or the user asked). */
+  /** The server answered as it should (the model arrived): the backoff starts over. */
+  healthy() {
+    if (this.#status.state === "open" && this.#status.attempt !== 0) this.#set({ attempt: 0 });
+  }
+
   retryNow() {
     if (this.#status.state === "waiting") this.connect();
   }
