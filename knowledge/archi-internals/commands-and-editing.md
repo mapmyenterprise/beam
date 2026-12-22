@@ -254,6 +254,34 @@ Details that matter when porting:
   is added. The mirrored case (relationship *from* a relationship *to* the parent) is also connected
   parent→connection, i.e. against the relationship's direction: an Archi bug. Beam leaves it out.
 
+### 4.6 Duplicate and Sort in the model tree (read from the source, 2026-12-22)
+
+`T` = `ED/views/tree`. **Duplicate** (`T/actions/DuplicateAction.java`, `T/commands/DuplicateCommandHandler.java`):
+- Only `IArchimateElement` (Junction included) and `IDiagramModel` (ArchiMate, Sketch, Canvas views) can be
+  duplicated (`canDuplicate`, `DuplicateCommandHandler.java:72-75`); relationships, folders and the model are
+  skipped silently, a mixed selection is fine. Selecting a folder does not duplicate its contents.
+- Element: `element.getCopy()` = `EcoreUtil.copy` + a new id; name `name + " (copy)"` (`DuplicateCommandHandler_3`,
+  an empty name gives `" (copy)"`, a copy of a copy `"X (copy) (copy)"`). Documentation, properties, features and
+  the specialization (`profiles`, the same profile objects) are kept; no relationships, no figures. Appended at the
+  **end** of the original's folder.
+- View: `EcoreUtil.copy` + `UUIDFactory.generateNewIDs` (every contained object and connection gets a new id), name
+  `+ " (copy)"`; everything contained is copied (bounds, bendpoints, appearance, features, documentation,
+  properties, viewpoint, `connectionRouterType`, image paths). The copies reference the **same** elements and
+  relationships; `source`/`target`/`targetConnections` point to the copied figures (EMF Copier), connections on
+  connections too. A `DiagramModelReference` keeps pointing to the original view (to the copy only if the view
+  refers to itself). Appended at the end of the original's folder and opened in an editor.
+- One `NonNotifyingCompoundCommand` "Duplicate" per model (children "Duplicate Element" / "Duplicate View"); the
+  copies are selected afterwards. Order: selection order. Menu text "Dup&licate" (tree context menu, before
+  Rename) and Edit > Duplicate, Ctrl+D (`plugin.xml`).
+
+**Sort**: `T/actions/SortFolderAction.java` ("Sort Elements") and `T/commands/SortFolderCommand.java` exist but
+**nothing instantiates the action** in Archi 5.10 (not in `TreeModelView.makeActions`, not in a menu, not in
+`plugin.xml`), so Archi has no Sort action. The command would sort only `folder.getElements()` (not sub-folders, no
+recursion) with `String.compareTo` on the names (case-sensitive) and change the stored order. What users see is the
+tree's display sort (`T/TreeModelViewer.java:124-163`): folders first, top-level folders in model order, everything
+else by its label with a `Collator` (or the alphanumeric comparator when that preference is on); the model and the
+file keep their order. Beam follows Archi: no Sort action (backlog 90d); the display sort is story 103.
+
 ## 5. Undo/redo semantics worth copying (and not)
 
 - `CommandStack.execute(cmd)` only runs if `canExecute()`; it then pushes and clears redo.

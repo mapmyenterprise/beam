@@ -65,8 +65,11 @@ Line 31 of `AbstractArchimateElementUIProvider.java` is empty: there's no separa
 
 ### 3.2 Line colours
 
-- **Elements** (`AbstractDiagramModelObjectFigure#getLineColor`): if `deriveElementLineColor` (feature,
-  default **true**; pref `DERIVE_ELEMENT_LINE_COLOR` true) → `ColorFactory.getDerivedLineColor(fill)`:
+- **Figures** (`AbstractDiagramModelObjectFigure#getLineColor`, every diagram object: elements, groups,
+  notes, view references): if the object's feature `deriveElementLineColor` (default **true**,
+  `IDiagramModelObject.FEATURE_DERIVE_ELEMENT_LINE_COLOR_DEFAULT`; in 5.10 there is no preference any more,
+  only this per-object feature, set by "Derive from fill colour" in the line colour's menu) →
+  `ColorFactory.getDerivedLineColor(fill)`, and a stored `lineColor` is ignored:
   ```java
   float contrastFactor = 0.7f;
   new RGB((int)(r * contrastFactor), (int)(g * contrastFactor), (int)(b * contrastFactor));
@@ -271,3 +274,68 @@ and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px 
 - Known gaps: icons use stroke-width 1 (Archi's 150 % export draws 1-device-px hairlines, so ours look
   slightly heavier at HiDPI); no line curves/jumps yet; figures that position themselves from the text
   assume CENTER/TOP; Grouping type 1 tab ignores label width; Junction OR type not drawn.
+
+## 11. The Appearance tab: what Archi offers per object and stores (backlog 90e, 2026-12-22)
+
+Oracle: `tests/build-fixture-appearance.ajs` sets every setting through jArchi and saves
+`tests/fixtures/expected/appearance.archimate` (ZIP) plus Archi's render `appearance-view.png`;
+`tests/probe-appearance.ajs` prints what Archi reads back. Beam: `crates/archimate-core/tests/appearance_oracle.rs`
+(Archi's file saves byte for byte; Beam's `SetAppearance` commands on the same figures write the same file),
+`web/e2e/appearance.spec.ts`, `web/unit/font.test.mjs`.
+
+**Sections** (`com.archimatetool.editor/plugin.xml`, appearance tab, in this order; each shown only if the
+object's UI provider `shouldExposeFeature(...)`, default true): Fill colour + Gradient (`FillColorSection`),
+Fill opacity (`FillOpacitySection`, `alpha`), Line colour with "Derive from fill colour" + Line width
+(`LineSection`), Line opacity + Line style (`LineSection2`), Icon colour (`IconColorSection`, element figures
+only), Text alignment and position, Group / Note border type, connection sections, Border colour (image
+objects), Font + Font colour (`FontSection`). Exceptions (`ui/factory/**/…UIProvider#shouldExposeFeature`):
+Junction only fill colour, alpha, line colour (+derive), line width, line alpha; an image object only line
+width, border colour, alpha, line alpha, line style; a view reference everything but the icon colour.
+
+| Setting | Stored as | Default (= not stored) | Values / UI | Undo label |
+|---|---|---|---|---|
+| fill colour | attr `fillColor` | none | `#rrggbb` | Change Fill Colour |
+| fill opacity | attr `alpha` | 255 | spinner 0–255, step 5 | Change Opacity |
+| gradient | `<feature gradient>` | -1 | -1 None, 0 Top, 1 Left, 2 Right, 3 Bottom | Gradient |
+| line colour | attr `lineColor` | none | used only with derive off | Line Colour |
+| derive line colour | `<feature deriveElementLineColor>` | true | "false" stored | Derive line colour |
+| line width | attr `lineWidth` | 1 | 1 Normal, 2 Medium, 3 Heavy | Line Width |
+| line opacity | `<feature lineAlpha>` | 255 | 0–255 | Change Opacity |
+| line style | `<feature lineStyle>` | the provider's: 1 dashed for Grouping, else 0 solid | 0 Solid, 1 Dashed `[8,4]`, 2 Dotted `[2,4]`, 3 None | Change Line Style |
+| icon colour | `<feature iconColor>` | "" | `#rrggbb` | Icon Colour |
+| font | attr `font` (SWT `FontData`) | none = default view font | see below | Change Font |
+| font colour | attr `fontColor` | none (black) | `#rrggbb` | Change Font |
+| text alignment | attr `textAlignment` | **2** (EMF default; a Group or Note stores 1 explicitly) | 1, 2, 4 | – |
+| text position | attr `textPosition` | 0 (connections: 1 middle) | 0, 1, 2 | – |
+| border colour | attr `borderColor` (image objects) | none = no border | `#rrggbb` | Change Border Colour |
+| border type | attr `borderType` (Group, Note) | 0 | Group 0 Tabbed, 1 Rectangle; Note 0 Dog Ear, 1 Rectangle, 2 None | – |
+
+- EMF does not write an attribute equal to its default; `FeatureCommand`/`FeaturesEList.putString` removes a
+  feature set to its default. So "back to default" and "set to the default value" give the same file.
+- **Attribute order** (EMF `eAllStructuralFeatures`, confirmed by the fixture): diagram object
+  `id name targetConnections font fontColor lineWidth lineColor textAlignment fillColor alpha borderColor
+  textPosition borderType imagePath imagePosition archimateElement model type`; connection
+  `id name targetConnections font fontColor lineWidth lineColor textAlignment textPosition source target type
+  archimateRelationship`. Features are written in the order they were first set (`FeaturesEList` appends).
+  Beam's writer (`io.rs`, `emf_attribute_order`) sorts these attributes into that order.
+- **Font strings** (Archi on Windows, `FontData(name, height, style).toString()`):
+  `1|Arial|14.0|1|WINDOWS|1|0|0|0|0|700|0|0|0|1|0|0|0|0|Arial`: version 1, name, height in pt as a Java float,
+  style bits (1 bold, 2 italic), platform, then LOGFONT (lfHeight 0, lfWeight 700 for bold, lfItalic 1, lfCharSet
+  1, face name). Bold italic Segoe UI 9: `1|Segoe UI|9.0|3|WINDOWS|1|0|0|0|0|700|1|0|0|1|0|0|0|0|Segoe UI`. SWT
+  reads `1|<name>|<height>|<style>|` on every platform (the platform part only on its own platform).
+  `FontCompoundCommand` stores `null` when the chosen font equals the default view font, and the font dialog's
+  colour as `fontColor` (black = null). Beam writes the Windows form (`web/src/font.ts`).
+- **Rendering** (Archi's PNG vs Beam's screenshot match): the gradient fills only the main fill (darker faces
+  keep the plain darker colour); `alpha` applies to fill and darker faces, `lineAlpha` to the outline; the type
+  icon is drawn after `popState` at full alpha in the icon colour. A wider line stays inside the figure
+  (`applyLineWidthOffset`); Beam insets the outline box by `(w-1)/2`. Line style NONE draws no outline. Group
+  RECTANGLE is one rectangle (no tab); Note RECTANGLE a rectangle, NONE no outline. An image object is stretched
+  to its bounds at the fill alpha, with an outline only when `borderColor` is set.
+
+### Reset Image Aspect Ratio (`ED/diagram/actions/ResetAspectRatioAction.java`)
+Context menu Position / alignment menu and toolbar; text "Reset Image Aspect Ratio". For each selected
+image object with an image, or iconic figure with `imagePosition` FILL (9) and an image: skip locked objects
+and bounds < 1; `current = h/(float)w`, `other` = image h/w (an image object: `getDefaultSize()` = the image
+size); if `|other − current| > 0.01`: `w < h` → `w = (int)(h / other)`, else `h = (int)(w * other)`; one
+`SetConstraintObjectCommand` ("Move/Resize") each, in an unlabelled compound. Beam: `Command::ResetAspectRatio`
+(`edit/layout.rs`), undo label "Reset Image Aspect Ratio" (Archi's would read "Move/Resize" or nothing).
