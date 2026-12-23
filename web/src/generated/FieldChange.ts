@@ -24,7 +24,21 @@ objectKind: string | null, field: Field,
  */
 key: string | null, before: string | null, after: string | null, 
 /**
- * Sets `before` again; `None` when the object is gone, already holds it, or the field has no
- * command of its own.
+ * Sets `before` again: a [`Command::Restore`] of this version; `None` when the object is gone,
+ * already holds it, the field has no command of its own, or the change touched several objects.
  */
-restore: Command | null, };
+restore: Command | null, 
+/**
+ * How many later transactions changed the same field of the same object (`0`: this is its
+ * newest change). A restore overwrites them, so the user is asked first.
+ */
+later: number, 
+/**
+ * The newest transaction that restored this change (set `before` again from the history).
+ */
+restoredIn: number | null, 
+/**
+ * The value differs now, but the change touched several objects: it is not set back alone,
+ * only with the whole change (24d).
+ */
+wholeChangeOnly: boolean, };

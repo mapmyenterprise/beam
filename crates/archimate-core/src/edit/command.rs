@@ -212,6 +212,37 @@ pub enum Command {
         source: String,
         relationship: String,
     },
+    /// Format Painter (Archi's `FormatPainterTool`): the appearance picked up from a figure or
+    /// connection (`Editor::copy_format`) onto `target`, as Archi copies it. One undo step.
+    PasteFormat {
+        format: FormatSource,
+        target: String,
+    },
+    /// A view's connection router (Archi's "Connection Router ▸ Manual / Manhattan").
+    SetConnectionRouter {
+        view: String,
+        manhattan: bool,
+    },
+    /// Archi's Paste Special: as `Paste`, but within the same model always referring to the copied
+    /// concepts (no copies, also on a view that shows them already).
+    PasteSpecial {
+        view: String,
+        clip: Clip,
+        dx: i32,
+        dy: i32,
+    },
+    /// Tree items (elements, relationships, views) dropped on `parent` (a view or a figure to nest
+    /// into) at `(x, y)` relative to it, as Archi lays them out. `connections`: also draw the new
+    /// figures' relationships to what the view shows (off while Ctrl is held). `relations`: the
+    /// nesting dialog's picks, `child` = the element.
+    DropOnView {
+        parent: String,
+        items: Vec<String>,
+        x: i32,
+        y: i32,
+        connections: bool,
+        relations: Vec<NestRelation>,
+    },
     /// Archi's "Reset Image Aspect Ratio" on image objects and figures filled by their image.
     ResetAspectRatio {
         ids: Vec<String>,
@@ -269,10 +300,14 @@ pub enum Command {
         ids: Vec<String>,
     },
     /// Archi's Specializations Manager on OK: the complete new list of specializations, and the
-    /// bytes of images it brings into the model.
+    /// bytes of images it brings into the model. `known`: the ids the manager started from; only
+    /// those are deleted when they are not in the list, never one a collaborator added meanwhile
+    /// (`None`: every one that is not in the list).
     ChangeSpecializations {
         specializations: Vec<Specialization>,
         images: Vec<NewImage>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        known: Option<Vec<String>>,
     },
     /// Archi's model tree Delete: concepts, views and user folders in one step, each with what it
     /// takes along (relationships, figures, view references, folder contents).
@@ -385,6 +420,15 @@ pub enum Command {
         key: String,
         value: Option<String>,
     },
+    /// A restore from the history (24c): `command` sets back the change of version `reverts`
+    /// (the history offers it, [`FieldChange::restore`]). It runs like `command`, labelled
+    /// "Restore …" and logged with [`LoggedTransaction::restores`]; `reverts` must be a version
+    /// before now, and a restore inside a restore is refused.
+    Restore {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        reverts: u64,
+        command: Box<Command>,
+    },
 }
 
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
@@ -431,6 +475,22 @@ impl Outcome {
     }
 }
 
+/// The undo label of a restore from the history, after the field the command sets.
+fn restore_label(command: &Command) -> &'static str {
+    match command {
+        Command::Rename { .. } => "Restore Name",
+        Command::SetDocumentation { .. } => "Restore Documentation",
+        Command::SetPurpose { .. } => "Restore Purpose",
+        Command::SetViewpoint { .. } => "Restore Viewpoint",
+        Command::SetNoteText { .. } => "Restore Note Text",
+        Command::SetBounds { .. } => "Restore Position and Size",
+        Command::SetProperties { .. } => "Restore Property",
+        Command::SetAttribute { .. } => "Restore Attribute",
+        Command::SetFeature { .. } => "Restore Feature",
+        _ => "Restore",
+    }
+}
+
 /// Debug builds: every command survives JSON unchanged (checks the wire format in every test).
 #[cfg(debug_assertions)]
 fn json_round_trip(command: &Command) {
@@ -442,12 +502,48 @@ fn json_round_trip(command: &Command) {
 impl Editor {
     /// Check `command` against the current model and commit it as one transaction.
     pub fn execute(&mut self, command: Command) -> Result<Outcome, EditError> {
+        // Collaboration: every command starts its own id stream (`edit/collab.rs`).
+        if let Some(fresh) = &mut self.fresh_ids {
+            self.ids = IdGen::from_state(fresh.fresh_state());
+        }
+        self.run_command(command)
+    }
+
+    /// As [`Editor::execute`], with the id generator at `ids` (a state logged with an earlier run):
+    /// the same command on the same model creates the same ids. For replaying a log, re-running a
+    /// collaborator's pending command, and a server running a client's command.
+    pub fn execute_with_ids(&mut self, command: Command, ids: u64) -> Result<Outcome, EditError> {
+        self.ids = IdGen::from_state(ids);
+        self.run_command(command)
+    }
+
+    fn run_command(&mut self, command: Command) -> Result<Outcome, EditError> {
         #[cfg(debug_assertions)]
         json_round_trip(&command);
         // For the log: the command and the id generator state it starts from.
         self.pending = Some((command.clone(), self.ids.state()));
         let result = self.dispatch(command);
         self.pending = None;
+        result
+    }
+
+    /// Run `command` as a restore from the history that sets back the change of version `reverts`
+    /// (24c): a shortcut for [`Command::Restore`].
+    pub fn execute_restore(&mut self, command: Command, reverts: u64) -> Result<Outcome, EditError> {
+        self.execute(Command::Restore { reverts, command: Box::new(command) })
+    }
+
+    /// [`Command::Restore`]: the inner command, labelled "Restore …" and logged with the version.
+    fn cmd_restore(&mut self, reverts: u64, command: Command) -> Result<Outcome, EditError> {
+        if matches!(command, Command::Restore { .. }) {
+            return Err(EditError::InvalidRestore { reason: "a restore inside a restore".into() });
+        }
+        if reverts == 0 || reverts > self.version() {
+            return Err(EditError::InvalidRestore { reason: format!("version {reverts} is not in the past") });
+        }
+        self.restoring = Some((reverts, restore_label(&command)));
+        let result = self.dispatch(command);
+        self.restoring = None;
         result
     }
 
@@ -494,6 +590,13 @@ impl Editor {
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
                 O::CreatedMany(self.cmd_create_element_and_connection(&parent, &kind, x, y, &source, &relationship)?)
             }
+            C::PasteFormat { format, target } => self.cmd_paste_format(&format, &target).map(|_| O::Done)?,
+            C::SetConnectionRouter { view, manhattan } => self.cmd_set_connection_router(&view, manhattan).map(|_| O::Done)?,
+            C::PasteSpecial { view, clip, dx, dy } => O::Ids(self.cmd_paste_special(&view, &clip, dx, dy)?),
+            C::DropOnView { parent, items, x, y, connections, relations } => {
+                let relations: Vec<(String, String)> = relations.into_iter().map(|r| (r.child, r.kind)).collect();
+                O::Ids(self.cmd_drop_on_view(&parent, &items, x, y, connections, &relations)?)
+            }
             C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
@@ -510,7 +613,9 @@ impl Editor {
             C::DeleteView { id } => self.cmd_delete_view(&id).map(|_| O::Done)?,
             C::DeleteFolder { id } => self.cmd_delete_folder(&id).map(|_| O::Done)?,
             C::Duplicate { ids } => O::Ids(self.cmd_duplicate(&ids)?),
-            C::ChangeSpecializations { specializations, images } => O::Ids(self.cmd_change_specializations(&specializations, &images)?),
+            C::ChangeSpecializations { specializations, images, known } => {
+                O::Ids(self.cmd_change_specializations(&specializations, &images, known.as_deref())?)
+            }
             C::DeleteModelObjects { ids } => self.cmd_delete_model_objects(&ids).map(|_| O::Done)?,
             C::ChangeType { ids, kind, convert, note } => O::Ids(self.cmd_change_type(&ids, &kind, convert.as_deref(), note)?),
             C::MoveItemsToFolder { ids, folder } => self.cmd_move_items_to_folder(&ids, &folder).map(|_| O::Done)?,
@@ -529,6 +634,7 @@ impl Editor {
             C::Replace { query, replacement, ids } => O::Ids(self.cmd_replace(&query, &replacement, ids.as_deref())?),
             C::SetSpecialization { ids, specialization } => self.cmd_set_specialization(&ids, specialization.as_deref()).map(|_| O::Done)?,
             C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
+            C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })
     }
 }
@@ -842,5 +948,25 @@ impl Editor {
         let command =
             Command::CreateElementAndConnection { parent: parent.into(), kind: kind.into(), x, y, source: source.into(), relationship: relationship.into() };
         self.execute(command).map(Outcome::created_many)
+    }
+
+    /// Format Painter: paste `format` (from [`Editor::copy_format`]) onto `target`, see [`Command::PasteFormat`].
+    pub fn paste_format(&mut self, format: &FormatSource, target: &str) -> Result<(), EditError> {
+        self.execute(Command::PasteFormat { format: format.clone(), target: target.into() }).map(Outcome::done)
+    }
+
+    /// Manhattan (`true`) or manual connection routing for a view, see [`Command::SetConnectionRouter`].
+    pub fn set_connection_router(&mut self, view: &str, manhattan: bool) -> Result<(), EditError> {
+        self.execute(Command::SetConnectionRouter { view: view.into(), manhattan }).map(Outcome::done)
+    }
+
+    /// Drop tree items on a view or figure, see [`Command::DropOnView`].
+    pub fn drop_on_view(&mut self, parent: &str, items: &[String], x: i32, y: i32, connections: bool) -> Result<Vec<String>, EditError> {
+        self.execute(Command::DropOnView { parent: parent.into(), items: owned(items), x, y, connections, relations: Vec::new() }).map(Outcome::ids)
+    }
+
+    /// Paste Special: `clip` onto `view` referring to the copied concepts, see [`Command::PasteSpecial`].
+    pub fn paste_special(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+        self.execute(Command::PasteSpecial { view: view.into(), clip: clip.clone(), dx, dy }).map(Outcome::ids)
     }
 }

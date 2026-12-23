@@ -102,7 +102,7 @@ impl Editor {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for id in unique(ids).filter(|id| changed.contains(*id)) {
-            for r in at.outgoing(id).chain(at.incoming(id)) {
+            for r in at.relationships_of(id) {
                 let Some((rk, source, target)) = at.relationship_ends(r) else { continue };
                 if !rules::is_allowed(&type_of(source), &type_of(target), rk) && valid_for_relationship_kinds(at, r, &type_of) && seen.insert(r.to_string()) {
                     out.push(r.to_string());
@@ -173,7 +173,7 @@ fn invalid_relationships(at: Indexed<'_>, concepts: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for c in concepts {
-        for r in at.outgoing(c).chain(at.incoming(c)) {
+        for r in at.relationships_of(c) {
             let Some((kind, source, target)) = at.relationship_ends(r) else { continue };
             let type_of = |id: &str| at.concept_type(id).unwrap_or_default().to_string();
             if rules::is_allowed(&type_of(source), &type_of(target), kind) || !seen.insert(r.to_string()) {
@@ -221,7 +221,7 @@ fn replace_ops(at: Indexed<'_>, map: &[(String, String)]) -> Vec<Op> {
     let mut ops = Vec::new();
     let mut seen = HashSet::new();
     for (old, _) in map {
-        for r in at.outgoing(old).chain(at.incoming(old)) {
+        for r in at.relationships_of(old) {
             // One that is replaced itself was inserted with its new ends.
             if new.contains_key(r) || !seen.insert(r) {
                 continue;
@@ -232,7 +232,7 @@ fn replace_ops(at: Indexed<'_>, map: &[(String, String)]) -> Vec<Op> {
         }
     }
     for (old, id) in map {
-        for shown in at.shown_by(old) {
+        for shown in at.in_model_order(at.shown_by(old)) {
             ops.push(Op::SetConcept { id: shown.to_string(), concept: id.clone() });
             // The figure gets the new type's default figure (`DEFAULT_FIGURE_PREFIX`, 0).
             if at.object(shown).is_some_and(|(_, o)| o.common.extra_attrs.iter().any(|(k, _)| k == "type")) {

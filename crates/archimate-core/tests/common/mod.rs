@@ -2,7 +2,7 @@
 //! model by kind, and one random editor command.
 #![allow(dead_code)]
 
-use archimate_core::edit::{Editor, Order};
+use archimate_core::edit::{Command, Editor, FindQuery, Order, Specialization};
 use archimate_core::index::Kind;
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, DiagramObject, Item, Model};
 
@@ -182,12 +182,60 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => {
-            for _ in 0..rng.below(4) {
-                ed.undo();
+        _ => match rng.below(23) {
+            0..=4 => {
+                let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
+                let kind = if source_end { "AssociationRelationship" } else { kind };
+                format!("change_type {:?}", ed.change_type(&[one], kind, None, false).err())
             }
-            "undo several".into()
-        }
+            5 => format!("delete_model_objects {:?}", ed.delete_model_objects(&[rng.pick(&concepts), rng.pick(&p.user_folders)]).err()),
+            6 => format!("move_items_to_folder {:?}", ed.move_items_to_folder(&[rng.pick(&concepts), rng.pick(&concepts)], &rng.pick(&p.folders)).err()),
+            7 => format!("create_legend {:?}", ed.create_legend(&rng.pick(&p.views), x, y, -1, -1).err()),
+            8 => {
+                let some = [rng.pick(&p.relationships), rng.pick(&p.relationships)];
+                format!("set_attributes {:?}", ed.set_attributes(&some, "directed", source_end.then_some("true")).err())
+            }
+            9 | 10 => {
+                let items = [rng.pick(&p.elements), rng.pick(&p.relationships), rng.pick(&p.views)];
+                format!("drop_on_view {:?}", ed.drop_on_view(&rng.pick(&containers), &items, x, y, source_end).err())
+            }
+            11 => {
+                let pasted = ed.copy(&[rng.pick(&p.objects), rng.pick(&p.objects)]).and_then(|clip| ed.paste_special(&rng.pick(&p.views), &clip, 20, 20));
+                format!("paste_special {:?}", pasted.err())
+            }
+            12 => match ed.copy_format(&rng.pick(&p.objects)) {
+                Some(format) => format!("paste_format {:?}", ed.paste_format(&format, &rng.pick(&p.objects)).err()),
+                None => "copy_format".into(),
+            },
+            13 => format!("set_connection_router {:?}", ed.set_connection_router(&rng.pick(&p.views), source_end).err()),
+            14 => format!("duplicate {:?}", ed.execute(Command::Duplicate { ids: vec![rng.pick(&p.elements), rng.pick(&p.views)] }).err()),
+            15 => {
+                let query = FindQuery { text: "r".into(), ..Default::default() };
+                format!("replace {:?}", ed.execute(Command::Replace { query, replacement: "R".into(), ids: None }).err())
+            }
+            16 | 17 => {
+                // One more specialization, or the first one gone.
+                let now = ed.specializations();
+                let known = Some(now.iter().map(|s| s.id.clone()).collect());
+                let keep = now.iter().skip(usize::from(source_end));
+                let mut specializations: Vec<Specialization> = keep
+                    .map(|s| Specialization { id: Some(s.id.clone()), name: s.name.clone(), concept_type: s.concept_type.clone(), image_path: None })
+                    .collect();
+                specializations.push(Specialization { id: None, name: format!("s{x}"), concept_type: kind.into(), image_path: None });
+                format!("change_specializations {:?}", ed.execute(Command::ChangeSpecializations { specializations, images: vec![], known }).err())
+            }
+            18 | 19 => {
+                let all: Vec<String> = ed.specializations().into_iter().map(|s| s.id).collect();
+                let specialization = Some(rng.pick(&all)).filter(|s| !s.is_empty());
+                format!("set_specialization {:?}", ed.execute(Command::SetSpecialization { ids: p.elements.clone(), specialization }).err())
+            }
+            undos => {
+                for _ in 19..undos {
+                    ed.undo();
+                }
+                "undo several".into()
+            }
+        },
     };
     name
 }

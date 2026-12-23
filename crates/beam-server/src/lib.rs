@@ -1,0 +1,249 @@
+//! The Beam server (backlog 69, 70, 71, 73, 19.2, 19.4, 19.7; `docs/collaboration-concept.md`):
+//! one process that serves the web app, keeps shared models and lets 2–5 people edit one model
+//! at the same time over a WebSocket.
+//!
+//! - [`hub`]: one actor per open model around `archimate_core::sync::Authority`.
+//! - [`ws`]: the sync protocol (`archimate_core::sync::{ClientMsg, ServerMsg}`) as JSON frames.
+//! - [`api`]: REST for sign-in, accounts, models (upload, download, list) and sharing.
+//! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
+//! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
+//!
+//! Operations (configuration, Docker, upgrades): `docs/operations/server.md`.
+
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use archimate_core::sync::Role;
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::Router;
+use tokio::net::TcpListener;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+pub mod api;
+pub mod auth;
+pub mod config;
+pub mod hub;
+pub mod store;
+mod web;
+pub mod ws;
+
+pub use config::{Config, LogFormat, StoreKind};
+
+use auth::{Authenticator, LoginLimiter, Passwords, Sessions};
+use hub::{Hub, HubSettings};
+use store::{Store, StoreError, User, UserChange};
+
+/// What every handler shares.
+#[derive(Clone)]
+pub struct App(Arc<AppInner>);
+
+pub struct AppInner {
+    pub config: Config,
+    pub store: Arc<dyn Store>,
+    pub hub: Hub,
+    pub sessions: Arc<Sessions>,
+    /// Who a request belongs to; the sessions today (OIDC and tokens later).
+    pub auth: Arc<dyn Authenticator>,
+    pub passwords: Passwords,
+    pub limiter: LoginLimiter,
+    /// Held while an account changes, so that two administrators cannot remove each other's rights
+    /// at once and a password check still holds when the new password is stored.
+    pub accounts: tokio::sync::Mutex<()>,
+}
+
+impl std::ops::Deref for App {
+    type Target = AppInner;
+    fn deref(&self) -> &AppInner {
+        &self.0
+    }
+}
+
+impl App {
+    pub fn new(config: Config, store: Arc<dyn Store>) -> Result<App, String> {
+        let sessions = Arc::new(Sessions::new(&config));
+        let hub = Hub::new(
+            store.clone(),
+            HubSettings { snapshot_every: config.snapshot_every, idle_unload: Duration::from_secs(config.idle_unload_seconds), outbound: 1024 },
+        );
+        Ok(App(Arc::new(AppInner {
+            passwords: Passwords::new(&config)?,
+            limiter: LoginLimiter::new(&config),
+            accounts: tokio::sync::Mutex::new(()),
+            auth: sessions.clone(),
+            sessions,
+            hub,
+            store,
+            config,
+        })))
+    }
+
+    /// The signed-in user of a request.
+    pub fn user(&self, headers: &HeaderMap) -> Option<User> {
+        let id = self.auth.authenticate(headers)?;
+        self.active_user(&id).ok().flatten()
+    }
+
+    /// The account `id`, unless it is disabled or deleted.
+    pub fn active_user(&self, id: &str) -> Result<Option<User>, StoreError> {
+        Ok(self.store.user_by_id(id)?.filter(|u| !u.disabled))
+    }
+
+    /// The role `user` has on `model` right now; `None` also for a disabled or deleted account.
+    pub fn current_role(&self, user: &str, model: &str) -> Result<Option<Role>, StoreError> {
+        match self.active_user(user)? {
+            Some(user) => self.access(&user, model),
+            None => Ok(None),
+        }
+    }
+
+    /// Open connections of `user` to `model` get the role they have now, or are closed.
+    pub(crate) async fn follow_role(&self, user: &str, model: &str) {
+        let role = self.current_role(user, model).unwrap_or_else(|e| {
+            tracing::error!(error = %e, "cannot read a role; the connection is closed");
+            None
+        });
+        self.hub.set_role(model, user, role).await;
+    }
+
+    /// [`App::follow_role`] on every open model (administrator rights changed).
+    pub(crate) async fn follow_roles(&self, user: &str) {
+        for model in self.hub.loaded() {
+            self.follow_role(user, &model).await;
+        }
+    }
+
+    /// The user's role on `model` (an administrator owns every model); `None` also when the
+    /// model does not exist.
+    pub fn access(&self, user: &User, model: &str) -> Result<Option<Role>, StoreError> {
+        if self.store.model(model)?.is_none() {
+            return Ok(None);
+        }
+        if user.admin {
+            return Ok(Some(Role::Owner));
+        }
+        self.store.role(model, &user.id)
+    }
+
+    pub fn model_exists(&self, model: &str) -> bool {
+        matches!(self.store.model(model), Ok(Some(_)))
+    }
+
+    pub(crate) fn hub_outbound(&self) -> usize {
+        1024
+    }
+
+    /// Create the administrator of the configuration if the server has no active one. An
+    /// administrator deleted or renamed later does not come back with the old password. If the
+    /// account exists but is no administrator (a rescue by hand, `docs/operations/server.md`), it
+    /// becomes one with the configured password.
+    pub async fn ensure_admin(&self) -> Result<(), String> {
+        if self.store.users().map_err(|e| e.to_string())?.iter().any(|u| u.admin && !u.disabled) {
+            return Ok(());
+        }
+        let Some(username) = self.config.admin_user.clone() else {
+            tracing::warn!("no administrator and no BEAM_ADMIN_USER: nobody can manage this server");
+            return Ok(());
+        };
+        let username = username.trim().to_lowercase();
+        let existing = self.store.user_by_name(&username).map_err(|e| e.to_string())?;
+        let Some(password) = self.config.admin_password.clone() else {
+            return Err(format!("there is no active administrator: to set up '{username}', give BEAM_ADMIN_PASSWORD_FILE (or BEAM_ADMIN_PASSWORD)"));
+        };
+        if let Some(user) = existing {
+            let hash = api::hash_password(self, password).await.map_err(|e| format!("setting up the administrator: {e:?}"))?;
+            let change = UserChange { admin: Some(true), disabled: Some(false), password_hash: Some(hash), ..UserChange::default() };
+            self.store.update_user(&user.id, &change).map_err(|e| e.to_string())?;
+            tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
+            return Ok(());
+        }
+        let user = api::new_user(self, &username, password, None, true).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
+        tracing::info!(user = %user.id, username = %user.username, "administrator created");
+        Ok(())
+    }
+}
+
+/// Open the store the configuration names.
+pub fn open_store(config: &Config) -> Result<Arc<dyn Store>, String> {
+    Ok(match config.store {
+        StoreKind::Memory => Arc::new(store::MemoryStore::new()),
+        StoreKind::File => Arc::new(store::FileStore::open(&config.data_dir).map_err(|e| e.to_string())?),
+        #[cfg(feature = "sqlite-system")]
+        StoreKind::Sqlite => Arc::new(store::SqliteStore::open(&config.data_dir).map_err(|e| e.to_string())?),
+        #[cfg(not(feature = "sqlite-system"))]
+        StoreKind::Sqlite => return Err("this server was built without SQLite (cargo feature `sqlite`); use store = \"file\"".into()),
+    })
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+/// Ready when the store can write.
+async fn readyz(axum::extract::State(app): axum::extract::State<App>) -> impl IntoResponse {
+    let store = app.store.clone();
+    match tokio::task::spawn_blocking(move || store.ping()).await {
+        Ok(Ok(())) => (StatusCode::OK, "ready"),
+        _ => (StatusCode::SERVICE_UNAVAILABLE, "storage not writable"),
+    }
+}
+
+/// Every route of the server.
+pub fn router(app: App) -> Router {
+    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api", api::routes(&app));
+    if let Some(dir) = &app.config.web_dir {
+        r = r.merge(web::router(dir));
+    }
+    r.layer(SetResponseHeaderLayer::if_not_present(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
+        .layer(SetResponseHeaderLayer::if_not_present(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
+        .layer(SetResponseHeaderLayer::if_not_present(header::REFERRER_POLICY, HeaderValue::from_static("same-origin")))
+        .with_state(app)
+}
+
+/// Serve on `listener` until `shutdown` completes; then every model writes its snapshot and
+/// every connection gets `refused: shutdown`.
+pub async fn serve(app: App, listener: TcpListener, shutdown: impl Future<Output = ()> + Send + 'static) -> std::io::Result<()> {
+    let hub = app.hub.clone();
+    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            tracing::info!("shutting down");
+            hub.shutdown().await;
+        })
+        .await
+}
+
+/// A server running in the background (tests, embedding).
+pub struct Running {
+    pub addr: SocketAddr,
+    pub app: App,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    task: tokio::task::JoinHandle<std::io::Result<()>>,
+}
+
+/// Start a server on `listen` (`127.0.0.1:0` for an ephemeral port).
+pub async fn spawn(config: Config, store: Arc<dyn Store>) -> Result<Running, String> {
+    let listener = TcpListener::bind(&config.listen).await.map_err(|e| format!("{}: {e}", config.listen))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let app = App::new(config, store)?;
+    app.ensure_admin().await?;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(serve(app.clone(), listener, async move {
+        let _ = stopped.await;
+    }));
+    Ok(Running { addr, app, stop: Some(stop), task })
+}
+
+impl Running {
+    /// Shut down gracefully and wait until the server has stopped.
+    pub async fn stop(mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        let _ = (&mut self.task).await;
+    }
+}

@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // A shared model's address, <app>/m/<id> (backlog 19.3), is one folder below the app: its
+      // relative asset URLs (base "./" in vite.config.ts) must resolve against the app's root.
+      (function () {
+        var m = /^(.*\/)m\/[^\/]+\/?$/.exec(location.pathname);
+        if (m) document.head.appendChild(Object.assign(document.createElement("base"), { href: m[1] }));
+      })();
+    </script>
     <title>Beam</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -68,6 +76,7 @@
         <div class="toolbar" id="view-toolbar">
           <button id="tool-select" class="active" title="Select, move, resize (Esc)">Select</button>
           <button id="tool-connect" title="Magic Connector: click (or drag from) a source, then a target or an empty spot. Only what Archi allows is offered; Ctrl on an empty spot lists elements first. Shift+click or double-click keeps it active until Esc">Connect</button>
+          <button id="tool-format" title="Format Painter (empty): click a figure or connection to copy its format">Format Painter</button>
           <span class="sep"></span>
           <button id="delete-view" disabled title="Delete from view (Del)">Delete from view</button>
           <button id="delete-model" disabled title="Delete from model, with relationships and all view references (Shift+Del)">Delete from model</button>

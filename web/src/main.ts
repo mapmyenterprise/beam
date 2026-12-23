@@ -18,21 +18,35 @@ import { afterPress } from "./inline-edit";
 import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
 import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
-import { initVisualiser, renderVisualiserSettings, renderVisualiser, resetVisualiser, visualiseConcept, visualiserFollow, visualiserKey } from "./visualiser";
+import {
+  initVisualiser,
+  renderVisualiserSettings,
+  renderVisualiser,
+  resetVisualiser,
+  visualiseConcept,
+  visualiserFollow,
+  visualiserKey,
+  visualiserView,
+} from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
 import { connectionEntries, newElementEntries } from "./magic-connector";
+import { formatHint, primed, setPrimed } from "./format-painter";
+import type { FormatSource } from "./generated/FormatSource";
 import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
+import type { Property } from "./generated/Property";
 import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
+import { initCollab } from "./collab";
 import { rowInfo, TreeSelection } from "./tree-select";
+import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, sameTypeEntry, screenEntries, viewActionKey } from "./view-actions";
 import { confirmTreeDelete } from "./tree-delete";
 import { Collation, sortTree } from "./tree-model";
 import type { TreeNode } from "./generated/TreeNode";
@@ -40,7 +54,9 @@ import { openFindReplace } from "./find-replace";
 import { openSpecializationsManager, specializationRow } from "./specializations";
 import type { FindMatch } from "./generated/FindMatch";
 import type { SpecializationInfo } from "./generated/SpecializationInfo";
-import { cutPasteEntries, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
+import { cutPasteEntries, draggedFor, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
+import { dropTreeItems, wantsConnections, type TreeDropHost } from "./tree-drop";
+import { chooseRelationship } from "./reuse-relationship";
 
 interface Summary {
   id: string;
@@ -78,7 +94,12 @@ interface Hit {
  * (Shift+click or double-click on its button, Archi's `PROPERTY_UNLOAD_WHEN_FINISHED = false`);
  * otherwise the Select tool comes back, as in Archi (story 82).
  */
-type Tool = { mode: "select" } | { mode: "create"; kind: string; sticky?: boolean } | { mode: "connect"; source: string | null; sticky?: boolean };
+type Tool =
+  | { mode: "select" }
+  | { mode: "create"; kind: string; sticky?: boolean }
+  | { mode: "connect"; source: string | null; sticky?: boolean }
+  /** Archi's Format Painter (story 90b): stays active, like Archi's. */
+  | { mode: "format" };
 
 interface NestOption {
   element: string;
@@ -119,8 +140,6 @@ function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
   select([...[...selection].filter((id) => !inside.includes(id)), ...inside.filter((id) => !selection.has(id))]);
 }
 
-const ELEMENT_MIME = "application/x-beam-element";
-
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $("status");
 const hint = $("hint");
@@ -150,6 +169,27 @@ const autosave = new Autosave(session, {
   tabs: () => (model ? tabs.tabsState() : null),
   failed: (e) => void autosaveFailed(e),
   written: (meta) => autosaveWritten(meta),
+  keep: () => !collab.openingShared,
+});
+/** Shared models from a Beam server and the people on them (backlog 19.3, 19.5). */
+const collab = initCollab({
+  session,
+  canvas,
+  tree: treeEl,
+  results: resultsEl,
+  view: () => view,
+  selection: () => [...selection],
+  inspected: () => inspected,
+  dragging: () => (drag?.type === "move" && drag.started ? { ids: drag.ids, dx: drag.dx, dy: drag.dy } : null),
+  zoom: () => zoom,
+  openView: (id) => openView(id),
+  viewName: (id) => viewNames.get(id) ?? null,
+  seed: () => randomSeed(),
+  download: (name, content, type) => download(name, content, type),
+  explain: (error) => describeRefusal(error),
+  updateButtons: () => updateButtons(),
+  updateHistory: () => showHistory(),
+  saveButton: saveBtn,
 });
 /** `session.model`, for reading; changes go through `session`. */
 let model: ArchiModel | null = null;
@@ -187,6 +227,7 @@ function svgFor(v: RenderView) {
     invalid,
     selected: selection,
     connectSource: tool.mode === "connect" ? tool.source : null,
+    noBendpoints: !!model && model.isManhattan(v.id),
     minWidth: canvas.clientWidth / zoom,
     minHeight: canvas.clientHeight / zoom,
     scale: zoom,
@@ -234,7 +275,7 @@ function updateButtons() {
   redoBtn.disabled = !h?.redo;
   undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
   redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
-  document.title = `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
+  document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
@@ -287,9 +328,8 @@ function itemRow(id: string, name: string, kind: string, text = name || `(${labe
   });
   div.draggable = true;
   div.addEventListener("dragstart", (e) => {
-    // The whole selection moves onto a folder (story 102); onto a view, the dragged element.
+    // The whole selection, onto a folder (story 102) or onto a view (story 98).
     dragStart(e, id);
-    if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
     if (kind === "view") e.dataTransfer?.setData(VIEW_MIME, id);
   });
   return div;
@@ -375,6 +415,14 @@ initTreeActions({
   hint: (text) => (hint.textContent = text),
 });
 
+initViewActions({
+  view: () => (pane === "visualiser" ? visualiserView() : view),
+  selection: () => (pane === "visualiser" ? null : [...selection]),
+  select,
+  imageData: imageDataUrl,
+  hint: (text) => (hint.textContent = text),
+});
+
 /** Does the model tree (or the search result list) have the keyboard focus? */
 const treeFocused = () => !!document.activeElement?.closest("#tree, #results");
 
@@ -431,13 +479,19 @@ function findReplace() {
 /** Archi's Specializations Manager (story 14); `defaultType`: the type of a new specialization. */
 function manageSpecializations(defaultType?: string) {
   if (!model) return;
+  // Only those the dialog showed are deleted when they are missing on OK, not one added meanwhile.
+  let known: string[] = [];
   void openSpecializationsManager(
     {
-      list: () => model!.specializations() as SpecializationInfo[],
+      list: () => {
+        const list = model!.specializations() as SpecializationInfo[];
+        known = list.map((s) => s.id);
+        return list;
+      },
       conceptTypes: () => ArchiModel.specializationTypes(),
       imagePaths: () => model!.imagePaths(),
       imageUrl: (path) => session.imageUrl(path),
-      apply: (specializations, images) => dispatchOk({ type: "changeSpecializations", specializations, images }),
+      apply: (specializations, images) => dispatchOk({ type: "changeSpecializations", specializations, images, known }),
     },
     (model.summary() as Summary).name,
     defaultType,
@@ -528,15 +582,23 @@ function showInspector() {
           ? dispatch({ type: "setFeature", ids: [info!.id], name: "labelExpression", value })
           : look && dispatch({ type: "setFeature", ids: look.ids, name: "labelExpression", value }),
       nameVisible: (visible) => look && dispatch({ type: "setFeature", ids: look.ids, name: "nameVisible", value: visible ? "" : "false" }),
-      rename: (name) => dispatch({ type: "rename", id: info!.id, name }),
-      documentation: (text) => dispatch({ type: "setDocumentation", id: info!.id, text }),
-      purpose: (text) => dispatch({ type: "setPurpose", text }),
-      noteText: (text) => dispatch({ type: "setNoteText", id: info!.id, text }),
+      // A text equal to the current value is no change (Archi's EObjectFeatureCommand.canExecute):
+      // a field drawn before a refresh can still hold an older value and commit it on blur.
+      rename: (name) => changed(info!.id, "name", name) && dispatch({ type: "rename", id: info!.id, name }),
+      documentation: (text) => changed(info!.id, "documentation", text) && dispatch({ type: "setDocumentation", id: info!.id, text }),
+      purpose: (text) => changed(info!.id, "purpose", text) && dispatch({ type: "setPurpose", text }),
+      noteText: (text) => changed(info!.id, "text", text) && dispatch({ type: "setNoteText", id: info!.id, text }),
       addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
       // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
       removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
-      setKey: (i, key) => dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] }),
-      setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
+      setKey: (i, key) => {
+        dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], key });
+      },
+      setValue: (i, value) => {
+        dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], value });
+      },
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       attribute: (key, value) => dispatch({ type: "setAttributes", ids: sameTypeConcepts(info!, view, selection), key, value }),
@@ -783,6 +845,29 @@ function showAnalysis() {
   });
 }
 
+/**
+ * After an edit of property `i` from the inspector showing `info`: if the model now holds `edited`, `info`
+ * takes it over. Commits run after the blur, so the value of a property can be waiting while its name is
+ * committed; without this the inspector's own edit of the name would count as "changed meanwhile".
+ */
+function followProperty(info: Inspection, i: number, edited: Property) {
+  try {
+    const now = (model?.inspect(info.id) as Inspection | undefined)?.properties[i];
+    if (now && (now.key ?? "") === (edited.key ?? "") && (now.value ?? "") === (edited.value ?? "")) info.properties[i] = now;
+  } catch {
+    // Gone meanwhile: the next edit is refused by the core.
+  }
+}
+
+/** Whether `value` differs from the inspected object's current `field` (read now, not when drawn). */
+function changed(id: string, field: "name" | "documentation" | "purpose" | "text", value: string): boolean {
+  try {
+    return ((model?.inspect(id) as Inspection | undefined)?.[field] ?? "") !== value;
+  } catch {
+    return true;
+  }
+}
+
 /** The History tab (backlog 24): the changes to the inspected object, from the transaction log. */
 function showHistory() {
   const host = $("history");
@@ -803,6 +888,7 @@ function showHistory() {
     restore: (command) => dispatch(command),
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
     open: revealObject,
+    authorName: (author) => (collab.shared ? collab.authorName(author) : author),
     saveLog: () => model && download(session.fileName.replace(/\.archimate$/i, "") + ".history.json", model.exportLog(), "application/json"),
   });
 }
@@ -1070,6 +1156,8 @@ function describeRefusal(r: Refusal): string {
       return t("That object cannot be connected here");
     case "changed":
       return t("This was changed meanwhile; your edit was not applied");
+    case "invalid-restore":
+      return t("This value cannot be restored from the history");
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":
@@ -1126,6 +1214,8 @@ function setTool(next: Tool, redraw = true) {
   markPalette(paletteEl, next.mode === "create" ? next.kind : null, next.mode === "create" && !!next.sticky);
   canvas.classList.toggle("tool-create", next.mode === "create");
   canvas.classList.toggle("tool-connect", next.mode === "connect");
+  $("tool-format").classList.toggle("active", next.mode === "format");
+  canvas.classList.toggle("tool-format", next.mode === "format");
   hint.textContent = toolHint(next);
   closeMenu();
   if (redraw) draw();
@@ -1143,7 +1233,38 @@ function toolHint(tool: Tool): string {
       : tool.sticky
         ? t("Click the source element (Esc to stop connecting)")
         : t("Click the source element");
+  if (tool.mode === "format") return formatHint();
   return "";
+}
+
+/** When the Format Painter last clicked empty canvas (a double-click there clears it). */
+let lastEmptyFormatClick = 0;
+
+/** A Format Painter click (Archi's `handleButtonUp`): pick up the format, or paste it (one undo step). */
+function formatClick(id: string | null) {
+  const button = $("tool-format");
+  if (!id) {
+    const now = performance.now();
+    if (now - lastEmptyFormatClick < 400) {
+      setPrimed(null, button);
+      hint.textContent = formatHint();
+    }
+    lastEmptyFormatClick = now;
+    return;
+  }
+  const format = primed();
+  if (!format) {
+    const picked = model!.copyFormat(id) as FormatSource | undefined;
+    if (!picked) {
+      hint.textContent = t("Archi does not copy the format of junctions and images");
+      return;
+    }
+    setPrimed(picked, button);
+    hint.textContent = formatHint();
+    return;
+  }
+  const result = session.dispatch({ type: "pasteFormat", format, target: id });
+  if (!result.ok && result.error.error !== "empty") hint.textContent = describeRefusal(result.error);
 }
 
 /** After something was created: a sticky tool shows its hint again (a command clears the line). */
@@ -1267,8 +1388,11 @@ function cutSelection() {
   if (copySelection()) deleteFromView();
 }
 
-/** Paste the clip on the open view: at `at` (view coordinates, top-left of the copied objects) or 10/10 further each time. */
-function pasteClip(at?: { x: number; y: number }) {
+/**
+ * Paste the clip on the open view: at `at` (view coordinates, top-left of the copied objects) or
+ * 10/10 further each time. `special`: Archi's Paste Special, never copies of the model's own concepts.
+ */
+function pasteClip(at?: { x: number; y: number }, special = false) {
   if (!clip || !viewId) return;
   let dx: number;
   let dy: number;
@@ -1281,7 +1405,7 @@ function pasteClip(at?: { x: number; y: number }) {
     pasteCount++;
     dx = dy = 10 * pasteCount;
   }
-  const ids = dispatch({ type: "paste", view: viewId, clip, dx, dy }) as string[] | undefined;
+  const ids = dispatch({ type: special ? "pasteSpecial" : "paste", view: viewId, clip, dx, dy }) as string[] | undefined;
   if (ids) select(ids);
 }
 
@@ -1386,6 +1510,8 @@ function zoomEntries(): MenuEntry[] {
     { label: t("Fit Page"), action: () => fitZoom("page") },
     { label: t("Fit Width"), action: () => fitZoom("width") },
     { label: t("Fit Height"), action: () => fitZoom("height") },
+    "-",
+    ...fullScreenEntries(),
   ];
 }
 
@@ -1415,6 +1541,16 @@ function viewEntries(anchor?: { clientX: number; clientY: number }): MenuEntry[]
     { label: t("Fit Page"), action: () => fitZoom("page") },
     "-",
     ...gridEntries(),
+  ];
+}
+
+/** Archi's "Connection Router ▸ Manual / Manhattan" for the open view (story 90f). */
+function routerEntries(): MenuEntry[] {
+  const manhattan = !!model && !!viewId && model.isManhattan(viewId);
+  const set = (on: boolean) => () => void (on !== manhattan && dispatch({ type: "setConnectionRouter", view: viewId!, manhattan: on }));
+  return [
+    { label: t("Manual"), action: set(false), checked: !manhattan },
+    { label: t("Manhattan"), action: set(true), checked: manhattan },
   ];
 }
 
@@ -1601,7 +1737,7 @@ async function nestInto(target: RenderNode | undefined, ids: string[], dx: numbe
   dispatch({ type: "nest", parent: target?.id ?? viewId!, moves, relations });
 }
 
-/** ARM choice for one element placed into `parent` (palette create or drop from the tree). */
+/** ARM choice for one new element placed into `parent` (palette create). */
 async function askForNewChild(parent: RenderNode | undefined, name: string, kinds: () => string[]): Promise<string | null> {
   if (!parent?.element_id) return null;
   const options = kinds();
@@ -1776,13 +1912,24 @@ function showRelationshipMenu(ev: MouseEvent, sourceId: string, targetId: string
     // Archi's Magic Connector: forward, then the reverse types (a relationship from target to source).
     connectionEntries(forward, reverse, (kind, reverse) => {
       const [from, to] = reverse ? [targetId, sourceId] : [sourceId, targetId];
-      const created = dispatch({ type: "createConnection", view: viewId!, source: from, target: to, kind }) as Created | undefined;
-      if (created) {
-        select([created.diagram]);
-        stickyHint();
-      }
+      void createOrReuse(from, to, kind);
     }),
   );
+}
+
+/** A new relationship with its connection, or a connection to an existing one of that type (story 99). */
+async function createOrReuse(from: string, to: string, kind: string) {
+  const existing = model!.existingRelationships(kind, from, to) as Ref[];
+  const name = (id: string) => connectEnd(id)!.name || label(connectEnd(id)!.kind);
+  const choice = existing.length ? await chooseRelationship(existing, name(from), name(to)) : "new";
+  if (!choice) return;
+  const id =
+    choice === "new"
+      ? (dispatch({ type: "createConnection", view: viewId!, source: from, target: to, kind }) as Created | undefined)?.diagram
+      : (dispatch({ type: "addRelationshipToView", relationship: choice, source: from, target: to }) as string | undefined);
+  if (!id) return;
+  select([id]);
+  stickyHint();
 }
 
 /** Magic Connector to empty space: a new element and a relationship to it, in `parent` (the view if none). */
@@ -2067,10 +2214,14 @@ canvas.addEventListener("contextmenu", (ev) => {
     select([]);
     showMenu(ev.clientX, ev.clientY, null, [
       { label: t("Paste Here"), action: () => pasteClip(p), disabled: !clip, hint: "Ctrl+V" },
+      { label: t("Paste Special Here"), action: () => pasteClip(p, true), disabled: !clip, hint: "Ctrl+Shift+V" },
+      copyAsImageEntry(),
       { label: t("Select All"), action: () => select(view!.nodes.map((n) => n.id)), hint: "Ctrl+A" },
       { label: t("View Properties"), action: () => (inspect(viewId), focusInspector()) },
       { label: t("Zoom and Grid"), submenu: viewEntries(ev) },
+      { label: t("Connection Router"), submenu: routerEntries() },
       { label: t("Export View as Image…"), action: () => void exportViewDialog() },
+      ...screenEntries(),
       "-",
       ...commonEntries(),
     ]);
@@ -2086,6 +2237,7 @@ canvas.addEventListener("contextmenu", (ev) => {
     changeTypeEntry(typeHost, selectedConcepts()),
     { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
     { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
+    sameTypeEntry(),
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
     { label: t("Show in Visualiser"), action: () => showInVisualiser(concept!), disabled: many || !concept },
     "-",
@@ -2104,10 +2256,13 @@ canvas.addEventListener("contextmenu", (ev) => {
         ]
       : []),
     ...(n ? [{ label: t("Arrange"), submenu: arrangeEntries() }] : []),
+    { label: t("Connection Router"), submenu: routerEntries() },
     "-",
     { label: t("Copy"), action: copySelection, disabled: !selection.size || (!n && [...selection].every((id) => !nodeById(id))), hint: "Ctrl+C" },
     { label: t("Cut"), action: cutSelection, disabled: !n && [...selection].every((id) => !nodeById(id)), hint: "Ctrl+X" },
     { label: t("Paste"), action: () => pasteClip(), disabled: !clip, hint: "Ctrl+V" },
+    { label: t("Paste Special"), action: () => pasteClip(undefined, true), disabled: !clip, hint: "Ctrl+Shift+V" },
+    copyAsImageEntry(),
     "-",
     { label: t("Delete from View"), action: deleteFromView, hint: "Del" },
     { label: t("Delete from Model"), action: () => deleteFromModel(), disabled: selectedConcepts().length === 0, hint: "Shift+Del" },
@@ -2305,6 +2460,11 @@ canvas.addEventListener("pointerdown", (ev) => {
       connectPress = { x: ev.clientX, y: ev.clientY, moved: false };
     }
     // A first click on empty space starts nothing; the tool stays (GEF).
+    return;
+  }
+
+  if (tool.mode === "format") {
+    formatClick(nodeId ?? connId ?? nodeAt(p)?.id ?? connectionAt(p, "")?.id ?? null);
     return;
   }
 
@@ -2728,10 +2888,19 @@ function renameOnCanvas(id: string) {
 
 const canRename = (id: string) => canEditOnCanvas(id) || nodeById(id)?.element_kind === "Junction";
 
-// Drop onto the view: an element from the model tree / search results, or a new one from the palette.
+const treeDrop: TreeDropHost = {
+  elements: (parent, items) => model!.dropElements(parent, items),
+  nesting: (parent, elements) => model!.nestingOptions(parent, elements) as NestOption[],
+  ask: askNestedRelations,
+  inspect: (id) => model!.inspect(id) as Inspection,
+  dispatch,
+  select,
+};
+
+// Drop onto the view: items from the model tree / search results, or a new element from the palette.
 canvas.addEventListener("dragover", (ev) => {
   const types = ev.dataTransfer?.types ?? [];
-  if (viewId && (types.includes(ELEMENT_MIME) || types.includes(PALETTE_MIME))) {
+  if (viewId && (draggedFor(viewId).length || types.includes(PALETTE_MIME))) {
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
     canvas.classList.add("drop-target");
@@ -2749,17 +2918,12 @@ canvas.addEventListener("drop", (ev) => {
     createAt(newKind, p);
     return;
   }
-  const elementId = ev.dataTransfer?.getData(ELEMENT_MIME);
-  if (!elementId) return;
+  const items = draggedFor(viewId);
+  if (!items.length) return;
   ev.preventDefault();
   const parent = containerAt(p);
-  const at = relative(p, parent);
-  const name = document.querySelector<HTMLElement>(`#sidebar .item[data-id="${elementId}"] .name`)?.textContent ?? "";
-  const options = () => (model!.nestingOptions(parent!.id, [elementId]) as NestOption[])[0]?.kinds ?? [];
-  void askForNewChild(parent, name, options).then((relation) => {
-    const created = dispatch({ type: "addToView", parent: parent?.id ?? viewId!, element: elementId, x: at.x, y: at.y, relation }) as Created | undefined;
-    if (created) select([created.diagram]);
-  });
+  const into = parent?.element_id ? displayName(parent) : null;
+  void dropTreeItems(treeDrop, items, parent?.id ?? viewId, relative(p, parent), wantsConnections(ev), into);
 });
 
 document.addEventListener("keydown", (ev) => {
@@ -2784,6 +2948,10 @@ document.addEventListener("keydown", (ev) => {
       setBranchOpen(branch, ev.code === "NumpadMultiply");
       return;
     }
+  }
+  if (viewActionKey(ev)) {
+    ev.preventDefault();
+    return;
   }
   // The visualiser has its own keys; undo, redo, save and search work everywhere.
   if (pane === "visualiser" && !(mod && "zysfh".includes(ev.key.toLowerCase()))) {
@@ -2833,7 +3001,7 @@ document.addEventListener("keydown", (ev) => {
     cutSelection();
   } else if (mod && ev.key.toLowerCase() === "v") {
     ev.preventDefault();
-    pasteClip();
+    pasteClip(undefined, ev.shiftKey);
   } else if (mod && ev.key.toLowerCase() === "s") {
     ev.preventDefault();
     save();
@@ -3001,6 +3169,7 @@ const randomSeed = () => crypto.getRandomValues(new BigUint64Array(1))[0];
 
 /** Unsaved changes in the open model may be thrown away? */
 function mayReplace(): boolean {
+  if (collab.shared) return collab.mayLeave();
   return !model || !(model.history() as History).dirty || confirm(t("The open model has unsaved changes. Discard them?"));
 }
 
@@ -3396,6 +3565,7 @@ async function main() {
       revealInTree(id);
     },
     exportImage: (v) => void exportViewDialog(v),
+    copyImage: (v) => void copyAsImage(v),
     openSettings: (section) => void openSettings(section),
     imageUrl: (path) => session.imageUrl(path),
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
@@ -3425,6 +3595,11 @@ async function main() {
   deleteViewBtn.addEventListener("click", deleteFromView);
   deleteModelBtn.addEventListener("click", () => deleteFromModel());
   $("tool-select").addEventListener("click", () => setTool({ mode: "select" }));
+  // Format Painter: a double-click on its button clears what it picked up (Archi's palette entry).
+  $("tool-format").addEventListener("click", (ev) => {
+    if (ev.detail > 1) setPrimed(null, $("tool-format"));
+    setTool({ mode: "format" });
+  });
   // Shift+click or a double-click keeps the tool after a connection (Archi's palette listener).
   $("tool-connect").addEventListener("click", (ev) => setTool({ mode: "connect", source: null, sticky: ev.shiftKey || ev.detail > 1 }));
   $("zoom-in").addEventListener("click", () => zoomIn());
@@ -3454,7 +3629,7 @@ async function main() {
   restoreLayout();
   initResizers();
   window.addEventListener("beforeunload", (ev) => {
-    if (model && (model.history() as History).dirty) ev.preventDefault();
+    if (collab.shared ? collab.pending > 0 : model && (model.history() as History).dirty) ev.preventDefault();
   });
   // Leaving or hiding the page writes what autosave has not written yet; a crash loses at most
   // the last two seconds (REL-2).
@@ -3463,7 +3638,8 @@ async function main() {
     if (document.visibilityState === "hidden") void autosave.flush();
   });
   status.textContent = t("Ready.");
-  await restoreAtStart();
+  // A /m/<id> address opens a shared model from the server instead of the copy kept in the browser.
+  if (!(await collab.start())) await restoreAtStart();
 }
 
 void main();

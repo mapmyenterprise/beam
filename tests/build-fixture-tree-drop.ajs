@@ -1,0 +1,161 @@
+/*
+ * Oracle for dropping model tree items on a view (Archi's ArchimateDNDEditPolicy.getDropCommand, story 98).
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-tree-drop.ajs
+ *
+ * Builds a NEW model "Fixture Tree Drop" with one view per scenario and saves it. Then, per view, the edit
+ * policy itself (on the edit part of an off-screen viewer, like DiagramUtils.createViewer) makes the drop
+ * command for a DiagramDropRequest holding the tree items, and the command is executed; the model is saved again.
+ *
+ * Output 1: tests/fixtures/tree-drop.archimate            before the drops
+ * Output 2: tests/fixtures/expected/tree-drop.archimate   after them
+ * Output 3: tests/fixtures/expected/tree-drop.txt, one line per scenario in order:
+ *   <view name>|<container id>|<x>,<y>|<connections: true/false>|<item id>,<item id>,...|<true if there was a command>
+ *   x,y: the drop point in view coordinates (the policy makes it relative to the container).
+ *
+ * No scenario may open the nesting dialog (it would hang headless): the container's elements already have a
+ * relationship of an offered type, or are junctions.
+ * Archi gathers relationships and figures in HashSets: the ORDER of the connections varies between runs.
+ */
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+console.log("=== build-fixture-tree-drop ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var before = dir + "/fixtures/tree-drop.archimate";
+var after = dir + "/fixtures/expected/tree-drop.archimate";
+var txt = dir + "/fixtures/expected/tree-drop.txt";
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var Policy = Java.type("com.archimatetool.editor.diagram.policies.ArchimateDNDEditPolicy");
+var DropRequest = Java.type("com.archimatetool.editor.diagram.dnd.DiagramDropRequest");
+var Selection = Java.type("org.eclipse.jface.viewers.StructuredSelection");
+var ArrayList = Java.type("java.util.ArrayList");
+var Point = Java.type("org.eclipse.draw2d.geometry.Point");
+var JBoolean = Java.type("java.lang.Boolean");
+
+var getEObject = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+getEObject.setAccessible(true);
+function getEO(proxy) { return getEObject.invoke(proxy); }
+
+var m = $.model.create("Fixture Tree Drop");
+var actor = m.createElement("business-actor", "Actor");
+var role = m.createElement("business-role", "Role");
+var process = m.createElement("business-process", "Process");
+var service = m.createElement("business-service", "Service");
+var object = m.createElement("business-object", "Object");
+var app = m.createElement("application-component", "App");
+var part = m.createElement("application-component", "Part");
+var grouping = m.createElement("grouping", "Grouping");
+var junction = m.createElement("junction", "Junction");
+var lone = m.createElement("goal", "Lone");
+var assigned = m.createRelationship("assignment-relationship", "assigned", actor, role);
+var second = m.createRelationship("association-relationship", "second", actor, role);
+var performs = m.createRelationship("assignment-relationship", "performs", role, process);
+var realizes = m.createRelationship("realization-relationship", "realizes", process, service);
+var serves = m.createRelationship("serving-relationship", "serves", app, process);
+var about = m.createRelationship("association-relationship", "about", object, assigned);
+var self = m.createRelationship("association-relationship", "self", actor, actor);
+var composed = m.createRelationship("composition-relationship", "composed", app, part);
+var other = m.createArchimateView("Other View");
+
+/** Partial: Actor, Role, Process with "performs", and a wide App to nest into. */
+function partial(v) {
+  var a = v.add(actor, 40, 40, 120, 55);
+  var r = v.add(role, 300, 40, 120, 55);
+  var p = v.add(process, 40, 200, 120, 55);
+  v.add(performs, r, p);
+  return { container: v.add(app, 300, 200, 300, 200), actor: a };
+}
+/** Actor and Role with "assigned". */
+function pair(v) {
+  var a = v.add(actor, 40, 40, 120, 55), r = v.add(role, 300, 40, 120, 55);
+  v.add(assigned, a, r);
+  return {};
+}
+/** Role in Actor: the connection of "assigned" is hidden. */
+function nested(v) {
+  var a = v.add(actor, 40, 40, 300, 200);
+  var r = a.add(role, 20, 40, 120, 55);
+  v.add(assigned, a, r);
+  return {};
+}
+function twice(v) {
+  v.add(actor, 40, 40, 120, 55);
+  v.add(actor, 40, 140, 120, 55);
+  return {};
+}
+function group(v) {
+  var g = v.createObject("diagram-model-group", 100, 100, 400, 200);
+  g.name = "Group";
+  return { container: g };
+}
+function nothing() { return {}; }
+
+var scenarios = [
+  { name: "grid", build: nothing, at: [30, 20], connections: true, items: [actor, role, process, service, app, grouping, lone] },
+  { name: "partial", build: partial, at: [400, 600], connections: true, items: [service, actor] },
+  { name: "partial ctrl", build: partial, at: [400, 600], connections: false, items: [service, actor] },
+  { name: "relations, no ends", build: nothing, at: [10, 10], connections: false, items: [assigned, realizes] },
+  { name: "relations, linked", build: nothing, at: [10, 10], connections: true, items: [assigned, performs, realizes] },
+  { name: "relations, ends shown", build: partial, at: [10, 10], connections: true, items: [assigned, second, performs] },
+  { name: "relation, two figures", build: twice, at: [400, 40], connections: true, items: [assigned] },
+  { name: "to relation", build: pair, at: [200, 300], connections: true, items: [about] },
+  { name: "to relation ctrl", build: pair, at: [200, 300], connections: false, items: [about] },
+  { name: "to relation, element", build: pair, at: [200, 300], connections: true, items: [object] },
+  { name: "to hidden relation", build: nested, at: [500, 300], connections: true, items: [about] },
+  { name: "relation shown later", build: partial, at: [40, 500], connections: true, items: [assigned, object] },
+  { name: "to self, empty", build: nothing, at: [10, 10], connections: false, items: [self] },
+  { name: "to self, one", build: partial, at: [600, 10], connections: true, items: [self] },
+  { name: "views", build: nothing, at: [10, 10], connections: true, items: [lone, other, "this"] },
+  { name: "only this view", build: nothing, at: [10, 10], connections: true, items: ["this"] },
+  { name: "into element", build: partial, into: true, at: [340, 260], connections: true, items: [part, junction] },
+  { name: "into element ctrl", build: partial, into: true, at: [340, 260], connections: false, items: [part] },
+  { name: "into group", build: group, into: true, at: [150, 160], connections: true, items: [actor, role] }
+];
+
+scenarios.forEach(function (s) {
+  s.view = m.createArchimateView(s.name);
+  s.container = s.build(s.view).container;
+});
+m.save(before);
+console.log("saved " + before);
+
+var lines = [];
+var shell = new Shell();
+try {
+  scenarios.forEach(function (s) {
+    var viewEO = getEO(s.view);
+    var viewer = DiagramUtils.createViewer(viewEO, shell);
+    viewer.getRootEditPart().getFigure().validate();
+    var target = s.into ? getEO(s.container) : viewEO;
+    var policy = new Policy();
+    policy.setHost(viewer.getEditPartRegistry().get(target));
+    var data = new ArrayList();
+    var ids = [];
+    s.items.forEach(function (i) {
+      var eo = i === "this" ? viewEO : getEO(i);
+      data.add(eo);
+      ids.push(String(eo.getId()));
+    });
+    var request = new DropRequest(null);
+    request.setData(new Selection(data));
+    request.setDropLocation(new Point(s.at[0], s.at[1]));
+    request.getExtendedData().put("add_element_connections", s.connections ? JBoolean.TRUE : JBoolean.FALSE);
+    var command = policy.getCommand(request);
+    var can = !!(command && command.canExecute());
+    if (can) command.execute();
+    lines.push([s.name, String(target.getId()), s.at.join(","), String(s.connections), ids.join(","), String(can)].join("|"));
+    console.log(lines[lines.length - 1] + " label=" + command.getLabel());
+  });
+} finally {
+  shell.dispose();
+}
+m.save(after);
+console.log("saved " + after);
+
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+Files.writeString(new JFile(txt).toPath(), lines.join("\n") + "\n", Java.type("java.nio.charset.StandardCharsets").UTF_8);
+console.log("wrote " + txt);
+console.log("=== done ===");

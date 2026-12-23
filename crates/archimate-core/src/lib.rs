@@ -15,6 +15,7 @@ pub mod index;
 pub mod labels;
 pub mod legend;
 pub mod magic;
+pub mod manhattan;
 pub mod markdown;
 pub mod model;
 pub mod oef;

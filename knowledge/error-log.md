@@ -1608,6 +1608,8 @@
   One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
 - **Tags:** #collation #tree #oracle #i18n
 
+
+
 ### 2026-12-22 — Legend options set from jArchi were silently ignored: the property is `options`, not `legendOptions`
 - **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless (`tests/build-fixture-notation-extras.ajs`)
 - **Symptom:** `legend.legendOptions = { rows: 6, color: 0 }` ran without an error, but the saved file had the default
@@ -1632,6 +1634,109 @@
   type `junctionType` (`"and"`/`"or"`), `borderType` (0/1/2 on notes, 0/1 on groups), new legend
   `view.createObject("diagram-model-legend", x, y, w, h)`.
 - **Tags:** #lineColor #deriveElementLineColor #feature #api
+
+
+
+### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
+- **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
+- **Finding:** `tests/build-fixture-tree-order.ajs` sorted awkward names with Java's Collator inside Archi:
+  "  two spaces" landed between "Straße" and "x", "a-b" after "Äb". Java's default collation rules list white
+  space and dashes as ignorable at the first level, so "Order Service" sorts after "Orders"; ICU (the browser)
+  sorts "Order Service" first. A plain `Intl.Collator` would put many everyday names in a different place.
+- **Fix / rule:** compare without white space and dashes first (`web/src/tree-model.ts`, `Collation`), then
+  accents, ignored characters and case; check orders against Java with a jArchi script, never by assumption.
+  One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
+- **Tags:** #collation #tree #oracle #i18n
+
+### 2026-12-22 — The server did not build on Windows GNU: `raw-dylib` needs `dlltool` and an assembler
+- **Context:** `crates/beam-server` (backlog 69) on `stable-x86_64-pc-windows-gnu`; tokio 1.55 (mio, socket2 →
+  `windows-sys` 0.61 / `windows-link`) and getrandom 0.3/0.4 (ProcessPrng from `bcryptprimitives.dll`).
+- **Error:**
+  ```
+  error: error calling dlltool 'dlltool.exe': program not found
+  ```
+  With the `dlltool.exe` rustup ships in `lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/` put on `PATH`:
+  ```
+  error: dlltool could not create import library with …\self-contained\dlltool.exe … : CreateProcess
+  ```
+- **Cause:** these crates link Windows functions with `raw-dylib` (no import library). On windows-gnu rustc builds
+  the import library with binutils' `dlltool` (found on `PATH`, or given with `-C dlltool=<path>`), and `dlltool`
+  runs the assembler `as`, which the self-contained toolchain lacks (its gcc is only a linker). The earlier fix for
+  ts-rs (pinning `winapi-util`, 2026-10-16) does not scale: tokio ≥ 1.48 itself needs `windows-link`, and the lock
+  file is shared with Linux and the Docker image, so pinning would hold the server on old tokio everywhere.
+- **Fix / rule:** a full MinGW toolchain on `PATH`: **WinLibs GCC, MSVCRT runtime**
+  (`winget install BrechtSanders.WinLibs.POSIX.MSVCRT`, installed 2026-12-22). It has `gcc`, `as` and `dlltool`, so
+  `raw-dylib` works and the bundled SQLite (`--features sqlite`) compiles too. Shells opened before the install need
+  `export PATH="/c/Users/peter/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.MSVCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin:$PATH"`.
+  Without it, a stand-in works for `raw-dylib` only: a small Rust program that writes the import library with
+  `ar_archive_writer::write_import_library(…, mingw = true, …)` (LLVM's writer, as rustc uses for MSVC), passed as
+  `RUSTFLAGS="-C dlltool=<path>"`; GNU ld links against it (checked with getrandom and tokio).
+- **Linked to:** CLAUDE.md (toolchain), `docs/operations/server.md` ("Run without Docker")
+- **Tags:** #toolchain #windows #dependencies #server
+
+### 2026-12-22 — A server test read the store right after an `ack` and raced with the snapshot
+- **Context:** `snapshots_are_taken_every_k_transactions` (`crates/beam-server/tests/store.rs`); passed on Windows,
+  failed in the Linux CI job "Server (SQLite)".
+- **Cause:** the model's actor sends the `ack` before it writes the snapshot that the transaction triggers (a
+  snapshot must not delay an ack), so a test checking the store just after the ack sees the old snapshot when the
+  write is slower.
+- **Fix / rule:** never sleep for the server; use the actor's order as the barrier. It handles one message at a
+  time, so any request through it (a download, `settled()` in `tests/common`) returns after the work before it.
+- **Tags:** #tests #server #timing
+
+### 2026-12-22 — `proptest` 1.7+ did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `proptest` as a dev-dependency for the collaboration property tests (backlog 19.1)
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `getrandom` 0.4.
+- **Cause:** `proptest` 1.12 → `rand` 0.10 → `getrandom` 0.4, which links with raw-dylib on Windows (the same cause as
+  the `ts-rs` entry of 2026-10-16).
+- **Fix / rule:** `proptest = { version = ">=1.5, <1.7", default-features = false, features = ["std"] }` in
+  `crates/archimate-core/Cargo.toml` (1.6 uses `rand` 0.8 / `getrandom` 0.2, which needs no dlltool). Lift the bound
+  only together with a toolchain that has dlltool.
+- **Tags:** #toolchain #windows #dependencies
+
+### 2026-12-22 — Two test clients got the same id streams: `IdGen::new` keeps the seed but for bit 0
+- **Context:** collaboration tests (19.1) with clients seeded 7000 and 7001
+- **Symptom:** Bob's first create was refused with `DuplicateId`: his id was Anna's (found by the new duplicate-id
+  guard in `apply`; before it, the index would silently have pointed at one of two objects with one id).
+- **Cause:** `IdGen::new(seed)` is `seed | 1`, so 7000 and 7001 are the same generator.
+- **Fix / rule:** collaboration mode mixes its seed with splitmix64 before use (`Editor::set_collaborative`). In
+  production the seeds are crypto-random anyway; never derive per-client seeds by adding small numbers without mixing.
+- **Tags:** #collaboration #ids
+
+### 2026-12-22 — Collaboration test harness: a client got `applied` before its `join` was answered
+- **Context:** the simulated network of `tests/sync_net` (19.1); the first property-test failure
+- **Symptom:** a reconnecting client went to `resync`: it received someone's `applied` for version 2 while it was at
+  version 0 and its `catchup` was still on the way.
+- **Cause:** the harness broadcast to every connected client, also one whose `join` the server had not processed yet.
+- **Fix / rule:** broadcast `applied` only to connections whose `join` the server has answered (`Joined` + catchup or
+  snapshot first). The server lane (19.2) must do the same; documented in `docs/architecture/collaboration-client.md`.
+- **Tags:** #collaboration #server #tests
+
+### 2026-12-22 — Scale benchmark: rebase time grew with the run, not with the model
+- **Context:** first collaboration phases in `examples/scale.rs` (19.1)
+- **Symptom:** "rebase of 3 pending" took 22 ms on 5,000 elements and 70 ms on 50,000, growing during the run.
+- **Cause:** the benchmark delivered all acks at the end, so pending transactions piled up to 750 and every rebase
+  rolled back and re-ran all of them. Also: a client that never joined ignores `applied` (it is offline).
+- **Fix / rule:** measure in rounds as in real use (a few pending, then their acks); join the client first. With that:
+  rebase of 3 pending ≈ 6 simple commands, independent of the model size.
+- **Tags:** #collaboration #benchmark
+
+### 2026-12-22 — UI test "a crashed tab loses nothing autosaved" times out when the machine is busy
+- **Context:** full e2e run of the collab-core lane while other lanes used the machine (`e2e/autosave.spec.ts`)
+- **Symptom:** `page.waitForEvent("crash")`: test timeout of 30 s; repeated with several workers it failed 2 of 8 times.
+- **Cause:** not proven. The trace shows `Page.crash` alone takes 2–4 s on this machine (Windows ends the renderer);
+  under load that wait seems to use up the test's 30 s. Alone it passed 6 of 6, and the next full run was green.
+- **Fix / rule:** run it alone (`--workers=1 --trace=on`) and look at the step times before looking for a bug in the
+  autosave. If it comes back, give this test `test.slow()`.
+- **Tags:** #playwright #flaky #windows
+
+### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on
+- **Context:** the collab-core lane (MVP 0.3.0) was told its worktree starts at `mvp-setup`'s head (the shared
+  foundation with `sync.rs`); `git log` showed `main`'s head instead.
+- **Fix / rule:** check `git log --oneline -3` against the expected base before branching; branch explicitly
+  (`git switch -c <lane> <base>`). Its pull request into `main` then also carries the base's commits until the base
+  is merged.
+- **Tags:** #tooling #git #lanes
 
 ### 2026-12-22 — Appearance (90e): three silent differences from Archi found by the oracle
 - **Context:** `tests/build-fixture-appearance.ajs` (every appearance setting through jArchi, saved and rendered by
@@ -1662,6 +1767,44 @@
 - **Fix / rule:** create the junction with PowerShell instead:
   `New-Item -ItemType Junction -Path <worktree>\sources -Target C:\Users\peter\work\beam\sources`.
 - **Tags:** #setup #worktree #windows
+### 2026-12-22 — A shared model's address `/m/<id>` broke every asset URL of the release build
+- **Context:** web client sync (backlog 19.3): the app opens a shared model at `<app>/m/<id>`; `vite.config.ts` has
+  `base: "./"` so the release ZIP runs from any folder.
+- **Symptom:** under `/m/<id>` the built `index.html` asks for `./assets/index-….js` relative to `/m/`, i.e.
+  `/m/assets/…`; a server's single-page fallback answers with `index.html` (or 404), and the page stays empty.
+- **Fix / rule:** an inline script at the top of `<head>` in `web/index.html` adds `<base href="<app root>">` when the
+  path ends in `m/<id>`; Vite puts its module script and stylesheet after it, so they resolve against the root. Keep
+  any new deep client route under the same rule, and allow this script's hash when the Content Security Policy
+  arrives (story 75).
+- **Tags:** #web #routing #vite #collaboration
+
+### 2026-12-22 — Leaving a shared model crashed the UI: a session listener touched the model the session had just freed
+- **Context:** web client sync (19.3): opening a local model in a window that shows a shared one must leave the
+  shared model; collaboration listens to the session's `open` event for that.
+- **Symptom:** the header kept "Disconnected" and the avatars after the sample was opened; `leave()` stopped halfway.
+- **Cause:** `ModelSession.open` frees the old WASM model and then tells its listeners in the order they subscribed.
+  Collaboration subscribes before `main.ts`'s `onChange`, so in its listener `main.ts` still held the freed model, and
+  `host.updateButtons()` → `model.history()` threw. A throw in a listener also stops the listeners after it.
+- **Fix / rule:** a session listener that runs before `onChange` must not call back into the workbench (title, buttons,
+  canvas); it changes its own state only and lets `onChange` draw. `leave()` now only closes the link, clears presence
+  and the badge, and sets the address.
+- **Tags:** #web #session #wasm #collaboration
+
+### 2026-12-22 — `hidden` did not hide the sync badge: a `display` rule beats the `[hidden]` attribute
+- **Context:** the collaboration header pieces (`web/src/collab/collab.css`) set `display: inline-flex`.
+- **Symptom:** `toBeHidden()` failed for `#sync-status` although it had the `hidden` attribute.
+- **Fix / rule:** every class that sets `display` on an element that is shown and hidden with `hidden` needs its own
+  `.class[hidden] { display: none; }` (the user agent's `[hidden]` rule has lower priority than an author rule).
+- **Tags:** #web #css
+
+### 2026-12-22 — Lane worktrees: the guard refuses `cmd //c mklink`, `git -C ..` and `cd` before git
+- **Context:** setting up the web-sync lane in its own worktree (`.claude/worktrees/agent-…`).
+- **Symptom:** "this command runs cmd in a plain command … Refusing to run it" for the `sources` junction, and refusals
+  for `git -C ..`, for `cd ..; git …` and for git inside loops or long `&&` chains.
+- **Fix / rule:** make the junction with PowerShell (`New-Item -ItemType Junction -Path <worktree>\sources -Target
+  C:\Users\peter\work\beam\sources`); run git as plain single commands from the worktree root; write scratch files
+  with the Write tool instead of heredocs in long chains.
+- **Tags:** #tooling #git #worktree
 
 ### 2026-12-22 — Magic Connector oracle: Archi names a new Junction "Junction", writes "Course of Action", and a Grouping figure gets `textAlignment="1"`
 - **Context:** `tests/build-fixture-magic-connector.ajs` (headless, GraalJS, jArchi 1.12.0 / Archi 5.10.0) runs the Magic
@@ -1689,6 +1832,34 @@
   concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
 - **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
 - **Tags:** #jarchi #selectors #oracle
+
+
+### 2026-12-22 — A class added to the drawing printed as a black box in every export
+- **Context:** story 94 added `rect.conn-label` (the click area over a connection's name, `fill: transparent` in
+  `style.css`) to `render.ts`. PNG, JPEG, SVG and PDF exports, copied and printed views are standalone SVG without that
+  style sheet.
+- **Error:** a rect without `fill` is black there: the names of connections were covered. No export test looked at a view
+  with a named connection; the printed PDF of story 90g showed it.
+- **Fix / rule:** `exportSvg` removes `.conn-label` as it does the other interaction shapes. Anything `render.ts` draws only
+  for interaction must be in that list, or carry its colours as attributes. `view-actions.spec.ts` checks it.
+- **Tags:** #export #svg #ui
+
+### 2026-12-22 — `IdGen` seeds 4 and 5 give the same ids
+- **Context:** a clipboard test built a model with `IdGen::new(4)` and an `Editor` on it with seed 5.
+- **Error:** `NotFound` for a view that had just been created: `IdGen::new` sets the lowest bit (`seed | 1`), so the
+  editor's first id was the model's own id again.
+- **Fix / rule:** in tests, use seeds that differ in more than the lowest bit for ids that meet in one model.
+- **Tags:** #rust #tests
+
+### 2026-12-22 — A `<base>` set by a script comes too late for the browser's preload scanner
+- **Context:** `/m/<id>` pages (story 19.3): an inline script in `web/index.html` adds `<base href="…/">`, so that the
+  relative asset URLs resolve against the app's root.
+- **Symptom:** the app works, but the console logs a 404 for `/m/assets/index-….js`: Chromium's preload scanner reads
+  ahead and asks for the script before the inline script has run; then the script is loaded again from the right place.
+- **Fix / rule:** a base address must be in the HTML as sent. The server that answers `/m/<id>` with `index.html` writes
+  `<base href="../">` right after `<head>`, next to its `<meta name="beam-server">` marker (bug 140). The inline script
+  stays for web servers that only fall back to `index.html`.
+- **Tags:** #web #server #browser
 
 ### 2026-12-22 — Legend order: Java's collator ignores spaces, and Material counts as a technology element
 - **Context:** the rows of Archi's legend (`LegendGraphics#update`) in the core (`legend.rs`, backlog 100).
@@ -1727,3 +1898,54 @@
   needed a second click (found when reading the code, before a test).
 - **Fix / rule:** a selection change only toggles classes and buttons; rebuild rows only when their data changes.
 - **Tags:** #dom #focus
+
+
+### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
+- **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
+  `SetConceptTypeCommandFactory.isValidTypeForElement`.
+- **Error:** `UnsupportedOperationException: Unsupported operation identifier 'getSourceRelationships' and object
+  'DiagramModelArchimateObject…'`: the type selectors `element` and `relationship` match a figure or connection by its
+  concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
+- **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
+- **Tags:** #jarchi #selectors #oracle
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci
+
+### 2026-12-23 — Change Type made different ids on the server than on the client
+- **Context:** story 97 merged with the collaboration core; `tests/sync_props.rs` failed ("an ack carried other ops than
+  predicted") as soon as the random edits included Change Type.
+- **Cause:** the command walked `ModelIndex`'s lists (`outgoing`, `incoming`, `shown_by`). They keep the order of this
+  session's changes, which a rebase, a restart or a late joiner does not share, so new relationships got ids in another order.
+- **Fix / rule:** a command that creates ids or ops from index lists sorts them by `Indexed::route` (model order) first.
+  Every new command goes into `tests/common/mod.rs` `step`, so the random collaboration test covers it.
+- **Tags:** #collaboration #determinism #index #property-test
+
+### 2026-12-23 — A shared model joined twice after a reconnect, and the server closed the link for good
+- **Context:** `collab-server.spec.ts` "a session that ends elsewhere …", red only on CI ("Not connected", `bad-request`).
+- **Cause:** `Connection.healthy()` reports the state `open` again when it resets the backoff; `SharedSession` took that
+  for a new link and sent a second `join`. Only after a failed try, so the first connection never showed it. The
+  stand-in server of `collab.spec.ts` accepts two joins, so its reconnect test passed.
+- **Fix / rule:** act on the change of a state, not on each report of it. Reconnecting is tested against the real server too.
+- **Tags:** #collaboration #websocket #reconnect #test-double

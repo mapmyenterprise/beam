@@ -28,10 +28,10 @@ export function initNameEdit(h: NameEditHost) {
   host = h;
 }
 
-/** Can this be edited on the canvas? As in Archi not a junction or an image; view references: story 108. */
+/** Can this be edited on the canvas? As in Archi not a junction, an image or a legend; view references: story 108. */
 export function canEditOnCanvas(id: string): boolean {
   const n = host.node(id);
-  if (n) return n.kind === "Group" || n.kind === "Note" || (!!n.element_id && n.element_kind !== "Junction");
+  if (n) return n.kind === "Group" || (n.kind === "Note" && !n.legend) || (!!n.element_id && n.element_kind !== "Junction");
   return !!host.connection(id);
 }
 

@@ -13,7 +13,7 @@ source and are checked against real Archi (oracle).
   `views/tree/actions`, `diagram/tools`); these exist in Archi and not yet in Beam.
 - **Acceptance (one commit each, oracle where the file changes):**
   - ~~**Magic Connector**~~ (90a, done 2026-12-22, see "Done").
-  - **Format Painter** (`FormatPainterTool`): copy the appearance of one figure onto others.
+  - ~~**Format Painter**~~ (90b, done 2026-12-22, see "Done").
   - ~~**Find / Replace**~~ (90c, done 2026-12-22, see "Done").
   - ~~**Duplicate** elements and views from the tree~~ (90d, done 2026-12-22). **Sort folder: dropped**
     (decided 2026-12-22, following Archi 5.10): `views/tree/actions/SortFolderAction.java` is never
@@ -21,8 +21,9 @@ source and are checked against real Archi (oracle).
     comparator), which story 103 brings to Beam.
   - ~~Appearance not in the inspector yet: font (face, size, style), line width, opacity and outline
     opacity, gradient, border colour, reset aspect ratio of images.~~ (done 2026-12-22, 90e)
-  - **Connection router** per view (Manhattan, `ConnectionRouterAction`); **Select same type**;
-    **Paste Special**; **copy view as image to the clipboard**; **Print**; full screen.
+  - ~~**Connection router** per view~~ (90f, done 2026-12-22, see "Done").
+  - ~~**Select same type**; **Paste Special**; **copy view as image to the clipboard**; **Print**; full
+    screen~~ (90g, done 2026-12-22, see "Done").
   - ~~**Specializations Manager**~~ (14 in E6, done 2026-12-22).
 - **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): 90e must also *render* font, line width, alpha, outline alpha and gradient (`RenderNode` has no such fields, `render.ts` uses a fixed font) and take the figure line style (`lineStyle`, `LineSection2`); 90g also covers the Visualiser's Copy As Image to Clipboard (`zest/CopyZestViewAsImageToClipboardAction`).
 
@@ -40,42 +41,6 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-
-### 98 · Drop from the model tree like Archi: connections, several items, relationships, views · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** `ED/diagram/policies/ArchimateDNDEditPolicy.getDropCommand`:
-  - Dropped elements get connections to figures already on the view. No connections with Ctrl held
-    (`ADD_ELEMENT_CONNECTIONS` in `dnd/ArchimateDiagramTransferDropTargetListener`).
-  - A dropped relationship adds its missing ends and its connection (`addRelationshipConcepts`).
-  - A dropped view becomes a view reference (`AddDiagramModelReferenceCommand`).
-  - Several items are laid out at x += 150, wrapping after 400, y += 100.
-
-  Beam accepts one element and adds no connections: canvas `dragover` takes only
-  `ELEMENT_MIME`/`PALETTE_MIME`, and `cmd_add_to_view` runs ARM only for a container. Verified.
-- **Acceptance:**
-  - Dropping an element next to its neighbours on a view draws the connections. With Ctrl held,
-    none.
-  - A relationship drop adds both ends and the connection. A view drop creates a
-    `DiagramModelReference`.
-  - A multi-item drop uses Archi's grid (needs 102).
-  - One undo step.
-  - Oracle: Archi loads the saved file, and a probe reports the same objects and connections in the
-    same order.
-  - P3 part: the same drop from Navigator rows (`views/navigator/NavigatorViewerDragHandler`).
-
-### 99 · Reuse an existing relationship when connecting · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** if a relationship of the chosen type already links the two concepts, Archi offers
-  "Select" (reuse it) or "New" (`ED/diagram/commands/CreateDiagramArchimateConnectionWithDialogCommand.checkToReuseExistingRelationship`,
-  `ChooseRelationDialog`). Beam always dispatches `createConnection` (`showRelationshipMenu`;
-  verified). Models fill with duplicates that the Validator then reports.
-- **Acceptance:**
-  - A dialog lists the existing relationships.
-  - "Select" adds only a connection to the chosen relationship (`AddRelationshipToView`). "New"
-    creates one.
-  - Undo removes only what was added.
-  - Oracle: a probe finds one relationship with two diagram connections.
-  - Works with Connect, the palette tools (109) and the Magic Connector (90a).
 
 ### 104 · Line curves and line jumps on connections · F · P2 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
@@ -141,6 +106,16 @@ source and are checked against real Archi (oracle).
 - **Why:** `ED/diagram/figures/AbstractDiagramModelObjectFigure.getToolTip` shows the name and "Type: X" (`VIEW_TOOLTIPS`, on). Beam has tooltips only on connections.
 - **Acceptance:** hovering shows name and type (type alone when unnamed); a Settings toggle.
 
+### 146 · Bug: a group's text position is stored but always drawn at the top · Bug · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** found while comparing with Archi's renderings (archi-notation lane).
+- **Acceptance:** centre and bottom drawn as Archi does; fixture and screenshot.
+
+### 147 · Bug: long names run out of very small figures · Bug · P3 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** Archi clips the text to the figure.
+- **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
+
 ## Done
 
 | # | Story | Proof |
@@ -156,10 +131,15 @@ source and are checked against real Archi (oracle).
 | 17 | Layout tools: align, distribute, match size, default size, z-order, arrow-key nudging, multi-select, marquee, eight resize handles, draw.io shortcuts | `layout.rs` (rules from GEF/Archi), `arrange.spec.ts` |
 | 38 | Connections that end on other connections: render (Archi's anchors), create and reconnect on the canvas; nested in the file as Archi does | `anchors.rs`, `tests/anchors_oracle.rs` (Archi's computed points for `conn-to-conn.archimate` and `conn-from-conn.archimate`), `conn_to_conn_edit.rs` (identical XML), `conn-to-conn.spec.ts`. Also: Archi's OrthogonalAnchor instead of a chopbox. Open: 38b; label width is estimated (no font metrics in the core) |
 | 40 | Smart guides beyond Archi: equal spacing between three figures (row/column gaps, centring between two neighbours) with measured markers, setting in the Grid menu | `snap.rs` tests, `canvas.spec.ts`. Open: 40b |
+| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | One command `DropOnView`, "Add Elements" (`edit/drop.rs`, after `ArchimateDNDEditPolicy.getDropCommand`): Archi's grid, connections to what the view shows (none with Ctrl; Alt on a Mac), missing ends of relationships, view references, the nesting dialog for several elements. Oracle: the policy itself on 19 views (`tests/build-fixture-tree-drop.ajs`, `tree_drop_oracle.rs`): same figures, places and connections; the order of the connections is random in Archi (hash sets). `tree-drop.spec.ts`. Open (P3): the same drop from the rows of the Analysis tab (Archi: Navigator) |
+| 99 | Reuse an existing relationship when connecting | Archi's New Connection dialog (`ChooseRelationDialog`) for the Connect tool / Magic Connector: "Select" adds only a connection (also to and from relationships), "New" creates another. Esc creates nothing (in Archi it means "New"). `web/src/reuse-relationship.ts`, `tree-drop.spec.ts`; Archi probe `tests/probe-tree-drop.ajs`: one relationship, two connections. The palette tools (109) will use the same function |
+| 90g | Paste Special (by reference, Ctrl+Shift+V), Select Objects of Same Type, Copy as Image to Clipboard (view and Visualiser, Ctrl+Shift+C), Print (Tiled, Fit Page / Width / Height as Draw2d cuts the pages; paper and orientation; Ctrl+P), Full Screen (F11) | `web/src/view-actions.ts`, `print-view.ts`, command `PasteSpecial`; `clipboard.rs` tests, `view-actions.spec.ts`. Archi's preference "Paste Special: always copy" is not built |
+| 90f | Connection router per view (`ConnectionRouterAction`, `connectionRouterType` 2): "Connection Router ▸ Manual / Manhattan", one undo step; Draw2d's `ManhattanConnectionRouter` ported with its reserved rows and columns and GEF's routing order; bendpoints kept but not used, no bendpoint handles | `crates/archimate-core/tests/manhattan_oracle.rs` (Archi's routed points for 29 connections from an off-screen viewer, `tests/build-fixture-manhattan.ajs`), `web/e2e/router.spec.ts` |
+| 90b | Format Painter (`FormatPainterTool`, `FormatPainterInfo`): pick up a snapshot of a figure's or connection's appearance, paste it per click as one undo step "Format Painter", exactly the features Archi copies (fill compared as drawn colours, features with the target's defaults, connection text position and line type, border type only between the same class, no junctions or images); stays active; double-click on the button or empty canvas clears | `crates/archimate-core/tests/format_painter_oracle.rs` (Archi's `createCommand` by reflection on 14 pairs, `tests/build-fixture-format-painter.ajs`: identical XML, undo, redo), `web/e2e/format-painter.spec.ts` |
 | 90a | Magic Connector (`MagicConnectionCreationTool`): to empty space or a Group, relationship ▸ layer ▸ element (Ctrl: element first), only valid combinations and viewpoint; "Create Element" = element + figure + relationship + connection in one undo step; between concepts both directions with Archi's phrases; from a relationship too; click-click or drag. Fixed on the way: palette names ("Junction", "Course of Action"), Grouping `textAlignment` | `crates/archimate-core/tests/magic_oracle.rs` (Archi's own commands by reflection, `tests/build-fixture-magic-connector.ajs`: identical XML, menus for 4 sources and 5 pairs), `web/e2e/connect-tool.spec.ts` |
 | 82 | Creation tools unload like Archi (`PROPERTY_UNLOAD_WHEN_FINISHED`, decided 2026-12-22): after a connection (also a cancelled or refused one) the Select tool is back and the new connection selected; element tools likewise; Shift+click or double-click on Connect or a palette entry keeps the tool until Esc or another tool (Archi's palette mouse listener in `AbstractDiagramEditor`), marked on the button | `web/e2e/connect-tool.spec.ts` (no oracle: GUI-only tool state) |
 | 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, icon colour, font and font colour, image border colour; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. (Derived line colour, Group/Note border types and Junction attributes: archi-notation lane.) Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |
-| 94 | In-place name editing on the canvas and in the tree | As GEF direct edit: a click on a selected label (after the double-click time), a double-click on it or F2; notes on several lines (Ctrl+Enter), connections at their label, new figures and tree objects open in editing (setting "Edit the name of a new object", `EDIT_NAME_ON_NEW_OBJECT`); a double-click off the text goes to the Properties. `web/src/inline-edit.ts`, `name-edit.ts`, `inline-edit.spec.ts`; `knowledge/archi-internals/canvas.md` §7c. View references: 108; a new Quick Add object: 110 |
+| 94 | In-place name editing on the canvas and in the tree | As GEF direct edit: a click on a selected label (after the double-click time), a double-click on it or F2; notes on several lines (Ctrl+Enter), connections at their label, new figures and tree objects open in editing (setting "Edit the name of a new object", `EDIT_NAME_ON_NEW_OBJECT`); a double-click off the text goes to the Properties. `web/src/inline-edit.ts`, `name-edit.ts`, `inline-edit.spec.ts`; `knowledge/archi-internals/canvas.md` §7e. View references: 108; a new Quick Add object: 110 |
 | 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | "Change Type ▸" on the canvas and in the tree, for one or several concepts, one step (`Command::ChangeType`, `edit/change_type.rs`, op `SetConcept`). Invalid relationships become Associations after a question that names them; the rules are checked again when the command runs, and it is refused if other relationships than the agreed ones would change. `change_type_oracle.rs` (jArchi `concept.type`, Archi's `SetConceptTypeCommandFactory`, accepted types of every concept; `build-fixture-change-type.ajs`), `change-type.spec.ts`; `knowledge/archi-internals/commands-and-editing.md` §4.7. jArchi `concept.type = …` in Beam scripts: 136 |
 | 95 | Relationship and junction attributes in the inspector: access type, influence strength, directed association, And/Or; a multi-selection of one type is one undo step (core command `setAttributes`) | `notation_extras.rs` (exactly Archi's attributes; `tests/probe-notation-extras.ajs` reads them back), `inspector-attributes.spec.ts` |
 | 96 | An Or junction is an outline in the line colour, on the canvas and in exports | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `tests/fixtures/notation/extras-junctions.png` |

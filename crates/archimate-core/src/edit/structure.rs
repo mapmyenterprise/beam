@@ -170,29 +170,31 @@ impl Editor {
     }
 
     /// Show a relationship on a view between two of its objects, which must show the
-    /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`).
+    /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`; "Select" in
+    /// Archi's dialog for an existing relationship, story 99). An end that is a relationship is shown
+    /// by its connection.
     pub(crate) fn cmd_add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, EditError> {
         let at = self.indexed();
         let r = at.relationship(relationship).cloned().ok_or_else(|| EditError::NotFound { id: relationship.to_string() })?;
-        let (sv, so) = at.object(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
-        let (tv, to) = at.object(target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        let sv = at.diagram_of(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
+        let tv = at.diagram_of(target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
         if sv.common.id != tv.common.id {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }
-        if so.archimate_element.as_deref() != Some(r.source.as_str()) || to.archimate_element.as_deref() != Some(r.target.as_str()) {
+        if super::drop::concept_shown(at, source).as_deref() != Some(r.source.as_str())
+            || super::drop::concept_shown(at, target).as_deref() != Some(r.target.as_str())
+        {
             return Err(EditError::EndsMismatch);
         }
+        let owner = connection_owner(at, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
         let connection = crate::arm::new_connection(&mut self.ids, source, target, relationship);
         let id = connection.common.id.clone();
-        self.commit(
-            "Add to View",
-            vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection: Box::new(connection) }],
-        )?;
+        self.commit("Add to View", vec![Op::InsertConnection { owner, index: None, target_index: None, connection: Box::new(connection) }])?;
         Ok(id)
     }
 
     /// Ops that delete a view: view references to it on other views, then the view.
-    fn view_deletion_ops(&self, id: &str) -> Vec<Op> {
+    pub(super) fn view_deletion_ops(&self, id: &str) -> Vec<Op> {
         let mut ops = Vec::new();
         for d in self.model.diagrams().filter(|d| d.common.id != id) {
             let refers = |o: &DiagramObject| o.kind == "DiagramModelReference" && o.common.extra_attrs.iter().any(|(k, v)| k == "model" && v == id);
@@ -211,6 +213,12 @@ impl Editor {
     /// Delete a user folder with everything in it: concepts with Archi's cascade, views with
     /// their references, then the folder.
     pub(crate) fn cmd_delete_folder(&mut self, id: &str) -> Result<(), EditError> {
+        let ops = self.folder_deletion_ops(id)?;
+        self.commit("Delete", ops)
+    }
+
+    /// Ops that delete a user folder with everything in it (see [`Editor::delete_folder`]).
+    pub(super) fn folder_deletion_ops(&self, id: &str) -> Result<Vec<Op>, EditError> {
         let f = self.indexed().folder(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
         if f.kind.is_some() {
             return Err(EditError::InvalidParent { id: id.to_string() });
@@ -237,7 +245,7 @@ impl Editor {
             ops.extend(self.view_deletion_ops(v).into_iter().filter(|op| !matches!(op, Op::RemoveItem { id } if id == v)));
         }
         ops.push(Op::RemoveFolder { id: id.to_string() });
-        self.commit("Delete", ops)
+        Ok(ops)
     }
 
     /// What a model tree Delete of `ids` deletes (Archi's `DeleteCommandHandler.canDelete` and

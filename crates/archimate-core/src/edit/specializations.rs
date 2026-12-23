@@ -105,15 +105,16 @@ impl Editor {
         self.indexed().common(id).and_then(|c| concept_profiles(c).first().map(|p| p.to_string()))
     }
 
-    /// The concepts (elements and relationships) that use specialization `id`, in model order.
-    fn profile_users(&self, id: &str) -> Vec<(String, Vec<(String, String)>)> {
+    /// The concepts (elements and relationships) that use one of the specializations `ids`, in model
+    /// order, with their attributes without them.
+    fn profile_users(&self, ids: &[&str]) -> Vec<(String, Vec<(String, String)>)> {
         let m = &self.model;
         m.elements()
             .map(|e| &e.common)
             .chain(m.relationships().map(|r| &r.common))
-            .filter(|c| concept_profiles(c).contains(&id))
+            .filter(|c| concept_profiles(c).iter().any(|p| ids.contains(p)))
             .map(|c| {
-                let rest: Vec<&str> = concept_profiles(c).into_iter().filter(|p| *p != id).collect();
+                let rest: Vec<&str> = concept_profiles(c).into_iter().filter(|p| !ids.contains(p)).collect();
                 (c.id.clone(), with_profiles(c, &rest))
             })
             .collect()
@@ -126,7 +127,12 @@ impl Editor {
     /// case), an unknown type, a new type for a specialization in use. An image on a type that
     /// cannot show one is dropped. `images` are new image bytes; identical bytes already in the
     /// model are reused (Archi's `ArchiveManager`). Returns the ids, new ones included.
-    pub(crate) fn cmd_change_specializations(&mut self, list: &[Specialization], images: &[NewImage]) -> Result<Vec<String>, EditError> {
+    pub(crate) fn cmd_change_specializations(
+        &mut self,
+        list: &[Specialization],
+        images: &[NewImage],
+        known: Option<&[String]>,
+    ) -> Result<Vec<String>, EditError> {
         let current = self.specializations();
         let types = concept_types();
         let mut seen: Vec<(String, &str)> = Vec::new();
@@ -196,14 +202,10 @@ impl Editor {
         }
         ops.extend(later);
         // Deleted: off every concept first, then out of the model.
-        for old in &current {
-            if !list.iter().any(|s| s.id.as_deref() == Some(old.id.as_str())) {
-                for (concept, attrs) in self.profile_users(&old.id) {
-                    ops.push(Op::SetAttrs { id: concept, attrs });
-                }
-                ops.push(Op::RemoveProfile { id: old.id.clone() });
-            }
-        }
+        let kept = |id: &str| list.iter().any(|s| s.id.as_deref() == Some(id)) || known.is_some_and(|k| !k.iter().any(|x| x == id));
+        let deleted: Vec<&str> = current.iter().map(|s| s.id.as_str()).filter(|id| !kept(id)).collect();
+        ops.extend(self.profile_users(&deleted).into_iter().map(|(id, attrs)| Op::SetAttrs { id, attrs }));
+        ops.extend(deleted.iter().map(|id| Op::RemoveProfile { id: id.to_string() }));
         self.commit("Change Specializations", ops)?;
         Ok(ids)
     }

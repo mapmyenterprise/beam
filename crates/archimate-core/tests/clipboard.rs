@@ -121,3 +121,35 @@ fn snapshot_survives_deleting_the_originals_and_pastes_into_another_model() {
     // The result is a valid Archi file.
     from_archimate_xml(&to_archimate_xml(other.model())).unwrap();
 }
+
+#[test]
+fn paste_special_on_the_same_view_refers_to_the_concepts_instead_of_copying() {
+    // Archi's PasteSpecialAction with DIAGRAM_PASTE_SPECIAL_BEHAVIOR 0 (the default): by reference
+    // within the model, so the view shows the same Customer and Buyer twice.
+    let mut ed = editor();
+    let m = ed.model().clone();
+    let main = view(&m, "Main View");
+    let clip = ed.copy(&[object(&m, &main, "Customer"), object(&m, &main, "Buyer")]).unwrap();
+    let before = shown(&m, &main);
+
+    // A plain paste on the same view makes copies ("… (copy)").
+    let plain = ed.paste(&main, &clip, 10, 10).unwrap();
+    assert_eq!(plain.len(), 2);
+    assert_eq!(counts(ed.model()), (counts(&m).0 + 2, counts(&m).1 + 1));
+    ed.undo().unwrap();
+
+    let special = ed.paste_special(&main, &clip, 20, 20).unwrap();
+    assert_eq!(special.len(), 2);
+    assert_eq!(counts(ed.model()), counts(&m), "no new concepts");
+    assert_eq!(shown(ed.model(), &main), (before.0 + 2, before.1 + 1));
+    assert_eq!(ed.history().undo.as_deref(), Some("Paste"));
+    ed.undo().unwrap();
+    assert_eq!(to_archimate_xml(ed.model()), to_archimate_xml(&m));
+
+    // Into another model it still copies.
+    let mut ids = IdGen::new(4);
+    let mut other = Editor::new(empty_model(&mut ids, Some("Other")), 6);
+    let v = other.create_view("V", None).unwrap();
+    other.paste_special(&v, &clip, 0, 0).unwrap();
+    assert_eq!(counts(other.model()), (2, 1));
+}

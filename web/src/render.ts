@@ -34,6 +34,8 @@ export interface RenderOptions {
   guides?: { vertical: boolean; at: number }[];
   /** Equal gaps the dragged figure snapped to (beyond Archi): drawn as measured markers. */
   gaps?: { horizontal: boolean; from: number; to: number; at: number }[];
+  /** The view routes with Archi's Manhattan router: no bendpoint handles (Archi removes that policy). */
+  noBendpoints?: boolean;
 }
 
 export const HANDLE = 8;
@@ -649,8 +651,8 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
     const pts = c.points;
     // A straight connection that Archi's FanRouter bent has a drawn middle point that is not a
     // stored bendpoint: offer only "new bendpoint" there.
-    const fanned = pts.length - 2 !== c.bendpoints;
-    if (fanned) {
+    const fanned = pts.length - 2 !== c.bendpoints || !!opts.noBendpoints;
+    if (fanned && !opts.noBendpoints) {
       svg.appendChild(el("circle", { class: "bend-new", cx: fmt(pts[1][0]), cy: fmt(pts[1][1]), r: fmt(3.5 / scale), "data-bend-new": c.id, "data-index": 0 }));
     }
     for (let i = 0; !fanned && i + 1 < pts.length; i++) {

@@ -7,6 +7,8 @@
 import type { ArchiModel } from "./pkg/archimate";
 import type { Command, EditError, Outcome } from "./commands";
 import type { ChangeInfo } from "./generated/ChangeInfo";
+import type { SyncReport } from "./generated/SyncReport";
+import type { SyncState } from "./generated/SyncState";
 
 /** `broken`: the core failed inside (a Rust panic); editing has stopped (backlog 51). */
 export type ChangeKind = "open" | "do" | "undo" | "redo" | "replace" | "broken";
@@ -19,6 +21,19 @@ export type Refusal = EditError | { error: "invalid-command"; message: string } 
 
 /** What `dispatch` gives back. */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: Refusal };
+
+/**
+ * The WASM model's sync methods (backlog 19.3, docs/architecture/collaboration-client.md);
+ * a shared model is made with `ArchiModel.forCollaboration(seed)`.
+ */
+export interface SyncingModel {
+  isShared(): boolean;
+  syncJoin(model: string): string;
+  syncDisconnected(): void;
+  syncReceive(msg: string): SyncReport;
+  syncFlush(): SyncReport;
+  syncState(): SyncState;
+}
 
 /** One change to the open model, or another model opened. */
 export interface Change {
@@ -49,6 +64,8 @@ export class ModelSession {
   #imageKey: string | null = null;
   /** Set when the core failed inside: its message. Nothing changes the model afterwards. */
   #broken: string | null = null;
+  /** A shared model: gets what the core reports after each local change (what to send, notices). */
+  #following: ((report: SyncReport) => void) | null = null;
 
   get model(): ArchiModel | null {
     return this.#model;
@@ -73,10 +90,20 @@ export class ModelSession {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Make `next` the open model (the previous one is freed). */
-  open(next: ArchiModel, fileName: string) {
+  /** The open model follows a shared one on the server (19.3). */
+  get following(): boolean {
+    return this.#following !== null;
+  }
+
+  /**
+   * Make `next` the open model (the previous one is freed). `follow`: `next` follows a shared model
+   * (its sync client started): after every local change the core looks at it, and `follow` gets
+   * its report (the messages to send, the notices).
+   */
+  open(next: ArchiModel, fileName: string, follow: ((report: SyncReport) => void) | null = null) {
     this.#model?.free();
     this.#model = next;
+    this.#following = follow;
     this.#broken = null;
     this.#fileName = fileName;
     this.#version = next.version();
@@ -97,17 +124,32 @@ export class ModelSession {
     }
   }
 
-  /** Undo the last change; its label, or `undefined` if there is nothing to undo. */
+  /**
+   * Undo the last change (of a shared model: the user's own last change); its label, or
+   * `undefined` if there is nothing to undo (or it was skipped: the report says why).
+   */
   undo(): string | undefined {
     const label = this.#guard(() => this.#model?.undo());
-    if (label) this.#sync();
+    if (label || this.#following) this.#sync();
     return label;
   }
 
   redo(): string | undefined {
     const label = this.#guard(() => this.#model?.redo());
-    if (label) this.#sync();
+    if (label || this.#following) this.#sync();
     return label;
+  }
+
+  /**
+   * A message from the server for the shared model (its JSON text): the core rebases the own
+   * pending changes on it; listeners hear what changed. `null` when editing has stopped.
+   */
+  receive(message: string): SyncReport | null {
+    const model = this.#model;
+    if (!model || this.#broken !== null) return null;
+    const report = this.#guard(() => (model as unknown as SyncingModel).syncReceive(message));
+    if (report) this.#report(report);
+    return report ?? null;
   }
 
   /**
@@ -186,6 +228,32 @@ export class ModelSession {
       this.#version = c.seq;
       this.#emit({ kind: c.kind, version: c.seq, label: c.label, touched: c.touched });
     }
+    // A shared model: the core queues the new local changes for the server (and takes back what
+    // cannot be shared); the follower sends what it reports.
+    const follow = this.#following;
+    if (follow) {
+      const report = this.#guard(() => (model as unknown as SyncingModel).syncFlush());
+      if (report) {
+        this.#report(report);
+        follow(report);
+      }
+    }
+  }
+
+  /** What the core did to a shared model, told to the listeners like any other change. */
+  #report(report: SyncReport) {
+    const model = this.#model;
+    if (!model) return;
+    if (report.reload) {
+      this.#loadImages();
+      this.#version = model.version();
+      this.#emit({ kind: "replace", version: this.#version, label: "", touched: [] });
+    } else if (report.change) {
+      this.#loadImages();
+      const c = report.change;
+      this.#version = c.seq;
+      this.#emit({ kind: c.kind, version: c.seq, label: c.label, touched: c.touched });
+    } else this.#version = model.version();
   }
 
   #emit(change: Change) {

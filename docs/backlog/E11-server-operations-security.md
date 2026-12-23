@@ -16,28 +16,29 @@ NFR-BAK, NFR-PRIV).
 
 ## Open
 
-### 69 · Server foundation · NF · P2 · [ ]
-- `crates/beam-server`: axum app serving `web/dist`, health and readiness endpoints, configuration
-  (file + environment, secrets as `*_FILE`), structured logs, graceful shutdown; one actor per open
-  model (loaded on demand, unloaded when idle), running `archimate-core` natively.
-- **Acceptance:** integration test starts the server, opens a model, runs commands, stops; the
-  same `Command` fixtures as the browser.
-
-### 70 · Storage and migrations · NF · P2 · [ ]
+### 70 · Storage and migrations · NF · P2 · [~]
 - SQLite (WAL): users, grants, tokens, models, transaction log, snapshots (canonical `.archimate`,
   compressed), commits/branches/releases (E9), images by SHA-256, audit log. Forward-only migrations
   (`sqlx`), an automatic backup before each migration; ops carry a schema version and models are
   re-snapshotted after a major upgrade, so new code never replays old ops.
 - **Acceptance:** a transaction is stored before its `ack`; restart + replay equals the XML before;
   upgrade tests from the last two minor versions.
+- **Done for the MVP (2026-12-22, PR #32, see "Done"):** users, grants, models, the transaction log and
+  snapshots in SQLite (WAL) or files, forward-only migrations with a backup first, stored before ack,
+  restart + replay. **Open:** tokens, commits/branches/releases (E9), images by SHA-256, the audit log
+  (74), compressed snapshots, ops with a schema version and a re-snapshot after a major upgrade, upgrade
+  tests from the last two minor versions (there are none before 0.3.0).
 
-### 71 · Accounts, roles and sign-in · NF · P2 · [ ]
+### 71 · Accounts, roles and sign-in · NF · P2 · [~]
 - Step 1: local accounts (argon2id at OWASP's minimum or above), admin creates users, session
   cookie (`__Host-`, Secure, HttpOnly, SameSite=Lax, rotated at login, idle and absolute timeouts),
   login rate limits and generic errors. Step 2: OIDC (authorization code + PKCE). SAML through an
   identity broker, not in Beam. Roles per model: owner / editor / viewer; later per branch and
   folder. Personal access tokens for the API; OAuth 2.1 for remote MCP (66).
 - Kept behind one interface so the sync code does not change when OIDC/SAML arrive (concept §8).
+- **Step 1 done (2026-12-22, PR #32, see "Done").** Open: step 2 (OIDC), personal access tokens,
+  OAuth 2.1 for remote MCP, roles per branch and folder, persistent sessions, password change and
+  account removal.
 
 ### 72 · Backup and restore · NF · P2 · [ ]
 - Three layers: Litestream continuous replication; a nightly consistent copy of the database
@@ -48,11 +49,14 @@ NFR-BAK, NFR-PRIV).
   hashes); quarterly a sample opened in real Archi.
 - Targets: RPO ≤ 1 min, RTO ≤ 1 h on a single host.
 
-### 73 · Deployment and upgrades · NF · P2 · [ ]
+### 73 · Deployment and upgrades · NF · P2 · [~]
 - One container image (distroless, non-root, read-only root filesystem, `/data` volume, no shell,
   `cap_drop: ALL`), a `docker-compose.yml` with Caddy (TLS, HSTS) and Litestream, the app port never
   published; documented install, upgrade and rollback (restore the pre-upgrade backup); image scan
   (Trivy or Grype) without critical findings; signed images and SBOM (81).
+- **Done for the MVP (2026-12-22, PR #32, see "Done"):** the image, the compose file with Caddy,
+  install / upgrade / rollback in `docs/operations/server.md`, a CI job that builds and runs the image.
+  **Open:** Litestream (72), the image scan, signed images and SBOM (81), an install test on a clean VM.
 
 ### 74 · Observability and audit log · NF · P2 · [ ]
 - `/healthz`, `/readyz` (database writable, replication lag acceptable); metrics (transactions per
@@ -81,6 +85,8 @@ NFR-BAK, NFR-PRIV).
   an initial password, resets a password, disables or deletes a user (their history stays: "Former
   user #n", story 76), grants or revokes admin; everything through the existing REST API plus what is
   missing; non-admins never see the page. Server tests for the new endpoints; Playwright for the page.
+- **Server side done 2026-12-22** (`crates/beam-server/tests/accounts.rs`; endpoints in
+  `docs/operations/server.md`); the page is open.
 
 ### 138 · Change your own password · F · P1 · [ ]
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
@@ -89,7 +95,18 @@ NFR-BAK, NFR-PRIV).
 - **Acceptance:** `POST /api/me/password {current, new}` (current password required, OWASP length
   rules, the same rate limit as sign-in), all other sessions of the user end; a "Change password" entry
   in the account menu; server tests and Playwright.
+- **Server side done 2026-12-22** (`tests/accounts.rs`); the menu entry is open.
+
+### 145 · Server sessions survive a restart · F · P3 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** sessions live in memory (decided 2026-12-22), so a restart signs everyone out.
+- **Acceptance:** sessions stored hashed with their timeouts; server test across a restart.
 
 ## Done
 
-Nothing yet. Beam runs entirely in the browser today; nothing leaves the user's machine.
+| # | Story | Proof |
+|---|---|---|
+| 69 | Server foundation: `crates/beam-server` (axum 0.8, tokio). Serves the built web app (paths without an extension get `index.html`, missing assets 404; `nosniff`, `DENY`, `same-origin` headers), `/healthz`, `/readyz` (the store can write), configuration from a TOML file and `BEAM_*` variables with `*_FILE` secrets (argon2 cost below OWASP refused), tracing logs as text or JSON, graceful shutdown on Ctrl+C / SIGTERM (every model writes its snapshot, every connection gets `refused: shutdown`), `beam-server healthcheck` for the distroless image. One actor (tokio task) per open model owns its `sync::Authority`: loaded on demand from the latest snapshot plus the stored log, unloaded after `idle_unload_seconds` without connections (a request racing with the unload asks the next actor). Decisions 2026-12-22 | `crates/beam-server/tests/server.rs`: start on an ephemeral port, open a model, run the same `Command`s as the browser, stop (snapshot written, connection refused); unload when idle and load again with the change; web app and client routes; health, readiness, headers; the binary's health check. Unit tests for the configuration |
+| 70 (MVP part) | Storage: one `Store` trait; SQLite in WAL mode (cargo feature `sqlite`; forward-only migrations by `PRAGMA user_version` with a `VACUUM INTO` backup first; a newer database refused), a file store for builds without a C compiler, a memory store for tests. A transaction is durable before its `ack`; a store failure closes the model, which loads again from the store. Snapshots every `snapshot_every` transactions, when the last user leaves and at shutdown (version 0 and the latest three kept). Load = latest snapshot + the stored transactions after it, compared with the stored ops; up to 1,000 transactions before the snapshot kept for catchup. REST upload (XML or Archi's ZIP), download (as Archi saves it), list | `tests/store.rs`: one conformance test for all three stores; restart and replay give the same XML (file and SQLite); stored before ack; no ack when the store fails; snapshots every K; migration backup and refusal of a newer database; a cut-off last log line; upload/download/list. Oracle: `tests/archi_session.rs` (three users on a model with images), the export probed in Archi 5.10 with `tests/probe-release-check.ajs`: ZIP, no load errors or warnings, ModelChecker OK, every change read back. CI job "Server (SQLite)" |
+| 71 step 1 | Local accounts: argon2id (19 MiB, 2 iterations, 1 lane), the first administrator from `BEAM_ADMIN_USER` / `BEAM_ADMIN_PASSWORD_FILE`, administrators create users, sign-in and sign-out, cookie `__Host-beam` (`Secure; HttpOnly; SameSite=Lax; Path=/`, 256 bits, new at every sign-in, 30 min idle, 12 h absolute; `cookie_secure = false` for plain-HTTP development), 5 failures per account and 20 per address per minute, then `429`; one generic error for unknown user and wrong password (a dummy hash keeps the time equal). The `Authenticator` trait is all the sync and REST code see. Roles owner / editor / viewer per model (19.7): owners share (`PUT`/`DELETE /api/models/{id}/grants/{user}`), the last owner stays, administrators act as owners of every model, role changes reach open connections. `Origin` checked on the WebSocket upgrade and on changing requests. Sessions in memory (decision 2026-12-22) | `tests/auth.rs`: generic errors, account and address limits, cookie flags, rotation, sign-out on the server, development cookie, WebSocket without a session (401) or with a foreign `Origin` (403), changing requests from a foreign `Origin` (403), only admins create users, viewer submits rejected (`forbidden`), sharing and role changes on open connections; unit tests for sessions, passwords, limits and the `Origin` rule |
+| 73 (MVP part) | `Dockerfile` (web app with WASM, server with SQLite, distroless `cc-debian13:nonroot`, UID 65532, no shell, `/data` volume, read-only root filesystem, `HEALTHCHECK` with the binary), `.dockerignore`, `docker-compose.yml` (read-only, `cap_drop: ALL`, `no-new-privileges`, admin password as a secret, published on 127.0.0.1 only; profile `tls` adds Caddy with HSTS, `deploy/Caddyfile`), `docs/operations/server.md` (install, configuration, upgrade, rollback, API) | CI job "Docker image": builds the image, runs it read-only and non-root, checks `/healthz`, `/readyz`, the web app, the session cookie, an upload, Docker's health status and the data after a restart |

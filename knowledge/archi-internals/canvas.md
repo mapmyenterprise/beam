@@ -201,7 +201,84 @@ gesture; the elements-first menu has the Physical group; the type name is shown 
 pointer while the target is chosen. Not done: Archi's in-place name editing of the new element (Beam selects it).
 Palette create uses the same default names now (`ArchiModel.defaultName`; before: "Course Of Action", unnamed Junction).
 
-## 7c. In-place text editing (story 94)
+## 7c. Format Painter (story 90b)
+
+`ED/diagram/tools/FormatPainterTool` (a GEF `AbstractTool`, never unloads: it stays active until another tool),
+`FormatPainterInfo` (global singleton), `FormatPainterToolEntry` (palette entry, top of the palette). Help:
+`view_format_painter.html`.
+
+- **Pick up** (`handleButtonUp`, button 1, the edit part under the pointer): when empty, `updateWithSourceComponent`
+  keeps `component.getCopy()` (a snapshot: later changes to the source do not count, closing the model does not
+  matter, it works across views and models) plus the image bytes of an `IIconic` source. The cursor and palette icon
+  are tinted with the source's fill colour (connections: line colour; default colour when unset).
+- **Paste:** `createCommand(target)` → one `CompoundCommand` "Format Painter" per click, executed only if it holds a
+  command (nothing to change: no undo step). Paintable (`isPaintableObject`): figures and connections, **not Junctions,
+  not images** (`IDiagramModelImage`). Locked objects are skipped (Canvas plugin only).
+- **Clear:** double-click on empty canvas (`handleDoubleClick` on the root edit part) or on the palette entry
+  (`AbstractDiagramEditor` palette listener: `FormatPainterInfo.INSTANCE.reset()`).
+- **What is copied**, in this order (each an `EObjectFeatureCommand`/`FeatureCommand` that runs only if the value
+  differs; `shouldExposeFeature` only restricts junctions, images, view references (no icon colour) and legends):
+
+  | Feature | When | Value |
+  |---|---|---|
+  | `font`, `fontColor` | always (all are `IFontAttribute`) | source's (unset clears) |
+  | `lineColor`, `lineWidth` | always (`ILineObject`) | source's |
+  | `borderType` | Note→Note, Group→Group (same EClass) | source's |
+  | `textPosition` | figure→figure (`ITextPosition`) | source's |
+  | `textAlignment` | always | source's (unset = 2) |
+  | `fillColor` | figure→figure | the **drawn** colours are compared (unset = the type's default); if they differ the source's colour is written **explicitly** (a default actor painted onto a component writes `#ffffb5`) |
+  | `alpha` | figure→figure | source's |
+  | features `lineAlpha`, `lineStyle`, `gradient`, `deriveElementLineColor` | figure→figure | source's or default; `lineStyle` = the source's provider value (solid, dashed for a Grouping) against the **target's** default, so a plain actor onto a Grouping writes `lineStyle="0"` |
+  | features `iconVisible`, `iconColor` | target has an icon (ArchiMate figure, view reference; no icon colour for a view reference) | source's |
+  | feature `imageSource` | ArchiMate figure → ArchiMate figure | source's |
+  | connection `textPosition` (default 1 = middle) | connection→connection | source's |
+  | connection `type` (arrow heads, line) | connection→**plain** connection | source's |
+  | `imagePath`, `imagePosition` | `IIconic`→`IIconic` | source's; the image bytes are added to the target's archive |
+
+  A feature equal to the target's default is removed (`IFeatures.putString`); a new one is appended. Undo of a
+  removal appends it again, so the feature order can change after undo (Archi and Beam alike).
+- **Oracle** (2026-12-22): `tests/build-fixture-format-painter.ajs` builds 6 styled sources and 14 targets and calls
+  `updateWithSourceComponent` + `createCommand` by reflection; `crates/archimate-core/tests/format_painter_oracle.rs`
+  reproduces all 14 (13 change, 1 is empty) with the same XML, undo and redo.
+
+**Beam:** `Editor::copy_format` (snapshot `FormatSource`) and command `PasteFormat` (`edit/format.rs`); UI
+`web/src/format-painter.ts` and the **Format Painter** button in the view toolbar (stays active; the picked colour under
+its label; double-click on it or on empty canvas clears). Not done: copying an image into another model (Beam has one
+model open; the path is copied only when the model has that image).
+
+## 7d. Connection router: Manhattan (story 90f)
+
+- A view's `connectionRouterType` (EInt, default 0 = not written): 0 manual (bendpoints), 2 Manhattan; 1 (shortest
+  path) is commented out in `ConnectionRouterAction` and read as manual. Set by "Connection Router ▸ Manual / Manhattan"
+  (radio actions in the canvas context menu and the View menu; combo in the view's Properties) =
+  `ConnectionRouterTypeCommand` "Connection Router" (`EObjectFeatureCommand`).
+- `AbstractDiagramPart.setConnectionRouter`: Manhattan = a plain `ManhattanConnectionRouter` on the connection layer;
+  manual = `FanRouter` → `BendpointConnectionRouter`. With Manhattan, bendpoints stay in the file but are not used and
+  `DiagramConnectionEditPart.refreshBendpointEditPolicy` removes the bendpoint handles.
+- Draw2d `ManhattanConnectionRouter.route`: ends from the anchors as usual (`getStartPoint` = source anchor toward the
+  target's reference point); each end's direction = the side of its owner's bounds nearest to the end point
+  (`getDirection`: left, then up if ≤, down if ≤, right only if <); then one of four cases (normals orthogonal, parallel
+  same way, opposite) adds middle coordinates: the average of the ends, or 10 px out from an end
+  (`getSimilarity` = **abs** of the dot product, so negative coordinates flip). `processPositions` turns the alternating
+  coordinates into points (`intValue` truncates), keeping **degenerate double points** (a straight horizontal route is
+  `start, (mid, y), (mid, y), end`).
+- **Reserved rows and columns:** each middle segment takes its row/column in maps kept for the whole view
+  (`rowsUsed`, `colsUsed`, by absolute coordinate, not per area); a later connection wanting a taken one moves 2 px
+  (+2, −2, +4, …, bounded by its neighbouring segments). So the result depends on the routing order. On a fresh viewer
+  that is the order GEF makes the connection edit parts: figures in tree order, each **after the figures nested in it**
+  (`addNotify` → `refresh` → `refreshChildren` first), making its source connections, then its target connections,
+  each once; a new connection at once makes the connections attached to it. After edits in the GUI, re-routing frees
+  and retakes rows, so Archi's own result can depend on the editing history; a reload gives the fresh order.
+- **Oracle** (2026-12-22): `tests/build-fixture-manhattan.ajs`, 29 connections (all relative positions, overlap, odd
+  sizes, junctions, rounded figures, ignored bendpoints, two connections on one pair, a connection to a connection,
+  nesting, three connections sharing a middle row) read from an off-screen viewer →
+  `tests/fixtures/expected/manhattan-geometry.txt`; `crates/archimate-core/tests/manhattan_oracle.rs`: all 29 identical.
+
+**Beam:** `crates/archimate-core/src/manhattan.rs` (the port), `view.rs` (`gef_connection_order`, routing when the
+view's router is 2), command `SetConnectionRouter` (`edit/router.rs`), canvas context menu "Connection Router ▸ Manual /
+Manhattan", no bendpoint handles in Manhattan views (`noBendpoints` in `render.ts`).
+
+## 7e. In-place text editing (story 94)
 
 `ED` = `com.archimatetool.editor/…/diagram`, `GEF` = `org.eclipse.gef`.
 
@@ -230,6 +307,47 @@ Palette create uses the same default names now (`ArchiModel.defaultName`; before
   own size) and that Rename on a junction edits its name in the model tree. View references wait for story 108.
   `render.ts` puts the text's box on each figure and label as `data-text`. The midpoint handle of a selected connection
   covers its label: a double-click or a click without a drag on the handle counts for the label.
+
+## 7f. View actions: Paste Special, same type, image, print, full screen (story 90g)
+
+- **Paste Special** (`PasteSpecialAction`, `CopySnapshot.getPasteCommand(…, true)`): preference
+  `DIAGRAM_PASTE_SPECIAL_BEHAVIOR` 0 (default) refers to the copied concepts also on a view that shows them; 1 always
+  copies. From another model it copies either way. The undo step is "Paste".
+- **Select Objects of Same Type** (`SelectSameObjectTypeAction`): the concept's EClass, else the diagram object's own
+  class, over everything on the view; does nothing if only one object matches.
+- **Copy As Image to Clipboard** (`ExportAsImageToClipboardAction`, M1+M2+C): `DiagramUtils.createImage(model, 1, 10)` at
+  the device zoom. The Visualiser has its own action on the same key (`CopyZestViewAsImageToClipboardAction`).
+- **Print** (`PrintDiagramAction`): `PrintModeDialog` (Tiled is preselected), then the system's printer dialog, then
+  Draw2d's `PrintFigureOperation`: tiled = scale printer dpi / display dpi, else fitted; pages row by row from the figure's
+  top left. Browsers break pages only downwards, so Beam (`print-view.ts`) makes one picture per page itself.
+- **Full Screen** (`FullScreenAction`, F11): the editor in a maximised shell with a floating palette; Esc or F11 closes.
+
+## 7g. Drop from the model tree (story 98)
+
+`ED/diagram/policies/ArchimateDNDEditPolicy.getDropCommand`, one compound command "Add Elements":
+
+1. **Gather** (`getElementsToAdd`), in the tree's order, each once: elements; relationships with the elements at their
+   ends that the view does not show; other views. A relationship to or from a relationship only counts if the view shows
+   that one by a connection that is not hidden by nesting. A relationship from an element to itself needs two figures and
+   adds the element until there are two. Folders, the model and the view itself add nothing.
+2. **Figures**: elements, then view references (120 x 55), at x += 150; beyond 400 px a new row, y += 100.
+3. **Dropped relationships** between all pairs of figures the view already showed, where not drawn yet.
+4. **Relationships of everything added** (step 2 elements, step 3 connections) to what the view showed and to each other;
+   with the copy key held (Ctrl, Alt on a Mac) only the dropped relationships.
+5. **Into an element figure**: `CreateNestedArchimateConnectionsWithDialogCommand` with all the new figures (§ ARM); it
+   runs after the other commands, so it adds no connection twice.
+
+`getAllRelationshipsForConcept` and `findDiagramModelObjectsForElement` go through `HashSet`s, so the order of the new
+connections changes from run to run. **Beam** (`edit/drop.rs`) uses the model's order. Oracle: the policy on 19 views
+(`tests/build-fixture-tree-drop.ajs`), compared without that order. Archi leaves the selection alone after a drop; Beam
+selects what was added.
+
+## 7h. New connection where a relationship exists (story 99)
+
+`CreateDiagramArchimateConnectionWithDialogCommand.execute` (palette relation tools and Magic Connector) looks for
+relationships of the chosen type from source to target concept (`getExistingRelationshipsOfType`, exactly this
+direction) and opens `ChooseRelationDialog`: a list (name or default name, plus the specialization in brackets), "Select"
+(OK) and "New" (Cancel, so Esc also creates a new one). **Beam** (`reuse-relationship.ts`): the same, but Esc creates nothing.
 
 ## 7. Equal spacing (Beam only)
 

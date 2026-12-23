@@ -2,7 +2,7 @@
 //! and serialisable ops. Every other test exercises `Editor::execute` too: the typed methods build
 //! a command, and debug builds send each one through JSON and back.
 
-use archimate_core::edit::{Command, EditError, Editor, FindQuery, NewImage, Op, Outcome, Specialization};
+use archimate_core::edit::{Command, EditError, Editor, FindQuery, NestRelation, NewImage, Op, Outcome, Specialization};
 use archimate_core::{from_archimate_xml, Bounds, Common, Element, Item, Property};
 
 const BASIC: &str = include_str!("../../../tests/fixtures/basic.archimate");
@@ -141,6 +141,30 @@ fn every_command_type_survives_json() {
         Command::SetNoteText { id: s("o"), text: s("t") },
         Command::CreatePlainConnection { source: s("a"), target: s("b") },
         Command::CreateElementAndConnection { parent: s("v"), kind: s("BusinessRole"), x: 1, y: 2, source: s("a"), relationship: s("AssignmentRelationship") },
+        Command::PasteFormat {
+            format: archimate_core::edit::FormatSource {
+                kind: s("element"),
+                element: Some(s("BusinessActor")),
+                attrs: vec![(s("fillColor"), s("#ff0000"))],
+                features: vec![(s("gradient"), s("1"))],
+            },
+            target: s("o"),
+        },
+        Command::SetConnectionRouter { view: s("v"), manhattan: true },
+        Command::PasteSpecial {
+            view: s("v"),
+            clip: archimate_core::edit::Clip { model: s("m"), objects: vec![], connections: vec![], concepts: vec![], profiles: vec![] },
+            dx: 0,
+            dy: 0,
+        },
+        Command::DropOnView {
+            parent: s("v"),
+            items: vec![s("e"), s("r")],
+            x: 1,
+            y: 2,
+            connections: true,
+            relations: vec![NestRelation { child: s("e"), kind: s("CompositionRelationship") }],
+        },
         Command::ResetAspectRatio { ids: vec![s("o")] },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
@@ -156,6 +180,7 @@ fn every_command_type_survives_json() {
         Command::ChangeSpecializations {
             specializations: vec![Specialization { id: None, name: s("VIP"), concept_type: s("BusinessActor"), image_path: Some(s("images/a.png")) }],
             images: vec![NewImage { path: s("images/a.png"), bytes: vec![137, 80] }],
+            known: Some(vec![s("p")]),
         },
         Command::DeleteModelObjects { ids: vec![s("e"), s("v"), s("f")] },
         Command::MoveItemsToFolder { ids: vec![s("e"), s("f")], folder: s("g") },
@@ -175,6 +200,7 @@ fn every_command_type_survives_json() {
         Command::Replace { query: FindQuery { text: s("a"), whole_word: true, ..Default::default() }, replacement: s("b"), ids: None },
         Command::SetSpecialization { ids: vec![s("e")], specialization: Some(s("p")) },
         Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
+        Command::Restore { reverts: 12, command: Box::new(Command::Rename { id: s("e"), name: s("n") }) },
     ];
     let mut types = std::collections::BTreeSet::new();
     for c in &samples {
@@ -211,6 +237,10 @@ fn every_command_type_survives_json() {
             | Command::SetNoteText { .. }
             | Command::CreatePlainConnection { .. }
             | Command::CreateElementAndConnection { .. }
+            | Command::PasteFormat { .. }
+            | Command::SetConnectionRouter { .. }
+            | Command::PasteSpecial { .. }
+            | Command::DropOnView { .. }
             | Command::ResetAspectRatio { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }
@@ -241,7 +271,8 @@ fn every_command_type_survives_json() {
             | Command::SetFeature { .. }
             | Command::Replace { .. }
             | Command::SetSpecialization { .. }
-            | Command::SetAttributes { .. } => {}
+            | Command::SetAttributes { .. }
+            | Command::Restore { .. } => {}
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");

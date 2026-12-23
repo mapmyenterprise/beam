@@ -72,7 +72,7 @@ fn spec(id: Option<&str>, name: &str, kind: &str, image: Option<&str>) -> Specia
 }
 
 fn change(ed: &mut Editor, list: Vec<Specialization>, images: Vec<NewImage>) -> Result<Vec<String>, EditError> {
-    match ed.execute(Command::ChangeSpecializations { specializations: list, images })? {
+    match ed.execute(Command::ChangeSpecializations { specializations: list, images, known: None })? {
         Outcome::Ids(ids) => Ok(ids),
         other => panic!("{other:?}"),
     }
@@ -184,4 +184,25 @@ fn the_dialogs_rules() {
     change(&mut ed, vec![spec(Some(&ids[0]), "VIP", "BusinessActor", Some("images/a.png"))], vec![a]).unwrap();
     change(&mut ed, vec![spec(Some(&ids[0]), "VIP", "BusinessActor", None), spec(None, "Hub", "Node", Some("images/b.png"))], vec![b]).unwrap();
     assert_eq!(ed.specializations()[1].image_path.as_deref(), Some("images/a.png"));
+}
+
+/// Two deleted at once that one concept has both; and one a collaborator added while the manager was
+/// open, which its OK must not delete.
+#[test]
+fn deletes_only_what_the_manager_knew_and_takes_all_of_it_off() {
+    let mut ed = Editor::new(from_archimate_xml(BASIC).unwrap(), 3);
+    let ids = change(&mut ed, vec![spec(None, "A", "BusinessActor", None), spec(None, "B", "BusinessActor", None)], vec![]).unwrap();
+    let customer = concept(ed.model(), "Customer");
+    let xml = to_archimate_xml(ed.model()).replacen(&format!("id=\"{customer}\""), &format!("id=\"{customer}\" profiles=\"{} {}\"", ids[0], ids[1]), 1);
+    let mut ed = Editor::new(from_archimate_xml(&xml).unwrap(), 4);
+    assert_eq!(ed.specializations().iter().map(|s| s.usage).collect::<Vec<_>>(), [1, 1]);
+
+    let known = Some(ids.clone());
+    let list = ids.iter().zip(["A", "B"]).map(|(id, n)| spec(Some(id), n, "BusinessActor", None)).chain([spec(None, "Theirs", "Goal", None)]).collect();
+    change(&mut ed, list, vec![]).unwrap();
+    ed.execute(Command::ChangeSpecializations { specializations: vec![], images: vec![], known }).unwrap();
+    assert_eq!(ed.specializations().into_iter().map(|s| s.name).collect::<Vec<_>>(), ["Theirs"]);
+    assert!(!to_archimate_xml(ed.model()).contains("profiles="));
+    ed.undo().unwrap();
+    assert_eq!(ed.specializations().iter().map(|s| s.usage).collect::<Vec<_>>(), [1, 1, 0]);
 }
