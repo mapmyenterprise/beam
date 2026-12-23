@@ -27,7 +27,14 @@ starts with one or two sentences saying what it is about.
   object, its position, and whether an element shows its own image or that of its specialization (Properties ▸ Appearance).
 - **Show icon**: the type icon of an element shows if there is no image (as before), always or never.
 
+- Imports (CSV, another model) and script runs work in shared models: one change that everyone sees and that its user can
+  undo and redo. What needs something another user deleted meanwhile is left out, and a message says how many objects. An
+  import larger than the server takes is refused before it changes anything.
+
 ### Changed
+- A script no longer overwrites what was edited while it ran: only its own changes go into the model.
+- Beam server: `max_message_bytes` is 8 MB by default (before: 1 MB), so that imports fit; a large message counts as
+  several commands of `submits_per_second`.
 - Large models respond at once. With 50,000 elements and 50,000 relationships a model opens in about 2 seconds (before: 11),
   and selecting, renaming and moving take less than a tenth of a second (before: 1 to 7 seconds).
 - In the model tree, folders with more than 1,000 entries start closed when a model is opened. Small models look and
@@ -35,6 +42,9 @@ starts with one or two sentences saying what it is about.
 - A search with very many hits no longer stops the page.
 
 ### Fixed
+- In a shared model, a single change too large for the server (a big image) is taken back with a message; it broke the
+  connection again and again.
+- A relationship set to start or end on itself no longer leaves a connection in its views that is missing in the saved file.
 - In a shared model, undoing a change to a property no longer undoes what others changed in the same object's other
   properties.
 - Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.

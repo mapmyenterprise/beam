@@ -219,7 +219,7 @@ label or milestone, the fields below as labels).
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [x] |
 | 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
 | 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [x] |
-| 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
+| 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [x] |
 | 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
 | 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
 | 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
