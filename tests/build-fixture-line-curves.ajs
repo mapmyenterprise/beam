@@ -1,0 +1,168 @@
+/*
+ * Oracle for line curves and line jumps (story 104): Archi's RoundedPolylineConnection turns the routed points of
+ * a connection into the points it draws: arcs at bendpoints, half circles where it crosses another connection.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-line-curves.ajs -TimeoutSec 300
+ *
+ * Builds a NEW model "Fixture Line Curves", view "Lines": small figures joined by undirected associations.
+ *
+ * Output 1: tests/fixtures/line-curves.archimate (Archi XML, CRLF)
+ * Output 2: tests/fixtures/expected/line-curves.txt (UTF-8, LF), one line per connection and preference setting:
+ *   curves=<bool>|jumps=<bool>|conn=<id>|points=x,y ...|drawn=x,y ...|case=<case>
+ *   points = Connection.getPoints() after reload in an off-screen viewer (model coordinates at 100 %);
+ *   drawn  = what outlineShape() passes to Graphics.drawPolyline().
+ * Output 3: tests/fixtures/expected/line-curves.png (scale 1, Archi's defaults)
+ */
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+console.log("=== build-fixture-line-curves ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var targetModel = dir + "/fixtures/line-curves.archimate";
+var targetTxt = dir + "/fixtures/expected/line-curves.txt";
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var IDiagramModelConnection = Java.type("com.archimatetool.model.IDiagramModelConnection");
+
+function getEO(proxy) {
+  var meth = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  meth.setAccessible(true);
+  return meth.invoke(proxy);
+}
+
+var m = $.model.create("Fixture Line Curves");
+var view = m.createArchimateView("Lines");
+var cases = [];
+var S = 20; // figure size
+
+// A line from (x1,y1) to (x2,y2) (figure centres) through absolute bendpoints.
+function line(label, x1, y1, x2, y2, bends) {
+  var a = m.createElement("business-actor", "");
+  var b = m.createElement("business-actor", "");
+  var da = view.add(a, x1 - S / 2, y1 - S / 2, S, S);
+  var db = view.add(b, x2 - S / 2, y2 - S / 2, S, S);
+  var conn = view.add(m.createRelationship("association-relationship", "", a, b), da, db);
+  (bends || []).forEach(function (p, i) {
+    conn.addRelativeBendpoint({ startX: p[0] - x1, startY: p[1] - y1, endX: p[0] - x2, endY: p[1] - y2 }, i);
+  });
+  cases.push({ label: label, id: String(conn.id) });
+}
+
+// A: one bendpoint, every direction and both turns
+line("A1 right down", 30, 30, 130, 130, [[130, 30]]);
+line("A2 down right", 180, 30, 280, 130, [[180, 130]]);
+line("A3 left up", 430, 130, 330, 30, [[330, 130]]);
+line("A4 up left", 580, 130, 480, 30, [[580, 30]]);
+line("A5 obtuse", 630, 60, 830, 60, [[730, 90]]);
+line("A6 acute", 880, 30, 900, 130, [[1010, 70]]);
+line("A7 straight through", 1050, 30, 1050, 130, [[1050, 80]]);
+line("A8 odd angle", 1103, 37, 1191, 122, [[1177, 41]]);
+// B: short segments (radius = half the segment), several bendpoints
+line("B1 staircase", 30, 200, 130, 300, [[60, 200], [60, 212], [75, 212], [75, 300]]);
+line("B2 zigzag", 180, 200, 380, 200, [[210, 230], [240, 190], [270, 230], [300, 190], [330, 230]]);
+line("B3 tiny", 430, 200, 530, 200, [[470, 200], [470, 203], [474, 203], [474, 200]]);
+line("B4 back on itself", 580, 200, 620, 200, [[700, 200]]);
+// C: crossings, every pair of directions
+line("C1 horizontal right", 30, 400, 230, 400);
+line("C1 vertical down", 130, 340, 130, 460);
+line("C2 horizontal left", 480, 400, 280, 400);
+line("C2 vertical up", 380, 460, 380, 340);
+line("C3 falling", 530, 340, 650, 460);
+line("C3 rising", 530, 460, 650, 340);
+line("C4 falling, reversed", 820, 460, 700, 340);
+line("C4 rising, reversed", 820, 340, 700, 460);
+line("C5 flat", 870, 410, 1070, 390);
+line("C5 flatter", 870, 395, 1070, 402);
+// D: several crossings on one line, close to each other, and at one point
+line("D1 vertical", 130, 510, 130, 710);
+line("D1 a", 30, 550, 230, 550);
+line("D1 b", 30, 556, 230, 566);
+line("D1 c", 230, 640, 30, 640);
+line("D1 d", 30, 660, 230, 620);
+line("D2 upwards", 380, 710, 380, 510);
+line("D2 a", 280, 550, 480, 550);
+line("D2 b", 480, 600, 280, 640);
+line("D2 c", 280, 660, 480, 660);
+line("D3 steep", 560, 510, 640, 710);
+line("D3 a", 520, 560, 690, 560);
+line("D3 b", 690, 640, 520, 610);
+// E: crossings near ends, bendpoints and arcs (none closer than 5 to an end)
+line("E1 bent", 750, 520, 950, 700, [[850, 520], [850, 700]]);
+line("E1 near the arc", 780, 534, 930, 534);
+line("E1 in the arc", 770, 526, 940, 526);
+line("E1 at the middle", 780, 610, 920, 610);
+line("E1 near an end", 855, 650, 950, 650);
+line("E2 through a bendpoint", 1000, 520, 1190, 700, [[1100, 610]]);
+line("E2 other", 1190, 520, 1000, 700, [[1100, 610]]);
+// F: a connection with bendpoints that crosses itself and another one twice
+line("F1 loop", 30, 760, 230, 900, [[180, 760], [180, 880], [80, 880], [80, 800], [230, 800]]);
+line("F1 across", 30, 840, 260, 840);
+
+m.save(targetModel);
+console.log("saved " + targetModel + " (" + cases.length + " connections)");
+
+// ── reload and read what Archi draws ──
+var r = $.model.load(targetModel);
+var rView = null;
+$(r).find("archimate-diagram-model").each(function (v) { if (v.name === "Lines") rView = v; });
+var rViewEO = getEO(rView);
+var connById = {};
+var it = rViewEO.eAllContents();
+while (it.hasNext()) {
+  var o = it.next();
+  if (o instanceof IDiagramModelConnection) connById[String(o.getId())] = o;
+}
+
+var store = Java.type("com.archimatetool.editor.ArchiPlugin").getInstance().getPreferenceStore();
+console.log("defaults: curves=" + store.getDefaultBoolean("lineCurves") + " jumps=" + store.getDefaultBoolean("lineJumps"));
+
+var Graphics = Java.type("org.eclipse.draw2d.Graphics");
+var drawn = null;
+var Recorder = Java.extend(Graphics, {
+  drawPolyline: function (points) { drawn = points.getCopy(); }
+});
+var recorder = new Recorder();
+var outline = Java.type("com.archimatetool.editor.diagram.figures.connections.RoundedPolylineConnection").class
+  .getDeclaredMethod("outlineShape", Graphics.class);
+outline.setAccessible(true);
+
+function text(pts) {
+  var list = [];
+  for (var i = 0; i < pts.size(); i++) { var q = pts.getPoint(i); list.push(q.x + "," + q.y); }
+  return list.join(" ");
+}
+
+var shell = new Shell();
+var lines = [];
+var before = [store.getBoolean("lineCurves"), store.getBoolean("lineJumps")];
+try {
+  var viewer = DiagramUtils.createViewer(rViewEO, shell);
+  var root = viewer.getRootEditPart().getFigure();
+  if (String(root.getClass().getSimpleName()) !== "FreeformViewport") {
+    console.error("draw2d autoscale still active");
+    exit();
+  }
+  root.validate();
+  var reg = viewer.getEditPartRegistry();
+  [[true, true], [true, false], [false, true]].forEach(function (p) {
+    store.setValue("lineCurves", p[0]);
+    store.setValue("lineJumps", p[1]);
+    cases.forEach(function (k) {
+      var figure = reg.get(connById[k.id]).getFigure();
+      drawn = null;
+      outline.invoke(figure, recorder);
+      lines.push("curves=" + p[0] + "|jumps=" + p[1] + "|conn=" + k.id + "|points=" + text(figure.getPoints()) + "|drawn=" + text(drawn) + "|case=" + k.label);
+    });
+  });
+} finally {
+  store.setValue("lineCurves", before[0]);
+  store.setValue("lineJumps", before[1]);
+  shell.dispose();
+}
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+var UTF8 = Java.type("java.nio.charset.StandardCharsets").UTF_8;
+Files.writeString(new JFile(targetTxt).toPath(), lines.join("\n") + "\n", UTF8);
+console.log("wrote " + targetTxt + " (" + lines.length + " lines)");
+$.model.renderViewToFile(rView, dir + "/fixtures/expected/line-curves.png", "PNG", { scale: 1, margin: 10 });
+console.log("=== done ===");

@@ -266,6 +266,8 @@
   "Set Element Type": "Elementtyp ändern",
   "Set Relation Type": "Beziehungstyp ändern",
   "Snap to Equal Spacing": "An gleichen Abständen einrasten",
+  "Use line curves": "Abgerundete Ecken an Knickpunkten",
+  "Use line jumps for intersecting connections": "Bögen, wo sich Verbindungen kreuzen",
   "Snap to Grid": "Am Raster einrasten",
   "Solid": "Durchgezogen",
   "Strategy": "Strategy",

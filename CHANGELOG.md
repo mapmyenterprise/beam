@@ -17,6 +17,8 @@ starts with one or two sentences saying what it is about.
 ### Added
 - A website, <https://mapmyenterprise.github.io/beam/>, in English and German: what Beam does, what it needs, the first
   steps, and the web app of the latest release to try in the browser.
+- Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
+  in exported images. Settings ▸ Canvas switches both off.
 
 ### Fixed
 - In narrow windows the header and the view toolbar were cut off: account menu, language and settings could not be
