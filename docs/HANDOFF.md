@@ -11,14 +11,15 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
 
 - **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They ship with 0.4.0.
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
-- **Next:** 144 for shared models, 148 the flaky crash test, 149 the old
-  error-log entries.
+- **Shared models:** undo of property changes (143), imports, merges and scripts (144: the command `applyPatch`,
+  `docs/architecture/collaboration-client.md` "Patches"). The server's `max_message_bytes` is 8 MB now.
+- **Next:** 154, then the 0.4.0 block; 148 the flaky crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.
 - **Defaults taken, the user may change them:** administrators own every model; sessions in memory; invite
   links are for one person unless the owner says otherwise; the pointer is shared unless switched off;
-  Find/Replace on Ctrl+H; no imports or scripts in shared models.
+  Find/Replace on Ctrl+H.
 - **Working rules:** one lane at a time, agents at effort medium, Sonnet for simple work; CI skips the Web
   job on drafts; merge when CI is green, with merge commits. Every new command goes into
   `crates/archimate-core/tests/common/mod.rs` `step`, so the random collaboration test covers it. Building
