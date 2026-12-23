@@ -7,7 +7,7 @@ Last updated 2026-12-23. Start a new session by reading this file, then
 
 Goal of the user: **an MVP that works like Archi, plus live collaboration**. Released 2026-12-23 as `v0.3.0`;
 real Archi opened the release models and the export of a three-user session on the Docker image without
-errors (story 141).
+errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150) and the server guide.
 
 - **Next:** what a user coming from Archi notices (150 and 104 are done): 105
   connection labels and plain-connection styles, 108 view references; then large models in the browser

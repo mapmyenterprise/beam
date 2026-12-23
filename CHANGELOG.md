@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-23
+
+Fixes for the first public release: Beam is usable in narrow windows, and the documented server install works on
+Linux.
+
 ### Added
 - A website, <https://mapmyenterprise.github.io/beam/>, in English and German: what Beam does, what it needs, the first
   steps, and the web app of the latest release to try in the browser.
@@ -263,7 +268,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mapmyenterprise/beam/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mapmyenterprise/beam/releases/tag/v0.1.0
