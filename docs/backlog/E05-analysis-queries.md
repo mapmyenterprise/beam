@@ -25,8 +25,7 @@ separate WASM module loaded on first use (28). A graph database is only an expor
   usable from scripts, API (65) and MCP (66).
 - **Parser:** prototype with `decypher` (MIT option, error recovery); keep Beam's own AST so the
   parser can be swapped (`drasi-query-cypher` or hand-written).
-- **Language decision:** openCypher / GQL pattern syntax (to be confirmed by the user, see
-  `docs/DECISIONS.md` "Proposed").
+- **Language decision:** openCypher / GQL pattern syntax (D2, `docs/DECISIONS.md` 2026-10-16).
 
 ### 27 · Analysis / Navigator, the remaining part · F · P2 · [~]
 - Done: Archi's Navigator (Down/Up rules, pin) and depth analysis (N1–N5, direction, relationship
