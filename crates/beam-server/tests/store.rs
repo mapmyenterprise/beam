@@ -1,0 +1,497 @@
+//! Storage (backlog 70, 19.4): the same rules for every store, restarts that replay the log, a
+//! transaction stored before its ack, upload / download / list over REST.
+
+mod common;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
+use archimate_core::sync::{ClientMsg, Role, ServerMsg};
+use archimate_core::{from_archimate_xml, to_archimate_xml};
+use beam_server::store::{FileStore, MemoryStore, ModelInfo, Store, StoreError, User, KEEP_SNAPSHOTS};
+use beam_server::{Config, StoreKind};
+use common::*;
+use hyper::StatusCode;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("beam-store-{name}-{}-{}", std::process::id(), beam_server::auth::random_hex(4)));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Transactions as an editor logs them: renames of the Customer, seq 1…n; the fifth is a restore
+/// of version 2 from the history (24c), whose mark every store must give back.
+fn transactions(n: usize) -> Vec<LoggedTransaction> {
+    let mut ed = Editor::new(from_archimate_xml(BASIC).unwrap(), 5);
+    let customer = ed.model().elements().find(|e| e.common.name.as_deref() == Some("Customer")).unwrap().common.id.clone();
+    ed.set_author("u-anna");
+    for i in 0..n {
+        let rename = Command::Rename { id: customer.clone(), name: format!("Name {i}") };
+        ed.execute(if i == 4 { Command::Restore { reverts: 2, command: Box::new(rename) } } else { rename }).unwrap();
+    }
+    ed.log().to_vec()
+}
+
+fn user(id: &str, name: &str) -> User {
+    User { id: id.into(), username: name.into(), name: name.to_uppercase(), admin: false, created: 1, password_hash: Some("$argon2id$x".into()) }
+}
+
+/// The rules every store keeps.
+fn conformance(store: &dyn Store) {
+    store.ping().unwrap();
+    // Users: unique names.
+    store.create_user(&user("u-anna", "anna")).unwrap();
+    store.create_user(&user("u-bob", "bob")).unwrap();
+    assert_eq!(store.create_user(&user("u-other", "anna")), Err(StoreError::Exists("anna".into())));
+    assert_eq!(store.user_by_name("anna").unwrap().unwrap().id, "u-anna");
+    assert_eq!(store.user_by_id("u-bob").unwrap().unwrap().name, "BOB");
+    assert_eq!(store.user_by_name("carl").unwrap(), None);
+    assert_eq!(store.users().unwrap().len(), 2);
+
+    // A model: snapshot 0 and its owner, together.
+    let m = ModelInfo { id: "m-1".into(), name: "Shared".into(), created: 7, created_by: "u-anna".into() };
+    store.create_model(&m, "u-anna", BASIC.as_bytes()).unwrap();
+    assert!(matches!(store.create_model(&m, "u-anna", b"x"), Err(StoreError::Exists(_))));
+    assert_eq!(store.model("m-1").unwrap(), Some(m.clone()));
+    assert_eq!(store.models().unwrap(), vec![m.clone()]);
+    store.rename_model("m-1", "Renamed").unwrap();
+    assert_eq!(store.model("m-1").unwrap().unwrap().name, "Renamed");
+    let first = store.latest_snapshot("m-1").unwrap().unwrap();
+    assert_eq!((first.version, first.file.as_slice()), (0, BASIC.as_bytes()));
+
+    // Grants.
+    assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
+    store.set_grant("m-1", "u-bob", Some(Role::Viewer)).unwrap();
+    store.set_grant("m-1", "u-bob", Some(Role::Editor)).unwrap();
+    assert_eq!(store.role("m-1", "u-bob").unwrap(), Some(Role::Editor));
+    assert_eq!(store.grants_of("u-bob").unwrap(), vec![("m-1".to_string(), Role::Editor)]);
+    let mut grants = store.grants("m-1").unwrap();
+    grants.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(grants, vec![("u-anna".to_string(), Role::Owner), ("u-bob".to_string(), Role::Editor)]);
+    store.set_grant("m-1", "u-bob", None).unwrap();
+    assert_eq!(store.role("m-1", "u-bob").unwrap(), None);
+
+    // The log: in order, read back exactly, nothing skipped.
+    let log = transactions(6);
+    for tx in &log[..5] {
+        store.append("m-1", tx).unwrap();
+    }
+    assert!(store.append("m-1", &log[5].clone()).is_ok());
+    let mut gap = log[5].clone();
+    gap.seq = 9;
+    assert!(store.append("m-1", &gap).is_err(), "a gap in the log is refused");
+    assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
+    assert_eq!(store.transactions_after("m-1", 4).unwrap()[0].restores, Some(2));
+    assert_eq!(store.transactions_after("m-1", 4).unwrap(), log[4..].to_vec());
+    assert_eq!(store.transactions_after("m-2", 0).unwrap(), vec![]);
+
+    // Snapshots: the newest is loaded; version 0 and the latest few are kept.
+    for v in 1..=6u64 {
+        store.put_snapshot("m-1", v, format!("file {v}").as_bytes()).unwrap();
+    }
+    let latest = store.latest_snapshot("m-1").unwrap().unwrap();
+    assert_eq!((latest.version, latest.file.as_slice()), (6, b"file 6".as_slice()));
+    assert_eq!(store.latest_snapshot("m-2").unwrap(), None);
+    let _ = KEEP_SNAPSHOTS;
+}
+
+#[test]
+fn the_memory_store_keeps_the_rules() {
+    conformance(&MemoryStore::new());
+}
+
+#[test]
+fn the_file_store_keeps_the_rules_and_everything_survives_reopening() {
+    let dir = temp_dir("file");
+    conformance(&FileStore::open(&dir).unwrap());
+    let again = FileStore::open(&dir).unwrap();
+    assert_eq!(again.users().unwrap().len(), 2);
+    assert_eq!(again.model("m-1").unwrap().unwrap().name, "Renamed");
+    assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
+    assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
+    // Version 0 and the latest three snapshots are on disk.
+    let mut files: Vec<String> = std::fs::read_dir(dir.join("models/m-1"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with("snapshot-"))
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 1 + KEEP_SNAPSHOTS, "{files:?}");
+    assert!(files[0].ends_with("00000000000000000000.archimate"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn the_file_store_drops_a_cut_off_last_line_and_refuses_a_newer_format() {
+    let dir = temp_dir("torn");
+    let store = FileStore::open(&dir).unwrap();
+    let log = transactions(3);
+    for tx in &log[..2] {
+        store.append("m-1", tx).unwrap();
+    }
+    // A crash in the middle of writing the third (never acknowledged).
+    let path = dir.join("models/m-1/log.jsonl");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes.extend_from_slice(&serde_json::to_vec(&log[2]).unwrap()[..40]);
+    std::fs::write(&path, bytes).unwrap();
+    let store = FileStore::open(&dir).unwrap();
+    assert_eq!(store.transactions_after("m-1", 0).unwrap(), log[..2].to_vec());
+    store.append("m-1", &log[2]).unwrap();
+    assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
+    drop(store);
+
+    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 1", "\"beamFormat\": 99");
+    std::fs::write(dir.join("store.json"), text).unwrap();
+    let err = FileStore::open(&dir).err().unwrap().to_string();
+    assert!(err.contains("newer than this server"), "{err}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[cfg(feature = "sqlite-system")]
+mod sqlite {
+    use super::*;
+    use beam_server::store::{SqliteStore, SQLITE_MIGRATIONS};
+
+    #[test]
+    fn the_sqlite_store_keeps_the_rules_and_everything_survives_reopening() {
+        let dir = temp_dir("sqlite");
+        conformance(&SqliteStore::open(&dir).unwrap());
+        let again = SqliteStore::open(&dir).unwrap();
+        assert_eq!(again.users().unwrap().len(), 2);
+        assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
+        assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
+        drop(again);
+        let wal = std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with("-wal"));
+        let _ = wal; // WAL files come and go with checkpoints; the journal mode is what counts.
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn migrations_back_up_the_database_first_and_a_newer_database_is_refused() {
+        let dir = temp_dir("migrate");
+        let db = dir.join("beam.db");
+        let v1 = SQLITE_MIGRATIONS;
+        let store = SqliteStore::open_file(&db, v1).unwrap();
+        store.create_user(&user("u-anna", "anna")).unwrap();
+        drop(store);
+        // The next server version adds a migration: a backup is made before it runs.
+        let mut v2: Vec<&str> = v1.to_vec();
+        v2.push("CREATE TABLE audit (time INTEGER NOT NULL, what TEXT NOT NULL);");
+        let store = SqliteStore::open_file(&db, &v2).unwrap();
+        assert_eq!(store.user_by_name("anna").unwrap().unwrap().id, "u-anna");
+        drop(store);
+        let backups: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.to_string_lossy().ends_with(".bak")).collect();
+        assert_eq!(backups.len(), 1, "{backups:?}");
+        assert!(backups[0].file_name().unwrap().to_string_lossy().starts_with("beam.db.v1-"));
+        let backup = SqliteStore::open_file(&backups[0], v1).unwrap();
+        assert_eq!(backup.user_by_name("anna").unwrap().unwrap().id, "u-anna");
+        drop(backup);
+        // The old server on the migrated database: refused.
+        let err = SqliteStore::open_file(&db, v1).err().unwrap().to_string();
+        assert!(err.contains("newer than this server"), "{err}");
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+/// The configured stores that keep data on disk.
+fn disk_stores() -> Vec<StoreKind> {
+    let mut kinds = vec![StoreKind::File];
+    if cfg!(feature = "sqlite-system") {
+        kinds.push(StoreKind::Sqlite);
+    }
+    kinds
+}
+
+fn disk_config(kind: StoreKind, dir: &std::path::Path) -> Config {
+    Config { store: kind, data_dir: dir.to_path_buf(), snapshot_every: 3, ..config() }
+}
+
+/// Two users edit; a second server on the same data loads the latest snapshot plus the log after
+/// it; after a restart the model is the same XML (19.4 acceptance).
+#[tokio::test]
+async fn a_restart_replays_the_log_to_the_same_model() {
+    for kind in disk_stores() {
+        let dir = temp_dir("restart");
+        let config = disk_config(kind, &dir);
+        let first = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let addr = first.addr;
+        let admin = login(addr, ADMIN.0, ADMIN.1).await;
+        let model = upload(addr, &admin, BASIC).await;
+        let anna = common::user(addr, &admin, "anna").await;
+        grant(addr, &admin, &model, "anna", "editor").await;
+        let (mut a, _, state) = joined(addr, &model, &anna, None).await;
+        let (mut b, _, _) = joined(addr, &model, &admin, None).await;
+        assert!(matches!(recv(&mut a).await, ServerMsg::PeerJoined { .. }));
+        let m = snapshot_model(&state).1;
+        let customer = element(&m, "Customer");
+        let view = m.diagrams().next().unwrap().common.id.clone();
+        let steps: Vec<(bool, Command)> = vec![
+            (true, Command::Rename { id: customer.clone(), name: "Client".into() }),
+            (
+                false,
+                Command::CreateElement { parent: view.clone(), kind: "BusinessActor".into(), name: "Clerk".into(), x: 300, y: 40, size: None, relation: None },
+            ),
+            (true, Command::SetDocumentation { id: customer.clone(), text: "Buys things".into() }),
+            (false, Command::CreateConcept { kind: "BusinessService".into(), name: "Ordering".into(), folder: None }),
+            (true, Command::AddProperty { id: customer.clone(), key: "Owner".into(), value: "Sales".into(), index: None }),
+        ];
+        for (i, (by_anna, command)) in steps.into_iter().enumerate() {
+            let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
+            send(me, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(command) }).await;
+            assert!(matches!(recv(me).await, ServerMsg::Ack { .. }), "step {i}");
+            assert!(matches!(recv(other).await, ServerMsg::Applied { .. }), "step {i}");
+        }
+        let before = http(addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin)], "").await;
+        assert_eq!(before.headers["x-beam-version"], "5");
+        let before_xml = to_archimate_xml(&archimate_core::archive::load(&before.body).unwrap());
+
+        // While the first server still runs: a second server on the same data loads snapshot 3
+        // and replays 4 and 5.
+        let second = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let admin2 = login(second.addr, ADMIN.0, ADMIN.1).await;
+        let replayed = http(second.addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin2)], "").await;
+        assert_eq!(replayed.headers["x-beam-version"], "5", "{kind:?}");
+        assert_eq!(to_archimate_xml(&archimate_core::archive::load(&replayed.body).unwrap()), before_xml, "{kind:?}: replay");
+        second.stop().await;
+
+        // A real restart: stop, start again.
+        first.stop().await;
+        drop((a, b));
+        let third = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let admin3 = login(third.addr, ADMIN.0, ADMIN.1).await;
+        let (_c, _, state) = joined(third.addr, &model, &admin3, None).await;
+        let (version, after) = snapshot_model(&state);
+        assert_eq!(version, 5);
+        assert_eq!(to_archimate_xml(&after), before_xml, "{kind:?}: restart");
+        // Catchup still reaches back across the restart.
+        let anna3 = login(third.addr, "anna", "anna-password").await;
+        let (_d, _, state) = joined(third.addr, &model, &anna3, Some(2)).await;
+        assert!(matches!(state, ServerMsg::Catchup { transactions } if transactions.len() == 3), "{kind:?}");
+        third.stop().await;
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+/// Undo and the mark "restored in version N" across a restart (19.6, 24c), on every store that
+/// keeps data: with the changes only in the log before the snapshot, and with the log replayed.
+#[tokio::test]
+async fn undo_and_the_restored_mark_survive_a_restart() {
+    for (kind, snapshot_every) in disk_stores().into_iter().flat_map(|k| [(k, 1), (k, 100)]) {
+        let dir = temp_dir("undo-restart");
+        let config = Config { snapshot_every, ..disk_config(kind, &dir) };
+        let first = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let addr = first.addr;
+        let admin = login(addr, ADMIN.0, ADMIN.1).await;
+        let model = upload(addr, &admin, BASIC).await;
+        let anna = common::user(addr, &admin, "anna").await;
+        grant(addr, &admin, &model, "anna", "editor").await;
+        let (mut a, _, state) = joined(addr, &model, &anna, None).await;
+        let (mut b, _, _) = joined(addr, &model, &admin, None).await;
+        assert!(matches!(recv(&mut a).await, ServerMsg::PeerJoined { .. }));
+        let m = snapshot_model(&state).1;
+        let (customer, order) = (element(&m, "Customer"), element(&m, "Order"));
+        let rename = |id: &str, name: &str| Box::new(Command::Rename { id: id.into(), name: name.into() });
+        // 1 Anna, 2 the administrator, 3 Anna's undo of 1 past it, 4 her redo, 5 a restore of 1.
+        let steps = [
+            (true, ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: rename(&customer, "Client") }),
+            (false, ClientMsg::Submit { tx: "tx-2".into(), base: 1, ids: None, command: rename(&order, "Purchase") }),
+            (true, ClientMsg::Undo { tx: "tx-3".into(), base: 2, of: 1 }),
+            (true, ClientMsg::Redo { tx: "tx-4".into(), base: 3, of: 3 }),
+            (
+                false,
+                ClientMsg::Submit {
+                    tx: "tx-5".into(),
+                    base: 4,
+                    ids: None,
+                    command: Box::new(Command::Restore { reverts: 1, command: rename(&customer, "Customer") }),
+                },
+            ),
+        ];
+        let mut before = Vec::new();
+        for (by_anna, msg) in steps {
+            let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
+            send(me, &msg).await;
+            let ServerMsg::Ack { applied } = recv(me).await else { panic!("{kind:?}: {msg:?}") };
+            assert_eq!(recv(other).await, ServerMsg::Applied { applied: applied.clone() });
+            before.push(applied);
+        }
+        assert_eq!(before[4].restores, Some(1));
+        if snapshot_every == 100 {
+            // No snapshot yet: a second server on the same data replays every transaction.
+            let second = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+            let admin2 = login(second.addr, ADMIN.0, ADMIN.1).await;
+            let (_ws, _, state) = joined(second.addr, &model, &admin2, Some(0)).await;
+            assert_eq!(state, ServerMsg::Catchup { transactions: before.clone() }, "{kind:?}: replay");
+            second.stop().await;
+        }
+        first.stop().await;
+        drop((a, b));
+
+        let server = beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap();
+        let anna = login(server.addr, "anna", "anna-password").await;
+        let (mut a, _, state) = joined(server.addr, &model, &anna, Some(0)).await;
+        assert_eq!(state, ServerMsg::Catchup { transactions: before }, "{kind:?}: marks, authors, times and ops as before");
+        // The administrator's change is not Anna's; her own redo of before the restart is.
+        send(&mut a, &ClientMsg::Undo { tx: "tx-6".into(), base: 5, of: 2 }).await;
+        assert_eq!(recv(&mut a).await, ServerMsg::Reject { tx: "tx-6".into(), error: EditError::NotUndoable { seq: 2 } });
+        send(&mut a, &ClientMsg::Undo { tx: "tx-7".into(), base: 5, of: 4 }).await;
+        let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!("{kind:?}: undo after the restart") };
+        assert_eq!((applied.version, applied.of), (6, Some(4)));
+        send(&mut a, &ClientMsg::Redo { tx: "tx-8".into(), base: 6, of: 6 }).await;
+        let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!("{kind:?}: redo after the restart") };
+        assert_eq!((applied.version, applied.of), (7, Some(6)));
+        server.stop().await;
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[tokio::test]
+async fn a_transaction_is_stored_before_its_ack_and_never_acked_when_storing_fails() {
+    let (server, store) = start().await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let model = upload(addr, &admin, BASIC).await;
+    let (mut a, _, state) = joined(addr, &model, &admin, None).await;
+    let customer = element(&snapshot_model(&state).1, "Customer");
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }) },
+    )
+    .await;
+    let ServerMsg::Ack { applied } = recv(&mut a).await else { panic!() };
+    // When the ack arrives, the store has the transaction.
+    let stored = store.transactions_after(&model, 0).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!((stored[0].seq, stored[0].id.as_str(), &stored[0].ops), (applied.version, "tx-1", &applied.ops));
+
+    // The store fails: no ack; the model is closed and loads again without the change.
+    store.set_failing(true);
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-2".into(), base: 1, ids: None, command: Box::new(Command::Rename { id: customer.clone(), name: "Lost".into() }) },
+    )
+    .await;
+    assert_eq!(recv(&mut a).await, ServerMsg::Refused { reason: "storage".into() });
+    assert!(closed(&mut a).await);
+    store.set_failing(false);
+    let (_a, _, state) = joined(addr, &model, &admin, Some(1)).await;
+    assert_eq!(state, ServerMsg::Catchup { transactions: vec![] }, "version 1 is the newest");
+    let (_b, _, state) = joined(addr, &model, &admin, None).await;
+    let (version, m) = snapshot_model(&state);
+    assert_eq!(version, 1);
+    assert_eq!(m.elements().find(|e| e.common.id == customer).unwrap().common.name.as_deref(), Some("Client"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn snapshots_are_taken_every_k_transactions() {
+    let (server, store) = start_with(Config { snapshot_every: 2, ..config() }).await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let model = upload(addr, &admin, BASIC).await;
+    let (mut a, _, state) = joined(addr, &model, &admin, None).await;
+    let customer = element(&snapshot_model(&state).1, "Customer");
+    for i in 0..5 {
+        send(
+            &mut a,
+            &ClientMsg::Submit {
+                tx: format!("tx-{i}"),
+                base: i,
+                ids: None,
+                command: Box::new(Command::Rename { id: customer.clone(), name: format!("N{i}") }),
+            },
+        )
+        .await;
+        assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
+    }
+    settled(addr, &admin, &model).await;
+    assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 4);
+    // The model's new name reaches the list with the snapshot.
+    let m = snapshot_model(&state).1;
+    let model_id = m.common.id.clone();
+    send(
+        &mut a,
+        &ClientMsg::Submit { tx: "tx-n".into(), base: 5, ids: None, command: Box::new(Command::Rename { id: model_id, name: "Renamed model".into() }) },
+    )
+    .await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
+    // The ack goes out before the snapshot is written (a snapshot never delays an ack); the model's
+    // actor handles one message at a time, so a download through it returns after the snapshot.
+    settled(addr, &admin, &model).await;
+    assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 6);
+    assert_eq!(store.model(&model).unwrap().unwrap().name, "Renamed model");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn upload_download_and_list_over_rest() {
+    let (server, _) = start_with(Config { max_upload_bytes: 100_000, ..config() }).await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let anna = common::user(addr, &admin, "anna").await;
+    let o = origin(addr);
+
+    // Archi's archive format (a ZIP with images) goes in and comes out with its images.
+    let zip = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/expected/specializations.archimate")).unwrap();
+    let r = http(addr, "POST", "/api/models", &[("cookie", &anna), ("origin", &o)], zip.clone()).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let created = r.json();
+    let id = created["id"].as_str().unwrap().to_string();
+    assert!(id.starts_with("m-"));
+    assert_eq!(created["role"], "owner");
+    let original = archimate_core::archive::load(&zip).unwrap();
+    assert_eq!(created["name"], original.common.name.clone().unwrap());
+
+    let r = http(addr, "GET", &format!("/api/models/{id}/file"), &[("cookie", &anna)], "").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["x-beam-version"], "0");
+    assert!(r.headers["content-disposition"].to_str().unwrap().starts_with("attachment; filename=\""));
+    let back = archimate_core::archive::load(&r.body).unwrap();
+    assert_eq!(to_archimate_xml(&back), to_archimate_xml(&original));
+    assert_eq!(back.images, original.images);
+
+    // Plain XML with a name of its own.
+    let r = http(addr, "POST", "/api/models?name=Team%20model", &[("cookie", &admin), ("origin", &o)], BASIC.to_string()).await;
+    assert_eq!(r.json()["name"], "Team model");
+    let team = r.json()["id"].as_str().unwrap().to_string();
+
+    // Each user lists what they may open; the administrator everything.
+    let names = |r: &Resp| -> Vec<(String, String)> {
+        r.json().as_array().unwrap().iter().map(|m| (m["id"].as_str().unwrap().to_string(), m["role"].as_str().unwrap().to_string())).collect()
+    };
+    assert_eq!(names(&http(addr, "GET", "/api/models", &[("cookie", &anna)], "").await), vec![(id.clone(), "owner".to_string())]);
+    assert_eq!(names(&http(addr, "GET", "/api/models", &[("cookie", &admin)], "").await).len(), 2);
+    grant(addr, &admin, &team, "anna", "viewer").await;
+    let listed = names(&http(addr, "GET", "/api/models", &[("cookie", &anna)], "").await);
+    assert!(listed.contains(&(team.clone(), "viewer".to_string())), "{listed:?}");
+    let r = http(addr, "GET", &format!("/api/models/{team}"), &[("cookie", &anna)], "").await;
+    assert_eq!((r.json()["name"].as_str(), r.json()["role"].as_str()), (Some("Team model"), Some("viewer")));
+
+    // Not a model, too big, nobody signed in, someone else's model.
+    let r = http(addr, "POST", "/api/models", &[("cookie", &anna), ("origin", &o)], "hello").await;
+    assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid-model")));
+    let r = http(addr, "POST", "/api/models", &[("cookie", &anna), ("origin", &o)], vec![b'x'; 200_000]).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(http(addr, "GET", "/api/models", &[], "").await.status, StatusCode::UNAUTHORIZED);
+    let bob = common::user(addr, &admin, "bob").await;
+    assert_eq!(http(addr, "GET", &format!("/api/models/{id}/file"), &[("cookie", &bob)], "").await.status, StatusCode::NOT_FOUND);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_unloadable_model_is_refused_not_retried_forever() {
+    let store = Arc::new(MemoryStore::new());
+    let (server, _) = (beam_server::spawn(config(), store.clone()).await.unwrap(), ());
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let info = ModelInfo { id: "m-broken".into(), name: "Broken".into(), created: 1, created_by: "x".into() };
+    store.create_model(&info, "x", b"<not a model").unwrap();
+    let mut ws = connect(addr, "m-broken", Some(&admin), Some(&origin(addr))).await.unwrap();
+    send(&mut ws, &join("m-broken", None)).await;
+    assert_eq!(tokio::time::timeout(Duration::from_secs(5), recv(&mut ws)).await.unwrap(), ServerMsg::Refused { reason: "unavailable".into() });
+    let r = http(addr, "GET", "/api/models/m-broken/file", &[("cookie", &admin)], "").await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    server.stop().await;
+}

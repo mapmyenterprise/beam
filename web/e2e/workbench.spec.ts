@@ -92,6 +92,25 @@ test("left click shows the element in the inspector; edit name, documentation an
   expect(xml).toContain('<property key="Owner" value="Sales"/>');
 });
 
+test("a property's name and value left before the first commit runs are both kept", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Customer").click();
+  const insp = page.locator("#inspector");
+  await insp.getByRole("button", { name: "+ New property" }).click();
+  await expect(insp.locator('[data-field="key-0"]')).toBeFocused();
+  // A fast typist on a slow machine: both fields blur before the deferred commit of the name.
+  await page.evaluate(() => {
+    const at = (field: string) => document.querySelector<HTMLInputElement>(`#inspector [data-field="${field}"]`)!;
+    at("key-0").value = "Owner";
+    at("value-0").focus();
+    at("value-0").value = "Sales";
+    at("value-0").blur();
+  });
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Set Property Value (Ctrl+Z)");
+  await expect(insp.locator('[data-field="key-0"]')).toHaveValue("Owner");
+  await expect(insp.locator('[data-field="value-0"]')).toHaveValue("Sales");
+});
+
 test("clicking a relationship shows it in the inspector", async ({ page }) => {
   await loadSample(page);
   await clickConnectionOf(page, "Customer");

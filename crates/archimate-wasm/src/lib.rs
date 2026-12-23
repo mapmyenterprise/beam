@@ -12,12 +12,20 @@ use std::collections::HashMap;
 
 use archimate_core::query;
 use archimate_core::snap;
+use archimate_core::sync::{ServerMsg, SyncClient};
 use archimate_core::view::{render_view, render_view_preview, Preview};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds};
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     // Plain objects instead of ES Maps, so the TS side can use normal property access.
     let ser = serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true);
+    value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// As [`to_js`], with `None` as `null` (not `undefined`), as the types generated for the sync
+/// reports say (`T | null`).
+fn to_js_nulls<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
+    let ser = serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true).serialize_missing_as_null(true);
     value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
 }
 
@@ -105,6 +113,77 @@ struct NestOption {
 #[wasm_bindgen]
 pub struct ArchiModel {
     editor: Editor,
+    /// Live collaboration (backlog 19): the sync state when the model is shared through a server
+    /// (`docs/architecture/collaboration-client.md`).
+    sync: Option<SyncClient>,
+}
+
+/// Changes that replace the whole model are not shared yet (an import, a merge, a script run).
+fn not_shared(what: &str) -> JsError {
+    JsError::new(&format!("{what} is not available in a shared model yet"))
+}
+
+// ── live collaboration (backlog 19.1, 19.3, 19.6; docs/architecture/collaboration-client.md) ──
+
+#[wasm_bindgen]
+impl ArchiModel {
+    /// A shared model: empty until the server's `snapshot` arrives (`syncJoin`, then
+    /// `syncReceive`). `seed`: crypto-random bits, as for the other constructors.
+    #[wasm_bindgen(js_name = forCollaboration)]
+    pub fn for_collaboration(seed: u64) -> ArchiModel {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::edit::empty_model(&mut ids, None);
+        let mut editor = editor(model, seed.rotate_left(17));
+        let sync = SyncClient::new(&mut editor, seed.rotate_left(41), None);
+        ArchiModel { editor, sync: Some(sync) }
+    }
+
+    /// Is this model shared through a server?
+    #[wasm_bindgen(js_name = isShared)]
+    pub fn is_shared(&self) -> bool {
+        self.sync.is_some()
+    }
+
+    /// The `join` message (JSON) for model `modelId`, to send first on every new connection.
+    #[wasm_bindgen(js_name = syncJoin)]
+    pub fn sync_join(&mut self, model_id: &str) -> Result<String, JsError> {
+        Ok(self.need_sync()?.join(model_id))
+    }
+
+    /// A message from the server (the WebSocket's text, JSON): `SyncReport` with the change for
+    /// the listeners, `reload`, the messages to send now, notices and the status.
+    #[wasm_bindgen(js_name = syncReceive)]
+    pub fn sync_receive(&mut self, message: &str) -> Result<JsValue, JsError> {
+        let msg: ServerMsg = serde_json::from_str(message).map_err(|e| JsError::new(&format!("server message: {e}")))?;
+        let sync = self.sync.as_mut().ok_or_else(|| JsError::new("not a shared model"))?;
+        to_js_nulls(&sync.receive(&mut self.editor, msg))
+    }
+
+    /// After every local change (a command, undo, redo): `SyncReport` with the messages to send.
+    #[wasm_bindgen(js_name = syncFlush)]
+    pub fn sync_flush(&mut self) -> Result<JsValue, JsError> {
+        let sync = self.sync.as_mut().ok_or_else(|| JsError::new("not a shared model"))?;
+        to_js_nulls(&sync.flush(&mut self.editor))
+    }
+
+    /// The connection closed: edits are kept and sent again after the next `syncJoin`.
+    #[wasm_bindgen(js_name = syncDisconnected)]
+    pub fn sync_disconnected(&mut self) -> Result<(), JsError> {
+        self.need_sync()?.disconnected();
+        Ok(())
+    }
+
+    /// `SyncState`: `{ status, version, pending }`.
+    #[wasm_bindgen(js_name = syncState)]
+    pub fn sync_state(&self) -> Result<JsValue, JsError> {
+        to_js_nulls(&self.sync.as_ref().ok_or_else(|| JsError::new("not a shared model"))?.state())
+    }
+}
+
+impl ArchiModel {
+    fn need_sync(&mut self) -> Result<&mut SyncClient, JsError> {
+        self.sync.as_mut().ok_or_else(|| JsError::new("not a shared model"))
+    }
 }
 
 #[wasm_bindgen]
@@ -114,7 +193,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromXml)]
     pub fn from_xml(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: editor(model, seed) })
+        Ok(ArchiModel { sync: None, editor: editor(model, seed) })
     }
 
     /// A new empty model as Archi creates it (nine top-level folders, no views).
@@ -122,7 +201,7 @@ impl ArchiModel {
     pub fn new_model(name: &str, seed: u64) -> ArchiModel {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::edit::empty_model(&mut ids, Some(name).filter(|n| !n.is_empty()));
-        ArchiModel { editor: editor(model, seed.rotate_left(17)) }
+        ArchiModel { sync: None, editor: editor(model, seed.rotate_left(17)) }
     }
 
     // ── scripting (jArchi API in web/src/jarchi) ──
@@ -316,6 +395,9 @@ impl ArchiModel {
     /// Replace this model with another one (a script run), one undo step labelled `label`.
     #[wasm_bindgen(js_name = replaceWithXml)]
     pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {
+        if self.sync.is_some() {
+            return Err(not_shared("A script run"));
+        }
         let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
         self.editor.replace_with(label, model);
         Ok(())
@@ -335,7 +417,7 @@ impl ArchiModel {
     pub fn from_oef(xml: &str, seed: u64) -> Result<ArchiModel, JsError> {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::oef::import_oef(xml, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: editor(model, seed.rotate_left(29)) })
+        Ok(ArchiModel { sync: None, editor: editor(model, seed.rotate_left(29)) })
     }
 
     /// Table export (Archi's CSV and Beam's tables, CSV or Excel): `[{ name, data: Uint8Array }]`.
@@ -408,6 +490,9 @@ impl ArchiModel {
     /// status messages; errors carry Archi's message text.
     #[wasm_bindgen(js_name = importCsv)]
     pub fn import_csv(&mut self, elements: Option<String>, relations: Option<String>, properties: Option<String>) -> Result<Vec<String>, JsError> {
+        if self.sync.is_some() {
+            return Err(not_shared("CSV import"));
+        }
         let files = archimate_core::csv_import::CsvFiles { elements, relations, properties };
         let status = self.editor.import_csv(&files).map_err(|e| JsError::new(&e.0))?;
         Ok(status.iter().map(|s| s.message()).collect())
@@ -416,6 +501,9 @@ impl ArchiModel {
     /// Archi's "Import Model…": merge another `.archimate` file into this model (one undo step).
     #[wasm_bindgen(js_name = importModel)]
     pub fn import_model(&mut self, xml: &str, update: bool, update_all: bool) -> Result<Vec<String>, JsError> {
+        if self.sync.is_some() {
+            return Err(not_shared("Import Model"));
+        }
         let imported = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
         let opts = archimate_core::importer::ImportOptions { update, update_all };
         let status = self.editor.import_model(&imported, opts).map_err(|e| JsError::new(&e.to_string()))?;
@@ -426,7 +514,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
         let model = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: editor(model, seed) })
+        Ok(ArchiModel { sync: None, editor: editor(model, seed) })
     }
 
     /// The file to save: a ZIP archive if the model has images (as Archi), else plain XML.
@@ -435,7 +523,7 @@ impl ArchiModel {
     pub fn from_template(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
         let mut ids = archimate_core::edit::IdGen::new(seed);
         let model = archimate_core::template::new_model(bytes, &mut ids).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(ArchiModel { editor: editor(model, seed.rotate_left(17)) })
+        Ok(ArchiModel { sync: None, editor: editor(model, seed.rotate_left(17)) })
     }
 
     /// `{name, description, key_thumbnail, thumbnails}` of an `.architemplate`.
@@ -486,7 +574,7 @@ impl ArchiModel {
         let log: Vec<archimate_core::edit::LoggedTransaction> = serde_json::from_str(log).map_err(|e| JsError::new(&format!("journal: {e}")))?;
         let mut editor = Editor::restore(model, base_version as u64, &log, saved.map(|v| v as u64), seed).map_err(|e| JsError::new(&e))?;
         editor.set_clock(clock);
-        Ok(ArchiModel { editor })
+        Ok(ArchiModel { editor, sync: None })
     }
 
     /// Archive paths of all images the model holds.
@@ -757,17 +845,29 @@ impl ArchiModel {
         self.editor.set_viewpoint(view, viewpoint).map_err(edit_err)
     }
 
-    /// `{ undo: label | null, redo: label | null, dirty }`
+    /// `{ undo: label | null, redo: label | null, dirty }`; in a shared model the user's own
+    /// changes only, never dirty.
     pub fn history(&self) -> Result<JsValue, JsError> {
-        to_js(&self.editor.history())
+        match &self.sync {
+            Some(sync) => to_js(&sync.history(&self.editor)),
+            None => to_js(&self.editor.history()),
+        }
     }
 
+    /// Undo the last change; in a shared model the user's own last change (per-user undo, 19.6),
+    /// `undefined` also when it was skipped (the notice comes with the next `syncFlush`).
     pub fn undo(&mut self) -> Option<String> {
-        self.editor.undo()
+        match &mut self.sync {
+            Some(sync) => sync.undo(&mut self.editor),
+            None => self.editor.undo(),
+        }
     }
 
     pub fn redo(&mut self) -> Option<String> {
-        self.editor.redo()
+        match &mut self.sync {
+            Some(sync) => sync.redo(&mut self.editor),
+            None => self.editor.redo(),
+        }
     }
 
     /// New element on a view; `parent` is the view id or a diagram object to nest into.

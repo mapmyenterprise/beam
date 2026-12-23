@@ -192,7 +192,7 @@ impl Editor {
     }
 
     /// Ops that delete a view: view references to it on other views, then the view.
-    fn view_deletion_ops(&self, id: &str) -> Vec<Op> {
+    pub(super) fn view_deletion_ops(&self, id: &str) -> Vec<Op> {
         let mut ops = Vec::new();
         for d in self.model.diagrams().filter(|d| d.common.id != id) {
             let refers = |o: &DiagramObject| o.kind == "DiagramModelReference" && o.common.extra_attrs.iter().any(|(k, v)| k == "model" && v == id);
@@ -211,6 +211,12 @@ impl Editor {
     /// Delete a user folder with everything in it: concepts with Archi's cascade, views with
     /// their references, then the folder.
     pub(crate) fn cmd_delete_folder(&mut self, id: &str) -> Result<(), EditError> {
+        let ops = self.folder_deletion_ops(id)?;
+        self.commit("Delete", ops)
+    }
+
+    /// Ops that delete a user folder with everything in it (see [`Editor::delete_folder`]).
+    pub(super) fn folder_deletion_ops(&self, id: &str) -> Result<Vec<Op>, EditError> {
         let f = self.indexed().folder(id).ok_or_else(|| EditError::NotFound { id: id.to_string() })?;
         if f.kind.is_some() {
             return Err(EditError::InvalidParent { id: id.to_string() });
@@ -237,7 +243,7 @@ impl Editor {
             ops.extend(self.view_deletion_ops(v).into_iter().filter(|op| !matches!(op, Op::RemoveItem { id } if id == v)));
         }
         ops.push(Op::RemoveFolder { id: id.to_string() });
-        self.commit("Delete", ops)
+        Ok(ops)
     }
 
     /// What a model tree Delete of `ids` deletes (Archi's `DeleteCommandHandler.canDelete` and
