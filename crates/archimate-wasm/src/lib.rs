@@ -13,7 +13,8 @@ use std::collections::HashMap;
 use archimate_core::query;
 use archimate_core::snap;
 use archimate_core::sync::{ServerMsg, SyncClient};
-use archimate_core::view::{render_view, render_view_preview, Preview};
+use archimate_core::tree;
+use archimate_core::view::{render_view, render_view_indexed, Preview};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds};
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
@@ -27,6 +28,12 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
 fn to_js_nulls<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     let ser = serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true).serialize_missing_as_null(true);
     value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Long lists of rows go to JS as JSON text: `JSON.parse` makes the objects several times faster
+/// than setting each field across the boundary.
+fn to_json<T: Serialize>(value: &T) -> Result<String, JsError> {
+    serde_json::to_string(value).map_err(|e| JsError::new(&e.to_string()))
 }
 
 fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, JsError> {
@@ -181,6 +188,12 @@ impl ArchiModel {
 }
 
 impl ArchiModel {
+    fn render(&self, view_id: &str, preview: &HashMap<String, Preview>) -> Result<JsValue, JsError> {
+        let at = self.editor.indexed();
+        let diagram = at.diagram(view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
+        to_js(&render_view_indexed(at, diagram, preview))
+    }
+
     fn need_sync(&mut self) -> Result<&mut SyncClient, JsError> {
         self.sync.as_mut().ok_or_else(|| JsError::new("not a shared model"))
     }
@@ -613,7 +626,57 @@ impl ArchiModel {
     /// Model tree (folders → items) for the sidebar.
     pub fn tree(&self) -> Result<JsValue, JsError> {
         // Labels, relationship ends and unused concepts as Archi's tree shows them (story 103).
-        to_js(&archimate_core::tree::model_tree(&self.editor))
+        to_js(&tree::model_tree(&self.editor))
+    }
+
+    // The tree in parts (story 54), each `TreeRow[]` as JSON text.
+
+    /// Every folder, a folder before the folders in it, in the model's order.
+    #[wasm_bindgen(js_name = treeFolders)]
+    pub fn tree_folders(&self) -> Result<String, JsError> {
+        to_json(&tree::folders(&self.editor))
+    }
+
+    /// The concepts and views directly in a folder, in the model's order.
+    #[wasm_bindgen(js_name = treeItems)]
+    pub fn tree_items(&self, folder: &str) -> Result<String, JsError> {
+        to_json(&tree::items(&self.editor, folder))
+    }
+
+    /// Every view, a folder's folders before its own views.
+    #[wasm_bindgen(js_name = treeViews)]
+    pub fn tree_views(&self) -> Result<String, JsError> {
+        to_json(&tree::views(&self.editor))
+    }
+
+    /// The rows of these folders, concepts and views, without those that are gone.
+    #[wasm_bindgen(js_name = treeRows)]
+    pub fn tree_rows(&self, ids: Vec<String>) -> Result<String, JsError> {
+        to_json(&tree::rows(&self.editor, &ids))
+    }
+
+    /// The rows that can look different after a change (`ids`: the change's `rows`).
+    #[wasm_bindgen(js_name = treeAffected)]
+    pub fn tree_affected(&self, ids: Vec<String>) -> Result<String, JsError> {
+        to_json(&tree::affected(&self.editor, &ids))
+    }
+
+    /// The position of a row among its siblings in the model now.
+    #[wasm_bindgen(js_name = treePosition)]
+    pub fn tree_position(&self, id: &str) -> Option<usize> {
+        tree::position(&self.editor, id)
+    }
+
+    /// Does a folder have a label expression (then a row's text can depend on anything)?
+    #[wasm_bindgen(js_name = treeHasExpressions)]
+    pub fn tree_has_expressions(&self) -> bool {
+        tree::has_label_expressions(&self.editor)
+    }
+
+    /// The view that shows this figure, if it is one.
+    #[wasm_bindgen(js_name = viewOfFigure)]
+    pub fn view_of_figure(&self, id: &str) -> Option<String> {
+        self.editor.indexed().object(id).map(|(d, _)| d.common.id.clone())
     }
 
     /// Ids of the views a model tree Delete of `ids` would change (they show a selected concept or
@@ -638,9 +701,7 @@ impl ArchiModel {
     /// Absolute geometry of one view, ready to draw.
     #[wasm_bindgen(js_name = renderView)]
     pub fn render_view(&self, view_id: &str) -> Result<JsValue, JsError> {
-        let m = self.editor.model();
-        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
-        to_js(&render_view(m, diagram))
+        self.render(view_id, &HashMap::new())
     }
 
     /// As `renderView` with dragged objects moved/resized: `{ [objectId]: { dx, dy, dw?, dh? } }`.
@@ -648,9 +709,7 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = renderViewPreview)]
     pub fn render_view_preview(&self, view_id: &str, preview: JsValue) -> Result<JsValue, JsError> {
         let preview: HashMap<String, Preview> = serde_wasm_bindgen::from_value(preview)?;
-        let m = self.editor.model();
-        let diagram = m.diagrams().find(|d| d.common.id == view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
-        to_js(&render_view_preview(m, diagram, &preview))
+        self.render(view_id, &preview)
     }
 
     /// Relationships Archi would refuse to create as they stand (invalid type, junction rules,
@@ -775,8 +834,7 @@ impl ArchiModel {
     /// jArchi `labelValue`: the label expression rendered for this object, `""` without one.
     #[wasm_bindgen(js_name = labelValue)]
     pub fn label_value(&self, id: &str) -> String {
-        let m = self.editor.model();
-        let ix = archimate_core::labels::Index::new(m);
+        let ix = archimate_core::labels::Index::of(self.editor.indexed());
         match (ix.obj(id), self.label_expression(id)) {
             (Some(o), Some(expr)) => archimate_core::labels::shared().render(&ix, o, &expr),
             _ => String::new(),
@@ -825,10 +883,11 @@ impl ArchiModel {
         self.editor.generate_view(&query, name, viewpoint).map_err(edit_err)
     }
 
-    /// Concept ids the model tree shows greyed while a view with this viewpoint is active.
-    #[wasm_bindgen(js_name = greyedInTree)]
-    pub fn greyed_in_tree(&self, viewpoint: &str) -> Vec<String> {
-        archimate_core::viewpoints::greyed_in_tree(self.editor.model(), viewpoint)
+    /// Which of these ids the model tree shows greyed while a view with this viewpoint is active.
+    #[wasm_bindgen(js_name = greyedAmong)]
+    pub fn greyed_among(&self, viewpoint: &str, ids: Vec<String>) -> Vec<String> {
+        let at = self.editor.indexed();
+        ids.into_iter().filter(|id| archimate_core::viewpoints::is_greyed(at, viewpoint, id)).collect()
     }
 
     /// Snap a move (GEF `SnapToGeometry` then `SnapToGrid`): rectangles `{x, y, width, height}`
@@ -985,7 +1044,7 @@ impl ArchiModel {
     /// Everything the inspector shows for one object (model, folder, concept, view, diagram
     /// object): name, documentation, properties, relations, views it appears in.
     pub fn inspect(&self, id: &str) -> Result<JsValue, JsError> {
-        let i = query::inspect(self.editor.model(), id).ok_or_else(|| JsError::new(&format!("no object with id {id}")))?;
+        let i = query::inspect_indexed(self.editor.indexed(), id).ok_or_else(|| JsError::new(&format!("no object with id {id}")))?;
         to_js(&i)
     }
 
@@ -1058,10 +1117,10 @@ impl ArchiModel {
     // ── search ──
 
     /// `query`: `{ text, in_name, in_documentation, in_properties, property_key, scope }`.
-    /// Returns `[{ id, name, kind, matched, detail }]`.
-    pub fn search(&self, query: JsValue) -> Result<JsValue, JsError> {
+    /// Returns `[{ id, name, kind, matched, detail }]` as JSON text.
+    pub fn search(&self, query: JsValue) -> Result<String, JsError> {
         let q: query::SearchQuery = serde_wasm_bindgen::from_value(query)?;
-        to_js(&query::search(self.editor.model(), &q))
+        to_json(&query::search(self.editor.model(), &q))
     }
 
     #[wasm_bindgen(js_name = propertyKeys)]

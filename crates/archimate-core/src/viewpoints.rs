@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use crate::index::{Indexed, Kind, ModelIndex};
 use crate::model::Model;
 
 mod generated {
@@ -36,12 +37,21 @@ pub fn is_allowed(viewpoint: &str, kind: &str) -> bool {
     }
 }
 
-/// Concepts the model tree greys out while a view with this viewpoint is active
-/// (`TreeViewpointFilterProvider.getTextColor`): elements whose type is not allowed, and
+/// Does the model tree grey out this concept while a view with this viewpoint is active
+/// (`TreeViewpointFilterProvider.getTextColor`)? Elements whose type is not allowed, and
 /// relationships with a source or target of such a type. The relationship's own type is not checked.
+pub fn is_greyed(at: Indexed, viewpoint: &str, id: &str) -> bool {
+    let refused = |id: &str| at.kind(id) == Some(Kind::Element) && at.concept_type(id).is_some_and(|kind| !is_allowed(viewpoint, kind));
+    match at.relationship_ends(id) {
+        Some((_, source, target)) => refused(source) || refused(target),
+        None => refused(id),
+    }
+}
+
+/// Every concept of the model that is greyed ([`is_greyed`]), in model order, elements first.
 pub fn greyed_in_tree(model: &Model, viewpoint: &str) -> Vec<String> {
-    let allowed = |id: &str| model.element(id).is_none_or(|e| is_allowed(viewpoint, &e.kind));
-    let elements = model.elements().filter(|e| !is_allowed(viewpoint, &e.kind)).map(|e| e.common.id.clone());
-    let relationships = model.relationships().filter(|r| !allowed(&r.source) || !allowed(&r.target)).map(|r| r.common.id.clone());
-    elements.chain(relationships).collect()
+    let index = ModelIndex::build(model);
+    let at = Indexed { model, index: &index };
+    let concepts = model.elements().map(|e| &e.common.id).chain(model.relationships().map(|r| &r.common.id));
+    concepts.filter(|id| is_greyed(at, viewpoint, id)).cloned().collect()
 }
