@@ -109,3 +109,49 @@ fn broken_csv_is_rejected_with_archis_message() {
     let err = import_csv(&target, &files("csv-broken-relation"), &mut IdGen::new(5)).unwrap_err();
     assert_eq!(err.0, "Invalid relationship: id-csv-bad-rel");
 }
+
+/// Bug 153: a file without a column that is not optional ended in a panic, and editing stopped.
+#[test]
+fn missing_columns_are_an_error() {
+    let target = from_archimate_xml(&fixture("basic.archimate")).unwrap();
+    let import = |elements: &str, relations: Option<&str>| {
+        let f = CsvFiles { elements: Some(elements.into()), relations: relations.map(Into::into), ..Default::default() };
+        import_csv(&target, &f, &mut IdGen::new(6)).map(|_| ()).map_err(|e| e.to_string())
+    };
+    let elements = "ID,Type,Name,Documentation
+e1,Goal,A,
+e2,Goal,B,
+";
+    assert_eq!(
+        import(
+            "ID,Type,Name
+e1,Goal,A
+",
+            None
+        ),
+        Err("Incorrect Header in Elements file".into())
+    );
+    assert_eq!(
+        import(
+            elements,
+            Some(
+                "ID,Type,Name,Documentation,Source
+r1,InfluenceRelationship,,,e1
+"
+            )
+        ),
+        Err("Incorrect Header in Relations file".into())
+    );
+    // The Specialization is optional.
+    assert_eq!(
+        import(
+            elements,
+            Some(
+                "ID,Type,Name,Documentation,Source,Target
+r1,InfluenceRelationship,,,e1,e2
+"
+            )
+        ),
+        Ok(())
+    );
+}
