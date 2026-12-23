@@ -17,7 +17,7 @@ import type { Peer } from "../generated/Peer";
 import type { RenderView } from "../generated/RenderView";
 import type { Notice } from "../generated/Notice";
 import type { ModelSession } from "../session";
-import { ServerApi, type Account } from "./api";
+import { ApiError, ServerApi, type Account } from "./api";
 import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
 import { changePasswordDialog, usersDialog } from "./accounts";
@@ -465,7 +465,8 @@ export function initCollab(host: CollabHost): Collab {
         try {
           await api.acceptInvite(route.model, token);
         } catch (e) {
-          history.replaceState(null, "", root.href);
+          // Without an answer the link may still work: it stays in the address, for a reload.
+          if (!(e instanceof ApiError && e.kind === "network")) history.replaceState(null, "", root.href);
           notices.show(describeApiError(e));
           return false;
         }
