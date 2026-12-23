@@ -249,7 +249,7 @@ accepted 2026-10-16).
 | 139 | Invite links for a model | E8 | F | P1 | [ ] |
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
-| 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [ ] |
+| 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
 | 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
 | 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
 | 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
