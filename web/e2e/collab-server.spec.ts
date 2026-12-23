@@ -224,3 +224,45 @@ test("a session that ends elsewhere asks to sign in again and goes on with the m
   await expect(node(anna.page, "Customer")).toHaveCount(1);
   await anna.context.close();
 });
+
+test("a lost connection is made again; what was changed meanwhile, here and there, ends up in both windows", async ({ browser }) => {
+  const id = await newSharedModel(admin, "Reconnect");
+  const anna = await openAs(browser, ANNA, id);
+  const bobContext = await browser.newContext({ viewport: { width: 1400, height: 1100 } });
+  await signIn(bobContext.request, BOB);
+  const bobPage = await bobContext.newPage();
+  let online = true;
+  let cut: () => void = () => undefined;
+  await bobPage.routeWebSocket(/\/api\/models\/[^/]+\/ws$/, (ws) => {
+    if (!online) return void ws.close();
+    const server = ws.connectToServer();
+    cut = () => {
+      void server.close();
+      void ws.close();
+    };
+  });
+  await bobPage.goto(`${SERVER}/m/${id}`);
+  await expect(bobPage.locator("#sync-status")).toHaveText(/Synced/, { timeout: 15_000 });
+
+  online = false;
+  cut();
+  await expect(bobPage.locator("#sync-status")).toHaveText(/Offline/);
+  await rename(bobPage, "Order", "Order (Bob)");
+  await expect(bobPage.locator("#sync-status")).toHaveText(/1 change waiting/);
+  await rename(anna.page, "Buyer", "Buyer (Anna)");
+  await bobPage.screenshot({ path: `${SCREENS}/collab-server-07-offline.png` });
+
+  online = true;
+  await expect(bobPage.locator("#sync-status")).toHaveText(/Synced/, { timeout: 20_000 });
+  for (const page of [anna.page, bobPage]) {
+    await expect(node(page, "Order (Bob)")).toHaveCount(1);
+    await expect(node(page, "Buyer (Anna)")).toHaveCount(1);
+  }
+  // And it goes on: the next change of each reaches the other.
+  await rename(anna.page, "Customer", "Customer (Anna)");
+  await expect(node(bobPage, "Customer (Anna)")).toHaveCount(1);
+  await rename(bobPage, "Shop App", "Shop App (Bob)");
+  await expect(node(anna.page, "Shop App (Bob)")).toHaveCount(1);
+  await anna.context.close();
+  await bobContext.close();
+});
