@@ -28,40 +28,11 @@ import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
-
-interface TreeNode {
-  id: string;
-  name: string;
-  /** Concepts and views: the text Archi shows when a folder above has a label expression. */
-  label?: string;
-  kind: string;
-  /** Folders: type of the top-level folder they are in. */
-  folder_type: string | null;
-  /** Folders: a top-level folder (fixed name, can't be moved or deleted). */
-  top: boolean;
-  children: TreeNode[];
-}
-
-const TREE_MIME = "application/x-beam-tree-item";
-
-/** Drop a dragged tree row (concept, view or user folder) onto a folder: move it there. */
-function folderDropTarget(el: HTMLElement, folderId: string) {
-  el.addEventListener("dragover", (e) => {
-    if (e.dataTransfer?.types.includes(TREE_MIME)) {
-      e.preventDefault();
-      el.classList.add("drop-into");
-    }
-  });
-  el.addEventListener("dragleave", () => el.classList.remove("drop-into"));
-  el.addEventListener("drop", (e) => {
-    el.classList.remove("drop-into");
-    const id = e.dataTransfer?.getData(TREE_MIME);
-    if (!id || id === folderId) return;
-    e.preventDefault();
-    const err = dispatch({ type: "moveToFolder", id, folder: folderId });
-    if (err === undefined && hint.textContent?.startsWith("cannot nest")) hint.textContent = t("Can only move within the same top-level folder");
-  });
-}
+import { rowInfo, TreeSelection } from "./tree-select";
+import { confirmTreeDelete } from "./tree-delete";
+import { Collation, sortTree } from "./tree-model";
+import type { TreeNode } from "./generated/TreeNode";
+import { cutPasteEntries, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
 
 interface Summary {
   id: string;
@@ -282,26 +253,34 @@ function buildProblems() {
   treeEl.appendChild(d);
 }
 
-/** One row in the model tree or the search results: icon + name, click inspects, views open. */
-function itemRow(id: string, name: string, kind: string): HTMLDivElement {
+/**
+ * One row in the model tree or the search results: icon + label, click inspects, views open.
+ * `name` is the stored name, `text` what the row shows (Archi's tree label, story 103).
+ */
+function itemRow(id: string, name: string, kind: string, text = name || `(${label(kind)})`, unused = false): HTMLDivElement {
   const div = document.createElement("div");
   div.className = kind === "view" ? "item view" : invalid.has(id) ? "item invalid" : "item";
+  // A concept no view shows is italic (Archi's HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE).
+  if (unused) div.classList.add("unused");
   div.dataset.id = id;
   div.dataset.kind = kind;
+  div.dataset.name = name;
   div.title = label(kind);
   if (isElementKind(kind)) div.appendChild(elementIcon(kind));
-  const text = document.createElement("span");
-  text.className = "name";
-  text.textContent = name || `(${label(kind)})`;
-  div.appendChild(text);
-  div.addEventListener("click", () => {
+  const span = document.createElement("span");
+  span.className = "name";
+  span.textContent = text;
+  div.appendChild(span);
+  div.addEventListener("click", (ev) => {
+    if (treeRowClick(ev, id)) return;
     if (kind === "view") openView(id);
     else selectOnView(id);
     inspect(id);
   });
   div.draggable = true;
   div.addEventListener("dragstart", (e) => {
-    e.dataTransfer?.setData(TREE_MIME, id);
+    // The whole selection moves onto a folder (story 102); onto a view, the dragged element.
+    dragStart(e, id);
     if (isElementKind(kind)) e.dataTransfer?.setData(ELEMENT_MIME, id);
     if (kind === "view") e.dataTransfer?.setData(VIEW_MIME, id);
   });
@@ -316,14 +295,15 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
       d.dataset.id = n.id;
       d.open = open ? open.has(n.id) : nodes.length < 12;
       const s = document.createElement("summary");
-      s.textContent = `${n.name} (${n.children.length})`;
+      s.textContent = `${n.label} (${n.children.length})`;
+      s.dataset.name = n.name;
       s.dataset.id = n.id;
       s.dataset.kind = "folder";
       s.dataset.folderType = n.folder_type ?? "";
       if (n.top) s.dataset.top = "1";
       else {
         s.draggable = true;
-        s.addEventListener("dragstart", (e) => e.dataTransfer?.setData(TREE_MIME, n.id));
+        s.addEventListener("dragstart", (e) => dragStart(e, n.id));
       }
       s.addEventListener("click", (ev) => {
         // Alt+click opens or closes the whole branch (as in many tree views; Archi: Expand / Collapse).
@@ -331,6 +311,7 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
           ev.preventDefault();
           setBranchOpen(d, !d.open);
         }
+        if (treeRowClick(ev, n.id)) return;
         inspect(n.id);
       });
       folderDropTarget(s, n.id);
@@ -342,14 +323,58 @@ function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | n
         firstView.id ??= n.id;
         viewNames.set(n.id, n.name);
       }
-      parent.appendChild(itemRow(n.id, n.label ?? n.name, n.kind));
+      parent.appendChild(itemRow(n.id, n.name, n.kind, n.label + (n.ends ?? ""), n.unused));
     }
   }
 }
 
+/** How the model tree compares labels (Archi: java.text.Collator), in the UI language. */
+const collation = new Collation(lang);
+
+/** The model tree's selection (several rows: story 102); the inspected object is always in it. */
+const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl));
+
+initTreeActions({
+  sel: treeSel,
+  tree: treeEl,
+  dispatch: dispatchOk,
+  show: (id) => {
+    const kind = treeSel.row(id)?.dataset.kind;
+    if (kind && kind !== "view" && kind !== "folder") selectOnView(id);
+    inspect(id);
+  },
+  openViews: (ids) => ids.forEach(openView),
+  showProperties: () => showTab("inspector"),
+  rename: (id) => {
+    const row = treeSel.row(id);
+    renameConcept(id, row?.dataset.name ?? "");
+  },
+  delete: () => void deleteFromTree(),
+  hint: (text) => (hint.textContent = text),
+});
+
+/** Does the model tree (or the search result list) have the keyboard focus? */
+const treeFocused = () => !!document.activeElement?.closest("#tree, #results");
+
+/**
+ * A click on a tree row selects it. With Ctrl or Shift it only changes the selection (several
+ * rows, Archi's SWT.MULTI tree) and returns true; a plain click goes on to open or show it.
+ */
+function treeRowClick(ev: MouseEvent, id: string): boolean {
+  treeSel.click(id, ev);
+  if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return false;
+  ev.preventDefault();
+  // A Ctrl+click that took the row out shows the last row still selected.
+  inspect(treeSel.has(id) ? id : (treeSel.get().at(-1) ?? id));
+  return true;
+}
+
 function markInspectedInTree() {
-  document.querySelectorAll("#sidebar .selected").forEach((e) => e.classList.remove("selected"));
-  if (inspected) document.querySelectorAll(`#sidebar [data-id="${inspected}"]`).forEach((e) => e.classList.add("selected"));
+  treeSel.prune();
+  // A selection made elsewhere (the canvas, a link) becomes the tree's selection, as Archi's
+  // TreeSelectionSynchroniser does.
+  if (inspected && !treeSel.has(inspected)) treeSel.set([inspected]);
+  else treeSel.mark();
 }
 
 /** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
@@ -385,12 +410,16 @@ function refresh() {
   root.dataset.id = s.id;
   root.textContent = s.name || "(unnamed model)";
   root.title = t("Model");
-  root.addEventListener("click", () => inspect(s.id));
+  root.addEventListener("click", (ev) => {
+    if (!treeRowClick(ev, s.id)) inspect(s.id);
+  });
   treeEl.appendChild(root);
   buildProblems();
   const firstView: { id?: string } = {};
   viewNames = new Map();
-  buildTree(model.tree() as TreeNode[], treeEl, open, firstView);
+  // Archi's order: folders first, then by label (story 103, web/src/tree-model.ts).
+  buildTree(sortTree(model.tree() as TreeNode[], collation), treeEl, open, firstView);
+  markCut();
   fitIcons(treeEl);
   treeEl.parentElement!.scrollTop = scroll;
   firstViewId = firstView.id ?? null;
@@ -1024,16 +1053,26 @@ function describeError(e: unknown): string {
  * step; the UI refreshes. On error the hint line explains it and the result is `undefined`.
  */
 function dispatch(command: Command): Outcome | undefined {
-  if (!model) return undefined;
+  const result = runCommand(command);
+  return result?.ok ? result.value : undefined;
+}
+
+/** As `dispatch`, for commands that produce nothing: whether the core took the command. */
+function dispatchOk(command: Command): boolean {
+  return runCommand(command)?.ok ?? false;
+}
+
+function runCommand(command: Command): ReturnType<ModelSession["dispatch"]> | null {
+  if (!model) return null;
   const result = session.dispatch(command);
   if (result.ok) {
     hint.textContent = "";
-    return result.value;
+    return result;
   }
   // A refused stale edit: show the current values again.
   if (result.error.error === "changed") refresh();
   hint.textContent = describeRefusal(result.error);
-  return undefined;
+  return result;
 }
 
 /** `redraw: false` keeps the canvas as it is (a menu opening from a canvas click needs its target in the page). */
@@ -2010,13 +2049,18 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const id = row.dataset.id;
   const kind = row.dataset.kind ?? (row.classList.contains("model") ? "model" : "folder");
   const isConcept = kind !== "view" && kind !== "folder" && kind !== "model";
+  // A right click on a selected row keeps the selection; on another row it selects that row.
   inspect(id);
-  const name = row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  const name = row.dataset.name ?? row.querySelector(".name")?.textContent ?? row.textContent ?? "";
+  // Several rows selected (story 102): the edit commands take them all; the rest is for one row.
+  const many = treeSel.size > 1;
+  const title = many ? t("{n} selected", { n: treeSel.size }) : null;
   if (kind === "folder") {
     const folderName = name.replace(/ \(\d+\)$/, "");
     const branch = branchEntries(row.closest("details"));
-    showMenu(ev.clientX, ev.clientY, null, [
+    showMenu(ev.clientX, ev.clientY, title, [
       ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top, folderName),
+      ...treeEditEntries(),
       "-",
       ...branch,
       "-",
@@ -2026,29 +2070,27 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
     ]);
     return;
   }
-  showMenu(ev.clientX, ev.clientY, null, [
+  showMenu(ev.clientX, ev.clientY, title, [
     ...(kind === "model" ? ([...branchEntries(null), "-"] as MenuEntry[]) : []),
-    ...(kind === "view"
-      ? [{ label: t("Open View"), action: () => openView(id) }, { label: t("Delete View"), action: () => deleteView(id) }, "-" as const]
-      : []),
+    ...(kind === "view" ? [{ label: t("Open View"), action: () => openView(id) }, "-" as const] : []),
     ...(isConcept && view
       ? [
           {
             label: t("Select in View"),
             action: () => selectOnView(id),
-            disabled: !view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id),
+            disabled: many || (!view.nodes.some((n) => n.element_id === id) && !view.connections.some((c) => c.relationship_id === id)),
           },
         ]
       : []),
-    { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name) },
+    { label: t("Rename…"), action: () => renameConcept(id, kind === "folder" ? name.replace(/ \(\d+\)$/, "") : name), disabled: many, hint: "F2" },
     { label: t("Properties"), action: focusInspector },
     ...(isConcept
       ? [
-          { label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")) },
-          { label: t("Show in Visualiser"), action: () => showInVisualiser(id) },
+          { label: t("Analyse Relations"), action: () => (inspect(id), showTab("analysis")), disabled: many },
+          { label: t("Show in Visualiser"), action: () => showInVisualiser(id), disabled: many },
         ]
       : []),
-    ...(isConcept ? (["-", { label: t("Delete from Model"), action: () => deleteFromModel([id]) }] as MenuEntry[]) : []),
+    ...(kind === "model" ? [] : (["-", ...treeEditEntries()] as MenuEntry[])),
     "-",
     ...exportEntries(id, kind, name),
     "-",
@@ -2089,26 +2131,35 @@ function folderEntries(id: string, folderType: string, top: boolean, name: strin
   return [
     { label: t("New"), submenu: newEntries },
     { label: t("Rename…"), action: () => renameConcept(id, name), disabled: top },
-    { label: t("Delete Folder"), action: () => deleteFolder(id, name), disabled: top },
   ];
 }
 
-function deleteView(id: string) {
-  if (!confirm(t("Delete this view? Elements and relationships stay in the model. You can undo this."))) return;
-  dispatch({ type: "deleteView", id });
+/** The model tree's edit commands for its selection, as Archi's: Cut, Paste (102), Delete (93). */
+function treeEditEntries(): MenuEntry[] {
+  return [...cutPasteEntries(), { label: t("Delete"), action: () => void deleteFromTree(), disabled: treeTargets().length === 0, hint: "Del" }];
 }
 
-function deleteFolder(id: string, name: string) {
-  if (
-    !confirm(
-      t(
-        "Delete folder '{name}' with everything in it? Concepts are deleted from the model, with their relationships and all view references. You can undo this.",
-        { name },
-      ),
-    )
-  )
-    return;
-  dispatch({ type: "deleteFolder", id });
+/** Selected tree rows a tree command can take: not the model, not a top-level folder (Archi's canDelete). */
+function treeTargets(): string[] {
+  return treeSel.get().filter((id) => {
+    const row = treeSel.row(id);
+    return !row || !rowInfo(row).top;
+  });
+}
+
+/**
+ * The model tree's Delete (story 93): the selected concepts, views and user folders leave the
+ * model in one step, after Archi's question (naming the views they appear in). The row before
+ * the first one is selected afterwards, as in Archi.
+ */
+async function deleteFromTree(ids = treeTargets()) {
+  if (!model || ids.length === 0) return;
+  const views = model.viewsReferencing(ids).map((v) => viewNames.get(v) ?? v);
+  if (!(await confirmTreeDelete(views))) return;
+  const before = treeSel.rowsBefore(ids[0]);
+  if (!dispatchOk({ type: "deleteModelObjects", ids })) return;
+  const next = before.find((id) => treeSel.row(id));
+  if (next) inspect(next);
 }
 
 canvas.addEventListener("pointerdown", (ev) => {
@@ -2610,6 +2661,10 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!model) return;
+  if (treeFocused() && treeKey(ev)) {
+    ev.preventDefault();
+    return;
+  }
   // Model tree: Expand / Collapse the selected folder, or everything when the model is selected
   // (Eclipse's Expand All M1+Numpad*, Collapse All M1+M2+Numpad/, which Archi's tree binds).
   if (mod && (ev.code === "NumpadMultiply" || (ev.shiftKey && ev.code === "NumpadDivide"))) {

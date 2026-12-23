@@ -78,9 +78,12 @@ test("several views as tabs: open, switch, close, reorder", async ({ page }) => 
   await page.locator("#inspector [data-field=name]").fill("Renamed View");
   await page.locator("#inspector [data-field=name]").press("Enter");
   await expect(tab(page, "Renamed View")).toHaveCount(1);
-  page.once("dialog", (d) => d.accept());
   await treeItem(page, "Renamed View").click({ button: "right" });
-  await page.locator(".menu").getByRole("menuitem", { name: "Delete View" }).click();
+  await page
+    .locator(".menu")
+    .getByRole("menuitem", { name: /^Delete/ })
+    .click();
+  await page.locator("dialog.delete-dialog").getByRole("button", { name: "Yes" }).click();
   expect(await labels(page)).toEqual(["Visualiser"]);
 });
 
