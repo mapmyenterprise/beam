@@ -970,7 +970,7 @@ function appearanceOf(shownId: string): Appearance | null {
   const nodes = view.nodes.filter((n) => selection.has(n.id));
   const conns = view.connections.filter((c) => selection.has(c.id));
   const first = nodes[0] ?? conns[0];
-  const firstConcept = nodes[0]?.element_id ?? conns[0]?.relationship_id ?? first?.id;
+  const firstConcept = (nodes[0] && shownFor(nodes[0])) ?? conns[0]?.relationship_id ?? first?.id;
   if (!first || (nodes.length && conns.length) || (shownId !== firstConcept && shownId !== first.id)) return null;
   if (conns.length) {
     const c = conns[0];
@@ -1046,13 +1046,16 @@ function appearanceOf(shownId: string): Appearance | null {
   };
 }
 
-/** What a canvas selection shows in the inspector: the concept behind a figure, else the figure; nothing = the view. */
+/** What the inspector shows for a figure: its concept, a view reference's view (`DiagramModelReferenceEditPart.getAdapter`). */
+const shownFor = (n: RenderNode): string | null => n.element_id ?? (n.view_kind === "ArchimateDiagramModel" ? n.view_id : null);
+
+/** What a canvas selection shows in the inspector: the concept or view behind a figure, else the figure; nothing = the view. */
 function inspectSelection() {
   const first = [...selection][0];
   if (!first || !view) return inspect(viewId);
   const n = view.nodes.find((n) => n.id === first);
   const c = view.connections.find((c) => c.id === first);
-  inspect(n?.element_id ?? c?.relationship_id ?? first);
+  inspect((n && shownFor(n)) ?? c?.relationship_id ?? first);
 }
 
 function select(ids: string[]) {
@@ -1828,9 +1831,17 @@ function doubleClick(ev: PointerEvent, id: string): boolean {
   return second;
 }
 
-/** A double-click (GEF's REQ_OPEN): on the text it edits the name, elsewhere and on notes it goes to the properties. */
+/**
+ * A double-click (GEF's REQ_OPEN): a view reference opens its view; on the text it edits the name, elsewhere and on
+ * notes it goes to the properties.
+ */
 function openObject(id: string, p: { x: number; y: number }) {
-  if (nodeById(id)?.kind !== "Note" && canEditOnCanvas(id) && onText(id, p)) editOnCanvas(id);
+  const ref = nodeById(id);
+  if (ref?.view_id) {
+    const viewId = ref.view_id;
+    if (ref.view_kind === "ArchimateDiagramModel") afterPress(() => openView(viewId));
+    else status.textContent = t("Beam keeps sketches and canvases in the file but does not show them yet.");
+  } else if (nodeById(id)?.kind !== "Note" && canEditOnCanvas(id) && onText(id, p)) editOnCanvas(id);
   else {
     showTab("inspector");
     afterPress(focusInspector);
@@ -2246,12 +2257,14 @@ canvas.addEventListener("contextmenu", (ev) => {
   const n = nodeById(nodeId);
   const conn = view.connections.find((c) => c.id === connId);
   const concept = n?.element_id ?? conn?.relationship_id ?? null;
+  const shown = (n && shownFor(n)) ?? concept;
   const many = selection.size > 1;
   showMenu(ev.clientX, ev.clientY, many ? `${selection.size} selected` : null, [
     { label: t("Rename"), action: () => renameOnCanvas(hitId), disabled: many || !canRename(hitId), hint: "F2" },
     changeTypeEntry(typeHost, selectedConcepts()),
-    { label: t("Properties"), action: () => (inspect(concept ?? hitId), focusInspector()), disabled: many },
-    { label: t("Select in Model Tree"), action: () => revealInTree(concept!), disabled: many || !concept },
+    ...(n?.view_id ? [{ label: t("Open View"), action: () => openView(n.view_id!), disabled: many || !shown }] : []),
+    { label: t("Properties"), action: () => (inspect(shown ?? hitId), focusInspector()), disabled: many },
+    { label: t("Select in Model Tree"), action: () => revealInTree(shown!), disabled: many || !shown },
     sameTypeEntry(),
     { label: t("Analyse Relations"), action: () => (inspect(concept), showTab("analysis")), disabled: many || !concept },
     { label: t("Show in Visualiser"), action: () => showInVisualiser(concept!), disabled: many || !concept },

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" xmlns:canvas="http://www.archimatetool.com/archimate/canvas" name="Fixture View References" id="id-a235bc00443148b0bcda4657d778c513" version="5.0.0">
+  <folder name="Strategy" id="id-5a5acda6531948e790e3917a3a8cfd32" type="strategy"/>
+  <folder name="Business" id="id-f85ed1777fb94725919e39daa554748e" type="business">
+    <element xsi:type="archimate:BusinessActor" name="Customer" id="id-aee33da39cbe48b6ac6877a6976b2710"/>
+  </folder>
+  <folder name="Application" id="id-9932a667821f43aa813b89e14c03e0d2" type="application"/>
+  <folder name="Technology &amp; Physical" id="id-8244b77ac40544fe8542beb64aa66779" type="technology"/>
+  <folder name="Motivation" id="id-1c641a8a183d4085aacb1ecd42781dfe" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="id-3e3ba47255ea49ccbd3bb5c6f617b0d2" type="implementation_migration"/>
+  <folder name="Other" id="id-6d6497ab76f3424eac0443a0461881e7" type="other"/>
+  <folder name="Relations" id="id-99da0fa4d57b4adf8c7469f18b585cb9" type="relations"/>
+  <folder name="Views" id="id-01745654b51849588ea244bc8d021b72" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Overview" id="id-a234b7f6028d46e8be3f86a63e774a54">
+      <child xsi:type="archimate:DiagramModelReference" id="id-5a2d866c78e64cf4852c1e4f78d56419" model="id-112974ae89c44d5ca27f4692df7360ac">
+        <bounds x="20" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-57577873bc2e4fa2a517e88ffc2fd994" model="id-54cdafbb1ec34afba1c198c1ffc5929c">
+        <bounds x="170" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-db95896e2c6c4ceeb510ca5977a9e257" model="id-0f0a0f2abc3c4cae86b0346fcbed3f1d">
+        <bounds x="320" y="20" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-88a2729b261b4d0db5bcf67c590a5971" lineWidth="3" fillColor="#ffe0b0" model="id-112974ae89c44d5ca27f4692df7360ac">
+        <bounds x="20" y="100" width="160" height="70"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-0a222aa632fc461fa304f8b41000f11e" textAlignment="1" model="id-112974ae89c44d5ca27f4692df7360ac">
+        <bounds x="200" y="100" width="70" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="id-1e3cbf6b462343eebd3a2a075818ac2d" textAlignment="4" textPosition="2" model="id-54cdafbb1ec34afba1c198c1ffc5929c">
+        <bounds x="290" y="100" width="90" height="70"/>
+      </child>
+      <child xsi:type="archimate:Group" id="id-1bcf97a23b4e41d7914db37721195827" name="Group" textAlignment="1">
+        <bounds x="20" y="200" width="260" height="120"/>
+        <child xsi:type="archimate:DiagramModelReference" id="id-50b30cac15fb401e83b813e0633f9c5f" model="id-0f0a0f2abc3c4cae86b0346fcbed3f1d">
+          <bounds x="20" y="30" width="120" height="55"/>
+        </child>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Renamed View" id="id-112974ae89c44d5ca27f4692df7360ac">
+      <child xsi:type="archimate:DiagramObject" id="id-fa092b73873e4c3c9ae5121537941727" archimateElement="id-aee33da39cbe48b6ac6877a6976b2710">
+        <bounds x="40" y="40" width="120" height="55"/>
+      </child>
+      <documentation>What the detail view shows</documentation>
+    </element>
+    <element xsi:type="archimate:SketchModel" name="A Sketch" id="id-54cdafbb1ec34afba1c198c1ffc5929c"/>
+    <element xsi:type="canvas:CanvasModel" name="A Canvas" id="id-0f0a0f2abc3c4cae86b0346fcbed3f1d"/>
+  </folder>
+</archimate:model>

@@ -13,7 +13,11 @@ element_kind: string | null, element_id: string | null,
 /**
  * Containing diagram object, `None` for top-level objects.
  */
-parent_id: string | null, name: string, x: number, y: number, width: number, height: number, 
+parent_id: string | null, 
+/**
+ * View references: the view, and its kind (`ArchimateDiagramModel`, `SketchModel`, `CanvasModel`).
+ */
+view_id: string | null, view_kind: string | null, name: string, x: number, y: number, width: number, height: number, 
 /**
  * Nesting depth; draw in ascending order so parents sit behind children.
  */

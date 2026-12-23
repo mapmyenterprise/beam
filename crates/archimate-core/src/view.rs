@@ -24,6 +24,9 @@ pub struct RenderNode {
     pub element_id: Option<String>,
     /// Containing diagram object, `None` for top-level objects.
     pub parent_id: Option<String>,
+    /// View references: the view, and its kind (`ArchimateDiagramModel`, `SketchModel`, `CanvasModel`).
+    pub view_id: Option<String>,
+    pub view_kind: Option<String>,
     pub name: String,
     pub x: f64,
     pub y: f64,
@@ -195,6 +198,38 @@ struct Rect {
 }
 
 /// An attribute not modelled explicitly (kept in `extra_attrs`).
+/// The id of the view a view reference shows.
+pub(crate) fn referenced_view(o: &DiagramObject) -> Option<&str> {
+    let model = o.common.extra_attrs.iter().find(|(k, _)| k == "model").map(|(_, v)| v.as_str());
+    model.filter(|_| o.kind == "DiagramModelReference")
+}
+
+/// Name and kind of every view, sketches and canvases (which Beam only keeps) included.
+fn views_by_id(model: &Model) -> HashMap<&str, (String, String)> {
+    fn walk<'a>(folders: &'a [Folder], out: &mut HashMap<&'a str, (String, String)>) {
+        for f in folders {
+            for item in &f.items {
+                match item {
+                    Item::Diagram(d) => {
+                        out.insert(&d.common.id, (d.common.name.clone().unwrap_or_default(), "ArchimateDiagramModel".into()));
+                    }
+                    Item::Other(n) => {
+                        let kind = n.attr("xsi:type").unwrap_or_default().rsplit(':').next().unwrap_or_default();
+                        if let Some(id) = n.attr("id") {
+                            out.insert(id, (n.attr("name").unwrap_or_default().to_string(), kind.to_string()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            walk(&f.folders, out);
+        }
+    }
+    let mut out = HashMap::new();
+    walk(&model.folders, &mut out);
+    out
+}
+
 /// `textPosition` of a connection; its default is the middle.
 fn text_position(c: &Connection) -> u8 {
     attr(&c.common, "textPosition").and_then(|v| v.parse().ok()).unwrap_or(1)
@@ -350,6 +385,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 element_kind: element.map(|e| e.kind.clone()),
                 element_id: o.archimate_element.clone(),
                 parent_id: parent.map(str::to_string),
+                view_id: None,
+                view_kind: None,
                 label: String::new(),
                 name,
                 x: rect.x,
@@ -620,14 +657,14 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let expr = |c: &Common| crate::labels::feature(c, "labelExpression").is_some();
     let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
     let renderer = crate::labels::shared();
+    let mut views = None;
     for n in &mut nodes {
         // A view reference has its view's name (`DiagramModelReference.getName`).
-        if let Some((_, view)) =
-            objs.get(n.id.as_str()).filter(|o| o.kind == "DiagramModelReference").and_then(|o| o.common.extra_attrs.iter().find(|(k, _)| k == "model"))
-        {
-            if let Some(d) = model.diagrams().find(|d| &d.common.id == view) {
-                n.name = d.common.name.clone().unwrap_or_default();
-            }
+        if let Some(view) = objs.get(n.id.as_str()).and_then(|o| referenced_view(o)) {
+            let found = views.get_or_insert_with(|| views_by_id(model)).get(view);
+            n.name = found.map(|(name, _)| name.clone()).unwrap_or_default();
+            n.view_kind = found.map(|(_, kind)| kind.clone());
+            n.view_id = Some(view.to_string());
         }
         n.label = match (&ix, objs.get(n.id.as_str())) {
             (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),

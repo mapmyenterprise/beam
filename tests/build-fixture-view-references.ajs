@@ -1,0 +1,58 @@
+/*
+ * Oracle for view references (story 108): how Archi draws them (diagram icon by the kind of view) and what a
+ * rename writes (the view's name, nothing on the reference).
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-view-references.ajs -TimeoutSec 180
+ *
+ * Builds a NEW model "Fixture View References", view "Overview" with references to an ArchiMate view, a sketch and
+ * a canvas, in several looks, one of them in a group.
+ *
+ * Output 1: tests/fixtures/view-references.archimate (Archi XML, CRLF)
+ * Output 2: tests/fixtures/expected/view-references.png (scale 1) and view-references-4x.png (scale 4, the icons)
+ * Output 3: tests/fixtures/expected/view-references-renamed.archimate: the same model after
+ *           DiagramModelReference.setName("Renamed View") on the first reference (what Archi's in-place editing
+ *           calls), name features and all
+ */
+console.log("=== build-fixture-view-references ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var target = dir + "/fixtures/view-references.archimate";
+
+function getEO(proxy) {
+  var meth = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  meth.setAccessible(true);
+  return meth.invoke(proxy);
+}
+
+var m = $.model.create("Fixture View References");
+var overview = m.createArchimateView("Overview");
+var detail = m.createArchimateView("Detail View");
+var sketch = m.createSketchView("A Sketch");
+var canvas = m.createCanvasView("A Canvas");
+detail.documentation = "What the detail view shows";
+detail.add(m.createElement("business-actor", "Customer"), 40, 40, 120, 55);
+
+var first = overview.createViewReference(detail, 20, 20, -1, -1);
+overview.createViewReference(sketch, 170, 20, -1, -1);
+overview.createViewReference(canvas, 320, 20, -1, -1);
+// Looks: line width moves the icon, the text keeps clear of it.
+var heavy = overview.createViewReference(detail, 20, 100, 160, 70);
+heavy.lineWidth = 3;
+heavy.fillColor = "#ffe0b0";
+var left = overview.createViewReference(detail, 200, 100, 70, 55);
+left.textAlignment = 1;
+var bottom = overview.createViewReference(sketch, 290, 100, 90, 70);
+bottom.textPosition = 2;
+bottom.textAlignment = 4;
+var group = overview.createObject("group", 20, 200, 260, 120);
+group.name = "Group";
+group.createViewReference(canvas, 20, 30, 120, 55);
+
+m.save(target);
+$.model.renderViewToFile(overview, dir + "/fixtures/expected/view-references.png", "PNG", { scale: 1, margin: 10 });
+$.model.renderViewToFile(overview, dir + "/fixtures/expected/view-references-4x.png", "PNG", { scale: 4, margin: 10 });
+
+getEO(first).setName("Renamed View");
+console.log("view: " + detail.name + ", reference: " + getEO(first).getName());
+m.save(dir + "/fixtures/expected/view-references-renamed.archimate");
+console.log("=== done ===");
