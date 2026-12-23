@@ -66,8 +66,15 @@ test("delete a view and a folder with its content, undo restores both", async ({
   await expect(page.locator("#status")).toContainText("1 views");
   await expect(page.locator("#status")).toContainText("13 elements");
 
+  // New objects open in editing (story 94); Enter keeps the default name.
+  const keepName = async () => {
+    await expect(page.locator(".inline-edit")).toBeFocused();
+    await page.keyboard.press("Enter");
+  };
   await treeMenu(page, folderRow(page, "Motivation"), "New", "Folder");
+  await keepName();
   await treeMenu(page, folderRow(page, "New Folder"), "New", "Goal");
+  await keepName();
   await expect(page.locator("#status")).toContainText("14 elements");
   await folderRow(page, "New Folder").click({ button: "right" });
   await page

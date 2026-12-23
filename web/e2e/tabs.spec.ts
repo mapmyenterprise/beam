@@ -110,8 +110,11 @@ test("split: two views side by side, the other pane is a picture until clicked",
   await tab(page, "Main View").click({ button: "right" });
   await page.locator(".menu").getByRole("menuitem", { name: "Open on Other Side Too" }).click();
   expect(await labels(page, 1)).toEqual(["Second View", "Main View"]);
-  page.once("dialog", (d) => d.accept("Client"));
-  await page.locator('.editor-pane[data-pane="1"] #canvas svg g.node[data-name=Buyer]').dblclick();
+  await page.locator('.editor-pane[data-pane="1"] #canvas svg g.node[data-name=Buyer]').click();
+  await page.keyboard.press("F2");
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.type("Client");
+  await page.keyboard.press("Enter");
   await expect(page.locator('.editor-pane[data-pane="0"] .canvas-mirror svg g.node[data-name=Client]')).toHaveCount(1);
 
   // Stacked instead of side by side, then join the panes.

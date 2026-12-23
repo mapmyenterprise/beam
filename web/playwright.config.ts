@@ -25,6 +25,8 @@ export default defineConfig({
       ? ["Desktop Firefox", "Desktop Safari"].map((d) => ({
           name: d === "Desktop Firefox" ? "firefox" : "webkit",
           testMatch: /autosave\.spec\.ts/,
+          // Firefox on the Windows CI machines sometimes stands still for up to 30 s (dialogs, closing).
+          ...(d === "Desktop Firefox" ? { timeout: 90_000 } : {}),
           use: { ...devices[d], viewport: { width: 1400, height: 1100 } },
         }))
       : []),

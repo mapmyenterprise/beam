@@ -280,6 +280,7 @@ fn missing_reference(at: Indexed, op: &Op) -> Option<String> {
         Op::InsertObject { object, .. } if exists(&object.common.id) => objects_missing(at, std::slice::from_ref(object)),
         Op::InsertConnection { connection, .. } if exists(&connection.common.id) => connection_missing(at, connection),
         Op::SetEnds { id, source, target } if exists(id) => concept_missing(at, source).or_else(|| concept_missing(at, target)),
+        Op::SetConcept { id, concept } if exists(id) => concept_missing(at, concept),
         Op::SetTargetConnections { id, ids } if exists(id) => ids.iter().find(|c| at.kind(c) != Some(Kind::Connection)).cloned(),
         _ => None,
     }

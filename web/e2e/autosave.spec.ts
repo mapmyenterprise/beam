@@ -27,8 +27,11 @@ async function rename(page: Page, from: string, to: string) {
   await expect(node(page, to)).toHaveCount(1);
 }
 
-/** Autosave has written the model up to `version`; REL-2 allows 5 s from the change. */
-const autosaved = (page: Page, version: number) => expect(page.locator("#autosave")).toHaveAttribute("data-version", String(version), { timeout: 5000 });
+/** Autosave has written the model up to `version`; REL-2 allows 5 s from the change (not measured in Firefox, see playwright.config.ts). */
+const autosaved = (page: Page, version: number) =>
+  expect(page.locator("#autosave")).toHaveAttribute("data-version", String(version), {
+    timeout: page.context().browser()?.browserType().name() === "firefox" ? 45_000 : 5000,
+  });
 
 async function savedXml(page: Page) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);

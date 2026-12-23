@@ -120,6 +120,10 @@ impl Op {
                 add(parent);
                 add(&folder.common.id);
             }
+            Op::SetConcept { id, concept } => {
+                add(id);
+                add(concept);
+            }
             Op::MoveConnectionEnd { id, object, .. } => {
                 add(id);
                 add(object);

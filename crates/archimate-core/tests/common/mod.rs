@@ -182,12 +182,21 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => {
-            for _ in 0..rng.below(4) {
-                ed.undo();
+        _ => match rng.below(10) {
+            0..=4 => {
+                let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
+                let kind = if source_end { "AssociationRelationship" } else { kind };
+                format!("change_type {:?}", ed.change_type(&[one], kind, None, false).err())
             }
-            "undo several".into()
-        }
+            5 => format!("delete_model_objects {:?}", ed.delete_model_objects(&[rng.pick(&concepts), rng.pick(&p.user_folders)]).err()),
+            6 => format!("move_items_to_folder {:?}", ed.move_items_to_folder(&[rng.pick(&concepts), rng.pick(&concepts)], &rng.pick(&p.folders)).err()),
+            undos => {
+                for _ in 6..undos {
+                    ed.undo();
+                }
+                "undo several".into()
+            }
+        },
     };
     name
 }

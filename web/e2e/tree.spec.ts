@@ -67,9 +67,13 @@ test("Delete in the tree: a concept on no view, a view and a folder; top-level f
   await folderRow(page, "Motivation").click({ button: "right" });
   await page.locator(".menu").getByRole("menuitem", { name: "New ▸" }).hover();
   await page.locator('.menu[data-level="1"]').getByRole("menuitem", { name: "Folder" }).click();
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.press("Enter"); // keeps the default name (story 94)
   await folderRow(page, "New Folder").click({ button: "right" });
   await page.locator(".menu").getByRole("menuitem", { name: "New ▸" }).hover();
   await page.locator('.menu[data-level="1"]').getByRole("menuitem", { name: "Goal" }).click();
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(status(page)).toContainText("14 elements");
   await folderRow(page, "New Folder").click({ button: "right" });
   await page

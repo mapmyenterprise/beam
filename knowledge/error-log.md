@@ -1744,6 +1744,15 @@
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
 
+### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
+- **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
+  `SetConceptTypeCommandFactory.isValidTypeForElement`.
+- **Error:** `UnsupportedOperationException: Unsupported operation identifier 'getSourceRelationships' and object
+  'DiagramModelArchimateObject…'`: the type selectors `element` and `relationship` match a figure or connection by its
+  concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
+- **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
+- **Tags:** #jarchi #selectors #oracle
+
 ### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
 - **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
 - **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
@@ -1767,3 +1776,12 @@
   from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
   doing the steps in one `page.evaluate` before calling it flaky.
 - **Tags:** #ui #race #inspector #e2e #ci
+
+### 2026-12-23 — Change Type made different ids on the server than on the client
+- **Context:** story 97 merged with the collaboration core; `tests/sync_props.rs` failed ("an ack carried other ops than
+  predicted") as soon as the random edits included Change Type.
+- **Cause:** the command walked `ModelIndex`'s lists (`outgoing`, `incoming`, `shown_by`). They keep the order of this
+  session's changes, which a rebase, a restart or a late joiner does not share, so new relationships got ids in another order.
+- **Fix / rule:** a command that creates ids or ops from index lists sorts them by `Indexed::route` (model order) first.
+  Every new command goes into `tests/common/mod.rs` `step`, so the random collaboration test covers it.
+- **Tags:** #collaboration #determinism #index #property-test

@@ -91,6 +91,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #sidebar .problem small { display: block; color: var(--muted); }
 svg.icon { flex: none; }
 
+/* ── in-place text editor (story 94) ── */
+.inline-edit {
+  position: fixed; z-index: 40; box-sizing: border-box; margin: 0; padding: 0 3px; resize: none; overflow: hidden;
+  background: #fff; color: #000; border: 1px solid var(--accent); border-radius: 2px; box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+.inline-edit:focus { outline: none; }
+.inline-edit.tree-edit { font: inherit; }
+
 /* ── palette ── */
 .palette-title { font-weight: 600; margin: 2px 4px 6px; }
 .palette-group { margin-bottom: 4px; }
@@ -110,6 +118,7 @@ svg .conn-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointe
 svg .node { cursor: default; }
 svg .connect-outline { fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
 svg .conn .label-bg { pointer-events: none; }
+svg .conn-label { fill: transparent; cursor: pointer; }
 svg .selection { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; pointer-events: none; }
 svg .handle { fill: var(--accent); stroke: #fff; cursor: nwse-resize; }
 svg .bend { fill: var(--accent); stroke: #fff; cursor: move; }

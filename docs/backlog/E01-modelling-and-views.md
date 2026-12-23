@@ -40,27 +40,6 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-### 94 · In-place name editing on the canvas and in the tree · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:**
-  - Archi edits names on the figure: a click on a selected figure's label, a double-click on the
-    label, or F2 (`ED/diagram/editparts/ArchimateElementEditPart.performRequest`, `GroupEditPart`,
-    `DiagramConnectionEditPart`; F2 = RENAME in `AbstractDiagramEditor.createActions`).
-  - Notes edit multi-line (`directedit/MultiLineTextDirectEditManager`).
-  - New objects open in editing (`CreateDiagramObjectCommand.editNameOfNewObject`,
-    `EDIT_NAME_ON_NEW_OBJECT`, default on).
-  - The tree renames in place (`views/tree/actions/RenameAction`).
-  - Beam uses `prompt()` (`main.ts` `rename`, `renameConcept`), and new figures keep "Business Actor"
-    (`createAt`). Verified.
-- **Acceptance:**
-  - An edit box over the label opens on: a click on a selected label, a double-click on the label,
-    F2 (canvas and tree). Enter or a click outside commits one "Rename" step; Esc cancels.
-  - Notes edit multi-line in place (Ctrl+Enter commits). Connection names edit at their label.
-  - New elements, groups and notes (palette, drop, Quick Add 110) open in editing, with the default
-    name selected.
-  - A double-click off the text focuses the inspector.
-  - Rewrite the rename tests in `editing.spec.ts`.
-
 ### 95 · Relationship and junction attributes in the inspector · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
 - **Why:** read/write access and directed association are everyday ArchiMate. Archi edits them in
@@ -86,28 +65,6 @@ source and are checked against real Archi (oracle).
   - An Or junction in the notation fixture (built with jArchi) renders as an outline with
     stroke = line colour, in screenshots and in SVG/PNG export.
   - And junctions are unchanged.
-
-### 97 · Change the type of elements and relationships (Archi's "Set Concept Type") · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi 5 has "Set Concept Type ▸ layer ▸ type" for elements and "Relations ▸ type" for
-  relationships (`ED/actions/SetConceptTypeExtensionContributionFactory`,
-  `ED/model/commands/SetConceptTypeCommandFactory`). Beam has neither the feature nor a story. Archi's
-  rules:
-  - It creates a new concept (new id). Name, documentation, properties and features are copied; the
-    specialization is not.
-  - The folder is kept if it lies in the new type's default folder; otherwise the concept moves to
-    that default folder (`getFolderForNewConcept`).
-  - Relationship ends are re-pointed. Every figure points to the new concept, with the default figure
-    type for it.
-  - Relationships that become invalid turn into Associations, after a confirm. Optionally
-    "(Changed from X)" is added to their documentation (`ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE`).
-  - A relationship type is offered only where it stays valid (`isValidTypeForRelationship`).
-  - One undo step.
-- **Acceptance:**
-  - "Change Type ▸" in the canvas and tree menus, for one or several concepts.
-  - A Rust test per rule.
-  - Oracle: the same change made with jArchi `concept.type = "…"` in real Archi gives the same XML
-    tree, apart from the new ids.
 
 ### 98 · Drop from the model tree like Archi: connections, several items, relationships, views · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
@@ -276,3 +233,5 @@ source and are checked against real Archi (oracle).
 | 90a | Magic Connector (`MagicConnectionCreationTool`): to empty space or a Group, relationship ▸ layer ▸ element (Ctrl: element first), only valid combinations and viewpoint; "Create Element" = element + figure + relationship + connection in one undo step; between concepts both directions with Archi's phrases; from a relationship too; click-click or drag. Fixed on the way: palette names ("Junction", "Course of Action"), Grouping `textAlignment` | `crates/archimate-core/tests/magic_oracle.rs` (Archi's own commands by reflection, `tests/build-fixture-magic-connector.ajs`: identical XML, menus for 4 sources and 5 pairs), `web/e2e/connect-tool.spec.ts` |
 | 82 | Creation tools unload like Archi (`PROPERTY_UNLOAD_WHEN_FINISHED`, decided 2026-12-22): after a connection (also a cancelled or refused one) the Select tool is back and the new connection selected; element tools likewise; Shift+click or double-click on Connect or a palette entry keeps the tool until Esc or another tool (Archi's palette mouse listener in `AbstractDiagramEditor`), marked on the button | `web/e2e/connect-tool.spec.ts` (no oracle: GUI-only tool state) |
 | 90e | Appearance in the inspector as Archi's Appearance tab (gradient, fill and line opacity, line width and style, icon colour, font and font colour, image border colour; connections: line width, font), drawn as Archi draws it; Reset Image Aspect Ratio. (Derived line colour, Group/Note border types and Junction attributes: archi-notation lane.) Archi's defaults are not stored, attributes in EMF order (`knowledge/archi-internals/rendering.md` §11) | `appearance_oracle.rs` (Archi's file saves byte for byte; Beam's commands write the same file; `probe-appearance.ajs` reads Beam's file with the same values), `appearance.spec.ts`, `unit/font.test.mjs` |
+| 94 | In-place name editing on the canvas and in the tree | As GEF direct edit: a click on a selected label (after the double-click time), a double-click on it or F2; notes on several lines (Ctrl+Enter), connections at their label, new figures and tree objects open in editing (setting "Edit the name of a new object", `EDIT_NAME_ON_NEW_OBJECT`); a double-click off the text goes to the Properties. `web/src/inline-edit.ts`, `name-edit.ts`, `inline-edit.spec.ts`; `knowledge/archi-internals/canvas.md` §7c. View references: 108; a new Quick Add object: 110 |
+| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | "Change Type ▸" on the canvas and in the tree, for one or several concepts, one step (`Command::ChangeType`, `edit/change_type.rs`, op `SetConcept`). Invalid relationships become Associations after a question that names them; the rules are checked again when the command runs, and it is refused if other relationships than the agreed ones would change. `change_type_oracle.rs` (jArchi `concept.type`, Archi's `SetConceptTypeCommandFactory`, accepted types of every concept; `build-fixture-change-type.ajs`), `change-type.spec.ts`; `knowledge/archi-internals/commands-and-editing.md` §4.7. jArchi `concept.type = …` in Beam scripts: 136 |
