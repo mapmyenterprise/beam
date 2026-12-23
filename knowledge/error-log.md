@@ -1089,7 +1089,7 @@
      `images/*`-Einträge ändert sich mit den (zufälligen) UUID-Namen.
 - **Lösung / Regel:**
   1. DiagramModelImage mit Archis `ArchimateDiagramModelFactory` erzeugen und per Reflection auf
-     `EObjectProxy.getEObject()` in die View hängen (patterns.md „EMF-Objekt hinter einem Proxy"). Damit ist die
+     `EObjectProxy.getEObject()` in die View hängen (patterns.md „EMF object behind a proxy"). Damit ist die
      frühere Aussage „kein Weg vom Proxy zum EObject" (Einträge 2026-06-19) überholt; korrigiert in api-cheatsheet.md.
   2. Für pixelgenaue Orakel-Renders `scaleImageExport` nur um den Render herum auf `false` setzen und danach
      zurücksetzen (`setToDefault`, wenn es Default war); geprüft: der Prefs-Ordner unter `%APPDATA%\Archi` enthält danach

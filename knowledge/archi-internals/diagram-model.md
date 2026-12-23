@@ -671,7 +671,7 @@ to the full bounds (no aspect ratio); with no image a landscape placeholder icon
 drawn only if `borderColor` is set (and lineStyle is not NONE). The palette default is 200×150, no
 `borderColor`, no name. It is not `IIconic` (no `imagePosition`). jArchi cannot create one
 (`createObject` supports note/legend/group only; see error-log 2026-10-14 and
-[../patterns.md](../patterns.md) "EMF-Objekt hinter einem Proxy").
+[../patterns.md](../patterns.md) "EMF object behind a proxy").
 
 > **Beam (2026-10-14):** `crates/archimate-core/src/anchors.rs` implements §5.1: OrthogonalAnchor for every figure
 > except Junctions (EllipseAnchor), corner arcs per `getCornerDimension` (20×20 for the rounded type-0 figures of

@@ -53,7 +53,7 @@ are unverified engine behaviour that the test plan in section 4 has to settle be
 | `Browser` | `JS/dom/ui/Browser.java` | SWT browser window (GUI only) |
 | constants | INIT l.125–220 | frozen `TEXT_ALIGNMENT`, `TEXT_POSITION`, `CONNECTION_TEXT_POSITION`, `CONNECTION_STYLE`, `LINE_STYLE`, `BORDER`, `GRADIENT`, `SHOW_ICON`, `IMAGE_SOURCE`, `IMAGE_POSITION`, `CONNECTION_ROUTER` |
 | `__SCRIPTS_DIR__` | `RunArchiScript.defineGlobalVariables` l.99–109 | user scripts folder + separator; `workbench`, `workbenchwindow`, `shell` only in the GUI |
-| `__FILE__`, `__DIR__`, `__LINE__`, `load()` | engine (Nashorn / Graal nashorn-compat) | `__DIR__` ends with a separator; `load()` evaluates in **global** scope (api-cheatsheet "load() und Scope") |
+| `__FILE__`, `__DIR__`, `__LINE__`, `load()` | engine (Nashorn / Graal nashorn-compat) | `__DIR__` ends with a separator; `load()` evaluates in **global** scope (api-cheatsheet "`load()` and scope") |
 | `Java`, `java.*`, `Packages` | engine | host interop (`Java.type`, `Java.from/to`, …) |
 
 ### 1.3 Selectors (`DOM/SelectorFilterFactory.java` `getFilter` l.50–139)

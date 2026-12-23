@@ -1,48 +1,48 @@
-# jArchi-Engines: Nashorn vs. GraalVM JS
+# jArchi engines: Nashorn vs. GraalVM JS
 
-Auf diesem Rechner sind **beide** Engines installiert (jArchi 1.11.0):
-- `com.archimatetool.script.nashorn` → **Nashorn** (legacy, ES5 + Teile ES6)
+**Both** engines are installed on this machine (jArchi 1.11.0):
+- `com.archimatetool.script.nashorn` → **Nashorn** (legacy, ES5 + parts of ES6)
 - `com.archimatetool.script/lib/js-scriptengine-24.1.2.jar` → **GraalVM JS** (modern, ES2022+)
 
-Die aktive Engine wird in Archi unter *Preferences → Scripting* gewählt und in
+The active engine is chosen in Archi under *Preferences → Scripting* and stored in
 `%APPDATA%/Archi/.metadata/.plugins/org.eclipse.core.runtime/.settings/com.archimatetool.script.prefs`
-abgelegt. **Headless kann ein anderer Default greifen als in der GUI** — immer mitdenken.
+**Headless, a different default can apply than in the GUI**; always keep that in mind.
 
-## Warum das wichtig ist
-Ein Skript, das in der GUI (z. B. Nashorn) läuft, kann headless (z. B. GraalJS) brechen — und umgekehrt. Bei jedem Engine-spezifischen Fehler: Engine im [error-log.md](error-log.md) vermerken.
+## Why this matters
+A script that runs in the GUI (e.g. Nashorn) can break headless (e.g. GraalJS), and the other way round. For every engine-specific error, note the engine in [error-log.md](error-log.md).
 
-## Bekannte Unterschiede
-| Thema | Nashorn | GraalVM JS |
+## Known differences
+| Topic | Nashorn | GraalVM JS |
 |---|---|---|
-| ES-Version | ES5 + einige ES6 | ES2022+ (let/const/Klassen/Template-Strings/Arrow voll) |
+| ES version | ES5 + some ES6 | ES2022+ (let/const/classes/template strings/arrow functions, full) |
 | `Java.type(...)` | ✅ | ✅ |
 | `load(url)` | ✅ | ✅ |
-| `print()` | ✅ | nur wenn aktiviert |
-| `for each (x in obj)` | ✅ (Nashorn-Erweiterung) | ❌ Syntaxfehler |
-| `JavaImporter` / `with` | ✅ | `with` im strict mode verboten |
-| Java-Liste iterieren | oft direkt mit `for…of` | ggf. `Java.from()` nötig |
-| String/Array-Extras | Nashorn-eigene | streng nach Spec |
-| ASI / lockere Syntax | toleranter | strenger |
-| `var arr = []; arr["k"]=…` Tricks | toleranter | strenger |
+| `print()` | ✅ | only if enabled |
+| `for each (x in obj)` | ✅ (Nashorn extension) | ❌ syntax error |
+| `JavaImporter` / `with` | ✅ | `with` is forbidden in strict mode |
+| Iterating a Java list | often directly with `for…of` | `Java.from()` may be needed |
+| String/array extras | Nashorn's own | strictly per spec |
+| ASI / loose syntax | more tolerant | stricter |
+| `var arr = []; arr["k"]=…` tricks | more tolerant | stricter |
 
-> ⚠️ Tabelle = Startwissen, teils versionsabhängig. **Bestätigte** Abweichungen aus echten Tests hier härten und im error-log verlinken.
+> ⚠️ The table is starting knowledge and partly version-dependent. Harden **confirmed** deviations from real tests here and link them in the error-log.
 
-## Praxisregeln
-1. **Engine bewusst wählen.** Für neue Skripte GraalJS bevorzugen (zukunftssicher), aber gegen die Engine testen, die produktiv läuft.
-2. **Portabel schreiben:** keine `for each`, kein `with`, keine Nashorn-only-Builtins, wenn das Skript auf beiden laufen soll.
-3. **Headless-Test = Wahrheit:** vor „fertig" immer über [../tools/run-jarchi.ps1](../tools/run-jarchi.ps1) gegen die Zielengine laufen lassen.
-4. Engine eines Laufs feststellen: am Skriptanfang z. B. `console.log(typeof Java, Java && Java.type ? "interop ok":"")` bzw. Engine-Property loggen.
+## Practical rules
+1. **Choose the engine deliberately.** Prefer GraalJS for new scripts (future-proof), but test against the engine that runs in production.
+2. **Write portably:** no `for each`, no `with`, no Nashorn-only builtins if the script is to run on both.
+3. **Headless test = truth:** before calling a script "done", always run it through [../tools/run-jarchi.ps1](../tools/run-jarchi.ps1) against the target engine.
+4. Determine the engine of a run: at the start of the script, e.g. `console.log(typeof Java, Java && Java.type ? "interop ok":"")`, or log the engine property.
 
-## ✅ BESTÄTIGTE GraalJS-Quirks (aus Produktionscode, 2026-06-16)
-1. **`throw` crasht die Engine.** Ein nicht gefangenes `throw` (v. a. eines Strings) zum
-   Beenden löst eine **PolyglotException / Engine-Absturz** aus. → Immer **`exit()`**.
-   Siehe [error-log.md](error-log.md) „throw … PolyglotException".
-2. **`prop(key, value)` braucht einen String.** `el.prop("Level", 3)` mit Number schlägt fehl;
-   `el.prop("Level", String(3))` nutzen. Siehe error-log „prop(name, zahl)".
-3. **Java-String ≠ JS-String.** `new java.lang.String(...)` hat nur Java-Methoden; vor JS-Nutzung
-   `String(x)` casten. Siehe error-log „Java-String".
-4. **`.filter(fn)` muss echten Boolean liefern.** `return obj;` (truthy Objekt) → ClassCastException,
-   weil jArchi den Rückgabewert zu Java-`boolean` zwingt. Immer `return !!cond;`. Nashorn verzeiht
-   das, GraalJS nicht. Siehe error-log „.filter(fn)-Callback".
+## ✅ CONFIRMED GraalJS quirks (from production code, 2026-06-16)
+1. **`throw` crashes the engine.** An uncaught `throw` (especially of a string) used to
+   end a script causes a **PolyglotException / engine crash**. Always use **`exit()`**.
+   See [error-log.md](error-log.md) "throw … PolyglotException".
+2. **`prop(key, value)` needs a string.** `el.prop("Level", 3)` with a number fails;
+   use `el.prop("Level", String(3))`. See error-log "prop(name, zahl)".
+3. **Java string != JS string.** `new java.lang.String(...)` has only Java methods; cast with
+   `String(x)` before JS use. See error-log "Java-String".
+4. **`.filter(fn)` must return a real boolean.** `return obj;` (truthy object) gives a ClassCastException,
+   because jArchi forces the return value to a Java `boolean`. Always `return !!cond;`. Nashorn forgives
+   this, GraalJS does not. See error-log ".filter(fn)-Callback".
 
-Diese drei sind die häufigsten Stolperfallen in der Praxis dieses Users.
+These four are the most common pitfalls in this user's practice.
