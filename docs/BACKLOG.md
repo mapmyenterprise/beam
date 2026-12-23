@@ -244,9 +244,9 @@ accepted 2026-10-16).
 | 134 | Open Exchange export: Dublin Core metadata | E3 | F | P3 | [ ] |
 | 135 | Document report like Archi's Jasper report (DOCX/PDF) | E3 | F | P3 | [ ] |
 | 136 | jArchi priority C: type change, merge, duplicate, view references, rendering | E4 | F | P3 | [ ] |
-| 137 | User management in the UI | E11 | F | P1 | [ ] |
-| 138 | Change your own password | E11 | F | P1 | [ ] |
-| 139 | Invite links for a model | E8 | F | P1 | [ ] |
+| 137 | User management in the UI | E11 | F | P1 | [x] |
+| 138 | Change your own password | E11 | F | P1 | [x] |
+| 139 | Invite links for a model | E8 | F | P1 | [x] |
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [x] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
 | 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
