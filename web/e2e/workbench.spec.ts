@@ -50,8 +50,8 @@ test("layout: model tree left, palette right, inspector below", async ({ page })
   expect(tree!.x).toBeLessThan(canvas!.x);
   expect(palette!.x).toBeGreaterThan(canvas!.x + canvas!.width - 1);
   expect(inspector!.y).toBeGreaterThan(canvas!.y + canvas!.height - 1);
-  await expect(page.locator("#palette .palette-item")).toHaveCount(63); // 61 element types + Note + Group
-  await expect(page.locator("#palette .palette-item svg.icon")).toHaveCount(63);
+  await expect(page.locator("#palette .palette-item")).toHaveCount(64); // 61 element types + Note, Group, Legend
+  await expect(page.locator("#palette .palette-item svg.icon")).toHaveCount(64);
   // With nothing selected the inspector shows the view.
   await expect(page.locator("#inspector .insp-head")).toContainText("Main View");
   await page.screenshot({ path: `${SCREENS}/10-workbench.png` });
@@ -90,6 +90,25 @@ test("left click shows the element in the inspector; edit name, documentation an
   const xml = await (await import("node:fs/promises")).readFile(await download.path(), "utf8");
   expect(xml).toContain("<documentation>Buys things</documentation>");
   expect(xml).toContain('<property key="Owner" value="Sales"/>');
+});
+
+test("a property's name and value left before the first commit runs are both kept", async ({ page }) => {
+  await loadSample(page);
+  await node(page, "Customer").click();
+  const insp = page.locator("#inspector");
+  await insp.getByRole("button", { name: "+ New property" }).click();
+  await expect(insp.locator('[data-field="key-0"]')).toBeFocused();
+  // A fast typist on a slow machine: both fields blur before the deferred commit of the name.
+  await page.evaluate(() => {
+    const at = (field: string) => document.querySelector<HTMLInputElement>(`#inspector [data-field="${field}"]`)!;
+    at("key-0").value = "Owner";
+    at("value-0").focus();
+    at("value-0").value = "Sales";
+    at("value-0").blur();
+  });
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Set Property Value (Ctrl+Z)");
+  await expect(insp.locator('[data-field="key-0"]')).toHaveValue("Owner");
+  await expect(insp.locator('[data-field="value-0"]')).toHaveValue("Sales");
 });
 
 test("clicking a relationship shows it in the inspector", async ({ page }) => {
@@ -151,7 +170,7 @@ test("right click opens the context menu on elements, relationships, the view an
   await node(page, "Order").click({ button: "right" });
   const menu = page.locator(".menu");
   await expect(menu.getByRole("menuitem")).toContainText([
-    "Rename…",
+    "Rename",
     "Properties",
     "Select in Model Tree",
     "Connect from Here…",
@@ -165,7 +184,7 @@ test("right click opens the context menu on elements, relationships, the view an
 
   await clickConnectionOf(page, "Customer", "right");
   await expect(menu.getByRole("menuitem", { name: "Remove All Bendpoints" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Rename…" })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: /^Rename/ })).toBeEnabled();
   await page.keyboard.press("Escape");
 
   const o = await svgOrigin(page);
@@ -174,7 +193,7 @@ test("right click opens the context menu on elements, relationships, the view an
   await page.keyboard.press("Escape");
 
   await page.locator("#tree .item", { hasText: /^Grow Revenue$/ }).click({ button: "right" });
-  await expect(menu.getByRole("menuitem", { name: "Delete from Model" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   await expect(page.locator("#inspector .insp-head")).toContainText("Grow Revenue");
 });

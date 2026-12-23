@@ -41,6 +41,29 @@ test("every change reaches the listeners once, in order, with its kind, label an
   assert.equal(session.version, 5);
 });
 
+test("a restore from the history is an ordinary command, logged with the version it sets back", () => {
+  const { session, seen } = opened();
+  const goal = session.dispatch({ type: "createConcept", kind: "Goal", name: "Grow" }).value;
+  session.dispatch({ type: "rename", id: goal, name: "Grow more" });
+  const [rename] = session.model.objectHistory(goal);
+  const restore = { type: "restore", reverts: 2, command: { type: "rename", id: goal, name: "Grow" } };
+  assert.deepEqual(rename.changes[0].restore, restore);
+  assert.equal(rename.changes[0].later, 0);
+  assert.equal(session.dispatch(restore).ok, true);
+  assert.deepEqual(seen.at(-1), { kind: "do", version: 3, label: "Restore Name", touched: [goal] });
+  const log = JSON.parse(session.model.exportLog());
+  assert.equal(log.transactions[2].restores, 2);
+  assert.equal(log.transactions[1].restores, undefined, "written only where set");
+  const [restored, renamed] = session.model.objectHistory(goal);
+  assert.equal(restored.restores, 2);
+  assert.equal(renamed.changes[0].restoredIn, 3);
+  assert.deepEqual(session.dispatch({ ...restore, reverts: 9 }), {
+    ok: false,
+    error: { error: "invalid-restore", reason: "version 9 is not in the past" },
+  });
+  assert.equal(session.dispatch({ ...restore, command: restore }).error.reason, "a restore inside a restore");
+});
+
 test("a refused command gives the core's typed error and tells nobody", () => {
   const { session, seen } = opened();
   assert.deepEqual(session.dispatch({ type: "rename", id: "no-such-id", name: "x" }), { ok: false, error: { error: "not-found", id: "no-such-id" } });

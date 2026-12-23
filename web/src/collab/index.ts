@@ -15,7 +15,8 @@ import { ArchiModel } from "../pkg/archimate";
 import type { EditError } from "../generated/EditError";
 import type { Peer } from "../generated/Peer";
 import type { RenderView } from "../generated/RenderView";
-import type { ModelSession, SyncNotice } from "../session";
+import type { Notice } from "../generated/Notice";
+import type { ModelSession } from "../session";
 import { ServerApi, type Account } from "./api";
 import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
@@ -61,6 +62,8 @@ export interface CollabHost {
   explain(error: EditError): string;
   /** The title and the buttons depend on the connection state: draw them again. */
   updateButtons(): void;
+  /** The History tab shows author names and versions, which the server confirms: draw it again. */
+  updateHistory(): void;
   /** The Save button, which downloads the current file of a shared model. */
   saveButton: HTMLButtonElement;
 }
@@ -76,6 +79,8 @@ export interface Collab {
   start(): Promise<boolean>;
   /** The window title of a shared model, `null` for a local one. */
   title(): string | null;
+  /** The name of a user id (the author of a change to the shared model); `null` when not known (yet). */
+  authorName(id: string): string | null;
   /** May the window leave the shared model (asks when changes still wait for the server)? */
   mayLeave(): boolean;
 }
@@ -126,6 +131,8 @@ export function initCollab(host: CollabHost): Collab {
   /** The shared model had arrived at the last look (to send the presence again after a reconnect). */
   let joined = false;
   let sharePointer = readFlag(POINTER_KEY, true);
+  /** Authors of the shared model's changes by user id; `null` while the server is asked for one. */
+  const authors = new Map<string, string | null>();
 
   const sender = new PresenceSender((presence) => link?.send({ type: "presence", presence }) ?? false, {
     now: () => performance.now(),
@@ -212,7 +219,7 @@ export function initCollab(host: CollabHost): Collab {
   /** A change of this user that did not make it, in words. */
   const explain = (e: EditError) => host.explain(e);
 
-  function tell(n: SyncNotice) {
+  function tell(n: Notice) {
     if (n.kind === "unsupported") {
       notices.show(t("{action} cannot be shared yet and was taken back.", { action: t(n.label) }));
       return;
@@ -221,7 +228,7 @@ export function initCollab(host: CollabHost): Collab {
       action: actionPhrase(n.label, t(n.label), lang === "en"),
       name: n.subject,
       error: n.error,
-      by: n.by ? (board.nameOf(n.by) ?? t("someone else")) : null,
+      by: n.by ? (collab.authorName(n.by) ?? t("someone else")) : null,
     };
     const text =
       n.kind === "discarded"
@@ -244,6 +251,7 @@ export function initCollab(host: CollabHost): Collab {
 
   function enter(id: string) {
     link = new Connection({ url: socketUrl(root, id) });
+    let shownAt = "";
     const session = new SharedSession({
       model: id,
       link,
@@ -259,12 +267,17 @@ export function initCollab(host: CollabHost): Collab {
         if (now && !joined) sender.resend();
         joined = now;
         showState();
+        const at = `${session.state.version}+${session.state.pending}`;
+        if (session.opened && at !== shownAt) host.updateHistory();
+        shownAt = at;
       },
     });
     shared = session;
     link.onMessage((msg) => {
       // A refusal that may pass shows as offline and is tried again; this one stays.
       if (msg.type === "refused" && FINAL_REFUSALS.has(msg.reason)) notices.show(refusalText(msg.reason, t));
+      // Signed out elsewhere, a new password, the account disabled: no use in waiting for the next try.
+      if (msg.type === "refused" && msg.reason === "signed-out") void checkSignedIn();
     });
     link.onStatus((status) => {
       // A link that keeps failing may be a session that ended: ask the server once.
@@ -274,7 +287,18 @@ export function initCollab(host: CollabHost): Collab {
     session.start();
   }
 
+  let checking = false;
   async function checkSignedIn() {
+    if (checking) return;
+    checking = true;
+    try {
+      await askToSignInAgain();
+    } finally {
+      checking = false;
+    }
+  }
+
+  async function askToSignInAgain() {
     const probe = await api.probe();
     if (!probe.server || probe.account || !link) return;
     const paused = link;
@@ -283,6 +307,16 @@ export function initCollab(host: CollabHost): Collab {
     showAccount();
     if (me && paused === link) paused.connect();
     else if (!me) goHome();
+  }
+
+  /** Ask the server for the authors it knows; the History tab is drawn again when they are there. */
+  async function loadAuthors(model: string) {
+    try {
+      for (const a of await api.authors(model)) authors.set(a.id, a.former === null ? a.name : t("Former user #{n}", { n: a.former }));
+      host.updateHistory();
+    } catch {
+      // They stay unknown.
+    }
   }
 
   /**
@@ -297,6 +331,7 @@ export function initCollab(host: CollabHost): Collab {
     link = null;
     sender.stop();
     board.clear();
+    authors.clear();
     // Presence pieces are plain DOM (no call into the model): taken away here.
     drawOthers();
     badge.show(null);
@@ -417,6 +452,15 @@ export function initCollab(host: CollabHost): Collab {
     title() {
       const view = statusView();
       return view && shared?.opened ? sharedTitle(host.session.fileName.replace(/\.archimate$/i, ""), view) : null;
+    },
+    authorName(id) {
+      if (id === me?.id) return me.name;
+      const known = board.nameOf(id) ?? authors.get(id);
+      if (known === undefined && shared) {
+        authors.set(id, null);
+        void loadAuthors(shared.model);
+      }
+      return known ?? null;
     },
     mayLeave() {
       return collab.pending === 0 || confirm(t("Some of your changes have not reached the server yet. Leave the shared model anyway?"));

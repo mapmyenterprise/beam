@@ -73,6 +73,8 @@ test("create an element from the palette, then undo and redo", async ({ page }) 
   expect(await counts(page)).toEqual({ elements: 14, relationships: 9 });
   await expect(page).toHaveTitle(/^• /);
   await expect(page.locator("#tree")).toContainText("Business Service");
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.press("Escape"); // its name was being edited (story 94)
 
   await page.keyboard.press("Control+z");
   await expect(node(page, "Business Service")).toHaveCount(0);
@@ -196,14 +198,6 @@ test("delete from view keeps the model, delete from model cascades", async ({ pa
   await page.keyboard.press("Control+z");
   expect(await counts(page)).toEqual({ elements: 13, relationships: 9 });
   await expect(page.locator("svg g.conn")).toHaveCount(6);
-});
-
-test("rename by double-click", async ({ page }) => {
-  await loadSample(page);
-  page.once("dialog", (d) => d.accept("Client"));
-  await node(page, "Customer").dblclick();
-  await expect(node(page, "Client")).toHaveCount(1);
-  await expect(page.locator("#tree")).toContainText("Client");
 });
 
 test("drag an element from the tree onto a view", async ({ page }) => {

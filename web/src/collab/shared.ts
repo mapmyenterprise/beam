@@ -14,7 +14,10 @@
 import type { ArchiModel } from "../pkg/archimate";
 import type { Role } from "../generated/Role";
 import type { ServerMsg } from "../generated/ServerMsg";
-import type { ModelSession, SyncingModel, SyncNotice, SyncReport, SyncState } from "../session";
+import type { Notice } from "../generated/Notice";
+import type { SyncReport } from "../generated/SyncReport";
+import type { SyncState } from "../generated/SyncState";
+import type { ModelSession, SyncingModel } from "../session";
 import type { Connection, LinkStatus } from "./connection";
 import type { PresenceBoard } from "./presence";
 
@@ -40,7 +43,7 @@ export interface SharedOptions {
   /** The file name to show for the model once it arrived. */
   fileName(model: ArchiModel): string;
   /** One of the user's changes did not make it. */
-  notice(notice: SyncNotice): void;
+  notice(notice: Notice): void;
   /** The state changed (connection, changes waiting, role). */
   changed(): void;
 }

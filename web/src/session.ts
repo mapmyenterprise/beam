@@ -7,6 +7,8 @@
 import type { ArchiModel } from "./pkg/archimate";
 import type { Command, EditError, Outcome } from "./commands";
 import type { ChangeInfo } from "./generated/ChangeInfo";
+import type { SyncReport } from "./generated/SyncReport";
+import type { SyncState } from "./generated/SyncState";
 
 /** `broken`: the core failed inside (a Rust panic); editing has stopped (backlog 51). */
 export type ChangeKind = "open" | "do" | "undo" | "redo" | "replace" | "broken";
@@ -20,44 +22,8 @@ export type Refusal = EditError | { error: "invalid-command"; message: string } 
 /** What `dispatch` gives back. */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: Refusal };
 
-// A shared model (backlog 19.3) follows the server through the core's sync client
-// (`archimate_core::sync::SyncClient`); these mirror its report types (generated as SyncReport.ts,
-// Notice.ts, SyncState.ts with the collab-core lane).
-
-/** `offline`, `joining` (waiting for the model), `synced`, `syncing` (own changes wait), `resync` (reconnect). */
-export type SyncStatus = "offline" | "joining" | "synced" | "syncing" | "resync";
-export interface SyncState {
-  status: SyncStatus;
-  /** The server version the model is confirmed at. */
-  version: number;
-  /** Own changes the server has not confirmed yet. */
-  pending: number;
-}
-/** One of the user's own changes that did not make it, as plain data: the UI words it. */
-export interface SyncNotice {
-  kind: "discarded" | "rejected" | "undoSkipped" | "redoSkipped" | "unsupported";
-  tx: string;
-  /** Its undo label (`Move`, `Rename`, …). */
-  label: string;
-  error: EditError;
-  /** The name of the object the error names, if known. */
-  subject: string | null;
-  /** The user id of whoever deleted that object, if known. */
-  by: string | null;
-}
-/** What a server message, or a look at the local edits, did. */
-export interface SyncReport {
-  /** What changed in the model as one event; `null` when nothing did, or with `reload`. */
-  change: ChangeInfo | null;
-  /** The whole model was replaced (a snapshot). */
-  reload: boolean;
-  /** Messages for the server, as JSON text, in order. */
-  send: string[];
-  notices: SyncNotice[];
-  status: SyncState;
-}
 /**
- * The WASM model's sync methods (collab-core's binding, docs/architecture/collaboration-client.md);
+ * The WASM model's sync methods (backlog 19.3, docs/architecture/collaboration-client.md);
  * a shared model is made with `ArchiModel.forCollaboration(seed)`.
  */
 export interface SyncingModel {

@@ -376,6 +376,13 @@ impl ModelIndex {
         }
     }
 
+    /// A figure or connection shows another concept.
+    pub(crate) fn set_shown(&mut self, id: &str, old: &str, concept: &str) {
+        unlist(&mut self.shown_by, old, id);
+        let (key, concept) = (self.key(id), self.key(concept));
+        self.shown_by.entry(concept).or_default().push(key);
+    }
+
     // ── lookups ──
 
     pub(crate) fn kind(&self, id: &str) -> Option<Kind> {

@@ -6,7 +6,12 @@
 //!   it or removed from it. A view also shows the changes to its figures and connections, those
 //!   since deleted included.
 //! - A change carries the command that sets the value before again, while the object is there
-//!   and holds another value ("restore a value").
+//!   and holds another value ("restore a value"). The rules (24c; decision 2026-12-22, table in
+//!   `docs/backlog/E09-versioning-and-releases.md`): the log is never changed, a restore is a new
+//!   ordinary change that names the version it sets back ([`Command::Restore`]); a change
+//!   that later ones overwrote says how many, so the user is asked first; one field of a change
+//!   to several objects (Arrange, a script run, an import, a paste) is not restored alone;
+//!   "created" is never reverted here (that is Delete).
 //! - [`Editor::model_at`] gives the model as it was after a version ("show the view as it was").
 
 use std::collections::{HashMap, HashSet};
@@ -16,7 +21,7 @@ use serde::Serialize;
 use super::*;
 
 /// What a change changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Field {
@@ -76,9 +81,18 @@ pub struct FieldChange {
     pub key: Option<String>,
     pub before: Option<String>,
     pub after: Option<String>,
-    /// Sets `before` again; `None` when the object is gone, already holds it, or the field has no
-    /// command of its own.
+    /// Sets `before` again: a [`Command::Restore`] of this version; `None` when the object is gone,
+    /// already holds it, the field has no command of its own, or the change touched several objects.
     pub restore: Option<Command>,
+    /// How many later transactions changed the same field of the same object (`0`: this is its
+    /// newest change). A restore overwrites them, so the user is asked first.
+    pub later: u32,
+    /// The newest transaction that restored this change (set `before` again from the history).
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub restored_in: Option<u64>,
+    /// The value differs now, but the change touched several objects: it is not set back alone,
+    /// only with the whole change (24d).
+    pub whole_change_only: bool,
 }
 
 /// One transaction that changed the object.
@@ -93,6 +107,9 @@ pub struct HistoryEntry {
     pub author: String,
     pub label: String,
     pub kind: TxKind,
+    /// A restore from the history: the version whose change it set back.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub restores: Option<u64>,
     pub changes: Vec<FieldChange>,
 }
 
@@ -186,6 +203,52 @@ fn moved_in_tree(tx: &LoggedTransaction) -> HashMap<String, (String, String)> {
     out
 }
 
+/// How many objects a transaction changed: each op's subject, not the folder or figure it was put
+/// into. One field of a change to several objects is not restored alone (24c).
+fn changed_objects(tx: &LoggedTransaction, model_id: &str) -> usize {
+    let mut ids: HashSet<&str> = HashSet::new();
+    for op in tx.ops.iter() {
+        let id = match op {
+            Op::InsertItem { item, .. } => match item.id() {
+                Some(id) => id,
+                None => continue,
+            },
+            Op::InsertObject { object, .. } => &object.common.id,
+            Op::InsertConnection { connection, .. } => &connection.common.id,
+            Op::InsertFolder { folder, .. } => &folder.common.id,
+            Op::RemoveItem { id }
+            | Op::RemoveObject { id }
+            | Op::RemoveConnection { id }
+            | Op::RemoveFolder { id }
+            | Op::MoveObject { id, .. }
+            | Op::MoveItem { id, .. }
+            | Op::MoveFolder { id, .. }
+            | Op::MoveConnectionEnd { id, .. }
+            | Op::SetEnds { id, .. }
+            | Op::SetConcept { id, .. }
+            | Op::SetBounds { id, .. }
+            | Op::SetName { id, .. }
+            | Op::SetDocumentation { id, .. }
+            | Op::SetProperties { id, .. }
+            | Op::SetViewpoint { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBendpoints { id, .. }
+            | Op::SetAttr { id, .. }
+            | Op::SetFeature { id, .. }
+            | Op::SetAttrs { id, .. }
+            | Op::SetExtraChildren { id, .. } => id,
+            // The other end's list of incoming connections: bookkeeping for the connection.
+            Op::SetTargetConnections { .. } => continue,
+            Op::SetPurpose { .. } | Op::InsertProfile { .. } | Op::RemoveProfile { .. } | Op::SetImage { .. } | Op::SetModelVersion { .. } => model_id,
+        };
+        ids.insert(id);
+    }
+    ids.len()
+}
+
+/// One field of one object: what "a later change to the same field" compares.
+type FieldKey = (String, Field, Option<String>);
+
 fn item_name(item: &Item) -> Option<String> {
     match item {
         Item::Element(e) => e.common.name.clone(),
@@ -202,6 +265,10 @@ impl Editor {
         let known = self.known();
         let name = |id: &str| self.name_now(id).or_else(|| known.get(id).and_then(|k| k.0.clone()));
         let kind = |id: &str| self.kind_now(id).or_else(|| known.get(id).and_then(|k| k.1.clone()));
+        // Filled from the newest transaction back: how often each field changed after the one at
+        // hand, and which restore set back which change (reverted version and field: the restore).
+        let mut later: HashMap<FieldKey, u32> = HashMap::new();
+        let mut restored: HashMap<(u64, FieldKey), u64> = HashMap::new();
         let mut out = Vec::new();
         for tx in self.log.iter().rev() {
             let mut changes: Vec<FieldChange> = Vec::new();
@@ -213,7 +280,19 @@ impl Editor {
                         c.after = after;
                     } else {
                         let (object_name, object_kind) = (name(&object), kind(&object));
-                        changes.push(FieldChange { object, object_name, object_kind, field, key, before, after, restore: None });
+                        changes.push(FieldChange {
+                            object,
+                            object_name,
+                            object_kind,
+                            field,
+                            key,
+                            before,
+                            after,
+                            restore: None,
+                            later: 0,
+                            restored_in: None,
+                            whole_change_only: false,
+                        });
                     }
                 }
             }
@@ -221,10 +300,33 @@ impl Editor {
             if changes.is_empty() {
                 continue;
             }
+            let several = changed_objects(tx, &self.model.common.id) > 1;
             for c in &mut changes {
-                c.restore = self.restore_command(c);
+                let field: FieldKey = (c.object.clone(), c.field, c.key.clone());
+                c.later = later.get(&field).copied().unwrap_or(0);
+                c.restored_in = restored.get(&(tx.seq, field)).copied();
+                c.restore = self.restore_command(c).map(|command| Command::Restore { reverts: tx.seq, command: Box::new(command) });
+                if several && c.restore.is_some() {
+                    c.restore = None;
+                    c.whole_change_only = true;
+                }
             }
-            out.push(HistoryEntry { seq: tx.seq, time: tx.time, author: tx.author.clone(), label: tx.label.clone(), kind: tx.kind, changes });
+            for c in &changes {
+                let field: FieldKey = (c.object.clone(), c.field, c.key.clone());
+                if let Some(reverted) = tx.restores {
+                    restored.entry((reverted, field.clone())).or_insert(tx.seq);
+                }
+                *later.entry(field).or_default() += 1;
+            }
+            out.push(HistoryEntry {
+                seq: tx.seq,
+                time: tx.time,
+                author: tx.author.clone(),
+                label: tx.label.clone(),
+                kind: tx.kind,
+                restores: tx.restores,
+                changes,
+            });
         }
         out
     }
@@ -470,6 +572,8 @@ impl Editor {
                 }
                 out
             }
+            // The concept shown got another type (story 97): it is a new concept.
+            (Op::SetConcept { id, concept }, Op::SetConcept { concept: old, .. }) if mine(id) => one(id, Field::Other, name(old), name(concept)),
             (Op::MoveConnectionEnd { id, source_end, object, .. }, Op::MoveConnectionEnd { object: old, .. }) if mine(id) && old != object => {
                 one(id, if *source_end { Field::Source } else { Field::Target }, name(old), name(object))
             }

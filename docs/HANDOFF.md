@@ -1,54 +1,40 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-12-22. Start a new session by reading this file, then
+Last updated 2026-12-23. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: the MVP in parallel lanes (since 2026-12-22)
+## Now: the MVP (paused 2026-12-23)
 
-The user set the goal: **an MVP that works like Archi, plus live collaboration**, compared with real
-Archi and improved where needed. Decided scope (`docs/DECISIONS.md`, 2026-12-22): release **0.3.0 =
-the MVP**; collaboration P1–P6 + local accounts + one Docker container, Archi parity 90 + 14 + 82,
-bug 24c first; the rest of phase B moves to 0.4.0. Tracking issue **#27**, milestone `0.3.0 MVP`,
-issues #7–#26 (one per story, labels `lane:*`, `epic:*`, `mvp`).
+Goal of the user: **an MVP that works like Archi, plus live collaboration** (release 0.3.0; scope in
+`docs/DECISIONS.md`, 2026-12-22). Tracking issue **#27**, milestone `0.3.0 MVP`; the state of each story
+is a comment on its issue.
 
-- Merged into `main` on 2026-12-22: PR #5 (autosave, 52), #6 (history, 24), #4 (Linux setup).
-- **PR #28 `mvp-setup`**: the shared foundation all lanes start from: `archimate_core::sync`
-  (protocol types + `Authority`), `BEAM_PORT`, the Archi mutex in `run-jarchi.ps1`, the decisions.
-  Merge it first; lanes' PRs contain its commits until then.
-- **Lanes** (one agent each, own git worktree under `.claude/worktrees/`, own branch, draft PR into
-  `main`, UI-test port):
-
-  | Lane | Branch | Issues | Port |
-  |---|---|---|---|
-  | history, then scripts and open source | `lane-history`, `lane-oss` | #7 (24c), #48 (121), #26 (30) | 4174 |
-  | collab-core | `lane-collab-core` | #8 (19.1), #9 (19.6) + WASM binding | 4175 |
-  | server | `lane-server` | #10 (69), #11 (19.2), #12 (70/19.4), #13 (71/19.7), #14 (73) | 4176 |
-  | archi-canvas | `lane-archi-canvas` | #17 (82), #18–#21 (90a/b/f/g), #39 (98), #40 (99) | 4177 |
-  | archi-model | `lane-archi-model` | #22–#25 (90c/d/e, 14) | 4178 |
-  | web-sync (started early against the fixed protocol) | `lane-web-sync` | #15 (19.3), #16 (19.5) | 4179 |
-  | archi-tree (from the parity audit) | `lane-archi-tree` | #45 (93), #47 (103), #46 (102), #35 (94), #38 (97) | 4180 |
-  | archi-notation (from the parity audit) | `lane-archi-notation` | #37 (96), #44 (125), #36 (95), #42 (101), #43 (106), #41 (100) | 4181 |
-
-- **Merging:** the user allows the coordinating session to merge lane PRs itself once CI is green
-  and the result is checked against Archi (screenshots, oracle). Use merge commits (not squash), so
-  stacked branches stay valid. Expect conflicts in `CHANGELOG.md`, `docs/releases/0.3.0.md`,
-  `docs/BACKLOG.md`, `docs/backlog/E01-modelling-and-views.md` and `web/src/main.ts`.
-- **Machine:** no C compiler came with the GNU toolchain; WinLibs GCC (POSIX threads, **MSVCRT**
-  runtime, matching Rust's windows-gnu target) was installed with winget on 2026-12-22 for SQLite in
-  the server. No Docker and no WSL locally: the Docker image is built in CI.
-- **Parity audit** (2026-12-22, `docs/architecture/parity-audit-2026-12-22.md`, PR #34): 44 gaps
-  against Archi 5.10 became stories 93–136; the P1 gaps and three bugs are in the MVP (lanes above).
-- **Merge order** planned: #30 history → #31 collab-core → #32 server (wires per-user undo and
-  `submit_with_ids` after #31) → the Archi lanes → #33 web-sync (needs collab-core and server in main).
-- After the MVP: comparison with real Archi across the features, release checklist
-  (`docs/RELEASES.md`), then the repository goes public (30).
+- **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
+  address). The old repository is private; never push commits from an old clone here. Issues #1-#61
+  kept their numbers, old pull requests are closed issues labelled `archived-pr`.
+- **In `main`:** 24/24c history and restore rules, 52 autosave, 19.1 + 19.6 collaboration core, 69-71, 73 and
+  19.2/19.4/19.7 server, 82, 90a, 90e.
+- **Next, in this order, one lane at a time:**
+  1. 142 snapshot order: branch `fix-snapshot-order` (fix written, to verify with 3,000 cases); first merge.
+  2. #64 tree (93, 102, 103), #65 in-place names and Change Type (94, 97; an autosave test fails in
+     Firefox), #66 notation (95, 96, 100, 101, 106, 125), #69 accounts and invites (server part of
+     137-139), #67 web sync and presence (19.3, 19.5, 140). #64 and #69 were red only because of 142.
+  3. Not public yet, to be transferred: canvas (90b, 90f, 90g, 98, 99; built, 161 e2e tests green) and model
+     (90c, 90d, 14; built, `test:unit` to rerun). Both contain #65 and #66.
+  4. Web pages for 137-139, bug 121 (started), open-source documents (30), acceptance against Archi (141).
+- **Defaults taken, the user may change them:** administrators own every model; sessions in memory; invite
+  links are for one person; the pointer is shared unless switched off; Find/Replace on Ctrl+H; no imports
+  or scripts in shared models.
+- **Working rules:** agents at effort medium, Sonnet for simple work; CI skips the Web job on drafts; the
+  coordinating session merges when CI is green, with merge commits. Building the server on Windows
+  needs WinLibs GCC on PATH. Keep the Archi window closed during oracle runs.
 
 ## State of the repository
 
 - **`main`** holds everything: the old work branch `workbench-inspector-palette-search` was merged
   with the 0.2.0 release (PR #1, merge commit `acaf8a4`, 2026-10-20). New work starts on a branch
   from `main` and comes back by pull request. GitHub repo **`mapmyenterprise/beam`** (moved from
-  `smartRes1/beam` on 2026-10-20) is private; it goes public with release 0.3.0 (story 30, decided 2026-12-22).
+  `smartRes1/beam` on 2026-10-20) is public since 2026-12-22.
 - **Released: Beam 0.2.0** (2026-10-20), tag `v0.2.0` on `acaf8a4`, GitHub Release with
   `beam-web-0.2.0.zip` + `.sha256` published by `.github/workflows/release.yml`.
 - Tag **`v0.1.0`** on `543bbd6` (R1), pushed 2026-10-19; no GitHub Release for it.

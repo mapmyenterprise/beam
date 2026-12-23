@@ -11,6 +11,7 @@
 //   POST api/logout                 204
 //   GET  api/models                 200 [{ id, name, created, role }]
 //   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role }
+//   GET  api/models/<id>/authors    200 [{ id, name, former }]: who changed the model
 //   GET  api/models/<id>/file       the current file (Archi's format), its version in X-Beam-Version
 //
 // No DOM: `fetch` is passed in (tested in Node: web/unit/collab-api.test.mjs).
@@ -28,6 +29,13 @@ export interface SharedModel {
   role: Role | null;
   /** When it was put on the server, ms since 1970. */
   created: number | null;
+}
+
+/** Someone who changed a shared model; `former`: n of "Former user #n" when the account was deleted. */
+export interface Author {
+  id: string;
+  name: string;
+  former: number | null;
 }
 
 /** No server answers (a plain web server or the release ZIP): local-only mode. */
@@ -167,6 +175,10 @@ export class ServerApi {
       body: bytes as BlobPart as BodyInit,
     });
     return sharedModel(await response.json());
+  }
+
+  async authors(id: string): Promise<Author[]> {
+    return (await (await this.#call(`models/${encodeURIComponent(id)}/authors`, { headers: { Accept: "application/json" } })).json()) as Author[];
   }
 
   /** The current file of a shared model as the server writes it, and its version. */

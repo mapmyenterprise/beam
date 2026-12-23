@@ -186,3 +186,41 @@ test("per-user undo: Anna's Ctrl+Z takes back her own change, never Bob's later 
   await anna.context.close();
   await bob.context.close();
 });
+
+test("the History tab names the authors, also one who has left", async ({ browser }) => {
+  const id = await newSharedModel(admin, "History");
+  const anna = await openAs(browser, ANNA, id);
+  const bob = await openAs(browser, BOB, id);
+  await rename(anna.page, "Customer", "Customer (Anna)");
+  await expect(node(bob.page, "Customer (Anna)")).toHaveCount(1);
+  await anna.context.close();
+  await expect(bob.page.locator("#avatars .avatar")).toHaveCount(1);
+
+  await node(bob.page, "Customer (Anna)").click();
+  await bob.page.getByRole("tab", { name: "History" }).click();
+  await expect(bob.page.locator("#history")).toContainText("Anna Berg");
+  // Bob's own change shows as his, with the version the server gave it.
+  await bob.page.getByRole("tab", { name: "Properties" }).click();
+  await rename(bob.page, "Customer (Anna)", "Customer (Bob)");
+  await bob.page.getByRole("tab", { name: "History" }).click();
+  await expect(bob.page.locator("#history")).toContainText("Bob Stone");
+  await expect(bob.page.locator("#history")).not.toContainText("u-");
+  await bob.page.screenshot({ path: `${SCREENS}/collab-server-05-history.png` });
+  await bob.context.close();
+});
+
+test("a session that ends elsewhere asks to sign in again and goes on with the model", async ({ browser }) => {
+  const id = await newSharedModel(admin, "Signed out");
+  const anna = await openAs(browser, ANNA, id);
+  await anna.context.request.post(`${SERVER}/api/logout`);
+  const page = anna.page.locator("dialog[open]");
+  await expect(page).toContainText("Your session on the server has ended");
+  await anna.page.screenshot({ path: `${SCREENS}/collab-server-06-signed-out.png` });
+  await page.getByLabel("User name").fill(ANNA.username);
+  await page.getByLabel("Password").fill(ANNA.password);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page).toHaveCount(0);
+  await expect(anna.page.locator("#sync-status")).toHaveText(/Synced/);
+  await expect(node(anna.page, "Customer")).toHaveCount(1);
+  await anna.context.close();
+});

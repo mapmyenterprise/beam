@@ -99,7 +99,11 @@ fn messages_travel_as_json() {
 
     let submit: ClientMsg =
         serde_json::from_str(r#"{ "type": "submit", "tx": "tx-1", "base": 4, "command": { "type": "rename", "id": "id-1", "name": "X" } }"#).unwrap();
-    assert_eq!(submit, ClientMsg::Submit { tx: "tx-1".into(), base: 4, command: Box::new(rename("id-1", "X")) });
+    assert_eq!(submit, ClientMsg::Submit { tx: "tx-1".into(), base: 4, command: Box::new(rename("id-1", "X")), ids: None });
+    // `ids` (0.3.0) is optional both ways, so older messages still read.
+    let with_ids = ClientMsg::Submit { tx: "tx-2".into(), base: 4, command: Box::new(rename("id-1", "X")), ids: Some(77) };
+    assert_eq!(serde_json::to_value(&with_ids).unwrap()["ids"], 77);
+    assert!(serde_json::to_value(&submit).unwrap().get("ids").is_none());
 
     let presence = ClientMsg::Presence { presence: Presence { view: Some("v1".into()), selection: vec!["d1".into()], pointer: Some((3, 4)), dragging: None } };
     let json = serde_json::to_value(&presence).unwrap();

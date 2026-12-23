@@ -3,10 +3,14 @@
 // views that show it (Analysis tab). Every change is one undo step in the core.
 
 import type { Inspection as CoreInspection } from "./generated/Inspection";
+import type { LegendOptions } from "./generated/LegendOptions";
 import type { Property } from "./generated/Property";
 import type { Ref } from "./generated/Ref";
 import { FONT_NAMES, fontData, parseFont, type FontSpec } from "./font";
 import { t } from "./i18n";
+import { legendOptionRows } from "./inspector-legend";
+import { conceptAttributeRows, type SetAttribute } from "./inspector-relations";
+import { defaultLine } from "./notation/diagram";
 import { elementIcon, fitIcons, label } from "./palette";
 
 // The inspector's data from the core (query.rs), types generated from the Rust ones (backlog 51).
@@ -39,6 +43,12 @@ export interface Appearance {
   fill: string | null;
   defaultFill: string;
   line: string | null;
+  /** The line colour comes from the fill colour (Archi's "Derive from fill colour"). */
+  deriveLine: boolean;
+  /** Notes and groups: `borderType`. */
+  borderType: number;
+  /** A legend: its options. */
+  legend: LegendOptions | null;
   /** Font colour. */
   font: string | null;
   /** Fill opacity (`alpha`) and outline opacity (`lineAlpha`), 0..255. */
@@ -76,6 +86,7 @@ export type AppearanceKey =
   | "alpha"
   | "gradient"
   | "lineColor"
+  | "deriveElementLineColor"
   | "lineWidth"
   | "lineAlpha"
   | "lineStyle"
@@ -90,6 +101,10 @@ export type AppearanceKey =
 export interface InspectorHandlers {
   /** `null` (or the default value) = back to Archi's default (not stored). */
   appearance: (key: AppearanceKey, value: string | null) => void;
+  /** Notes and groups: the border type. */
+  border: (value: string) => void;
+  /** Legends: all options at once, as Archi writes them. */
+  legend: (options: LegendOptions) => void;
   /** Archi's "Reset Image Aspect Ratio". */
   resetAspectRatio: () => void;
   clearBendpoints: () => void;
@@ -110,6 +125,8 @@ export interface InspectorHandlers {
   viewpoint: (id: string) => void;
   /** Inspect another object (relation, source/target) or open a view. */
   open: (ref: Ref) => void;
+  /** Relationship and junction attributes (inspector-relations.ts). */
+  attribute: SetAttribute;
 }
 
 const CATEGORY: Record<Inspection["category"], string> = {
@@ -185,6 +202,32 @@ function colourRow(title: string, field: string, value: string | null, fallback:
   reset.addEventListener("click", () => set(null));
   return h("div", { className: "appear-row" }, h("span", {}, title), input, h("span", { className: "muted small" }, value ?? "default"), reset);
 }
+
+/**
+ * Archi's `LineColorComposite`: "Derive from fill colour" on (the default) switches the colour off;
+ * a colour stored before stays in the file.
+ */
+function lineColourRows(a: Appearance, set: (key: AppearanceKey) => (v: string | null) => void): HTMLElement[] {
+  const row = colourRow(t("Line colour"), "lineColor", a.line, defaultLine(a.elementKind), set("lineColor"));
+  if (a.deriveLine) row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((e) => (e.disabled = true));
+  const derive = h("input", { type: "checkbox", checked: a.deriveLine });
+  derive.dataset.field = "deriveElementLineColor";
+  derive.addEventListener("change", () => set("deriveElementLineColor")(derive.checked ? null : "false"));
+  return [row, h("label", { className: "appear-row" }, derive, h("span", {}, t("Derive from fill colour")))];
+}
+
+/** Archi's NoteBorderTypeSection and GroupBorderTypeSection. */
+const BORDER: Record<string, [number, string][]> = {
+  Note: [
+    [0, t("Dog Ear")],
+    [1, t("Rectangle")],
+    [2, t("None")],
+  ],
+  Group: [
+    [0, t("Tabbed")],
+    [1, t("Rectangle")],
+  ],
+};
 
 function choiceRow(title: string, field: string, options: [number, string][], value: number, defaultValue: number, set: (v: string | null) => void) {
   const sel = h("select");
@@ -315,14 +358,19 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(...labelRows(a, handlers));
     return col;
   }
+  if (a.legend) col.append(...legendOptionRows(a.legend, handlers.legend));
   // Which sections Archi shows depends on the object (its UI provider's shouldExposeFeature).
   const image = a.objectKind === "DiagramModelImage";
   const junction = a.elementKind === "Junction";
   if (!image) col.append(colourRow(t("Fill colour"), "fillColor", a.fill, a.defaultFill, set("fillColor")));
-  // Archi derives element line colours from the fill by default (feature deriveElementLineColor),
-  // so it ignores a line colour on ArchiMate element figures.
-  if (!a.elementKind && !image) col.append(colourRow(t("Line colour"), "lineColor", a.line, "#5c5c5c", set("lineColor")));
-  if (!junction) {
+  if (!image) col.append(...lineColourRows(a, set));
+  if (junction) {
+    col.append(
+      opacityRow(t("Fill opacity"), "alpha", a.alpha, set("alpha")),
+      choice(t("Line width"), "lineWidth", LINE_WIDTH, a.lineWidth),
+      opacityRow(t("Line opacity"), "lineAlpha", a.lineAlpha, set("lineAlpha")),
+    );
+  } else {
     if (!image) col.append(choice(t("Gradient"), "gradient", GRADIENT, a.gradient));
     col.append(opacityRow(t("Fill opacity"), "alpha", a.alpha, set("alpha")));
     if (image) col.append(colourRow(t("Border colour"), "borderColor", a.borderColor, "#000000", set("borderColor")));
@@ -332,6 +380,8 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
       choice(t("Line style"), "lineStyle", LINE_STYLE, a.lineStyle),
     );
   }
+  const borders = BORDER[a.objectKind];
+  if (borders && !a.legend) col.append(choiceRow(t("Border"), "borderType", borders, a.borderType, Number.NaN, (v) => handlers.border(v!)));
   if (a.objectKind === "DiagramObject" && !junction) col.append(colourRow(t("Icon colour"), "iconColor", a.iconColor, "#000000", set("iconColor")));
   if (image || a.imageFits) {
     const reset = h("button", { disabled: !a.imageFits }, t("Reset Image Aspect Ratio"));
@@ -339,11 +389,13 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(h("div", { className: "appear-row" }, h("span", {}), reset));
   }
   if (!junction && !image) {
-    col.append(
-      choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, Number.NaN, set("textAlignment")),
-      choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, Number.NaN, set("textPosition")),
-      ...fontRows(a, set),
-    );
+    if (!a.legend) {
+      col.append(
+        choiceRow(t("Text alignment"), "textAlignment", ALIGN, a.align ?? a.defaultAlign, Number.NaN, set("textAlignment")),
+        choiceRow(t("Text position"), "textPosition", POSITION, a.position ?? 0, Number.NaN, set("textPosition")),
+      );
+    }
+    col.append(...fontRows(a, set));
   }
   if (a.hasType1) {
     col.append(
@@ -401,7 +453,7 @@ export function renderInspector(
 
   // ── main: name + documentation / purpose ──
   const main = h("div", { className: "insp-col insp-main" });
-  if (info.kind !== "Note") {
+  if (info.kind !== "Note" || info.legend) {
     const name = field("input", "name", info.name, handlers.rename);
     if (info.fixed_name) (name as HTMLInputElement).readOnly = true;
     main.append(h("label", {}, t("Name"), name));
@@ -418,7 +470,11 @@ export function renderInspector(
   if (info.category === "relationship" && info.source && info.target) {
     main.append(h("div", { className: "insp-ends" }, refLink(info.source, handlers), h("span", { className: "muted" }, " → "), refLink(info.target, handlers)));
   }
-  if (info.kind === "Note") {
+  // Access type, strength, directed, junction type (inspector-relations.ts).
+  main.append(...conceptAttributeRows(info, handlers.attribute));
+  if (info.legend) {
+    main.append(h("p", { className: "muted small" }, t("Lists the concept types and specializations shown in the view.")));
+  } else if (info.kind === "Note") {
     main.append(h("label", { className: "grow" }, t("Text"), field("textarea", "text", info.text ?? "", handlers.noteText)));
   } else if (info.category === "model") {
     main.append(h("label", { className: "grow" }, t("Purpose"), field("textarea", "purpose", info.purpose ?? "", handlers.purpose)));

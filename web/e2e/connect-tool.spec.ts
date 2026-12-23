@@ -100,6 +100,10 @@ test("element tools: one element, then Select; Shift+click or double-click keeps
   await expect(page.locator("#status")).toContainText(`${before + 3} elements`);
   await expect(role).toHaveClass(/active/);
   await expect(page.locator("#hint")).toContainText("stays active");
+  // The new element's name is being edited (story 94): the first Esc ends that, the next the tool.
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(role).toHaveClass(/active/);
   await page.keyboard.press("Escape");
   await expect(role).not.toHaveClass(/active/);
 
@@ -149,7 +153,10 @@ test("Magic Connector to empty space: relationship, group, element; one undo ste
     .evaluate((r) => [r.getAttribute("x"), r.getAttribute("y"), r.getAttribute("width")].map(Number));
   // At the click, Archi's default size (the outline is drawn half a pixel inside).
   expect(g).toEqual([900.5, 300.5, 119]);
+  // Its name opens in editing (story 94).
+  await expect(page.locator(".inline-edit")).toHaveValue("Business Role");
   await page.screenshot({ path: `${SCREENS}/90a-magic-connector-created.png` });
+  await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+z");
   await expect(page.locator("#status")).toContainText("13 elements, 9 relationships");

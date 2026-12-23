@@ -35,6 +35,39 @@ starts with one or two sentences saying what it is about.
 - Presence on shared models: avatars of the people on the model in the header (a click goes to their view), coloured
   outlines with their names on what they selected, a live preview of what they are dragging, their pointers on the same
   view (your own can be hidden in the account menu), and a dot next to the views they have open in the model tree.
+- Model tree like Archi's: rows sorted as Archi sorts them (folders first, then alphabetically, with Java's
+  collation rules), relationships shown as "name (source - target)" with the default name when unnamed, unnamed
+  elements by their type, and concepts that no view shows in italics, updated as views change.
+- Model tree: select several rows with Ctrl+click and Shift+click (or Shift+arrows); drag them onto a folder, or
+  Cut (Ctrl+X) and Paste (Ctrl+V) them onto a folder, in one undo step; Delete takes them all. Keys: arrows,
+  Left/Right on folders, Home/End, Ctrl+A, Enter opens a view.
+- Change Type (Archi's "Set Concept Type") in the menus of the canvas and the model tree, for one or several elements or
+  relationships, in one undo step: name, documentation, properties, figures and relationships are kept, the
+  specialization is not. Relationships offer only the types Archi allows. Relationships an element's new type makes
+  invalid become Associations, after a question that names them; Settings > Canvas can note their old type.
+- Names are edited in place, as in Archi: click the label of a selected figure or connection, double-click it, or press
+  F2 (also in the model tree). Enter or a click elsewhere commits, Esc cancels; notes take several lines and commit with
+  Ctrl+Enter. New figures and new objects in the tree open with their name in editing (Settings > Canvas switches it off
+  for figures). A double-click beside the text goes to the properties.
+- Beam server (`beam-server`, one Docker container): serves the web app, keeps shared models and lets several people
+  edit one model at the same time over a WebSocket; every change is checked by the same core as in the browser, stored
+  before it is confirmed, and reaches the others at once. Undo takes back only your own changes, also after a restart
+  of the server. Sign-in with local accounts (created by the administrator),
+  roles owner / editor / viewer per model, upload of an `.archimate` file as a shared model and download of the current
+  file, which Archi opens. SQLite storage with snapshots; `docs/operations/server.md` explains install and upgrade.
+- Beam server, accounts: administrators reset passwords, disable, enable or delete accounts, grant and revoke
+  administrator rights and see the last sign-in (REST; the page follows). A deleted user's changes stay in the history
+  as "Former user #n". The server keeps at least one administrator.
+- Beam server: users change their own password; their other sessions and open connections end. Signing out closes the
+  connections of that session.
+- Beam server, invite links: an owner makes a link to a model for the role editor or viewer, valid 7 days unless chosen
+  otherwise, for one user or for anyone until it expires, and can revoke it. Only a hash of the link's token is stored.
+- History: restoring never rewrites it. A restore is a change of its own ("Restore Name") that names the version it
+  sets back, and that change shows "restored in version N", linked to it. The newest change of a field is restored at
+  once; an older one first lists the later changes it would overwrite ("This overwrites 11 later changes to Name") and
+  asks. A single value of a change to several objects (Arrange, a script run, an import) is not restored alone, and
+  "created" is never reverted from the history. The saved history (`beamFormat` 1) gains the `restore` command and the
+  optional field `restores`.
 - Magic Connector, as in Archi: the Connect tool from an element to empty space (or into a Group) offers the
   relationships the element may start, each with the element types it may lead to, grouped by layer; one pick creates
   the new element, the relationship and both figures in one undo step. Ctrl lists the elements first. Between two
@@ -44,6 +77,17 @@ starts with one or two sentences saying what it is about.
   icon colour, font (face, size, bold, italic), border colour of image objects, and for connections line width and font.
   The canvas draws them as Archi does, and files keep Archi's values and attribute order. **Reset Image Aspect Ratio**
   (Arrange menu) gives image objects and figures filled by their image the image's aspect ratio.
+- The Properties view edits the attributes of relationships and junctions as Archi does: access type (Write, Read,
+  Access, Read/Write), influence strength, directed association and junction type (And, Or). Several selected
+  relationships of one type change together in one undo step; the file holds exactly what Archi writes.
+- Legends, as in Archi 5.10: a figure that lists the element and relationship types and the specializations shown in
+  the view, each with its icon, and follows the view as it changes. It is in the palette after Group; the inspector has
+  Archi's options (what to list, sort by name or category, colours, rows per column, width offset). Default Size fits it
+  to its rows. Legends in Archi files are drawn too; they were empty notes before.
+- Border types as in Archi: a note as Dog Ear, Rectangle or None, a group as Tabbed or Rectangle, for one or several
+  figures in the inspector. Files that use them are drawn correctly.
+- The line colour of elements, junctions, notes and groups in the inspector, with Archi's "Derive from fill colour".
+  Junctions also get line width and opacity.
 
 ### Changed
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
@@ -51,10 +95,20 @@ starts with one or two sentences saying what it is about.
   (marked on its button).
 
 ### Fixed
+- Delete in the model tree deletes the selected concepts, views and folders from the model, as in Archi (it acted on
+  the open view). Beam asks first, like Archi, and names the views they appear in; one undo step. On the canvas,
+  Delete still removes from the view.
 - A Junction placed from the palette is named "Junction" and a Course of Action "Course of Action", as in Archi; a
   Grouping placed on a view gets Archi's left text alignment in the file.
+- A property's value typed and confirmed quickly after its name is no longer lost.
 - Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
   notes and view references show their own images.
+- An Or junction is drawn as Archi draws it, an outline circle in the line colour, on the canvas and in image exports;
+  it was filled like an And junction.
+- A line colour stored on a figure shows only when "Derive from fill colour" is off, as in Archi; Beam always drew it.
+- A junction can no longer be resized (no resize handles; Match Size leaves it alone), as in Archi. It still moves.
+- A shared model with connections that start on another connection keeps their order when the server restarts or
+  someone joins later; before, undo could put a connection in another place for them.
 
 ## [0.2.0] - 2026-10-19
 
