@@ -65,7 +65,7 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 ### 142 · Bug: a server restarted from a snapshot orders connections differently · Bug · P1 · [x] 2026-12-23
 - Found while building the MVP (2026-12-23). Part of the MVP (0.3.0).
 - **Why:** the property test `every_client_converges_to_the_server` (`tests/sync_props.rs`) found that after saving and loading a snapshot a connection has another index in its figure's list than in the running server (undo of a plain connection, Delete from View). An undo after a restart could put it elsewhere than the clients do.
-- **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test. State 2026-12-23: reproduced, fix written on `fix-snapshot-order`, not verified yet.
+- **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test..
 
 ### 143 · Bug: undo of a property change overwrites another user's change to another property · Bug · P2 · [ ]
 - Found while building the MVP (2026-12-23).
