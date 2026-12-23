@@ -21,14 +21,14 @@ fn check_id(id: &str) -> Result<(), EditError> {
     Ok(())
 }
 
-fn xml_name(name: &str) -> bool {
+pub(in crate::edit) fn xml_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_alphabetic() || c == '_') && chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
 }
 
 /// Attributes and child nodes to keep on an object of `kind`: names XML allows, none twice, and
 /// none that stands for a field of its own (the file would read back as another model).
-pub(super) fn check_kept(kind: Kind, attrs: &[(String, String)], children: &[Node]) -> Result<(), EditError> {
+pub(in crate::edit) fn check_kept(kind: Kind, attrs: &[(String, String)], children: &[Node]) -> Result<(), EditError> {
     let own_attrs: &[&str] = match kind {
         Kind::Model => &["version"],
         Kind::Folder => &["type"],

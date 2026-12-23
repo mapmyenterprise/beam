@@ -31,6 +31,7 @@ mod command;
 mod diff;
 mod drop;
 mod history;
+mod incoming;
 mod log;
 mod patch;
 mod reconnect;
@@ -108,9 +109,9 @@ pub enum EditError {
     /// another restore (24c).
     #[error("cannot restore: {reason}")]
     InvalidRestore { reason: String },
-    /// A patch (an import, a script run) that no Beam makes: refused before it changes anything
-    /// (`edit/patch.rs`, story 144).
-    #[error("invalid patch: {reason}")]
+    /// A patch (an import, a script run) or another command that no Beam makes: refused before it
+    /// changes anything (`edit/patch.rs`, `edit/incoming.rs`, stories 144 and 154).
+    #[error("invalid change: {reason}")]
     InvalidPatch { reason: String },
     /// The change's message would be larger than the shared model's server takes (bytes).
     #[error("too large for the server: {size} bytes, at most {limit}")]

@@ -1967,3 +1967,12 @@
 - **Fix / rule:** `end_change_ops` removes a connection that would end on itself, as when the view does not show the new end.
   What memory holds must read back from the file: the random tests compare both.
 - **Tags:** #connections #roundtrip #collaboration #property-test
+
+### 2026-12-23 — A control character in a name made a file Archi cannot open
+- **Context:** found by reading the code for story 154, not by a report.
+- **Cause:** text pasted from other programs can hold characters XML 1.0 does not allow (a vertical tab, U+000B). Beam wrote them
+  as they are, and its own reader accepts them, so no round trip test saw it. Archi filters them out of its text
+  fields (`UIUtils.applyInvalidCharacterFilter`).
+- **Fix / rule:** `xml.rs` does not write U+0000-0008, 000B, 000C, 000E-001F, FFFE and FFFF. Reading a file back with Beam's
+  own reader does not prove that it is XML.
+- **Tags:** #xml #file-format #clipboard

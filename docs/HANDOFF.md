@@ -13,7 +13,7 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
 - **Shared models:** undo of property changes (143), imports, merges and scripts (144: the command `applyPatch`,
   `docs/architecture/collaboration-client.md` "Patches"). The server's `max_message_bytes` is 8 MB now.
-- **Next:** 154, then the 0.4.0 block; 148 the flaky crash test and 149 the old error-log entries when there is room.
+- **Next:** the 0.4.0 block; 148 the flaky crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.
