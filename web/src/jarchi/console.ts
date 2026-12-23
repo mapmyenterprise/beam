@@ -1,8 +1,10 @@
 // Script console (bottom panel, "Scripts" tab): open .ajs files or a script folder, run against
 // the open model in a worker, show console output. A run that changed the model is one undo step
-// "Script", as in jArchi; `model.save(path)` offers the saved model as a download.
+// "Script", as in jArchi; `model.save(path)` offers the saved model as a download, and the files
+// written with `$.fs.writeFile` are offered after the run (one as itself, several as a ZIP).
 
 import { t } from "../i18n";
+import { ArchiModel } from "../pkg/archimate";
 import type { RunRequest, WorkerMessage } from "./worker";
 
 export interface ScriptHost {
@@ -14,6 +16,33 @@ export interface ScriptHost {
   selection(): string[];
   /** Offer a model saved by the script (`model.save(path)`) as a download. */
   saveAs(name: string, xml: string): void;
+  /** Offer a file the script wrote (`$.fs.writeFile`) as a download. */
+  download(name: string, bytes: Uint8Array, type: string): void;
+}
+
+/** A size as people read it: 812 B, 3.4 kB, 1.2 MB. */
+const size = (n: number) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1000).toFixed(1)} kB` : `${(n / 1e6).toFixed(1)} MB`);
+
+/**
+ * The names of the written files inside the ZIP: relative to the script's folder when they are in it,
+ * else the path without drive and leading slashes (`C:\\temp\\a.csv` → `temp/a.csv`). No `..` stays, so
+ * unpacking writes nowhere else, and no name comes twice.
+ */
+function entryNames(paths: string[], scriptDir: string): string[] {
+  const taken = new Set<string>();
+  return paths.map((path) => {
+    const p = path.replace(/\\/g, "/");
+    const inside = p.startsWith(scriptDir) ? p.slice(scriptDir.length) : p.replace(/^[A-Za-z]:/, "");
+    const plain =
+      inside
+        .split("/")
+        .filter((part) => part && part !== "." && part !== "..")
+        .join("/") || "file";
+    let name = plain;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = plain.replace(/(\.[^./]*)?$/, ` (${n})$1`);
+    taken.add(name.toLowerCase());
+    return name;
+  });
 }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -103,6 +132,37 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     stopBtn.disabled = true;
   };
 
+  /** The files the run wrote: named on the console, then one download (several as a ZIP). */
+  function offerFiles(written: { path: string; bytes: Uint8Array }[]) {
+    if (written.length === 0) return;
+    const dir = current.slice(0, current.lastIndexOf("/") + 1);
+    for (const f of written) print(t("Wrote {path} ({size})", { path: f.path, size: size(f.bytes.length) }), "info");
+    let name: string;
+    if (written.length === 1) {
+      name = written[0].path.split(/[\\/]/).pop() || "file";
+      host.download(name, written[0].bytes, "application/octet-stream");
+    } else {
+      const all = new Uint8Array(written.reduce((n, f) => n + f.bytes.length, 0));
+      let at = 0;
+      for (const f of written) {
+        all.set(f.bytes, at);
+        at += f.bytes.length;
+      }
+      const names = entryNames(
+        written.map((f) => f.path),
+        dir,
+      );
+      const zip = ArchiModel.zipFiles(
+        names,
+        Uint32Array.from(written, (f) => f.bytes.length),
+        all,
+      );
+      name = `${(current.split("/").pop() || "script").replace(/\.[^.]*$/, "")}-files.zip`;
+      host.download(name, zip, "application/zip");
+    }
+    print(t("The browser cannot write to disk: offered as the download {name}", { name }), "info");
+  }
+
   function run() {
     const xml = host.modelXml();
     if (!xml) {
@@ -125,6 +185,7 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
       finish();
       if (msg.xml) host.applyResult(msg.xml);
       for (const s of msg.saves) host.saveAs(s.path.split(/[\\/]/).pop() || "model.archimate", s.xml);
+      offerFiles(msg.files);
       const secs = ((performance.now() - started) / 1000).toFixed(2);
       print(
         msg.ok

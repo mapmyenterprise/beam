@@ -3579,6 +3579,7 @@ async function main() {
     },
     selection: () => (selection.size ? [...selection] : inspected ? [inspected] : []),
     saveAs: (name, xml) => download(name, xml, "application/xml"),
+    download: (name, bytes, type) => download(name, bytes, type),
   });
   document.querySelectorAll<HTMLElement>("#bottom-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
   exportCommands.push({ label: t("View as Image…"), needsModel: true, run: () => void exportViewDialog() });

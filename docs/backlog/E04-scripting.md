@@ -19,7 +19,7 @@ working; later, extensions (plugins) build on the same runtime.
 - **Why:** jArchi's Scripts Manager (`JA/views/scripts/ScriptsFileViewer`, `RunScriptAction`, `MarkFolderHiddenAction`) keeps scripts, lists them in context menus and gives each a shortcut. Beam forgets scripts on reload (`jarchi/console.ts` keeps them in memory).
 - **Acceptance:** Scripts and folders are kept in IndexedDB; A "Scripts ▸" submenu in the tree and canvas menus runs a script on the selection; A shortcut per script; New Script; Playwright.
 
-### 121 · Files written by scripts with `$.fs.writeFile` are lost · Bug · P1 · [ ]
+### 121 · Files written by scripts with `$.fs.writeFile` are lost · Bug · P1 · [x] 2026-12-23
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
 - **Why:** jArchi writes a real file (`JA/dom/jarchi/FS.writeFile`). Beam puts it into `opts.files` (`web/src/jarchi/runtime.ts`), a copy that `worker.ts` never posts back. Report and CSV scripts silently produce nothing. Verified.
 - **Acceptance:** The files are offered for download after the run (several as a ZIP) and named in the console; `encoding "BASE64"` writes binary; A test in `scripts.spec.ts`.

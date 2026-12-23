@@ -228,7 +228,7 @@ accepted 2026-10-16).
 | 118 | Outline: overview of the open view | E2 | F | P2 | [ ] |
 | 119 | Validator: choose the checks; act on several issues | E5 | F | P2 | [ ] |
 | 120 | Script library: kept scripts, Scripts context menu, shortcut keys | E4 | F | P2 | [ ] |
-| 121 | Files written by scripts with `$.fs.writeFile` are lost | E4 | Bug | P1 | [ ] |
+| 121 | Files written by scripts with `$.fs.writeFile` are lost | E4 | Bug | P1 | [x] |
 | 122 | jArchi dialogs (`window.*`) and `require()` | E4 | F | P2 | [ ] |
 | 123 | Warn when a reconnection changes other views | E1 | F | P3 | [ ] |
 | 124 | Drawing gestures: size on create, Shift constraints, resize several | E1 | F | P3 | [ ] |

@@ -73,6 +73,31 @@ test("script errors are reported; edits before the error stay (as in jArchi)", a
   await expect(page.locator("#status")).toContainText("14 elements");
 });
 
+test("files a script writes are offered after the run: one as it is, several as a ZIP (backlog 121)", async ({ page }) => {
+  await loadSample(page);
+  await page.locator("#scripts [data-code]").fill('$.fs.writeFile("C:\\\\reports\\\\names.csv", "Käse;1\\n");');
+  let [download] = await Promise.all([page.waitForEvent("download"), runAndWait(page)]);
+  expect(download.suggestedFilename()).toBe("names.csv");
+  expect(fs.readFileSync(await download.path(), "utf8")).toBe("Käse;1\n");
+  await expect(output(page)).toContainText("names.csv (8 B)");
+
+  // Written twice: the last content; BASE64 is binary; a path above the folder stays inside the ZIP;
+  // what was written before an error is there, as on disk.
+  await page.locator("#scripts [data-code]").fill(`
+    $.fs.writeFile(__DIR__ + "out/a.txt", "old");
+    $.fs.writeFile(__DIR__ + "out/a.txt", "new");
+    $.fs.writeFile("../../evil.bin", "AP+A", "BASE64");
+    $.fs.writeFile("evil.bin", "x");
+    throw new Error("stop here");`);
+  [download] = await Promise.all([page.waitForEvent("download"), runAndWait(page)]);
+  expect(download.suggestedFilename()).toBe("script-files.zip");
+  const files = unzip(fs.readFileSync(await download.path()));
+  expect([...files.keys()].sort()).toEqual(["evil (2).bin", "evil.bin", "out/a.txt"]);
+  expect(files.get("out/a.txt")!.toString("utf8")).toBe("new");
+  expect([...files.get("evil.bin")!]).toEqual([0, 255, 128]);
+  await expect(output(page)).toContainText("stop here");
+});
+
 test("a script run keeps the model's images: still shown, saved in the archive, and after undo (backlog 44)", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("Ready.");
