@@ -752,6 +752,8 @@
   "Former user #{n}": "Ehemaliger Benutzer #{n}",
   "someone else": "jemand anderem",
   "you can view this model but not change it": "du kannst dieses Modell ansehen, aber nicht ändern",
+  "Wrote {path} ({size})": "{path} geschrieben ({size})",
+  "The browser cannot write to disk: offered as the download {name}": "Der Browser kann nicht auf die Festplatte schreiben: als Download {name} angeboten",
   "{action} cannot be shared yet and was taken back.": "„{action}“ lässt sich noch nicht teilen und wurde zurückgenommen.",
   "Access": "Zugriff",
   "Read": "Lesen",

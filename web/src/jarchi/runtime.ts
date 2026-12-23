@@ -71,6 +71,11 @@ export interface RunResult {
   saves: { path: string; xml: string }[];
   /** `model.save()` was called (the model should be saved). */
   saved: boolean;
+  /**
+   * Files written with `$.fs.writeFile(path, text[, encoding])`, in the order first written; a
+   * second write to the same path replaces the content, as a file is overwritten (backlog 121).
+   */
+  files: { path: string; bytes: Uint8Array }[];
 }
 
 // ───────────────────────── names ─────────────────────────
@@ -110,7 +115,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
   let byId = new Map<string, Obj>();
   let children = new Map<string, Obj[]>();
   const proxies = new Map<string, ObjectProxy>();
-  const result: RunResult = { ok: true, saves: [], saved: false };
+  const result: RunResult = { ok: true, saves: [], saved: false, files: [] };
 
   /** Re-read the model after a change (lazily, on the next read). */
   const dirty = () => {
@@ -816,8 +821,18 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
         },
       },
       fs: {
-        writeFile(path: string, text: string) {
-          if (opts.files) opts.files[path] = text;
+        // jArchi's `FS.writeFile`: UTF-8 by default, `"BASE64"` decodes binary; the browser
+        // cannot write to disk, so the run's files are offered as a download (backlog 121).
+        writeFile(path: string, text: string, encoding?: string) {
+          const target = String(path);
+          const content = String(text);
+          const enc = encoding === undefined ? "UTF-8" : String(encoding);
+          const bytes = encodeFile(content, enc, (note) => consoleOut("log", note));
+          const at = result.files.findIndex((f) => f.path === target);
+          if (at >= 0) result.files[at].bytes = bytes;
+          else result.files.push({ path: target, bytes });
+          // A text file the script writes can be `load()`ed afterwards, as from disk.
+          if (enc !== "BASE64" && opts.files) opts.files[normalize(target)] = content;
         },
       },
     },
@@ -912,6 +927,31 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
   }
 
   return { api, result };
+}
+
+/**
+ * The bytes `FS.writeFile` writes for `text` in `encoding`: `BASE64` decodes (Java's basic decoder),
+ * UTF-8 and the one-byte encodings ISO-8859-1 and US-ASCII encode (a character they lack becomes
+ * `?`, as in Java). Other encodings are written as UTF-8, with a note on the console.
+ */
+export function encodeFile(text: string, encoding: string, note: (text: string) => void = () => {}): Uint8Array {
+  if (encoding === "BASE64") {
+    let raw: string;
+    try {
+      raw = atob(text);
+    } catch {
+      throw new ScriptError("Illegal base64 character");
+    }
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+  const upper = encoding.toUpperCase().replace(/_/g, "-");
+  const oneByte = ["ISO-8859-1", "ISO8859-1", "LATIN1", "US-ASCII", "ASCII"].includes(upper);
+  if (oneByte) {
+    const max = upper.includes("ASCII") ? 0x7f : 0xff;
+    return Uint8Array.from(text, (c) => (c.charCodeAt(0) <= max ? c.charCodeAt(0) : 0x3f));
+  }
+  if (upper !== "UTF-8" && upper !== "UTF8") note(`Beam writes "${encoding}" as UTF-8`);
+  return new TextEncoder().encode(text);
 }
 
 /** A Java `Map` as GraalJS shows it: properties readable and writable, but `JSON.stringify` gives `{}`. */
