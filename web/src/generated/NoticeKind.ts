@@ -3,4 +3,4 @@
 /**
  * What a [`Notice`] reports.
  */
-export type NoticeKind = "discarded" | "rejected" | "undoSkipped" | "redoSkipped" | "unsupported";
+export type NoticeKind = "discarded" | "rejected" | "undoSkipped" | "redoSkipped" | "unsupported" | "partial";

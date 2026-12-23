@@ -25,4 +25,8 @@ subject: string | null,
 /**
  * The user id of whoever deleted that object, if it is gone and that is known.
  */
-by: string | null, };
+by: string | null, 
+/**
+ * How many objects a `partial` change left out.
+ */
+leftOut: number, };

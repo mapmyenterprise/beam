@@ -5,12 +5,16 @@
 
 use crate::model::Property;
 
+/// Lists longer than this are not compared entry by entry (the work grows with the square, and a
+/// shared model's server does it too): they are set as a whole.
+const MAX_MERGED: usize = 1000;
+
 /// The list `now` without the change that made `after` out of `before`: what the change added goes,
 /// what it removed comes back, and the names, values and places it changed are as they were, also
 /// over a later change to the same property (as an undo does with every field). Everything else
 /// stays as it is now.
 pub(super) fn revert_properties(before: &[Property], after: &[Property], now: &[Property]) -> Vec<Property> {
-    if now == after {
+    if now == after || [before, after, now].iter().any(|l| l.len() > MAX_MERGED) {
         return before.to_vec();
     }
     let old = pairs(after, before);
@@ -20,6 +24,7 @@ pub(super) fn revert_properties(before: &[Property], after: &[Property], now: &[
     let mut gone = vec![false; now.len()];
     // Properties of `before` that need a place: removed by the change, or moved.
     let mut place: Vec<(usize, Property)> = Vec::new();
+    let crossings = crossings(&old);
     for (i, a) in after.iter().enumerate() {
         // Someone else removed it: there is nothing to set back.
         let Some(n) = current[i] else { continue };
@@ -34,7 +39,7 @@ pub(super) fn revert_properties(before: &[Property], after: &[Property], now: &[
         if was.value != a.value {
             p.value = was.value.clone();
         }
-        if moved(&old, i) {
+        if moved(&old, &crossings, i) {
             gone[n] = true;
             place.push((b, p.clone()));
         } else {
@@ -98,13 +103,17 @@ fn common_order(from: &[Property], to: &[Property]) -> Vec<Option<usize>> {
 }
 
 /// Is the `i`-th pair out of order with most of the others? Then the change moved that property.
-fn moved(pairs: &[Option<usize>], i: usize) -> bool {
+fn moved(pairs: &[Option<usize>], crossings: &[usize], i: usize) -> bool {
     let Some(at) = pairs[i] else { return false };
     let crossed = |k: usize, other: usize| (k < i) != (other < at);
-    let crossings = |i: usize, at: usize| pairs.iter().enumerate().filter(|(k, p)| *k != i && p.is_some_and(|o| (*k < i) != (o < at))).count();
-    let mine = crossings(i, at);
     // Of two that crossed only each other, the first one moved.
-    pairs.iter().enumerate().any(|(k, p)| k != i && p.is_some_and(|o| crossed(k, o) && (mine, k) > (crossings(k, o), i)))
+    pairs.iter().enumerate().any(|(k, p)| k != i && p.is_some_and(|o| crossed(k, o) && (crossings[i], k) > (crossings[k], i)))
+}
+
+/// Per pair, with how many others it is out of order.
+fn crossings(pairs: &[Option<usize>]) -> Vec<usize> {
+    let count = |i: usize, at: usize| pairs.iter().enumerate().filter(|(k, p)| *k != i && p.is_some_and(|o| (*k < i) != (o < at))).count();
+    pairs.iter().enumerate().map(|(i, p)| p.map_or(0, |at| count(i, at))).collect()
 }
 
 #[cfg(test)]

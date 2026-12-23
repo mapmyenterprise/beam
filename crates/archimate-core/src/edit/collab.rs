@@ -11,7 +11,8 @@
 //!   for per-user undo: field changes are set back even if someone changed the field since (as
 //!   Figma does), of an object's properties only those the transaction changed; what the transaction created is deleted with Archi's cascade, so what others
 //!   attached to it meanwhile goes too; what it deleted comes back only if everything it refers
-//!   to still exists. Otherwise the revert is refused with the id that is missing.
+//!   to still exists. Otherwise the revert is refused with the id that is missing. An import or a
+//!   script run is reverted as far as possible instead (`edit/patch.rs`, story 144).
 
 use std::sync::Arc;
 
@@ -113,6 +114,9 @@ impl Editor {
     /// documentation). Refused with `NotUndoable` if the log no longer has it, `NotFound` with the
     /// missing id if something it needs was deleted meanwhile, `Empty` if nothing is left to do.
     pub fn revert(&mut self, seq: u64, kind: TxKind) -> Result<(), EditError> {
+        if self.is_patch(seq) {
+            return self.revert_patch(seq, kind);
+        }
         let t = self.logged(seq).ok_or(EditError::NotUndoable { seq })?;
         let label = t.label.clone();
         // Each with the op it reverts.

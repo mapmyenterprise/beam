@@ -67,7 +67,12 @@ impl App {
         let sessions = Arc::new(Sessions::new(&config));
         let hub = Hub::new(
             store.clone(),
-            HubSettings { snapshot_every: config.snapshot_every, idle_unload: Duration::from_secs(config.idle_unload_seconds), outbound: 1024 },
+            HubSettings {
+                snapshot_every: config.snapshot_every,
+                idle_unload: Duration::from_secs(config.idle_unload_seconds),
+                outbound: 1024,
+                max_message: config.max_message_bytes,
+            },
         );
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,

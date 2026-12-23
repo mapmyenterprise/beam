@@ -163,6 +163,7 @@ Every command is re-validated against the current state. Resolutions:
 | B nests into P while A moves P | Both succeed; nesting uses coordinates relative to P, so B's object moves with P. |
 | Relationship rule violated because of a concurrent change (e.g. A changes something that makes B's new relationship invalid) | Today element types are immutable, so `Rules::check` only depends on source/target type, and it can't flip. If "change element type" is added later, the server rejects the transaction that would *create* the invalid state. Existing invalid relationships are reported by `validate()` as today. |
 | Junction rules (mixed relationship types on a junction) | Checked on the server against the current state, so two concurrent connections that are each valid alone but invalid together → the second is rejected. |
+| An import, a merge or a script run meets a model that changed meanwhile (story 144) | One command that carries the difference; each part is merged into the current model, parts whose target is gone are left out and counted. Table in `docs/architecture/collaboration-client.md`, "Patches". |
 | Folder/view structure (future: create/move folders) | Same pattern: intent re-validated, missing parent → reject. |
 
 ### 3.6 Undo and redo with several users

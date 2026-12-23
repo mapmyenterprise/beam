@@ -94,9 +94,9 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `session_idle_minutes`, `session_absolute_hours` | 30, 12 | session timeouts |
 | `snapshot_every` | 200 | a model snapshot every this many transactions (and when its last user leaves) |
 | `idle_unload_seconds` | 600 | a model nobody has open is unloaded after this time |
-| `max_message_bytes` | 1048576 | largest WebSocket message from a client |
+| `max_message_bytes` | 8388608 | largest WebSocket message from a client; it limits an import into a shared model (about 260 bytes per element or relationship without documentation). The client is told and refuses a larger import before it changes anything |
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
-| `submits_per_second` | 50 | commands per connection and second; more closes the connection |
+| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429` |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
@@ -180,7 +180,7 @@ JSON text frame per message:
 1. The client sends `{"type":"join","model":"<id>","protocol":1,"version":null}` within 30 s;
    `model` must be the id of the URL, `version` the last version it has (after a reconnect).
 2. The server answers `joined` (`you`: this connection with its role and colour; `peers`: the
-   others with their presence), then `snapshot` (`version` and `file`: base64 of the model with
+   others with their presence; `maxMessage`: the largest message it takes), then `snapshot` (`version` and `file`: base64 of the model with
    all its images) or, when the log still reaches back to `version`, `catchup` (the transactions
    after it). Everyone else gets `peerJoined`.
 3. `submit {tx, base, command, ids}` (`ids`: the start of the client's id stream, optional; the

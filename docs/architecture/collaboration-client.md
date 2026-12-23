@@ -35,9 +35,10 @@ server's ops and runs the pending commands again.
   it names (`reverts`) is always one of the server's when it is sent: a restore of an own change
   that is still pending follows that change by its transaction id through rebases and waits for its
   ack. If that change is dropped or refused, so is the restore (`discarded`, `invalid-restore`).
-- **Not shareable yet**: imports, merges and script runs replace the whole model; in a shared model
-  `replaceWithXml`, `importCsv` and `importModel` throw, and anything else that is not a command is
-  taken back by `syncFlush` with an `unsupported` notice.
+- **Imports, merges and script runs** (story 144) are the command `applyPatch`; see "Patches" below.
+  They go through `replaceWithXml`, `importCsv` and `importModel` as in a local model. Anything
+  that is not a command (no edit does that) is taken back by `syncFlush` with an `unsupported` notice,
+  and a command larger than the server takes with a `rejected` one (`too-large`).
 
 ## State machine
 
@@ -89,8 +90,8 @@ All messages cross as JSON **text**, exactly what goes over the WebSocket (no nu
   after the question for an older change was open for a while).
 - `reload: boolean`: a snapshot replaced the whole model: refresh everything as after opening a
   model (`change` is then `null`); the model's version is `model.version()`.
-- `notices: Notice[]`: `{ kind: discarded | rejected | undoSkipped | redoSkipped | unsupported, tx,
-  label, error: EditError, subject: string | null, by: string | null }`. `subject` is the name of the
+- `notices: Notice[]`: `{ kind: discarded | rejected | undoSkipped | redoSkipped | unsupported | partial, tx,
+  label, error: EditError, subject: string | null, by: string | null, leftOut: number }`. `subject` is the name of the
   object the error names (a figure is named after its element), `by` the user id of whoever deleted
   it (map it to a display name with the peer list). Word them with `t()`, e.g. "Your {label} of
   '{subject}' was discarded: deleted by {by}".
@@ -119,6 +120,45 @@ function apply(r: SyncReport) {
 }
 ```
 
+## Patches: imports, merges and script runs (story 144)
+
+These compute a whole new model. The editor makes a `Patch` of it (`edit/patch.rs`): the ops of the
+difference to the model they started from (`gentle_diff`: contents of a dissolved folder or group are
+moved out before it goes), and in `before` the lists and ends the ops replace and the objects they take out
+and put in again. A script gets the model's XML at the start, and `replaceWithXml(xml, label, base)`
+compares its result with that XML, not with the model as it is when the script ends.
+
+On the model it was made from, a patch gives exactly the new model (`alone_…` in `tests/sync_patch.rs`).
+On a model that moved on (the end of a script, a rebase, the server):
+
+| The patch … | and meanwhile … | Result |
+|---|---|---|
+| inserts an object | it is there already (the same import by someone else) | it stays as it is, nothing is inserted |
+| inserts an object | what it needs is gone (a relationship's end, a figure's element, a container, a view referred to) | left out, with everything that depends on it |
+| sets a field | someone changed the same field | the patch's value |
+| sets a field | someone changed another field | both |
+| changes properties, kept attributes, features, specializations | someone changed other entries | merged entry by entry (lists over 1,000 properties: set as a whole) |
+| changes an object | it was deleted | left out |
+| takes an object out and puts it in again (a connection with other ends) | someone changed it | merged field by field; if it was deleted: left out |
+| gives a relationship other ends | someone drew it on another view | that connection goes, as when the end is changed by hand |
+| moves an object | someone moved it elsewhere | the patch's place; left out if the target is gone or inside it |
+| removes an object | someone attached something to it | the cascade takes that, too |
+| removes a specialization, or assigns one that is gone | | it is taken off the concepts |
+
+If nothing is left, the change is dropped (`discarded`). What was left out is counted in objects:
+`replaceWithXml` returns the number at once, and a `partial` notice tells it when the server has
+confirmed the change. Until then it can still change.
+
+**Undo and redo** of a patch step its inverses through the same merge, so they leave out what is gone
+instead of being refused. The log says which transactions those are: kind `replace`, or an undo or redo
+that leads back to one.
+
+**The log and the wire:** a patch is logged, stored and broadcast as a `replace` transaction with its ops
+and without the command, exactly like an import into a local model. A restart runs the ops, not the merge.
+
+**Limits:** `joined.maxMessage` is the server's largest message. The editor measures a patch before it runs
+it and refuses it with `too-large`; the model is unchanged.
+
 ## For the server (19.2)
 
 `Authority::handle(author, &ClientMsg) -> Option<Answer>`: `answer.reply()` to the sender (`ack`
@@ -130,7 +170,12 @@ it. A server that keeps its log over a restart must also keep which transaction 
 
 ## Limits
 
-- Imports, merges and script runs in a shared model (they need a command that carries ops).
+- A patch is not checked against Archi's relationship rules, as an import into a local model is not
+  (the validator lists what it finds). Positions in lists are the patch's: next to something inserted
+  at the same place meanwhile, the order can be either.
+- An object removed by a patch while someone else put something into it is gone with it; a user is not told
+  that a change by someone else took theirs (as with every delete).
 - The per-user undo history before a snapshot is gone (the log restarts at the snapshot).
 - An undo takes only its own changes out of an object's property list (bug 143,
-  `edit/property_merge.rs`); lists of kept attributes and child nodes are still set back as a whole.
+  `edit/property_merge.rs`); lists of kept attributes and child nodes are still set back as a whole,
+  except in the undo of a patch.

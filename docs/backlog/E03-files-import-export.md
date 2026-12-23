@@ -56,6 +56,10 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 - **Why:** `com.archimatetool.jasperreports/JasperReportsExporter` writes the Customizable Report as HTML, PDF, DOCX, PPT, RTF or ODT. Story 33 covers only HTML and Markdown; this could be folded into it.
 - **Acceptance:** DOCX and PDF with the report's chapters: model; views as images; elements per layer with documentation and properties; relationships; A title option; A snapshot test of the structure.
 
+### 155 · Large imports are slow · NF · P2 · [ ]
+- Measured while building 144 (2026-12-23): the importer's time grows with the square of the size. 4,000 elements and 4,000 relationships take about 1 s into an empty model and 3 s into one of the same size; 40,000 of each did not finish in 10 minutes.
+- **Acceptance:** 50,000 elements and 50,000 relationships import in under 10 s (CSV and model merge) with the same results (`exchange_csv_import.rs`, the merge oracle tests); a line in the scale benchmark.
+
 ## Done
 
 | # | Story | Proof |

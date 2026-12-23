@@ -4,8 +4,9 @@
 //! Before the upgrade: a session (`401` without one) and an allowed `Origin` (`403`, cross-site
 //! WebSocket hijacking). After it the client sends `join` within [`JOIN_TIMEOUT`]; a wrong protocol
 //! version, an unknown model or no role is answered with `refused` and the connection closes.
-//! Limits per connection: `max_message_bytes` per message, `submits_per_second` commands (more
-//! closes the connection with `refused: rate-limit`), `presence_per_second` presence updates (the
+//! Limits per connection: `max_message_bytes` per message (told in `joined`), `submits_per_second`
+//! commands (more closes the connection with `refused: rate-limit`; a large one, an import, counts as
+//! one per [`COMMAND_BYTES`]), `presence_per_second` presence updates (the
 //! rest is merged into the next one).
 
 use std::time::Duration;
@@ -28,6 +29,8 @@ pub const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 /// The server pings this often; a client silent for [`SILENCE`] is disconnected.
 const PING_EVERY: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_secs(90);
+/// A command message counts as one command per this many bytes, begun ones too.
+const COMMAND_BYTES: usize = 1 << 20;
 
 pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let watch = app.sessions.watch(&headers);
@@ -88,12 +91,14 @@ impl Bucket {
         Bucket { rate: f64::from(rate), tokens: f64::from(rate), last: Instant::now() }
     }
 
-    fn take(&mut self) -> bool {
+    /// Take `n` tokens, at most a full bucket.
+    fn take(&mut self, n: usize) -> bool {
+        let n = (n as f64).min(self.rate);
         let now = Instant::now();
         self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.rate);
         self.last = now;
-        if self.tokens >= 1.0 {
-            self.tokens -= 1.0;
+        if self.tokens >= n {
+            self.tokens -= n;
             true
         } else {
             false
@@ -167,7 +172,7 @@ async fn serve(app: &App, member: &Member, socket: &mut WebSocket, out: &mut mps
                 };
                 last_heard = Instant::now();
                 let msg = serde_json::from_str::<ClientMsg>(&text);
-                if matches!(msg, Ok(ClientMsg::Submit { .. } | ClientMsg::Undo { .. } | ClientMsg::Redo { .. })) && !commands.take() {
+                if matches!(msg, Ok(ClientMsg::Submit { .. } | ClientMsg::Undo { .. } | ClientMsg::Redo { .. })) && !commands.take(text.len().div_ceil(COMMAND_BYTES)) {
                     return refuse(socket, reason::RATE_LIMIT).await;
                 }
                 let alive = match msg {
@@ -221,5 +226,24 @@ async fn serve(app: &App, member: &Member, socket: &mut WebSocket, out: &mut mps
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A large message (an import) counts as several commands, so that the bytes per second stay as
+    /// limited as with small messages only.
+    #[test]
+    fn large_messages_use_up_the_command_rate() {
+        let mut commands = Bucket::new(10);
+        assert!(commands.take((3 * COMMAND_BYTES).div_ceil(COMMAND_BYTES)));
+        assert!(commands.take(100usize.div_ceil(COMMAND_BYTES) * 7), "seven are left");
+        assert!(!commands.take(1));
+        // One larger than the whole rate still gets through, alone.
+        let mut commands = Bucket::new(2);
+        assert!(commands.take(8));
+        assert!(!commands.take(1));
     }
 }

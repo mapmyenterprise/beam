@@ -105,7 +105,9 @@ impl Editor {
                                     o.source_connections.iter().find(|c| c.archimate_relationship.as_deref() == Some(new_concept)).map(|c| c.common.id.clone());
                             }
                         });
-                        match first {
+                        // A relationship between itself and something else: its connection cannot end
+                        // on itself (the file has no place for it), so it goes, too.
+                        match first.filter(|f| !self.attached_to(&m.common.id, f)) {
                             Some(f) => {
                                 if concept_changes && *end != f {
                                     ops.extend(self.connect_ops(&m, source_end, &f));

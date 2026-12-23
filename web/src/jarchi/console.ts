@@ -1,5 +1,6 @@
 // Script console (bottom panel, "Scripts" tab): open .ajs files or a script folder, run against
-// the open model in a worker, show console output. A run that changed the model is one undo step
+// the open model in a worker, show console output. A run works on the model as it was when it
+// started; what it changed goes into the model as it is when it ends (story 144), one undo step
 // "Script", as in jArchi; `model.save(path)` offers the saved model as a download, and the files
 // written with `$.fs.writeFile` are offered after the run (one as itself, several as a ZIP).
 
@@ -10,8 +11,14 @@ import type { RunRequest, WorkerMessage } from "./worker";
 export interface ScriptHost {
   /** Current model as XML, or null if none is open. */
   modelXml(): string | null;
-  /** Apply a script's resulting model as one undo step. */
-  applyResult(xml: string): void;
+  /**
+   * Take over what a script changed, as one undo step: `xml` is its result, `base` the model it
+   * started with. How many objects were left out because they (or what they need) are gone; throws when
+   * the changes cannot be taken over.
+   */
+  applyResult(xml: string, base: string): number;
+  /** An error of `applyResult` in words. */
+  explain(error: unknown): string;
   /** Ids selected in the view / tree, for `selection`. */
   selection(): string[];
   /** Offer a model saved by the script (`model.save(path)`) as a download. */
@@ -163,6 +170,16 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     print(t("The browser cannot write to disk: offered as the download {name}", { name }), "info");
   }
 
+  function applyResult(result: string, base: string) {
+    try {
+      const left = host.applyResult(result, base);
+      if (left === 1) print(t("1 object was left out: it, or what it needs, was deleted while the script ran."), "info");
+      else if (left > 1) print(t("{n} objects were left out: they, or what they need, were deleted while the script ran.", { n: left }), "info");
+    } catch (e) {
+      print(t("The script's changes were not taken over: {reason}", { reason: host.explain(e) }), "error");
+    }
+  }
+
   function run() {
     const xml = host.modelXml();
     if (!xml) {
@@ -183,7 +200,7 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
         return;
       }
       finish();
-      if (msg.xml) host.applyResult(msg.xml);
+      if (msg.xml) applyResult(msg.xml, xml);
       for (const s of msg.saves) host.saveAs(s.path.split(/[\\/]/).pop() || "model.archimate", s.xml);
       offerFiles(msg.files);
       const secs = ((performance.now() - started) / 1000).toFixed(2);

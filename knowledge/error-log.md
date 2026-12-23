@@ -1957,3 +1957,13 @@
   `mode` are ignored outside swarm). CI started the image with `docker run` and mode 644, so it never saw it.
 - **Fix / rule:** mode 644 in a folder with mode 700. CI now runs the documented commands themselves.
 - **Tags:** #docker #documentation #ci
+
+### 2026-12-23 — A connection that started on itself was in the model but not in its file
+- **Context:** story 144, `tests/sync_props.rs` with script runs: a server restarted from a snapshot replayed a
+  transaction differently.
+- **Cause:** setting a relationship as its own source (or target) looked for a figure or connection that shows the new end
+  and found the relationship's own connection, which then started on itself. The file nests connections in their
+  source, so there is no place for such a one, and it was lost when the model was saved.
+- **Fix / rule:** `end_change_ops` removes a connection that would end on itself, as when the view does not show the new end.
+  What memory holds must read back from the file: the random tests compare both.
+- **Tags:** #connections #roundtrip #collaboration #property-test

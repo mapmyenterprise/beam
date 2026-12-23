@@ -20,7 +20,7 @@ time: number, author: string,
  */
 label: string, kind: TxKind, 
 /**
- * The command (`do` transactions).
+ * The command (`do` transactions, and a `replace` a shared model's server has not confirmed).
  */
 command?: Command | null, 
 /**

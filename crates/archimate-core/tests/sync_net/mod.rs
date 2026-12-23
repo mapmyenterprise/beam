@@ -36,6 +36,8 @@ pub struct Net {
     pub server: Authority,
     pub clients: Vec<Client>,
     pub model: String,
+    /// The largest message the server takes, as it says in `joined`.
+    pub max_message: Option<usize>,
 }
 
 fn json<T: serde::Serialize>(msg: &T) -> String {
@@ -69,7 +71,7 @@ impl Net {
                 }
             })
             .collect();
-        let mut net = Net { server, clients, model };
+        let mut net = Net { server, clients, model, max_message: None };
         for c in 0..users.len() {
             net.connect(c);
         }
@@ -131,7 +133,7 @@ impl Net {
                 let you = Peer { session: format!("s-{c}"), user: user.clone(), name: user.clone(), color: "#e11d48".into(), role: Role::Editor };
                 self.clients[c].joined = true;
                 let down = &mut self.clients[c].down;
-                down.push_back(json(&ServerMsg::Joined { you, peers: Vec::new() }));
+                down.push_back(json(&ServerMsg::Joined { you, peers: Vec::new(), max_message: self.max_message }));
                 let answer = if std::mem::take(&mut self.clients[c].snapshot_on_join) { self.server.snapshot() } else { self.server.join(*version) };
                 self.clients[c].down.push_back(json(&answer));
             }

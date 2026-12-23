@@ -80,6 +80,11 @@ fn read_item(node: &Node) -> Item {
     }
 }
 
+/// Would a folder entry `node` be kept as it is (a sketch, a canvas), not read as a concept or view?
+pub(crate) fn is_kept_item(node: &Node) -> bool {
+    node.name == "element" && matches!(read_item(node), Item::Other(_))
+}
+
 fn read_object(node: &Node) -> DiagramObject {
     let mut o = DiagramObject {
         common: read_common(node, &["archimateElement", "targetConnections"], &["bounds", "child", "sourceConnection"]),

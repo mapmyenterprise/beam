@@ -97,7 +97,7 @@ impl Default for Config {
             session_absolute_hours: 12,
             snapshot_every: 200,
             idle_unload_seconds: 600,
-            max_message_bytes: 1 << 20,
+            max_message_bytes: 8 << 20,
             max_upload_bytes: 64 << 20,
             submits_per_second: 50,
             presence_per_second: 10,
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(c.cookie_name(), "__Host-beam");
         assert_eq!((c.argon2_memory_kib, c.argon2_iterations, c.argon2_parallelism), (19456, 2, 1));
         assert_eq!((c.session_idle_minutes, c.session_absolute_hours), (30, 12));
-        assert_eq!(c.max_message_bytes, 1 << 20);
+        assert_eq!(c.max_message_bytes, 8 << 20);
         assert_eq!(c.listen, "127.0.0.1:8080");
     }
 

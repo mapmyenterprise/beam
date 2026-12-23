@@ -436,6 +436,14 @@ pub enum Command {
         reverts: u64,
         command: Box<Command>,
     },
+    /// What an import, a merge or a script run changed in a shared model, merged into the model as
+    /// it is when the command runs ([`Patch`], story 144). `label`: its undo label (`Import Model`,
+    /// `Import CSV`, `Script`). Logged as [`TxKind::Replace`], like the same change to a model that
+    /// is not shared.
+    ApplyPatch {
+        label: String,
+        patch: Patch,
+    },
 }
 
 /// What a command produced: nothing, new ids, or created concept/figure pairs.
@@ -509,11 +517,16 @@ fn json_round_trip(command: &Command) {
 impl Editor {
     /// Check `command` against the current model and commit it as one transaction.
     pub fn execute(&mut self, command: Command) -> Result<Outcome, EditError> {
-        // Collaboration: every command starts its own id stream (`edit/collab.rs`).
+        self.fresh_id_stream();
+        self.run_command(command)
+    }
+
+    /// Collaboration: every command (and every import, before it makes its patch) starts its own
+    /// id stream (`edit/collab.rs`).
+    pub(super) fn fresh_id_stream(&mut self) {
         if let Some(fresh) = &mut self.fresh_ids {
             self.ids = IdGen::from_state(fresh.fresh_state());
         }
-        self.run_command(command)
     }
 
     /// As [`Editor::execute`], with the id generator at `ids` (a state logged with an earlier run):
@@ -544,6 +557,9 @@ impl Editor {
     fn cmd_restore(&mut self, reverts: u64, command: Command) -> Result<Outcome, EditError> {
         if matches!(command, Command::Restore { .. }) {
             return Err(EditError::InvalidRestore { reason: "a restore inside a restore".into() });
+        }
+        if matches!(command, Command::ApplyPatch { .. }) {
+            return Err(EditError::InvalidRestore { reason: "a patch inside a restore".into() });
         }
         if reverts == 0 || reverts > self.version() {
             return Err(EditError::InvalidRestore { reason: format!("version {reverts} is not in the past") });
@@ -643,6 +659,7 @@ impl Editor {
             C::SetSpecialization { ids, specialization } => self.cmd_set_specialization(&ids, specialization.as_deref()).map(|_| O::Done)?,
             C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
             C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
+            C::ApplyPatch { label, patch } => self.cmd_apply_patch(&label, patch).map(|_| O::Done)?,
         })
     }
 }

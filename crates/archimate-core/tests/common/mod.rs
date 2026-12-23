@@ -174,6 +174,19 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
             format!("reorder {:?}", ed.reorder(&[rng.pick(&p.objects)], order).err())
         }
         25 => format!("bendpoint {:?}", ed.create_bendpoint(&rng.pick(&p.connections), 0, x, y).err()),
+        26 if rng.below(2) == 0 => {
+            // A script run: several edits on a copy, while the model may change, too.
+            let base = to_archimate_xml(ed.model());
+            let mut copy = Editor::new(from_archimate_xml(&base).unwrap(), rng.next());
+            for _ in 0..1 + rng.below(8) {
+                step(&mut copy, rng);
+            }
+            for _ in 0..rng.below(4) {
+                step(ed, rng);
+            }
+            let result = from_archimate_xml(&to_archimate_xml(copy.model())).unwrap();
+            format!("replace_since {:?}", ed.replace_since("Script", Some(&from_archimate_xml(&base).unwrap()), result))
+        }
         26 => {
             // A whole-model replacement (a script run): the index is rebuilt.
             let xml = to_archimate_xml(ed.model()).replacen("name=\"", "name=\"x", 1);

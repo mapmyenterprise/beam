@@ -21,6 +21,13 @@ impl From<ImportError> for CsvError {
     }
 }
 
+/// A shared model did not take the result: the error as JSON, as it reaches the UI for a command.
+impl From<crate::edit::EditError> for CsvError {
+    fn from(e: crate::edit::EditError) -> Self {
+        CsvError(serde_json::to_string(&e).unwrap_or_else(|_| e.to_string()))
+    }
+}
+
 /// The files of one CSV set (any may be missing), already decoded as UTF-8.
 #[derive(Debug, Clone, Default)]
 pub struct CsvFiles {

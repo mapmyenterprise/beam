@@ -76,8 +76,12 @@ pub enum NoticeKind {
     /// An undo could not be done ("Can't undo Move: 'Order' was deleted by Bob").
     UndoSkipped,
     RedoSkipped,
-    /// A change that cannot be shared (yet): an import, a merge, a script run. Taken back.
+    /// A change that is not a command, so it cannot be shared. Taken back. (No edit does that: a
+    /// safety net.)
     Unsupported,
+    /// An import, a merge or a script run, or its undo or redo, was shared without some objects
+    /// (`leftOut`): they, or what they need, were deleted meanwhile.
+    Partial,
 }
 
 /// Something the user should be told about one of their own changes. Plain data: the UI words it.
@@ -96,6 +100,8 @@ pub struct Notice {
     pub subject: Option<String>,
     /// The user id of whoever deleted that object, if it is gone and that is known.
     pub by: Option<String>,
+    /// How many objects a `partial` change left out.
+    pub left_out: usize,
 }
 
 /// What a message (or a look at the local edits) did, for the UI.
@@ -150,6 +156,8 @@ struct Pending {
     /// Its version is written into the command once the server has given it one.
     restores: Option<String>,
     label: String,
+    /// How many objects a patch (or its undo or redo) left out when it last ran here.
+    left_out: usize,
     /// Sent on the current connection.
     sent: bool,
     state: Local,
@@ -256,7 +264,10 @@ impl SyncClient {
         self.adopt(editor, &mut t);
         let following = matches!(self.link, Link::Online | Link::Joining);
         match msg {
-            ServerMsg::Joined { you, .. } => editor.set_author(&you.user),
+            ServerMsg::Joined { you, max_message, .. } => {
+                editor.set_author(&you.user);
+                editor.set_message_limit(max_message);
+            }
             ServerMsg::Snapshot { version, file } => self.snapshot(editor, version, &file, &mut t),
             ServerMsg::Catchup { transactions } if following => {
                 self.catchup(editor, transactions, &mut t);
@@ -296,12 +307,13 @@ impl SyncClient {
     // ── internals ──
 
     /// New log entries since the client last looked are own edits: queue the commands; take back
-    /// anything that is not a command (with everything after it).
+    /// anything that is not a command or too large for the server (with everything after it).
     fn adopt(&mut self, editor: &mut Editor, t: &mut Touched) {
         while self.known < editor.version() {
             let seq = self.known + 1;
             let Some(tx) = editor.logged(seq) else { break };
-            if let (TxKind::Do, Some(command)) = (tx.kind, &tx.command) {
+            let refused = tx.command.as_ref().and_then(|c| editor.check_size(c).err());
+            if let (TxKind::Do | TxKind::Replace, Some(command), None) = (tx.kind, &tx.command, &refused) {
                 let unconfirmed = tx.restores.filter(|v| *v > self.confirmed);
                 let p = Pending {
                     tx: tx.id.clone(),
@@ -309,6 +321,7 @@ impl SyncClient {
                     ids: tx.ids,
                     restores: unconfirmed.and_then(|v| editor.logged(v)).map(|t| t.id.clone()),
                     label: tx.label.clone(),
+                    left_out: editor.left_out(seq),
                     sent: false,
                     state: Local::Applied,
                 };
@@ -323,14 +336,11 @@ impl SyncClient {
                 match editor.rollback_last() {
                     Ok(Some(back)) => {
                         t.rolled_back(back.change(&model_id));
-                        self.notices.push(Notice {
-                            kind: NoticeKind::Unsupported,
-                            tx: back.id,
-                            label: back.label,
-                            error: EditError::Empty,
-                            subject: None,
-                            by: None,
-                        });
+                        let (kind, error) = match &refused {
+                            Some(e) => (NoticeKind::Rejected, e.clone()),
+                            None => (NoticeKind::Unsupported, EditError::Empty),
+                        };
+                        self.notices.push(Notice { kind, tx: back.id, label: back.label, error, subject: None, by: None, left_out: 0 });
                     }
                     _ => {
                         self.lost(true);
@@ -361,13 +371,16 @@ impl SyncClient {
                 // As predicted: the pending transaction is confirmed in place.
                 let l = editor.logged_mut(a.version).expect("checked above");
                 (l.author, l.time, l.kind, l.of, l.restores) = (a.author, a.time, a.kind, a.of, a.restores);
+                editor.drop_patch_command(a.version);
                 self.confirmed = a.version;
+                self.tell_partial(&a.tx);
                 self.pending.pop_front();
                 return;
             }
             self.replaced += 1;
         }
         let tx = a.tx.clone();
+        self.tell_partial(&tx);
         self.rebase(editor, vec![a], vec![tx], t);
     }
 
@@ -383,6 +396,7 @@ impl SyncClient {
             }
             if a.version == next + 1 {
                 next = a.version;
+                self.tell_partial(&a.tx);
                 done.push(a.tx.clone());
                 batch.push(a);
             } else if self.position(&a.tx).is_some() {
@@ -449,7 +463,7 @@ impl SyncClient {
                 self.pending.push_back(p);
                 continue;
             }
-            match self.rerun(editor, &p) {
+            match self.rerun(editor, &mut p) {
                 Ok(()) => {
                     t.ran(editor.log().last().expect("just ran").change(&model_id));
                     self.pending.push_back(p);
@@ -477,7 +491,7 @@ impl SyncClient {
         (self.confirmed, self.loaded, self.need_snapshot, self.link) = (version, true, false, Link::Online);
         for mut p in std::mem::take(&mut self.pending) {
             p.sent = false;
-            p.state = if self.rerun(editor, &p).is_ok() { Local::Applied } else { Local::Failed { told: false } };
+            p.state = if self.rerun(editor, &mut p).is_ok() { Local::Applied } else { Local::Failed { told: false } };
             self.pending.push_back(p);
         }
         // The own history before the snapshot is gone with the log.
@@ -487,7 +501,7 @@ impl SyncClient {
     }
 
     /// Run a pending transaction again, logged under its own id.
-    fn rerun(&self, editor: &mut Editor, p: &Pending) -> Result<(), EditError> {
+    fn rerun(&self, editor: &mut Editor, p: &mut Pending) -> Result<(), EditError> {
         match &p.action {
             Action::Command(command) => {
                 let command = match &p.restores {
@@ -504,6 +518,7 @@ impl SyncClient {
             }
         }
         editor.rename_last_transaction(&p.tx);
+        p.left_out = editor.left_out(editor.version());
         Ok(())
     }
 
@@ -520,7 +535,8 @@ impl SyncClient {
                 } else {
                     self.undo.push(tx.clone());
                 }
-                self.pending.push_back(Pending { tx, action, ids: 0, restores: None, label: label.clone(), sent: false, state: Local::Applied });
+                let left_out = editor.left_out(editor.version());
+                self.pending.push_back(Pending { tx, action, ids: 0, restores: None, label: label.clone(), left_out, sent: false, state: Local::Applied });
                 self.known = editor.version();
                 Some(label)
             }
@@ -530,6 +546,14 @@ impl SyncClient {
                 None
             }
         }
+    }
+
+    /// The server committed own transaction `tx`: say so if it left something out. Told now and not
+    /// earlier, because until then every change by someone else can still change the number.
+    fn tell_partial(&mut self, tx: &str) {
+        let Some(p) = self.pending.iter().find(|p| p.tx == tx && p.state == Local::Applied && p.left_out > 0) else { return };
+        let (tx, label, left_out) = (p.tx.clone(), p.label.clone(), p.left_out);
+        self.notices.push(Notice { kind: NoticeKind::Partial, tx, label, error: EditError::Empty, subject: None, by: None, left_out });
     }
 
     /// The model went wrong or a message is missing: stop following until the next join, which
@@ -559,7 +583,7 @@ impl SyncClient {
             _ => None,
         };
         let (subject, removed_by) = id.map(|id| editor.describe(&id)).unwrap_or_default();
-        self.notices.push(Notice { kind, tx: tx.to_string(), label: label.to_string(), error, subject, by: removed_by.or(by) });
+        self.notices.push(Notice { kind, tx: tx.to_string(), label: label.to_string(), error, subject, by: removed_by.or(by), left_out: 0 });
     }
 
     fn report(&mut self, editor: &Editor, t: Touched) -> SyncReport {

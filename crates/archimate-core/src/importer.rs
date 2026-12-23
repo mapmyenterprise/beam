@@ -31,6 +31,9 @@ pub enum ImportError {
     MissingParentFolder,
     #[error("Could not find concept in target: {0}")]
     MissingConcept(String),
+    /// A shared model did not take the result (not from Archi): too large for its server.
+    #[error("{0}")]
+    Refused(#[from] crate::edit::EditError),
 }
 
 /// `StatusMessage`: `[Info]` / `[Warn]` + text, in Archi's wording.

@@ -280,13 +280,29 @@ fn after_a_reconnect_nothing_is_applied_twice() {
 }
 
 #[test]
-fn a_change_that_cannot_be_shared_is_taken_back() {
+fn a_script_run_is_shared() {
     let mut net = net();
     let xml = to_archimate_xml(net.clients[ANNA].ed.model()).replacen("name=\"Fixture Basic\"", "name=\"Scripted\"", 1);
     net.local(ANNA, |ed| ed.replace_with("Script", from_archimate_xml(&xml).unwrap()));
+    assert_eq!(net.clients[ANNA].up.len(), 1);
+    net.settle();
+    net.assert_converged();
+    assert_eq!(net.server.model().common.name.as_deref(), Some("Scripted"));
+    assert!(net.clients[ANNA].notices.is_empty());
+}
+
+#[test]
+fn a_change_too_large_for_the_server_is_taken_back() {
+    let mut net = net();
+    net.max_message = Some(2000);
+    net.disconnect(ANNA, true);
+    net.settle();
+    let customer = net.element(ANNA, "Customer");
+    net.exec(ANNA, Command::SetDocumentation { id: customer, text: "x".repeat(2000) }).unwrap();
     assert!(net.clients[ANNA].up.is_empty(), "nothing is sent");
     let n = &net.clients[ANNA].notices;
-    assert_eq!((n.len(), n[0].kind, n[0].label.as_str()), (1, NoticeKind::Unsupported, "Script"));
+    assert_eq!((n.len(), n[0].kind, n[0].label.as_str()), (1, NoticeKind::Rejected, "Documentation"));
+    assert!(matches!(n[0].error, EditError::TooLarge { limit: 2000, .. }));
     assert_eq!(net.clients[ANNA].changes.last().unwrap().kind, TxKind::Undo, "the UI hears that it was taken back");
     net.settle();
     net.assert_converged();

@@ -34,8 +34,9 @@ pub enum TxKind {
     Undo,
     /// Redo of transaction `of` (the undo it reverts).
     Redo,
-    /// The model made equal to another one: an import, a merge, a script run (its ops are the
-    /// difference, backlog 49).
+    /// What an import, a merge or a script run changed (its ops are the difference, backlog 49). It
+    /// runs again from its ops, not from its command, which only the client that made it in a
+    /// shared model has, until the server confirms it (`Command::ApplyPatch`, story 144).
     Replace,
 }
 
@@ -55,7 +56,7 @@ pub struct LoggedTransaction {
     /// The undo label (`Rename`, `New Business Actor`, …).
     pub label: String,
     pub kind: TxKind,
-    /// The command (`do` transactions).
+    /// The command (`do` transactions, and a `replace` a shared model's server has not confirmed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<Box<Command>>,
     /// Undo and redo: the `seq` of the transaction they step back or forward.
@@ -470,11 +471,19 @@ impl Editor {
         }
     }
 
+    /// Forget the command of transaction `seq` if it was a patch: its ops say the same, and that is
+    /// how it is kept and runs again (as in a model that is not shared).
+    pub(crate) fn drop_patch_command(&mut self, seq: u64) {
+        if let Some(t) = self.logged_mut(seq).filter(|t| t.kind == TxKind::Replace) {
+            t.command = None;
+        }
+    }
+
     /// Record a committed transaction; returns its `seq`.
     pub(super) fn record(&mut self, label: &str, kind: TxKind, of: Option<u64>, ops: Vec<Op>, inverse: Arc<Vec<Op>>) -> u64 {
         let seq = self.version() + 1;
         let (command, ids) = match (kind, self.pending.take()) {
-            (TxKind::Do, Some((command, ids))) => (Some(Box::new(command)), ids),
+            (TxKind::Do | TxKind::Replace, Some((command, ids))) => (Some(Box::new(command)), ids),
             (_, _) => (None, self.ids.state()),
         };
         // A commit outside `execute` replaces the whole model (imports, merges, scripts).
