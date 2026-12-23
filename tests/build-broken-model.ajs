@@ -17,7 +17,7 @@ var m = $.model.create("BROKEN-TEST");
 
 function el(type, name, spec) {
   var e = m.createElement(type, name);
-  if (spec) { try { e.specialization = spec; } catch (ex) { /* spec evtl. nicht definiert */ } }
+  if (spec) { try { e.specialization = spec; } catch (ex) { /* spec may not be defined */ } }
   return e;
 }
 function rel(type, name, s, t) {
@@ -25,47 +25,47 @@ function rel(type, name, s, t) {
   catch (ex) { console.error("  createRelationship abgelehnt: " + type + " " + s.type + "->" + t.type + " : " + ex); return null; }
 }
 
-// --- 1) Composition self-loop (valide, z. B. Meta-Element-Muster) ---
+// --- 1) Composition self-loop (valid, e.g. meta-element pattern) ---
 var selfCap = el("capability", "SELF-LOOP Capability");
 rel("composition-relationship", "self", selfCap, selfCap);
 
-// --- 2) 2-Knoten-Composition-Zyklus (A -> B -> A) ---
+// --- 2) Two-node composition cycle (A -> B -> A) ---
 var ca = el("capability", "Cycle A");
 var cb = el("capability", "Cycle B");
 rel("composition-relationship", "", ca, cb);
 rel("composition-relationship", "", cb, ca);
 
-// --- 3) Ungültige Beziehung über die rohe EMF-Ebene injizieren ---
-// WICHTIG: jArchis Proxy-API erzwingt die ArchiMate-Validierung – sowohl
-// createRelationship() als auch der type-Setter lehnen Ungültiges ab. Ungültige
-// Relationen entstehen real nur per CSV/XML-Import. Fürs Fehler-Testmodell umgehen
-// wir die Validierung über die EMF-Factory (kein Proxy = keine Prüfung).
+// --- 3) Inject an invalid relationship through the raw EMF layer ---
+// IMPORTANT: jArchi's proxy API enforces ArchiMate validation: both
+// createRelationship() and the type setter reject invalid input. Invalid
+// relationships only arise in practice through CSV/XML import. For the error-test model we bypass
+// the validation through the EMF factory (no proxy = no check).
 var bo = el("business-object", "Obj X");
 var ba = el("business-actor", "Actor Y");
 
-// Die eigentliche ungültige Relation wird NACH dem Speichern ins XML injiziert
-// (Proxy-API verweigert sie, getEObject ist nicht exponiert).
+// The actual invalid relationship is injected into the XML AFTER saving
+// (the proxy API refuses it, getEObject is not exposed).
 
-// --- 4) Custom-ID-Property-Defekte (Fehlerpfade für ID-Skripte: NEW / UPDATE / SKIP) ---
-var appMissing = el("application-component", "App ohne Custom-ID");      // KEINE Custom-ID -> NEW
+// --- 4) Custom-ID property defects (error paths for ID scripts: NEW / UPDATE / SKIP) ---
+var appMissing = el("application-component", "App ohne Custom-ID");      // NO Custom-ID -> NEW
 var appWrong   = el("application-component", "App falsche Custom-ID");
-appWrong.prop("Custom-ID", "FALSCH_00001");                              // falsch -> UPDATE+Backup
+appWrong.prop("Custom-ID", "FALSCH_00001");                              // wrong -> UPDATE+backup
 var appCorrect = el("application-component", "App korrekte Custom-ID");
-appCorrect.prop("Custom-ID", appCorrect.id);                            // korrekt -> SKIP
+appCorrect.prop("Custom-ID", appCorrect.id);                            // correct -> SKIP
 
-// --- Bilanz (API-erzeugt) ---
+// --- Summary (API-created) ---
 console.log("--- Bilanz (vor XML-Injektion) ---");
 console.log("Elemente   : " + $(m).find("element").size());
 console.log("Relationen : " + $(m).find("relationship").size());
 
-// --- Speichern nach tests/models/ ---
+// --- Save to tests/models/ ---
 var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
 var outPath = dir + "/models/broken-test.archimate";
 m.save(outPath);
 console.log("Gespeichert: " + outPath);
 
-// --- 3b) Ungültige Relation per XML-Postprocessing injizieren ---
-// Einzig zuverlässiger Weg, da die Proxy-API ArchiMate-Validität erzwingt.
+// --- 3b) Inject the invalid relationship by XML post-processing ---
+// The only reliable way, since the proxy API enforces ArchiMate validity.
 console.log("--- ungültige Relation per XML injizieren ---");
 try {
   var Files = Java.type("java.nio.file.Files");

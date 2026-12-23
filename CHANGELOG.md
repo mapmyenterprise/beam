@@ -130,6 +130,8 @@ starts with one or two sentences saying what it is about.
 - After a connection is drawn, the Select tool is active again and the new connection is selected, as in Archi. A
   Shift+click or a double-click on Connect or on a palette entry keeps that tool until Esc or another tool is chosen
   (marked on its button).
+- Open-source readiness: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, a README
+  for 0.3.0, and the knowledge files and test notes translated to English (the old entries of `knowledge/error-log.md` follow).
 
 ### Fixed
 - View references show the name of their view.

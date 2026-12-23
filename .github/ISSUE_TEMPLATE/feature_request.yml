@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest something Beam should do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check `docs/BACKLOG.md` first: the idea may already be a story. If it is, comment on its issue instead.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do
+      description: The task you cannot do now, or do badly. Describe the problem before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Beam to do
+  - type: textarea
+    id: archi
+    attributes:
+      label: How does Archi do it
+      description: Beam follows Archi. If Archi has this feature, say where to find it (menu, dialog, plug-in).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried

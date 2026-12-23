@@ -1,82 +1,82 @@
 # jArchi Headless / CLI
 
-Wie Archi-Skripte ohne GUI laufen — die Basis für automatisiertes Testen.
+How Archi scripts run without the GUI. This is the basis for automated testing.
 
 ## Befehl
 ```
 Archi.exe -application com.archimatetool.commandline.app -consoleLog -nosplash \
-          [--loadModel "C:\pfad\modell.archimate"] \
-          --script.runScript "C:\pfad\skript.ajs"
+          [--loadModel "C:\path\model.archimate"] \
+          --script.runScript "C:\path\script.ajs"
 ```
-Bequemer Wrapper: [../tools/run-jarchi.ps1](../tools/run-jarchi.ps1)
+Convenient wrapper: [../tools/run-jarchi.ps1](../tools/run-jarchi.ps1)
 ```powershell
 .\tools\run-jarchi.ps1 -Script .\tests\probe-model-info.ajs -Model .\tests\models\broken-test.archimate
 ```
 
 ## Flags
-| Flag | Zweck |
+| Flag | Purpose |
 |---|---|
-| `-application com.archimatetool.commandline.app` | startet die CLI-App statt der GUI |
-| `-consoleLog` | leitet `console.log` nach stdout (sonst unsichtbar) |
-| `-nosplash` | kein Splash-Screen |
-| `--loadModel <pfad>` | Modell vor dem Skript laden → `model` ist gesetzt |
-| `--script.runScript <pfad>` | das auszuführende jArchi-Skript |
+| `-application com.archimatetool.commandline.app` | starts the CLI app instead of the GUI |
+| `-consoleLog` | sends `console.log` to stdout (otherwise invisible) |
+| `-nosplash` | no splash screen |
+| `--loadModel <path>` | load a model before the script, so `model` is set |
+| `--script.runScript <path>` | the jArchi script to run |
 
-Mehrere `--loadModel` / mehrere Befehle sind verkettbar; Reihenfolge auf der Kommandozeile zählt.
+Several `--loadModel` options and several commands can be chained; the order on the command line counts.
 
-## Headless-Eigenheiten (Quirks)
-1. **`selection` ist leer.** Keine UI-Auswahl vorhanden. Skripte dürfen nicht von `selection` abhängen → über `$(...)`/`model` gehen.
-2. **GUI-Dialoge blockieren.** `window.alert/prompt/confirm`, `promptOpenFile()` u. a. warten auf einen Nutzer, der nie kommt → der Runner killt nach Timeout. Headless-safe schreiben (Parameter/Properties statt Dialoge).
-   ⚠️ **Das gilt auch für selbstgebaute SWT-Dialoge — und `Display.getCurrent()` schützt NICHT davor:**
-   headless liefert es ein **echtes Display**, nicht `null` (bestätigt 2026-09-07). Ein Guard
-   `if (!Display.getCurrent())` greift also nie. Zuverlässig ist
-   `PlatformUI.isWorkbenchRunning()` (headless `false`), ersatzweise
-   `System.getProperty("eclipse.application")` (= `com.archimatetool.commandline.app`) oder
-   `typeof shell === "undefined"`. Siehe error-log 2026-09-07.
-3. **Engine-Default kann abweichen** von der GUI → siehe [engines-nashorn-vs-graal.md](engines-nashorn-vs-graal.md).
-4. **`console.show()/hide()`** sind headless No-ops; nur `console.log/error` erzeugen Ausgabe (mit `-consoleLog`).
-5. **Single-Instance-Lock:** Läuft die Archi-GUI parallel, kann der CLI-Start kollidieren (Workspace-Lock). GUI schließen — **oder** (bestätigt 2026-09-04, funktioniert bei laufender GUI) einen eigenen Workspace per `-data` mitgeben. `tools/run-jarchi.ps1` kennt dafür keinen Parameter, deshalb Archi direkt starten; jArchi kommt aus `%APPDATA%\Archi\dropins` und wird trotz fremdem Workspace geladen:
+## Headless quirks
+1. **`selection` is empty.** There is no UI selection. Scripts must not depend on `selection`; use `$(...)`/`model` instead.
+2. **GUI dialogs block.** `window.alert/prompt/confirm`, `promptOpenFile()` and others wait for a user who never comes, so the runner kills the process after the timeout. Write headless-safe scripts (parameters/properties instead of dialogs).
+   ⚠️ **This also applies to self-built SWT dialogs, and `Display.getCurrent()` does NOT protect against them:**
+   headless it returns a **real Display**, not `null` (confirmed 2026-09-07). A guard
+   `if (!Display.getCurrent())` therefore never triggers. `PlatformUI.isWorkbenchRunning()`
+   (headless `false`) is reliable; alternatives are
+   `System.getProperty("eclipse.application")` (= `com.archimatetool.commandline.app`) or
+   `typeof shell === "undefined"`. See error-log 2026-09-07.
+3. **The engine default can differ** from the GUI; see [engines-nashorn-vs-graal.md](engines-nashorn-vs-graal.md).
+4. **`console.show()/hide()`** are headless no-ops; only `console.log/error` produce output (with `-consoleLog`).
+5. **Single-instance lock:** If the Archi GUI runs at the same time, the CLI start can collide (workspace lock). Close the GUI, **or** (confirmed 2026-09-04, works while the GUI is running) pass a separate workspace with `-data`. `tools/run-jarchi.ps1` has no parameter for this, so start Archi directly; jArchi is loaded from `%APPDATA%\Archi\dropins` even with a different workspace:
    ```powershell
    $args = '-data "<temp>\ws" -application com.archimatetool.commandline.app -consoleLog -nosplash ' +
-           '--loadModel "<modell>.archimate" --script.runScript "<skript>.ajs"'
+           '--loadModel "<model>.archimate" --script.runScript "<script>.ajs"'
    $p = Start-Process "C:\Program Files\Archi\Archi.exe" -ArgumentList $args `
         -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
    $p.WaitForExit(300000)
    ```
-   Ausgabe wie im Runner mit `Get-Content -Encoding Default` lesen (Windows-1252, s. u.).
-6. **Exit-Code:** Eine geworfene Exception soll den Lauf fehlschlagen lassen — der Runner gibt den Exit-Code zurück; bei Timeout = Fehler.
-7. **Speichern ist explizit.** Headless wird nichts automatisch gespeichert; `model.save()` bzw. Zielpfad bewusst setzen — und nur gegen **Sandbox-Modelle** in `tests/models/`.
+   Read the output as the runner does, with `Get-Content -Encoding Default` (Windows-1252, see below).
+6. **Exit code:** A thrown exception should make the run fail. The runner returns the exit code; a timeout counts as an error.
+7. **Saving is explicit.** Nothing is saved automatically headless; call `model.save()` or set the target path deliberately, and only against **sandbox models** in `tests/models/`.
 
-## ⚠️ Pfade mit Leerzeichen (bestätigt 2026-06-16)
-Archis Eclipse-CLI-Parser **zerlegt unquotierte Pfade am Leerzeichen** → Fehler wie
-`Could not load model: C:\Users\Peter` und `Script Provider not found for file: C:\Users\Peter`.
-Auslöser war hier der „Proton Drive"-Pfad. Zusätzlich quotet **PowerShell 5.1 `Start-Process
--ArgumentList @(array)` die Array-Elemente NICHT**. Lösung im Runner: EIN Argument-String mit
-expliziten `"..."` um jeden Pfad. (Im `run-jarchi.ps1` bereits umgesetzt.) → [error-log.md](error-log.md).
+## ⚠️ Paths with spaces (confirmed 2026-06-16)
+Archi's Eclipse CLI parser **splits unquoted paths at the space**, giving errors like
+`Could not load model: C:\Users\Peter` and `Script Provider not found for file: C:\Users\Peter`.
+The trigger here was the "Proton Drive" path. In addition, **PowerShell 5.1 `Start-Process
+-ArgumentList @(array)` does NOT quote the array elements**. Solution in the runner: ONE argument string with
+explicit `"..."` around every path. (Already implemented in `run-jarchi.ps1`.) → [error-log.md](error-log.md).
 
-Weiter: Archis Launcher liefert oft **ExitCode `null`** trotz Erfolg → im Runner als 0 behandelt.
-Skriptfehler erscheinen teils nur in **STDERR** trotz Exit 0 → STDERR immer mitlesen.
+Also: Archi's launcher often returns **exit code `null`** despite success, which the runner treats as 0.
+Script errors sometimes appear only in **STDERR** despite exit 0, so always read STDERR too.
 
-**Encoding (bestätigt 2026-06-16):** jArchis CLI-Konsolenausgabe wird in der **System-Codepage
-(Windows-1252)** geschrieben, NICHT UTF-8 — Umlaute (`console.log("Präfix")`) erscheinen sonst als
-`Pr�fix`. Runner liest die Ausgabe daher als `Default` (ANSI) und gibt sie via
-`[Console]::OutputEncoding = UTF8` wieder als UTF-8 aus. → [error-log.md](error-log.md).
+**Encoding (confirmed 2026-06-16):** jArchi's CLI console output is written in the **system code page
+(Windows-1252)**, NOT UTF-8. Umlauts (`console.log("Präfix")`) otherwise appear as
+`Pr�fix`. The runner therefore reads the output as `Default` (ANSI) and writes it out again as UTF-8 via
+`[Console]::OutputEncoding = UTF8`. → [error-log.md](error-log.md).
 
-## Headless-safe Skript-Skelett
+## Headless-safe script skeleton
 ```js
-// Erkennen, ob ein Modell geladen wurde (CLI) – sonst sauberer Abbruch.
+// Detect whether a model was loaded (CLI); otherwise abort cleanly.
 if (!model) {
     console.error("Kein Modell geladen. Mit --loadModel starten.");
 } else {
     console.log("Modell: " + model.name + " | Elemente: " + $("element").size());
-    // ... eigentliche Logik, ohne window.*-Dialoge ...
+    // ... the actual logic, without window.* dialogs ...
 }
 ```
 
-## Selbst erzeugte Modelle: globale `$()`-Selektoren funktionieren **nicht**
-Verifiziert 2026-09-21, jArchi 1.12.0 / GraalVM. Läuft ein Skript **ohne** `--loadModel` und legt sein
-Modell selbst an (`$.model.create(...)` — z. B. `tests/build-*.ajs`), gibt es kein *current model*.
-Jeder globale Selektor fliegt:
+## Self-created models: global `$()` selectors do **not** work
+Verified 2026-09-21, jArchi 1.12.0 / GraalVM. If a script runs **without** `--loadModel` and creates its
+own model (`$.model.create(...)`, e.g. `tests/build-*.ajs`), there is no *current model*.
+Every global selector throws:
 
 ```
 FAIL $("element").size()   -> ArchiScriptException: Could not get the currently selected model.
@@ -87,43 +87,43 @@ OK   $(view).children()    -> 1
 OK   $(el).rels()          -> 1
 ```
 
-**Regel:** in selbst-erzeugenden Skripten ausschließlich **modell-skopiert** (`m.find(...)`) oder
-**objekt-skopiert** (`$(obj).rels()`, `$(view).children()`) selektieren. Bare `$("element")` ist nur
-korrekt, wenn das Skript **mit** `-Model` läuft.
+**Rule:** in scripts that create their own model, select only **model-scoped** (`m.find(...)`) or
+**object-scoped** (`$(obj).rels()`, `$(view).children()`). A bare `$("element")` is only
+correct when the script runs **with** `-Model`.
 
-Zusatz: `$(m).find("element")` liefert auch die **Diagramm-Objekte** mit (Doppelzählung bei Views),
-`m.find("element")` nicht — siehe [api-cheatsheet.md](api-cheatsheet.md) und
+Addition: `$(m).find("element")` also returns the **diagram objects** (double counting with views),
+`m.find("element")` does not. See [api-cheatsheet.md](api-cheatsheet.md) and
 [error-log.md](error-log.md).
 
-## Import/Export-Provider der Archi-CLI (ohne jArchi) — verifiziert 2026-10-14, Archi 5.10.0
-Quelle der Optionsnamen: `sources/archi/*commandline*/src/**/*Provider.java`. Beispiele und alle
-Kommandos: [../tests/fixtures/exchange/README.md](../tests/fixtures/exchange/README.md).
+## Import/export providers of the Archi CLI (without jArchi), verified 2026-10-14, Archi 5.10.0
+Source of the option names: `sources/archi/*commandline*/src/**/*Provider.java`. Examples and all
+commands: [../tests/fixtures/exchange/README.md](../tests/fixtures/exchange/README.md).
 
-| Option | Provider (Priorität) | Zweck |
+| Option | Provider (priority) | Purpose |
 |---|---|---|
-| `--createEmptyModel [template]` | Core (8) | leeres Modell als aktuelles Modell |
-| `--loadModel <file>` | Core (10) | Modell laden |
-| `--csv.import <x-elements.csv>` | CSV (20) | CSV in das aktuelle Modell; Geschwisterdateien per Suffix |
-| `--xmlexchange.import <file.xml>` | XML Exchange (20) | OEF-Datei → **neues** aktuelles Modell (vorher XSD-Validierung) |
-| `--importModel <file>` `[--importModel.update]` `[--importModel.updateAll]` | Model Import (20) | Merge in das aktuelle Modell |
-| `--script.runScript <ajs>` | jArchi (30) | Skript |
-| `--csv.export <dir>` `[--csv.exportDelimiter ","\|";"\|"\t"]` `[--csv.exportEncoding "UTF-8"\|"UTF-8 BOM"\|"ANSI"]` `[--csv.exportFilenamePrefix p]` `[--csv.exportExcelCompatible]` `[--csv.exportStripNewLines]` | CSV (40) | CSV-Export |
-| `--xmlexchange.export <file.xml>` `[--xmlexchange.exportFolders]` `[--xmlexchange.exportLang en]` | XML Exchange (40) | OEF-Export + XSD-Validierung |
-| `--saveModel <file>` | Core (50) | aktuelles Modell speichern |
-| `--abortOnException` | Core | nach der ersten Provider-Exception abbrechen (Exit -1) |
+| `--createEmptyModel [template]` | Core (8) | empty model as the current model |
+| `--loadModel <file>` | Core (10) | load a model |
+| `--csv.import <x-elements.csv>` | CSV (20) | CSV into the current model; sibling files by suffix |
+| `--xmlexchange.import <file.xml>` | XML Exchange (20) | OEF file to a **new** current model (XSD validation first) |
+| `--importModel <file>` `[--importModel.update]` `[--importModel.updateAll]` | Model Import (20) | merge into the current model |
+| `--script.runScript <ajs>` | jArchi (30) | script |
+| `--csv.export <dir>` `[--csv.exportDelimiter ","\|";"\|"\t"]` `[--csv.exportEncoding "UTF-8"\|"UTF-8 BOM"\|"ANSI"]` `[--csv.exportFilenamePrefix p]` `[--csv.exportExcelCompatible]` `[--csv.exportStripNewLines]` | CSV (40) | CSV export |
+| `--xmlexchange.export <file.xml>` `[--xmlexchange.exportFolders]` `[--xmlexchange.exportLang en]` | XML Exchange (40) | OEF export + XSD validation |
+| `--saveModel <file>` | Core (50) | save the current model |
+| `--abortOnException` | Core | abort after the first provider exception (exit -1) |
 
-Eigenheiten:
-1. **Reihenfolge = Priorität, nicht Kommandozeile** (`CentralScrutinizer.runProviders` sortiert). Import → Skript → Export →
-   Save läuft also immer in dieser Reihenfolge, egal wie die Optionen notiert sind. Jeder Provider läuft höchstens einmal.
-2. **Fehler brechen nicht ab:** Eine Provider-Exception wird nur als Stacktrace nach stderr geschrieben, die
-   folgenden Provider laufen weiter. `--saveModel` speichert dann das unveränderte Modell, der Exit-Code bleibt `null`/0.
-   Ein fehlender Eingabepfad wird sogar nur als `[CSV] <pfad> does not exist.` geloggt. Erfolg also an der stdout-Zeile
-   (`CSV Imported!`, `XML Imported!`, `Model Imported!`, `Validated!`) prüfen, oder `--abortOnException` setzen.
-3. Relative Pfade gelten relativ zum Arbeitsverzeichnis des gestarteten Prozesses (bei `Start-Process` = aktuelles
-   PowerShell-Verzeichnis). In jedem Fall alle Pfade in `"..."` setzen.
-4. `--importModel` gibt **keine** Statusmeldungen (added/synchronized) aus, nur `[Model Import] Model Imported!`.
-5. `tools/run-jarchi.ps1` kennt nur `-Script`/`-Model`. Für reine Provider-Läufe Archi direkt per `Start-Process` mit EINEM
-   Argument-String starten (Muster in Quirk 5 oben).
+Quirks:
+1. **Order = priority, not command line** (`CentralScrutinizer.runProviders` sorts). Import → script → export →
+   save therefore always runs in this order, however the options are written. Each provider runs at most once.
+2. **Errors do not abort:** A provider exception is only written as a stack trace to stderr; the
+   following providers keep running. `--saveModel` then saves the unchanged model, and the exit code stays `null`/0.
+   A missing input path is even logged only as `[CSV] <path> does not exist.` So check success on the stdout line
+   (`CSV Imported!`, `XML Imported!`, `Model Imported!`, `Validated!`), or set `--abortOnException`.
+3. Relative paths are relative to the working directory of the started process (with `Start-Process` = the current
+   PowerShell directory). In every case put all paths in `"..."`.
+4. `--importModel` prints **no** status messages (added/synchronized), only `[Model Import] Model Imported!`.
+5. `tools/run-jarchi.ps1` only knows `-Script`/`-Model`. For provider-only runs start Archi directly with `Start-Process` and ONE
+   argument string (pattern in quirk 5 above).
 
 ## Linux
 
