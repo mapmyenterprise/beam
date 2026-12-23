@@ -66,6 +66,8 @@ All paths below are relative to `sources/`.
   its supertypes (oracle: `tests/fixtures/expected/properties-edits.archimate`, Main View).
   Archi does not care about order on read. We should copy it on write
   anyway so diffs against Archi stay small.
+- Characters XML 1.0 does not allow (U+000B and other control characters) never reach the file: Archi filters them out
+  of its text fields (`editor/ui/UIUtils.applyInvalidCharacterFilter`); Beam leaves them out when it writes.
 - Encoding UTF-8, XML 1.0, 2-space indentation. Line ends are the **platform separator**
   (Archi on Windows wrote CRLF in our headless probe). Compare files semantically, not byte-for-byte.
 

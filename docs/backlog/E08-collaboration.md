@@ -72,11 +72,6 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 - **Why:** the property test `every_client_converges_to_the_server` (`tests/sync_props.rs`) found that after saving and loading a snapshot a connection has another index in its figure's list than in the running server (undo of a plain connection, Delete from View). An undo after a restart could put it elsewhere than the clients do.
 - **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test.
 
-### 154 · Bug: a crafted command can set an attribute that breaks the saved file · Bug · P1 · [ ]
-- Found while building 144 (2026-12-23), by reading the code. Beam's own pages never send it.
-- **Why:** `Command::SetAttribute` takes any attribute name, also one XML does not allow or one that stands for a field (`id`, `source`). Someone who may edit a shared model could make its file unreadable. Patches (144) already refuse such names (`edit/patch/check.rs`).
-- **Acceptance:** the command refuses what a patch refuses, locally and on the server; a test per kind of name; the attributes the UI and scripts set still work. Also check: folders nested very deep by single commands and then deleted must not exceed the JSON depth limit when the stored log is read.
-
 ## Done
 
 The foundations are in E7; the MVP's stories are ticked above.
@@ -85,3 +80,4 @@ The foundations are in E7; the MVP's stories are ticked above.
 |---|---|---|
 | 143 | Bug: undo of a property change overwrites another user's change to another property | 2026-12-23: a per-user undo takes the difference its transaction made out of the property list as it is now (added, removed, renamed, moved, another value; `edit/property_merge.rs`), on client and server alike. `sync_undo.rs` with two clients, unit tests of the merge |
 | 144 | Imports, merges and script runs in a shared model | 2026-12-23: the command `applyPatch` carries the difference and is merged into the model as it is (`edit/patch.rs`), on client and server alike; per-user undo and redo; parts whose target was deleted meanwhile are left out and counted in a notice; a script no longer overwrites edits made while it ran, also in a local model. Without story 50 (a script's result stays one difference). `tests/sync_patch.rs` (two clients per kind, conflicts, alone equal to the replaced model, hostile patches), `sync_props.rs`, `beam-server/tests/patch.rs` (restart, viewer, limits), `collab.spec.ts`, `collab-server.spec.ts` |
+| 154 | Bug: a crafted command can set an attribute that breaks the saved file | 2026-12-23: new commands are checked before they run (`edit/incoming.rs`): attribute names, pasted clips (a crafted one stopped the model on the server), image paths; the server takes back what nests more than 20 levels deep; replayed logs are not checked, so stored models still open. Characters XML does not allow are not written (`xml.rs`), as Archi filters them out of its text fields. Tests of refused commands in `sync_patch.rs`, `xml.rs` |

@@ -32,8 +32,10 @@ use super::*;
 mod apply;
 mod check;
 mod lists;
+pub(super) use apply::MAX_DEPTH;
 use apply::{Merged, Step};
 use check::check;
+pub(super) use check::{check_kept, xml_name};
 
 /// See the module documentation.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -46,7 +48,7 @@ pub struct Patch {
     pub before: Vec<Op>,
 }
 
-fn invalid(reason: impl Into<String>) -> EditError {
+pub(super) fn invalid(reason: impl Into<String>) -> EditError {
     EditError::InvalidPatch { reason: reason.into() }
 }
 

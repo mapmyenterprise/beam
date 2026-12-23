@@ -42,6 +42,10 @@ starts with one or two sentences saying what it is about.
 - A search with very many hits no longer stops the page.
 
 ### Fixed
+- Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the
+  file; Archi could not open it.
+- Beam server: crafted commands from someone who may edit a model (attribute names, pasted figures, image paths, endless
+  nesting) are refused; they could break the saved file or stop the model on the server.
 - In a shared model, a single change too large for the server (a big image) is taken back with a message; it broke the
   connection again and again.
 - A relationship set to start or end on itself no longer leaves a connection in its views that is missing in the saved file.

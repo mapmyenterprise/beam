@@ -48,8 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. **154** the server accepts only attribute names Beam knows how to keep
-2. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
+1. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
 
 ## Waiting for the user
 
@@ -229,5 +228,5 @@ label or milestone, the fields below as labels).
 | 151 | Website with the app to try | E12 | F | P1 | [x] |
 | 152 | jArchi: label and line settings of connections in scripts | E4 | F | P3 | [ ] |
 | 153 | Bug: a CSV file with missing columns stops editing | E3 | Bug | P1 | [x] |
-| 154 | Bug: a crafted command can set an attribute that breaks the saved file | E8 | Bug | P1 | [ ] |
+| 154 | Bug: a crafted command can set an attribute that breaks the saved file | E8 | Bug | P1 | [x] |
 | 155 | Large imports are slow | E3 | NF | P2 | [ ] |

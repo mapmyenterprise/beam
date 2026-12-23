@@ -11,7 +11,7 @@ use super::*;
 
 /// Folders in folders and figures in figures: at most this deep. A stored transaction is JSON,
 /// whose reader stops at 128 levels, and walks over the model are recursive.
-const MAX_DEPTH: usize = 20;
+pub(in crate::edit) const MAX_DEPTH: usize = 20;
 /// Connections on connections: longer chains are left out.
 const MAX_CHAIN: usize = 20;
 /// Passes over a patch until nothing it inserts refers to something missing (normally one or two).

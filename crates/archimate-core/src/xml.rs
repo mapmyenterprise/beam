@@ -123,6 +123,10 @@ fn escape(s: &str, attr: bool) -> String {
             '\n' if attr => out.push_str("&#xA;"),
             '\t' if attr => out.push_str("&#x9;"),
             '\r' => out.push_str("&#xD;"),
+            // XML 1.0 has no place for these, not even escaped: Archi cannot open a file with one, and
+            // filters them out of its text fields (`UIUtils.applyInvalidCharacterFilter`). They come
+            // with text pasted from other programs.
+            '\u{0}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}' => {}
             c => out.push(c),
         }
     }
@@ -178,5 +182,15 @@ mod tests {
         n.text = "<doc> & more".into();
         let back = parse(&write(&n)).unwrap();
         assert_eq!(back, n);
+    }
+
+    #[test]
+    fn characters_xml_does_not_allow_are_not_written() {
+        let mut n = Node::new("a");
+        n.set_attr("name", "Line\u{B}break\u{0}\ttab");
+        n.text = "a\u{1}b\u{1F}c\u{FFFF}\nd \u{85}\u{10FFFF}".into();
+        let back = parse(&write(&n)).unwrap();
+        assert_eq!(back.attr("name"), Some("Linebreak\ttab"));
+        assert_eq!(back.text, "abc\nd \u{85}\u{10FFFF}");
     }
 }
