@@ -8,7 +8,8 @@
 import type { Command } from "./commands";
 import { t } from "./i18n";
 import { closeMenu, type MenuEntry } from "./menu";
-import { rowInfo, TreeSelection } from "./tree-select";
+import type { ModelTree } from "./model-tree";
+import type { TreeSelection } from "./tree-select";
 
 /** Drag data: the dragged rows' ids as a JSON array (concepts, views, user folders). */
 export const TREE_MIME = "application/x-beam-tree-item";
@@ -16,8 +17,7 @@ export const TREE_MIME = "application/x-beam-tree-item";
 /** What the tree actions need from the workbench. */
 export interface TreeHost {
   sel: TreeSelection;
-  /** The tree's container (`#tree`). */
-  tree: HTMLElement;
+  tree: ModelTree;
   /** Run a command; false when the core refused it (the hint line says why). */
   dispatch(command: Command): boolean;
   /** Show a row's object in the inspector (and on the open view). */
@@ -44,33 +44,27 @@ export function initTreeActions(h: TreeHost) {
   document.addEventListener("dragend", () => (dragged = null));
 }
 
-/** The row of `id` in the tree (not the search results). */
-const treeRow = (id: string) => host.tree.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"], summary[data-id="${CSS.escape(id)}"]`);
+/** Can the tree's commands move or delete a row: not the model, not a top-level folder. */
+const movable = (id: string) => host.tree.info(id)?.top === false;
 
-/** The `<details>` of a folder row, or the folder a row is in. */
-const folderOf = (row: HTMLElement) => (row.tagName === "SUMMARY" ? row.parentElement : row.parentElement?.closest("details")) as HTMLElement | null;
+/** The top-level folder a row is in (itself for a top-level folder). */
+const topOf = (id: string) => host.tree.data.above(id).at(-1) ?? id;
 
-/** The top-level folder a row is in (its outermost `<details>` in the tree). */
-function topOf(row: HTMLElement): string | null {
-  let top: HTMLElement | null = null;
-  for (let d = folderOf(row); d && host.tree.contains(d); d = d.parentElement?.closest("details") ?? null) top = d;
-  return top?.dataset.id ?? null;
-}
+/** The last answer of `canDrop`: dragging over a folder asks it many times a second. */
+let asked: { ids: string[]; target: string; can: boolean } | null = null;
 
 /**
  * Can these rows be dropped on folder `target`? Archi's tree refuses the whole drop unless each
  * one is in the same top-level folder, is not the folder itself and is not a folder above it.
  */
 function canDrop(ids: string[], target: string): boolean {
-  const targetRow = treeRow(target);
-  if (!targetRow) return false;
-  const top = topOf(targetRow);
-  return ids.every((id) => {
-    const row = treeRow(id);
-    if (!row || id === target || rowInfo(row).top || topOf(row) !== top) return false;
-    // A folder can't go into itself or below itself.
-    return !(row.tagName === "SUMMARY" && row.parentElement!.contains(targetRow));
-  });
+  if (asked?.ids === ids && asked.target === target) return asked.can;
+  const above = new Set(host.tree.data.above(target));
+  const top = topOf(target);
+  // A folder can't go into itself or below itself.
+  const can = host.tree.data.isFolder(target) && ids.every((id) => id !== target && !above.has(id) && movable(id) && topOf(id) === top);
+  asked = { ids, target, can };
+  return can;
 }
 
 /** Start dragging rows: the whole selection when the row is in it, else that row alone. */
@@ -79,13 +73,8 @@ export function dragStart(e: DragEvent, id: string) {
     host.sel.set([id]);
     host.show(id);
   }
-  dragged = host.sel.get().filter((x) => {
-    const row = treeRow(x) ?? host.sel.row(x);
-    return !!row && !rowInfo(row).top;
-  });
   // In the order of the rows, as Archi's tree hands them over (not the order they were clicked in).
-  const rowOf = (x: string) => (treeRow(x) ?? host.sel.row(x))!;
-  dragged.sort((a, b) => (rowOf(a).compareDocumentPosition(rowOf(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  dragged = host.tree.data.sorted(host.sel.get().filter(movable));
   e.dataTransfer?.setData(TREE_MIME, JSON.stringify(dragged));
 }
 
@@ -94,12 +83,12 @@ export function dragStart(e: DragEvent, id: string) {
  * a concept or another view. Folders and the view itself in between are left out by the drop.
  */
 export function draggedFor(view: string): string[] {
-  const takes = (id: string) => {
-    const row = treeRow(id) ?? host.sel.row(id);
-    return !!row && id !== view && rowInfo(row).kind !== "folder";
-  };
+  const takes = (id: string) => id !== view && !host.tree.data.isFolder(id);
   return dragged?.some(takes) ? dragged : [];
 }
+
+/** Is a row of the tree being dragged? */
+export const isDragging = () => dragged !== null;
 
 /** A folder row as a drop target for rows dragged in the tree: move them there, one undo step. */
 export function folderDropTarget(el: HTMLElement, folderId: string) {
@@ -116,21 +105,13 @@ export function folderDropTarget(el: HTMLElement, folderId: string) {
     dragged = null;
     if (!ids || !canDrop(ids, folderId)) return;
     e.preventDefault();
-    if (host.dispatch({ type: "moveItemsToFolder", ids, folder: folderId })) openFolder(folderId);
+    if (host.dispatch({ type: "moveItemsToFolder", ids, folder: folderId })) host.tree.setOpen(folderId, true);
   });
-}
-
-function openFolder(id: string) {
-  const d = treeRow(id)?.parentElement;
-  if (d instanceof HTMLDetailsElement) d.open = true;
 }
 
 /** Ctrl+X: remember the selected concepts, views and user folders (Archi's CutAction). */
 export function cutSelection() {
-  cut = host.sel.get().filter((id) => {
-    const row = treeRow(id) ?? host.sel.row(id);
-    return !!row && !rowInfo(row).top;
-  });
+  cut = host.sel.get().filter(movable);
   markCut();
   if (cut.length) host.hint(t("Cut {n} – select a folder and paste (Ctrl+V)", { n: cut.length }));
 }
@@ -138,33 +119,30 @@ export function cutSelection() {
 /** The folder Paste would move into: the first selected row, if it is a folder (Archi's PasteAction). */
 function pasteTarget(): string | null {
   const first = host.sel.get()[0];
-  const row = first ? host.sel.row(first) : null;
-  return row && rowInfo(row).kind === "folder" ? first : null;
+  return first && host.sel.info(first)?.kind === "folder" ? first : null;
 }
 
 /** Ctrl+V: move the cut rows into the selected folder (one undo step), then forget them. */
 export function paste() {
   const folder = pasteTarget();
-  const ids = cut.filter((id) => treeRow(id));
+  const there = host.tree.existing(cut);
+  const ids = cut.filter((id) => there.has(id));
   if (!folder || ids.length === 0) return;
   if (!host.dispatch({ type: "moveItemsToFolder", ids, folder })) return;
   cut = [];
   markCut();
-  openFolder(folder);
+  host.tree.setOpen(folder, true);
 }
 
-/** Show cut rows dimmed (Beam; Archi shows nothing). Call after the tree is rebuilt. */
-export function markCut() {
+/** Show cut rows dimmed (Beam; Archi shows nothing): on `rows`, or on all in the page. */
+export function markCut(rows: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>("#tree .item[data-id], #tree summary[data-id]")) {
   const ids = new Set(cut);
-  host.tree.querySelectorAll<HTMLElement>(".item[data-id], summary[data-id]").forEach((r) => r.classList.toggle("cut", ids.has(r.dataset.id!)));
+  for (const r of rows) r.classList.toggle("cut", ids.has(r.dataset.id!));
 }
 
 /** Cut and Paste for the tree's menu (Delete comes after them, as in Archi). */
 export function cutPasteEntries(): MenuEntry[] {
-  const any = host.sel.get().some((id) => {
-    const row = host.sel.row(id);
-    return !!row && !rowInfo(row).top;
-  });
+  const any = host.sel.get().some((id) => host.sel.info(id)?.top === false);
   return [
     { label: t("Cut"), action: cutSelection, disabled: !any, hint: "Ctrl+X" },
     { label: t("Paste"), action: paste, disabled: !pasteTarget() || cut.length === 0, hint: "Ctrl+V" },
@@ -180,7 +158,7 @@ function go(id: string | null) {
 export function treeKey(ev: KeyboardEvent): boolean {
   const mod = ev.ctrlKey || ev.metaKey;
   const lead = host.sel.lead;
-  const leadRow = lead ? host.sel.row(lead) : null;
+  const leadRow = lead ? host.sel.info(lead) : null;
   switch (ev.key) {
     case "Delete":
     case "Backspace":
@@ -197,15 +175,15 @@ export function treeKey(ev: KeyboardEvent): boolean {
     case "ArrowRight":
     case "ArrowLeft": {
       // Folders: Right opens, then goes to the first row inside; Left closes, then goes to the parent.
-      const d = leadRow?.tagName === "SUMMARY" ? (leadRow.parentElement as HTMLDetailsElement) : null;
+      const folder = leadRow?.kind === "folder" ? leadRow.id : null;
+      const open = !!folder && host.tree.isOpen(folder);
       if (ev.key === "ArrowRight") {
-        if (d && !d.open) d.open = true;
-        else if (d) go(host.sel.step(1, false));
-      } else if (d?.open) {
-        d.open = false;
-      } else if (leadRow) {
-        const own = d ?? leadRow;
-        const id = own.parentElement?.closest("details")?.querySelector<HTMLElement>(":scope > summary")?.dataset.id;
+        if (folder && !open) host.tree.setOpen(folder, true);
+        else if (folder) go(host.sel.step(1, false));
+      } else if (folder && open) {
+        host.tree.setOpen(folder, false);
+      } else if (leadRow && host.sel.element(leadRow.id)?.closest("#tree")) {
+        const id = host.tree.data.above(leadRow.id)[0];
         if (id) {
           host.sel.set([id]);
           host.sel.reveal(id);
@@ -217,13 +195,13 @@ export function treeKey(ev: KeyboardEvent): boolean {
     case "Enter": {
       // Archi's handleOpenAction: views open; anything else shows the Properties.
       const ids = host.sel.get();
-      const views = ids.filter((id) => host.sel.row(id)?.dataset.kind === "view");
+      const views = ids.filter((id) => host.sel.info(id)?.kind === "view");
       if (views.length) host.openViews(views);
       if (views.length < ids.length) host.showProperties();
       return true;
     }
     case "F2":
-      if (lead && host.sel.size === 1 && leadRow && !rowInfo(leadRow).top) host.rename(lead);
+      if (lead && host.sel.size === 1 && leadRow?.top === false) host.rename(lead);
       return true;
     case "Escape":
       // Closes a menu; the tree's selection stays (the canvas's Escape clears its own).

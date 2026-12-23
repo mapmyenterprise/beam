@@ -63,10 +63,16 @@ timed("delete element (cascade)", 100, (i) => model.deleteFromModel([elements[(i
 timed("undo", 100, () => model.undo());
 timed("redo", 100, () => model.redo());
 
-// What the UI asks for after every change today (main.ts refresh); story 54 makes it incremental.
+// What the UI asks for: after a change that needs it (main.ts refresh), and for what the tree shows
+// (story 54). The whole tree in one call is only the comparison: the UI does not fetch it.
 once("ui: summary", () => model.summary());
 once("ui: validate", () => model.validate());
-once("ui: model tree", () => model.tree());
+once("whole model tree (not used by the UI)", () => model.tree());
+once("ui: tree folders and views", () => [model.treeFolders(), model.treeViews()].map((json) => JSON.parse(json)));
+const relations = JSON.parse(model.treeFolders()).find((f) => f.folder_type === "relations").id;
+once("ui: a folder of 50,000 rows", () => JSON.parse(model.treeItems(relations)));
+once("ui: rows after a rename", () => JSON.parse(model.treeAffected([elements[1]])));
+once("ui: property keys", () => model.propertyKeys());
 once("ui: render one view", () => model.renderView(viewIds[0]));
 once("ui: inspector", () => model.inspect(elements[1]));
 const bytes = once("save file", () => model.toBytes());
@@ -78,12 +84,12 @@ writeFileSync(here("out/large.archimate"), bytes);
 const ms = (v) => v.toFixed(v < 10 ? 3 : 1);
 const pct = (p, q) => p.each[Math.round((p.each.length - 1) * q)];
 console.log(`WASM benchmark: ${n} elements, ${n} relationships, ${views} views, ${objects.length} objects; file ${(bytes.length / 1e6).toFixed(1)} MB`);
-console.log(`${"phase".padEnd(30)} ${"count".padStart(7)} ${"total ms".padStart(10)} ${"avg ms".padStart(9)} ${"p99 ms".padStart(9)} ${"max ms".padStart(9)}`);
+console.log(`${"phase".padEnd(38)} ${"count".padStart(7)} ${"total ms".padStart(10)} ${"avg ms".padStart(9)} ${"p99 ms".padStart(9)} ${"max ms".padStart(9)}`);
 let ok = true;
 const results = [];
 for (const p of phases) {
   if (!p.each) {
-    console.log(`${p.name.padEnd(30)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)}`);
+    console.log(`${p.name.padEnd(38)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)}`);
     results.push({ phase: p.name, totalMs: p.total });
     continue;
   }
@@ -94,7 +100,7 @@ for (const p of phases) {
   const within = avg < 5 * factor && p99 < 5 * factor;
   ok &&= within;
   console.log(
-    `${p.name.padEnd(30)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)} ${ms(avg).padStart(9)} ${ms(p99).padStart(9)} ${ms(max).padStart(9)}${within ? "" : "  ✗ PERF-1"}`,
+    `${p.name.padEnd(38)} ${String(p.count).padStart(7)} ${ms(p.total).padStart(10)} ${ms(avg).padStart(9)} ${ms(p99).padStart(9)} ${ms(max).padStart(9)}${within ? "" : "  ✗ PERF-1"}`,
   );
   results.push({ phase: p.name, count: p.count, totalMs: p.total, avgMs: avg, p99Ms: p99, maxMs: max });
 }

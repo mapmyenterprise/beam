@@ -70,8 +70,9 @@ const iconBounds = new Map<string, { x: number; y: number; width: number; height
  * seconds (backlog 91). Bounds are cached per type; icons not rendered yet (in a closed folder)
  * measure as empty and are not cached.
  */
-export function fitIcons(root: ParentNode) {
-  const icons = [...root.querySelectorAll<SVGSVGElement>("svg.icon[data-fill]")].flatMap((svg) => {
+export function fitIcons(...roots: ParentNode[]) {
+  const found = roots.flatMap((root) => [...root.querySelectorAll<SVGSVGElement>("svg.icon[data-fill]")]);
+  const icons = found.flatMap((svg) => {
     const g = svg.querySelector<SVGGElement>("g.fig");
     if (!g) return [];
     const kind = svg.dataset.kind ?? "";

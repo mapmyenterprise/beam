@@ -21,6 +21,12 @@ export interface RenderOptions {
   invalid?: Set<string>;
   /** Selected diagram object / connection ids. */
   selected?: Set<string>;
+  /**
+   * The figures of the last drawing by their data: figures that did not change (a selection, a
+   * marquee) move into this drawing instead of being made again. Only for a drawing that replaces
+   * the last one.
+   */
+  figures?: WeakMap<RenderNode, SVGElement>;
   /** Source object while the connect tool waits for a target. */
   connectSource?: string | null;
   /** URL for an image archive path (blob URL), if loaded. */
@@ -569,7 +575,9 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   const nodes = [...view.nodes].sort((a, b) => a.depth - b.depth);
   const hasChildren = new Set(nodes.map((n) => n.parent_id).filter((p): p is string => p !== null));
   for (const n of nodes) {
-    svg.appendChild(drawNode(n, hasChildren.has(n.id), opts.imageUrl));
+    const figure = opts.figures?.get(n) ?? drawNode(n, hasChildren.has(n.id), opts.imageUrl);
+    opts.figures?.set(n, figure);
+    svg.appendChild(figure);
   }
 
   // Archi paints all connections after all objects.

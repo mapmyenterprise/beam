@@ -15,8 +15,8 @@ export interface FindReplaceHost {
   replace(query: FindQuery, replacement: string, ids: string[] | null): string[] | undefined;
   /** Select and reveal these objects in the model tree and show the first in the inspector. */
   select(ids: string[]): void;
-  /** Every object of the model tree from top to bottom, as it is sorted (Archi searches in that order). */
-  order(): string[];
+  /** These objects from top to bottom of the model tree, as it is sorted (Archi searches in that order). */
+  order(ids: string[]): string[];
   /** The first selected object of the tree (Find goes on from it, Replace works on it). */
   current(): string | null;
 }
@@ -108,29 +108,28 @@ export function openFindReplace(host: FindReplaceHost) {
       // Not remembered.
     }
   };
-  /** The objects with a match, in the tree's order, each once. */
-  const targets = () => {
-    const found = new Set(host.find(query()).map((m) => m.id));
-    return host.order().filter((id) => found.has(id));
-  };
+  /** The objects with a match, each once. */
+  const found = () => new Set(host.find(query()).map((m) => m.id));
+  /** The same in the tree's order. */
+  const targets = () => host.order([...found()]);
   const say = (text: string, notFound = false) => {
     status.textContent = text;
     status.classList.toggle("not-found", notFound);
   };
   // Beyond Archi: the number of matches while typing.
   const count = () => {
-    const n = query().text ? targets().length : 0;
+    const n = query().text ? found().size : 0;
     say(query().text ? (n === 1 ? t("1 match") : t("{n} matches", { n })) : "");
   };
 
   /** Archi's Find: the next (or previous) match after the selected object; no wrap-around. */
   const findNext = (): boolean => {
-    const order = host.order();
-    const found = new Set(targets());
+    const matches = found();
     const cur = host.current();
+    const order = host.order([...new Set([...matches, ...(cur ? [cur] : [])])]);
     const at = cur ? order.indexOf(cur) : -1;
     const rest = backward() ? order.slice(0, at < 0 ? order.length : at).reverse() : order.slice(at + 1);
-    const next = rest.find((id) => found.has(id));
+    const next = rest.find((id) => matches.has(id));
     if (!next) {
       say(t("Not Found"), true);
       return false;
@@ -148,7 +147,7 @@ export function openFindReplace(host: FindReplaceHost) {
   /** Archi's Replace: on the selected object if it matches, else Find. */
   const replaceOne = () => {
     const cur = host.current();
-    if (cur && targets().includes(cur)) {
+    if (cur && found().has(cur)) {
       host.replace(query(), replace.value.replace(/[\r\n]/g, ""), [cur]);
       host.select([cur]);
       count();
