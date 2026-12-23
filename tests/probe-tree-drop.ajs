@@ -1,0 +1,24 @@
+/*
+ * Does Archi read what Beam wrote after drops and "Select" in the New Connection dialog (stories 98, 99)?
+ *   tools/run-jarchi.ps1 -Script tests/probe-tree-drop.ajs -Model web/test-results/reuse-relationship.archimate
+ * (the model is saved by web/e2e/tree-drop.spec.ts). Read-only. Per view: the figures, the connections with
+ * their relationship, and the relationships that more than one connection shows.
+ */
+console.log("=== probe-tree-drop ===");
+if (!model) {
+  console.error("no model loaded (-Model)");
+  exit();
+}
+console.log("model=" + model.name + " elements=" + $("element").filter(function (e) { return !e.view; }).size());
+$("archimate-diagram-model").each(function (view) {
+  var figures = 0, shown = {};
+  $(view).find().each(function (o) {
+    if (String(o.type).indexOf("relationship") < 0) { figures++; return; }
+    var id = String(o.concept.id);
+    shown[id] = shown[id] || { label: o.concept.type + " " + o.source.name + " -> " + o.target.name, connections: 0 };
+    shown[id].connections++;
+  });
+  console.log("view=" + view.name + " figures=" + figures);
+  Object.keys(shown).forEach(function (id) { console.log("  " + shown[id].label + ": " + shown[id].connections + " connection(s)"); });
+});
+console.log("=== done ===");

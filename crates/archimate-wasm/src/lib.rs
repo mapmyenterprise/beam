@@ -683,6 +683,26 @@ impl ArchiModel {
         to_js(&self.editor.magic_new_target_menu(source))
     }
 
+    /// A view's connection router: `true` for Manhattan (`connectionRouterType` 2), else manual.
+    #[wasm_bindgen(js_name = isManhattan)]
+    pub fn is_manhattan(&self, view: &str) -> bool {
+        self.editor
+            .indexed()
+            .diagram(view)
+            .and_then(|d| d.common.extra_attrs.iter().find(|(k, _)| k == "connectionRouterType"))
+            .is_some_and(|(_, v)| v == archimate_core::manhattan::ROUTER_MANHATTAN)
+    }
+
+    /// Format Painter: the appearance of a figure or connection (`FormatSource`), or `undefined`
+    /// for what Archi does not paint (junctions, images). Paste it with the `pasteFormat` command.
+    #[wasm_bindgen(js_name = copyFormat)]
+    pub fn copy_format(&self, id: &str) -> Result<JsValue, JsError> {
+        match self.editor.copy_format(id) {
+            Some(format) => to_js(&format),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    }
+
     /// The Magic Connector's element groups `{ label, kinds }` in its order (Physical apart).
     #[wasm_bindgen(js_name = magicGroups)]
     pub fn magic_groups() -> Result<JsValue, JsError> {
@@ -903,6 +923,19 @@ impl ArchiModel {
         let options: Vec<NestOption> =
             self.editor.nesting_options(parent, &child_elements).into_iter().map(|(element, kinds)| NestOption { element, kinds }).collect();
         to_js(&options)
+    }
+
+    /// Ids of the elements that dropping tree items on `parent` adds (for `nestingOptions`; story 98).
+    #[wasm_bindgen(js_name = dropElements)]
+    pub fn drop_elements(&self, parent: &str, items: Vec<String>) -> Vec<String> {
+        self.editor.drop_elements(parent, &items)
+    }
+
+    /// The relationships of type `kind` from the concept of diagram component `source` to that of
+    /// `target` as `Ref[]`: ones a new connection could show instead (story 99).
+    #[wasm_bindgen(js_name = existingRelationships)]
+    pub fn existing_relationships(&self, kind: &str, source: &str, target: &str) -> Result<JsValue, JsError> {
+        to_js(&self.editor.existing_relationships(kind, source, target))
     }
 
     /// As `nestingOptions` for a new element of type `kind` (palette create).

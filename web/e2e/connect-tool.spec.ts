@@ -39,6 +39,8 @@ test("after a connection the Select tool is back and the new connection is selec
   await node(page, "Customer").click();
   await node(page, "Buyer").click();
   await page.locator(".menu").getByRole("menuitem", { name: "Assigned to" }).click();
+  // The sample has this relationship already (story 99).
+  await page.locator(".reuse-dialog").getByRole("button", { name: "New" }).click();
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New Assignment (Ctrl+Z)");
   await expect(page.locator("#tool-select")).toHaveClass(/active/);
   await expect(page.locator("#tool-connect")).not.toHaveClass(/active/);
@@ -63,6 +65,8 @@ test("a double-click or Shift+click keeps the Connect tool until Esc", async ({ 
   await node(page, "Customer").click();
   await node(page, "Buyer").click();
   await page.locator(".menu").getByRole("menuitem", { name: "Assigned to" }).click();
+  // The sample has this relationship already (story 99).
+  await page.locator(".reuse-dialog").getByRole("button", { name: "New" }).click();
   await expect(page.locator("#tool-connect")).toHaveClass(/active/);
   await expect(page.locator("#hint")).toHaveText("Click the source element (Esc to stop connecting)");
   // A second connection straight away.

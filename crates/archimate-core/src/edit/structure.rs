@@ -170,24 +170,26 @@ impl Editor {
     }
 
     /// Show a relationship on a view between two of its objects, which must show the
-    /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`).
+    /// relationship's source and target (jArchi `view.add(relationship, src, tgt)`; "Select" in
+    /// Archi's dialog for an existing relationship, story 99). An end that is a relationship is shown
+    /// by its connection.
     pub(crate) fn cmd_add_relationship_to_view(&mut self, relationship: &str, source: &str, target: &str) -> Result<String, EditError> {
         let at = self.indexed();
         let r = at.relationship(relationship).cloned().ok_or_else(|| EditError::NotFound { id: relationship.to_string() })?;
-        let (sv, so) = at.object(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
-        let (tv, to) = at.object(target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
+        let sv = at.diagram_of(source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
+        let tv = at.diagram_of(target).ok_or_else(|| EditError::NotFound { id: target.to_string() })?;
         if sv.common.id != tv.common.id {
             return Err(EditError::InvalidParent { id: target.to_string() });
         }
-        if so.archimate_element.as_deref() != Some(r.source.as_str()) || to.archimate_element.as_deref() != Some(r.target.as_str()) {
+        if super::drop::concept_shown(at, source).as_deref() != Some(r.source.as_str())
+            || super::drop::concept_shown(at, target).as_deref() != Some(r.target.as_str())
+        {
             return Err(EditError::EndsMismatch);
         }
+        let owner = connection_owner(at, source).ok_or_else(|| EditError::NotFound { id: source.to_string() })?;
         let connection = crate::arm::new_connection(&mut self.ids, source, target, relationship);
         let id = connection.common.id.clone();
-        self.commit(
-            "Add to View",
-            vec![Op::InsertConnection { owner: source.to_string(), index: None, target_index: None, connection: Box::new(connection) }],
-        )?;
+        self.commit("Add to View", vec![Op::InsertConnection { owner, index: None, target_index: None, connection: Box::new(connection) }])?;
         Ok(id)
     }
 

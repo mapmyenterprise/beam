@@ -81,7 +81,22 @@ export function dragStart(e: DragEvent, id: string) {
     const row = treeRow(x) ?? host.sel.row(x);
     return !!row && !rowInfo(row).top;
   });
+  // In the order of the rows, as Archi's tree hands them over (not the order they were clicked in).
+  const rowOf = (x: string) => (treeRow(x) ?? host.sel.row(x))!;
+  dragged.sort((a, b) => (rowOf(a).compareDocumentPosition(rowOf(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   e.dataTransfer?.setData(TREE_MIME, JSON.stringify(dragged));
+}
+
+/**
+ * What is being dragged, if view `view` takes any of it (`ArchimateDiagramTransferDropTargetListener`):
+ * a concept or another view. Folders and the view itself in between are left out by the drop.
+ */
+export function draggedFor(view: string): string[] {
+  const takes = (id: string) => {
+    const row = treeRow(id) ?? host.sel.row(id);
+    return !!row && id !== view && rowInfo(row).kind !== "folder";
+  };
+  return dragged?.some(takes) ? dragged : [];
 }
 
 /** A folder row as a drop target for rows dragged in the tree: move them there, one undo step. */

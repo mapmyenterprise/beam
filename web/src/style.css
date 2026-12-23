@@ -131,6 +131,9 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 .toolbar { display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .toolbar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .toolbar button.sticky { box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.7); }
+/* Format Painter: the picked-up colour under the label (Archi tints its cursor and palette icon). */
+#tool-format.primed { box-shadow: inset 0 -4px 0 var(--format-color); }
+#canvas.tool-format svg .node, #canvas.tool-format svg .conn-hit { cursor: cell; }
 .toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .toolbar .hint { padding: 0; margin-left: auto; }
 
@@ -449,3 +452,20 @@ header #settings { padding: 2px 8px; }
 .app-dialog .hist-value.restored { font-weight: 600; }
 .view-then-dialog { max-width: 92vw; }
 .view-then { max-width: calc(92vw - 40px); max-height: 70vh; overflow: auto; border: 1px solid var(--border); background: var(--bg); }
+
+/* ── full screen (story 90g): the editor alone, with the palette ── */
+body.full-screen > header, body.full-screen #sidebar, body.full-screen main > .splitter,
+body.full-screen #inspector-resize, body.full-screen #bottom-tabs, body.full-screen #bottom-tabs ~ section,
+body.full-screen.no-palette #palette { display: none; }
+
+/* ── print a view (story 90g): only the pages made by print-view.ts ── */
+#print-root { position: absolute; left: -100000px; top: 0; }
+@media print {
+  body.printing { display: block; height: auto; }
+  body.printing > :not(#print-root) { display: none; }
+  #print-root { position: static; }
+  .print-page { overflow: hidden; break-after: page; }
+  .print-page:last-of-type { break-after: auto; }
+  .print-page img { display: block; }
+}
+.reuse-dialog .relationship-list { width: 100%; font: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 2px; }

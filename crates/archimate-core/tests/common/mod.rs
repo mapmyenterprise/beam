@@ -182,7 +182,7 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => match rng.below(12) {
+        _ => match rng.below(17) {
             0..=4 => {
                 let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
                 let kind = if source_end { "AssociationRelationship" } else { kind };
@@ -195,8 +195,21 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
                 let some = [rng.pick(&p.relationships), rng.pick(&p.relationships)];
                 format!("set_attributes {:?}", ed.set_attributes(&some, "directed", source_end.then_some("true")).err())
             }
+            9 | 10 => {
+                let items = [rng.pick(&p.elements), rng.pick(&p.relationships), rng.pick(&p.views)];
+                format!("drop_on_view {:?}", ed.drop_on_view(&rng.pick(&containers), &items, x, y, source_end).err())
+            }
+            11 => {
+                let pasted = ed.copy(&[rng.pick(&p.objects), rng.pick(&p.objects)]).and_then(|clip| ed.paste_special(&rng.pick(&p.views), &clip, 20, 20));
+                format!("paste_special {:?}", pasted.err())
+            }
+            12 => match ed.copy_format(&rng.pick(&p.objects)) {
+                Some(format) => format!("paste_format {:?}", ed.paste_format(&format, &rng.pick(&p.objects)).err()),
+                None => "copy_format".into(),
+            },
+            13 => format!("set_connection_router {:?}", ed.set_connection_router(&rng.pick(&p.views), source_end).err()),
             undos => {
-                for _ in 8..undos {
+                for _ in 13..undos {
                     ed.undo();
                 }
                 "undo several".into()

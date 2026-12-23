@@ -216,6 +216,57 @@ pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
 
 /// As [`render_view`], with some objects moved/resized (live drag feedback: connections follow
 /// the dragged figures as in Archi, the model is not changed).
+/// The order in which GEF makes a view's connection edit parts, which is the order Draw2d routes
+/// them in on a fresh viewer: each figure is refreshed after the figures nested in it
+/// (`AbstractEditPart.addNotify` → `refresh` → `refreshChildren` first), then makes its source
+/// connections, then its target connections, each only once (`createOrFindConnection`); a new
+/// connection at once makes the connections attached to it (its own `addNotify` → `refresh`).
+/// Checked with the Manhattan oracle (rows reserved in this order).
+fn gef_connection_order(diagram: &Diagram) -> Vec<&str> {
+    let mut all: Vec<&Connection> = Vec::new();
+    fn collect<'a>(objs: &'a [DiagramObject], all: &mut Vec<&'a Connection>) {
+        for o in objs {
+            all.extend(o.source_connections.iter());
+            collect(&o.children, all);
+        }
+    }
+    collect(&diagram.children, &mut all);
+    let by_id: HashMap<&str, &Connection> = all.iter().map(|c| (c.common.id.as_str(), *c)).collect();
+    struct Order<'a> {
+        all: Vec<&'a Connection>,
+        by_id: HashMap<&'a str, &'a Connection>,
+        done: std::collections::HashSet<&'a str>,
+        out: Vec<&'a str>,
+    }
+    impl<'a> Order<'a> {
+        /// The connections of an end (figure or connection): its source ones, then its target ones.
+        fn end(&mut self, id: &str, targets: &'a [String]) {
+            let sources: Vec<&'a str> = self.all.iter().filter(|c| c.source == id).map(|c| c.common.id.as_str()).collect();
+            for c in sources.into_iter().chain(targets.iter().map(String::as_str)) {
+                self.make(c);
+            }
+        }
+        fn make(&mut self, id: &str) {
+            let Some(c) = self.by_id.get(id).copied() else { return };
+            if self.done.insert(&c.common.id) {
+                self.out.push(&c.common.id);
+                self.end(&c.common.id, &c.target_connections);
+            }
+        }
+        fn figure(&mut self, o: &'a DiagramObject) {
+            for child in &o.children {
+                self.figure(child);
+            }
+            self.end(&o.common.id, &o.target_connections);
+        }
+    }
+    let mut order = Order { all, by_id, done: Default::default(), out: Vec::new() };
+    for o in &diagram.children {
+        order.figure(o);
+    }
+    order.out
+}
+
 pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
     let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
     let rel_kinds: HashMap<&str, &Relationship> = model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
@@ -363,7 +414,17 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     // Routed connections: id -> (points, figure bounds).
     type Route = (Vec<(i32, i32)>, IRect);
     let mut routed: HashMap<&str, Route> = HashMap::new();
+    // Archi's Manhattan router for the whole view (`connectionRouterType` 2): bendpoints and the
+    // FanRouter do not apply (`AbstractDiagramPart.setConnectionRouter`).
+    let mut manhattan =
+        (attr(&diagram.common, "connectionRouterType").as_deref() == Some(crate::manhattan::ROUTER_MANHATTAN)).then(crate::manhattan::Manhattan::default);
     let mut left: Vec<&Connection> = visible.clone();
+    if manhattan.is_some() {
+        // The Manhattan router's reserved rows depend on the routing order: GEF's, the order the
+        // connection edit parts are made in (`gef_connection_order`).
+        let rank: HashMap<&str, usize> = gef_connection_order(diagram).into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        left.sort_by_key(|c| rank.get(c.common.id.as_str()).copied().unwrap_or(usize::MAX));
+    }
     loop {
         let before = left.len();
         left.retain(|c| {
@@ -392,6 +453,19 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 End::Line(p, _) => anchors::midpoint(p),
             };
             let (sref, tref) = (reference(&s), reference(&t));
+            if let Some(router) = manhattan.as_mut() {
+                let first = locate(&s, tref, remote(&t));
+                let last = locate(&t, sref, remote(&s));
+                let points = router.route(first, last, remote(&s), remote(&t));
+                let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
+                let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
+                let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");
+                let decorations = rel.map(|r| anchors::decorations(&r.kind, &points, access, directed)).unwrap_or_default();
+                let label = c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default();
+                let bounds = anchors::connection_bounds(&points, &decorations, &label);
+                routed.insert(&c.common.id, (points, bounds));
+                return false;
+            }
             // Draw2d RelativeBendpoint: weight (i + 1) / (n + 1), the point floored (PrecisionPoint).
             let n = c.bendpoints.len();
             let mids: Vec<(i32, i32)> = c
@@ -509,6 +583,14 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
     let renderer = crate::labels::shared();
     for n in &mut nodes {
+        // A view reference has its view's name (`DiagramModelReference.getName`).
+        if let Some((_, view)) =
+            objs.get(n.id.as_str()).filter(|o| o.kind == "DiagramModelReference").and_then(|o| o.common.extra_attrs.iter().find(|(k, _)| k == "model"))
+        {
+            if let Some(d) = model.diagrams().find(|d| &d.common.id == view) {
+                n.name = d.common.name.clone().unwrap_or_default();
+            }
+        }
         n.label = match (&ix, objs.get(n.id.as_str())) {
             (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),
             _ => n.name.clone(),

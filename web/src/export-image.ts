@@ -45,7 +45,7 @@ export function exportSvg(
   background = true,
 ): { svg: SVGSVGElement; width: number; height: number } {
   const svg = renderSvg(view, { imageUrl: imageData, selected: new Set(), invalid: new Set() });
-  svg.querySelectorAll(".conn-hit, .selection, .handle, .bend, .bend-new, .conn-end, .nest-target, .connect-outline").forEach((e) => e.remove());
+  svg.querySelectorAll(".conn-hit, .conn-label, .selection, .handle, .bend, .bend-new, .conn-end, .nest-target, .connect-outline").forEach((e) => e.remove());
   const b = contentBounds(view) ?? { x: 0, y: 0, width: 100 - 2 * margin, height: 100 - 2 * margin };
   const box = { x: b.x - margin, y: b.y - margin, width: b.width + 2 * margin, height: b.height + 2 * margin };
   svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
@@ -134,6 +134,12 @@ export async function exportView(view: RenderView, format: ImageFormat, scale: n
     default:
       return raster(view, imageData, scale, "image/png");
   }
+}
+
+/** Archi's `DiagramUtils.createImage(model, 1, 10)` for the clipboard: actual size and a 10 px margin, `dpr` pixels per px. */
+export async function viewPng(view: RenderView, imageData: (path: string) => string | undefined, dpr: number): Promise<Blob> {
+  const scale = Math.min(Math.max(dpr, 0.25), 4);
+  return raster(view, imageData, scale, "image/png", MARGIN * scale);
 }
 
 /**

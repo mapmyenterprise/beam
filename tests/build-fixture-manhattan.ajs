@@ -1,0 +1,165 @@
+/*
+ * Oracle for Archi's Manhattan connection router (story 90f): a view with connectionRouterType = 2
+ * (`IDiagramModel.CONNECTION_ROUTER_MANHATTAN`) is routed by draw2d's ManhattanConnectionRouter
+ * (`AbstractDiagramPart.setConnectionRouter`; no FanRouter in front of it). The router keeps the rows and
+ * columns it used for the whole view, so later connections move off them: the points depend on the order
+ * in which the connections are routed. Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-manhattan.ajs -TimeoutSec 300
+ *
+ * Builds a NEW model "Fixture Manhattan" with view "Manhattan View" (router 2) of small cases in a grid of
+ * 360 x 300 cells (5 per row): rectangles in every relative position, overlapping ranges, other sizes, a
+ * junction, a rounded figure, bendpoints (ignored by the router), two connections between one pair, a connection
+ * to a connection, a nested figure. Cells in one grid column share x coordinates, so the router's column
+ * reservations meet across cases on purpose.
+ *
+ * Output 1: tests/fixtures/manhattan.archimate (Archi XML, CRLF)
+ * Output 2: tests/fixtures/expected/manhattan-geometry.txt (UTF-8, LF), one line per connection in case order:
+ *   conn=<diagram connection id>|points=x,y x,y ...|case=<case>
+ *   points = the connection figure's points after reload in an off-screen viewer (model coordinates at 100 %).
+ *
+ * Device zoom: draw2d.enableAutoscale=false must be set before the first draw2d class loads (knowledge/patterns.md
+ * "Archi's computed geometry from an off-screen viewer").
+ */
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+console.log("=== build-fixture-manhattan ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var targetModel = dir + "/fixtures/manhattan.archimate";
+var targetTxt = dir + "/fixtures/expected/manhattan-geometry.txt";
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var IDiagramModelConnection = Java.type("com.archimatetool.model.IDiagramModelConnection");
+
+function getEO(proxy) {
+  var meth = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  meth.setAccessible(true);
+  return meth.invoke(proxy);
+}
+
+var m = $.model.create("Fixture Manhattan");
+var view = m.createArchimateView("Manhattan View");
+getEO(view).setConnectionRouterType(2);
+
+var CELL_W = 360, CELL_H = 300, COLS = 5;
+var n = 0;
+function cell() {
+  var c = { x: 40 + (n % COLS) * CELL_W, y: 40 + Math.floor(n / COLS) * CELL_H };
+  n++;
+  return c;
+}
+function el(c, type, name, b, parent) {
+  var e = m.createElement(type, name);
+  return (parent || view).add(e, parent ? b[0] : c.x + b[0], parent ? b[1] : c.y + b[1], b[2], b[3]);
+}
+var cases = [];
+function connect(label, s, t, type) {
+  var r = m.createRelationship(type || "association-relationship", "", s.concept, t.concept);
+  var conn = view.add(r, s, t);
+  cases.push({ label: label, id: String(conn.id), conn: conn });
+  return conn;
+}
+// One pair: S and T (120 x 55 unless given) at offsets in a new cell.
+function pair(label, s, t, type, typeS, typeT) {
+  var c = cell();
+  var a = el(c, typeS || "business-actor", label + " S", [s[0], s[1], s[2] || 120, s[3] || 55]);
+  var b = el(c, typeT || "business-actor", label + " T", [t[0], t[1], t[2] || 120, t[3] || 55]);
+  return { s: a, t: b, conn: connect(label, a, b, type) };
+}
+
+// A: every relative position of two rectangles
+pair("A1 right", [0, 100], [220, 100]);
+pair("A2 left", [220, 100], [0, 100]);
+pair("A3 below", [100, 0], [100, 180]);
+pair("A4 above", [100, 180], [100, 0]);
+pair("A5 right-down", [0, 0], [200, 180]);
+pair("A6 right-up", [0, 180], [200, 0]);
+pair("A7 left-down", [200, 0], [0, 180]);
+pair("A8 left-up", [200, 180], [0, 0]);
+pair("A9 right, y overlap", [0, 100], [220, 130]);
+pair("A10 below, x overlap", [0, 0], [60, 160]);
+pair("A11 near diagonal", [0, 0], [140, 80]);
+pair("A12 touching", [0, 100], [120, 100]);
+pair("A13 overlapping", [0, 100], [60, 120]);
+pair("A14 odd sizes", [3, 7, 101, 47], [211, 151, 77, 33]);
+pair("A15 far left-down", [230, 10], [0, 220]);
+// B: other sizes and figures
+pair("B1 wide to tall", [0, 0, 220, 40], [80, 120, 50, 150]);
+pair("B2 tall to wide", [0, 0, 50, 200], [120, 200, 200, 40]);
+pair("B3 junction", [0, 80], [250, 100, 15, 15], null, null, "junction");
+pair("B4 rounded process", [0, 0], [180, 160], "triggering-relationship", "business-process", "business-process");
+pair("B5 junction source", [20, 20, 15, 15], [180, 200], null, "junction");
+// C: bendpoints are ignored by the router
+var c1 = pair("C1 bendpoints", [0, 0], [200, 180]);
+c1.conn.addRelativeBendpoint({ startX: 150, startY: 0, endX: -50, endY: -180 }, 0);
+// D: two connections between one pair (no FanRouter with Manhattan)
+var d1 = pair("D1 first", [0, 60], [220, 160]);
+connect("D1 second", d1.s, d1.t, "association-relationship");
+// E: connection to a connection
+var e1 = pair("E1 base", [0, 0], [220, 0], "serving-relationship");
+var ec = cell();
+var e2 = el(ec, "business-object", "E1 object", [100, 160, 120, 55]);
+var assoc = m.createRelationship("association-relationship", "", e2.concept, e1.conn.concept);
+var econn = view.add(assoc, e2, e1.conn);
+cases.push({ label: "E1 to connection", id: String(econn.id), conn: econn });
+// F: nested figure
+var fc = cell();
+var grp = view.createObject("diagram-model-group", fc.x, fc.y, 200, 140);
+grp.name = "F1 group";
+var inner = el(fc, "business-role", "F1 inner", [30, 40, 120, 55], grp);
+var outer = el(fc, "business-actor", "F1 outer", [230, 200, 100, 55]);
+connect("F1 nested", inner, outer);
+// G: three connections that share a middle row (reserved rows move them)
+var gc = cell();
+var g1 = el(gc, "business-actor", "G1 a", [0, 0, 80, 40]);
+var g2 = el(gc, "business-actor", "G1 b", [0, 200, 80, 40]);
+var g3 = el(gc, "business-actor", "G1 c", [120, 0, 80, 40]);
+var g4 = el(gc, "business-actor", "G1 d", [120, 200, 80, 40]);
+var g5 = el(gc, "business-actor", "G1 e", [240, 0, 80, 40]);
+var g6 = el(gc, "business-actor", "G1 f", [240, 200, 80, 40]);
+connect("G1 ad", g1, g4);
+connect("G1 cf", g3, g6);
+connect("G1 eb", g5, g2);
+
+m.save(targetModel);
+console.log("saved " + targetModel + " (" + cases.length + " connections)");
+
+// ── reload and read the routed points ──
+var r = $.model.load(targetModel);
+var rView = null;
+$(r).find("archimate-diagram-model").each(function (v) { if (v.name === "Manhattan View") rView = v; });
+var rViewEO = getEO(rView);
+var connById = {};
+var it = rViewEO.eAllContents();
+while (it.hasNext()) {
+  var o = it.next();
+  if (o instanceof IDiagramModelConnection) connById[String(o.getId())] = o;
+}
+var shell = new Shell();
+var lines = [];
+try {
+  var viewer = DiagramUtils.createViewer(rViewEO, shell);
+  var root = viewer.getRootEditPart().getFigure();
+  if (String(root.getClass().getSimpleName()) !== "FreeformViewport") {
+    console.error("draw2d autoscale still active");
+    exit();
+  }
+  root.validate();
+  var reg = viewer.getEditPartRegistry();
+  cases.forEach(function (k) {
+    var part = reg.get(connById[k.id]);
+    if (!part) { console.log("hidden|" + k.label); return; }
+    var pts = part.getFigure().getPoints(), list = [];
+    for (var i = 0; i < pts.size(); i++) { var q = pts.getPoint(i); list.push(q.x + "," + q.y); }
+    lines.push("conn=" + k.id + "|points=" + list.join(" ") + "|case=" + k.label);
+    console.log(k.label + ": " + list.join(" ") + " router=" + part.getFigure().getConnectionRouter().getClass().getSimpleName());
+  });
+} finally {
+  shell.dispose();
+}
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+var UTF8 = Java.type("java.nio.charset.StandardCharsets").UTF_8;
+Files.writeString(new JFile(targetTxt).toPath(), lines.join("\n") + "\n", UTF8);
+console.log("wrote " + targetTxt + " (" + lines.length + " lines)");
+console.log("=== done ===");

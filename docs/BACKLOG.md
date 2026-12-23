@@ -205,8 +205,8 @@ accepted 2026-10-16).
 | 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [x] |
 | 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [x] |
 | 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [x] |
-| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [ ] |
-| 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
+| 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [x] |
+| 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [x] |
 | 100 | Legend: render, create, options | E1 | F | P1 | [x] |
 | 101 | Note and group border types | E1 | F | P1 | [x] |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [x] |

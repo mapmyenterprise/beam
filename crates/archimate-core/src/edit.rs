@@ -29,6 +29,7 @@ mod clipboard;
 mod collab;
 mod command;
 mod diff;
+mod drop;
 mod history;
 mod log;
 mod reconnect;
@@ -42,7 +43,10 @@ mod layout;
 mod legend;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
+mod format;
 mod magic;
+pub use format::FormatSource;
+mod router;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]

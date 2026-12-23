@@ -102,7 +102,7 @@ impl Editor {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for id in unique(ids).filter(|id| changed.contains(*id)) {
-            for r in relationships_of(at, id) {
+            for r in at.relationships_of(id) {
                 let Some((rk, source, target)) = at.relationship_ends(r) else { continue };
                 if !rules::is_allowed(&type_of(source), &type_of(target), rk) && valid_for_relationship_kinds(at, r, &type_of) && seen.insert(r.to_string()) {
                     out.push(r.to_string());
@@ -129,21 +129,6 @@ fn not_found(id: &str) -> EditError {
 fn unique(ids: &[String]) -> impl Iterator<Item = &String> {
     let mut seen = HashSet::new();
     ids.iter().filter(move |id| seen.insert(id.as_str()))
-}
-
-/// `ids` as they stand in the model. The index lists them in the order this session changed them,
-/// which another client or the server need not share; the new ids must come out the same there.
-fn in_model_order<'a>(at: Indexed<'a>, ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut ids: Vec<&str> = ids.collect();
-    ids.sort_by_cached_key(|id| at.route(id));
-    ids
-}
-
-/// The relationships starting at `concept`, then those ending there.
-fn relationships_of<'a>(at: Indexed<'a>, concept: &str) -> Vec<&'a str> {
-    let mut out = in_model_order(at, at.outgoing(concept));
-    out.extend(in_model_order(at, at.incoming(concept)));
-    out
 }
 
 /// What a concept of another type takes over: name, documentation, properties and features.
@@ -188,7 +173,7 @@ fn invalid_relationships(at: Indexed<'_>, concepts: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for c in concepts {
-        for r in relationships_of(at, c) {
+        for r in at.relationships_of(c) {
             let Some((kind, source, target)) = at.relationship_ends(r) else { continue };
             let type_of = |id: &str| at.concept_type(id).unwrap_or_default().to_string();
             if rules::is_allowed(&type_of(source), &type_of(target), kind) || !seen.insert(r.to_string()) {
@@ -236,7 +221,7 @@ fn replace_ops(at: Indexed<'_>, map: &[(String, String)]) -> Vec<Op> {
     let mut ops = Vec::new();
     let mut seen = HashSet::new();
     for (old, _) in map {
-        for r in relationships_of(at, old) {
+        for r in at.relationships_of(old) {
             // One that is replaced itself was inserted with its new ends.
             if new.contains_key(r) || !seen.insert(r) {
                 continue;
@@ -247,7 +232,7 @@ fn replace_ops(at: Indexed<'_>, map: &[(String, String)]) -> Vec<Op> {
         }
     }
     for (old, id) in map {
-        for shown in in_model_order(at, at.shown_by(old)) {
+        for shown in at.in_model_order(at.shown_by(old)) {
             ops.push(Op::SetConcept { id: shown.to_string(), concept: id.clone() });
             // The figure gets the new type's default figure (`DEFAULT_FIGURE_PREFIX`, 0).
             if at.object(shown).is_some_and(|(_, o)| o.common.extra_attrs.iter().any(|(k, _)| k == "type")) {

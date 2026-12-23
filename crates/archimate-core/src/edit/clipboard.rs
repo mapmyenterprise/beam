@@ -131,6 +131,18 @@ impl Editor {
     /// Paste `clip` onto view `view`, moved by (`dx`, `dy`). One undo step "Paste". Returns the
     /// ids of the new top-level objects.
     pub(crate) fn cmd_paste(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+        self.paste_clip(view, clip, dx, dy, false)
+    }
+
+    /// Archi's Paste Special (`PasteSpecialAction`, preference `DIAGRAM_PASTE_SPECIAL_BEHAVIOR` 0,
+    /// the default): within the same model the figures always show the copied concepts again ("by
+    /// reference"), also on a view that shows them already; from another model it pastes copies.
+    /// Beam also copies a concept that was deleted meanwhile (Archi would refer to it).
+    pub(crate) fn cmd_paste_special(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32) -> Result<Vec<String>, EditError> {
+        self.paste_clip(view, clip, dx, dy, true)
+    }
+
+    fn paste_clip(&mut self, view: &str, clip: &Clip, dx: i32, dy: i32, special: bool) -> Result<Vec<String>, EditError> {
         let target = self.diagram(view)?.clone();
         if clip.is_empty() {
             return Err(EditError::Empty);
@@ -145,7 +157,7 @@ impl Editor {
             on_view |= o.archimate_element.as_ref().is_some_and(|e| concept_ids.contains(e))
                 || o.source_connections.iter().any(|c| c.archimate_relationship.as_ref().is_some_and(|r| concept_ids.contains(r)));
         });
-        let new_concepts = !same_model || on_view || concept_ids.iter().any(|id| !exists(id));
+        let new_concepts = !same_model || (on_view && !special) || concept_ids.iter().any(|id| !exists(id));
 
         let mut ops = Vec::new();
         let mut concept_map: HashMap<String, String> = HashMap::new();

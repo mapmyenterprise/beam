@@ -1597,6 +1597,18 @@
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
 
+### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
+- **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
+- **Finding:** `tests/build-fixture-tree-order.ajs` sorted awkward names with Java's Collator inside Archi:
+  "  two spaces" landed between "Straße" and "x", "a-b" after "Äb". Java's default collation rules list white
+  space and dashes as ignorable at the first level, so "Order Service" sorts after "Orders"; ICU (the browser)
+  sorts "Order Service" first. A plain `Intl.Collator` would put many everyday names in a different place.
+- **Fix / rule:** compare without white space and dashes first (`web/src/tree-model.ts`, `Collation`), then
+  accents, ignored characters and case; check orders against Java with a jArchi script, never by assumption.
+  One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
+- **Tags:** #collation #tree #oracle #i18n
+
+
 ### 2026-12-22 — Legend options set from jArchi were silently ignored: the property is `options`, not `legendOptions`
 - **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless (`tests/build-fixture-notation-extras.ajs`)
 - **Symptom:** `legend.legendOptions = { rows: 6, color: 0 }` ran without an error, but the saved file had the default
@@ -1621,6 +1633,7 @@
   type `junctionType` (`"and"`/`"or"`), `borderType` (0/1/2 on notes, 0/1 on groups), new legend
   `view.createObject("diagram-model-legend", x, y, w, h)`.
 - **Tags:** #lineColor #deriveElementLineColor #feature #api
+
 
 ### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
 - **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
@@ -1809,6 +1822,32 @@
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
 
+### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
+- **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
+  `SetConceptTypeCommandFactory.isValidTypeForElement`.
+- **Error:** `UnsupportedOperationException: Unsupported operation identifier 'getSourceRelationships' and object
+  'DiagramModelArchimateObject…'`: the type selectors `element` and `relationship` match a figure or connection by its
+  concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
+- **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
+- **Tags:** #jarchi #selectors #oracle
+
+### 2026-12-22 — A class added to the drawing printed as a black box in every export
+- **Context:** story 94 added `rect.conn-label` (the click area over a connection's name, `fill: transparent` in
+  `style.css`) to `render.ts`. PNG, JPEG, SVG and PDF exports, copied and printed views are standalone SVG without that
+  style sheet.
+- **Error:** a rect without `fill` is black there: the names of connections were covered. No export test looked at a view
+  with a named connection; the printed PDF of story 90g showed it.
+- **Fix / rule:** `exportSvg` removes `.conn-label` as it does the other interaction shapes. Anything `render.ts` draws only
+  for interaction must be in that list, or carry its colours as attributes. `view-actions.spec.ts` checks it.
+- **Tags:** #export #svg #ui
+
+### 2026-12-22 — `IdGen` seeds 4 and 5 give the same ids
+- **Context:** a clipboard test built a model with `IdGen::new(4)` and an `Editor` on it with seed 5.
+- **Error:** `NotFound` for a view that had just been created: `IdGen::new` sets the lowest bit (`seed | 1`), so the
+  editor's first id was the model's own id again.
+- **Fix / rule:** in tests, use seeds that differ in more than the lowest bit for ids that meet in one model.
+- **Tags:** #rust #tests
+
 ### 2026-12-22 — A `<base>` set by a script comes too late for the browser's preload scanner
 - **Context:** `/m/<id>` pages (story 19.3): an inline script in `web/index.html` adds `<base href="…/">`, so that the
   relative asset URLs resolve against the app's root.
@@ -1838,6 +1877,7 @@
   back on a reload, as it should.
 - **Fix / rule:** one model per test; a second fixture gets a test of its own.
 - **Tags:** #playwright #autosave
+
 
 ### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
 - **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
