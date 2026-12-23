@@ -90,6 +90,18 @@ pub struct ChangeInfo {
     /// removed from (from its ops and their inverses), each once. The model's own id stands for
     /// model-level fields (purpose, specializations, images).
     pub touched: Vec<String>,
+    /// Whose model tree rows can look different (`tree::affected` adds the relationships at a
+    /// concept among them): folders, concepts and views that were inserted, removed, moved, renamed
+    /// or given a feature, with everything inside; and the concepts of the figures and connections
+    /// inserted or removed, which a view may now show for the first time or no longer. Each once.
+    pub rows: Vec<String>,
+    /// The relationships have to be checked against Archi's rules again: concepts were added or
+    /// removed, or a relationship has other ends.
+    pub rules: bool,
+    /// The property keys in use may be others.
+    pub keys: bool,
+    /// A label expression may give another text: anything but places and sizes changed.
+    pub texts: bool,
 }
 
 impl Op {
@@ -158,15 +170,104 @@ impl Op {
     }
 }
 
+/// What the ops of a transaction (and their inverses: what they removed) mean for the model tree and
+/// for the checks over the whole model.
+#[derive(Default)]
+struct Effects<'a> {
+    rows: Vec<&'a str>,
+    rules: bool,
+    keys: bool,
+    texts: bool,
+}
+
+impl<'a> Effects<'a> {
+    fn op(&mut self, op: &'a Op) {
+        self.texts |= !matches!(op, Op::SetBounds { .. } | Op::SetBendpoints { .. } | Op::SetTargetConnections { .. });
+        match op {
+            Op::InsertItem { folder, item, .. } => {
+                self.rows.push(folder);
+                self.item(item);
+            }
+            Op::InsertFolder { parent, folder, .. } => {
+                self.rows.push(parent);
+                self.folder(folder);
+            }
+            Op::MoveItem { id, folder: parent, .. } | Op::MoveFolder { id, parent, .. } => self.rows.extend([id.as_str(), parent]),
+            Op::RemoveItem { id } | Op::RemoveFolder { id } | Op::SetName { id, .. } | Op::SetFeature { id, .. } | Op::SetExtraChildren { id, .. } => {
+                self.rows.push(id)
+            }
+            Op::SetEnds { id, .. } => {
+                self.rows.push(id);
+                self.rules = true;
+            }
+            Op::InsertObject { object, .. } => self.object(object),
+            Op::InsertConnection { connection, .. } => self.rows.extend(connection.archimate_relationship.as_deref()),
+            Op::SetConcept { concept, .. } => self.rows.push(concept),
+            Op::SetProperties { .. } => self.keys = true,
+            // What a removal took away is in its inverse, an insertion; the rest shows in no row.
+            Op::RemoveObject { .. }
+            | Op::RemoveConnection { .. }
+            | Op::MoveObject { .. }
+            | Op::MoveConnectionEnd { .. }
+            | Op::SetBounds { .. }
+            | Op::SetDocumentation { .. }
+            | Op::SetViewpoint { .. }
+            | Op::SetContent { .. }
+            | Op::SetBendpoints { .. }
+            | Op::SetAttr { .. }
+            | Op::SetAttrs { .. }
+            | Op::SetTargetConnections { .. }
+            | Op::SetPurpose { .. }
+            | Op::InsertProfile { .. }
+            | Op::RemoveProfile { .. }
+            | Op::SetImage { .. }
+            | Op::SetModelVersion { .. } => {}
+        }
+    }
+
+    fn folder(&mut self, f: &'a Folder) {
+        self.rows.push(&f.common.id);
+        self.keys |= !f.common.properties.is_empty();
+        f.folders.iter().for_each(|s| self.folder(s));
+        f.items.iter().for_each(|i| self.item(i));
+    }
+
+    fn item(&mut self, item: &'a Item) {
+        self.rows.extend(item.id());
+        let common = match item {
+            Item::Element(e) => &e.common,
+            Item::Relationship(r) => &r.common,
+            Item::Diagram(d) => {
+                d.children.iter().for_each(|o| self.object(o));
+                &d.common
+            }
+            Item::Other(_) => return,
+        };
+        self.rules |= !matches!(item, Item::Diagram(_));
+        self.keys |= !common.properties.is_empty();
+    }
+
+    fn object(&mut self, o: &'a DiagramObject) {
+        self.rows.extend(o.archimate_element.as_deref());
+        self.rows.extend(o.source_connections.iter().filter_map(|c| c.archimate_relationship.as_deref()));
+        o.children.iter().for_each(|c| self.object(c));
+    }
+}
+
 impl LoggedTransaction {
     pub fn change(&self, model_id: &str) -> ChangeInfo {
         let mut touched = Vec::new();
+        let mut effects = Effects::default();
         for op in self.ops.iter().chain(self.inverse.iter()) {
             op.touched(model_id, &mut touched);
+            effects.op(op);
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         touched.retain(|id| seen.insert(id.clone()));
-        ChangeInfo { seq: self.seq, kind: self.kind, label: self.label.clone(), touched }
+        let Effects { rows, rules, keys, texts } = effects;
+        let mut seen = HashSet::new();
+        let rows = rows.into_iter().filter(|id| seen.insert(*id)).map(str::to_string).collect();
+        ChangeInfo { seq: self.seq, kind: self.kind, label: self.label.clone(), touched, rows, rules, keys, texts }
     }
 }
 

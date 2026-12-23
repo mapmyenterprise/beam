@@ -64,14 +64,6 @@ pub fn offered_kinds_for_new(at: Indexed, parent_element: &str, child_kind: &str
     NEW_RELATION_KINDS.into_iter().filter(|k| rules::is_allowed(&parent.kind, child_kind, k)).collect()
 }
 
-/// A diagram object and the diagram it is on (a walk over all views; the editor uses its index).
-pub(crate) fn find_object<'a>(model: &'a Model, id: &str) -> Option<(&'a Diagram, &'a DiagramObject)> {
-    fn find<'a>(list: &'a [DiagramObject], id: &str) -> Option<&'a DiagramObject> {
-        list.iter().find_map(|o| if o.common.id == id { Some(o) } else { find(&o.children, id) })
-    }
-    model.diagrams().find_map(|d| find(&d.children, id).map(|o| (d, o)))
-}
-
 fn connections(objects: &[DiagramObject], out: &mut Vec<(String, Connection)>) {
     for o in objects {
         out.extend(o.source_connections.iter().map(|c| (o.common.id.clone(), c.clone())));

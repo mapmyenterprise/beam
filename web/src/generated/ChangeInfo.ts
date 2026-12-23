@@ -10,4 +10,24 @@ export type ChangeInfo = { seq: number, kind: TxKind, label: string,
  * removed from (from its ops and their inverses), each once. The model's own id stands for
  * model-level fields (purpose, specializations, images).
  */
-touched: Array<string>, };
+touched: Array<string>, 
+/**
+ * Whose model tree rows can look different (`tree::affected` adds the relationships at a
+ * concept among them): folders, concepts and views that were inserted, removed, moved, renamed
+ * or given a feature, with everything inside; and the concepts of the figures and connections
+ * inserted or removed, which a view may now show for the first time or no longer. Each once.
+ */
+rows: Array<string>, 
+/**
+ * The relationships have to be checked against Archi's rules again: concepts were added or
+ * removed, or a relationship has other ends.
+ */
+rules: boolean, 
+/**
+ * The property keys in use may be others.
+ */
+keys: boolean, 
+/**
+ * A label expression may give another text: anything but places and sizes changed.
+ */
+texts: boolean, };

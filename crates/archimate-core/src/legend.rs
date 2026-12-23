@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
+use crate::view::Concepts;
 
 /// The feature that makes a note a legend (`IDiagramModelNote.FEATURE_LEGEND`).
 pub const FEATURE: &str = "legend";
@@ -232,9 +233,8 @@ enum Shown {
 /// The distinct types and primary specializations of every ArchiMate figure and connection on the
 /// view (`note.getDiagramModel().eAllContents()`: nested ones and connections hidden by nesting
 /// count too).
-fn shown_on(model: &Model, diagram: &Diagram) -> BTreeSet<Shown> {
-    let elements: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
-    let relationships: HashMap<&str, &Relationship> = model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
+fn shown_on(diagram: &Diagram, concepts: &Concepts) -> BTreeSet<Shown> {
+    let Concepts { elements, relationships } = concepts;
     let primary = |c: &Common| c.extra_attrs.iter().find(|(k, _)| k == "profiles").and_then(|(_, v)| v.split_whitespace().next().map(str::to_string));
     let mut out = BTreeSet::new();
     let mut add = |kind: &str, c: &Common, relationship: bool| {
@@ -263,11 +263,11 @@ fn shown_on(model: &Model, diagram: &Diagram) -> BTreeSet<Shown> {
 }
 
 /// The rows of a legend with these options on `diagram` (`LegendGraphics#update`).
-pub fn entries(model: &Model, diagram: &Diagram, options: &LegendOptions) -> Vec<LegendEntry> {
+pub(crate) fn entries(model: &Model, diagram: &Diagram, concepts: &Concepts, options: &LegendOptions) -> Vec<LegendEntry> {
     let profiles: HashMap<&str, &crate::xml::Node> =
         model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| Some((n.attr("id")?, n))).collect();
     let mut rows: Vec<LegendEntry> = Vec::new();
-    for s in shown_on(model, diagram) {
+    for s in shown_on(diagram, concepts) {
         let entry = match s {
             Shown::Type { kind, relationship } => {
                 let shown = if relationship { options.relations } else { options.elements };

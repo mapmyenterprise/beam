@@ -640,6 +640,12 @@ fn json(msg: &ClientMsg) -> String {
 struct Touched {
     ids: Vec<String>,
     seen: HashSet<String>,
+    /// `ChangeInfo::rows` of all of them, and the flags.
+    rows: Vec<String>,
+    seen_rows: HashSet<String>,
+    rules: bool,
+    keys: bool,
+    texts: bool,
     /// Kind and label of the event: the server's transaction if there is one, else the first
     /// rollback (as an undo) or re-run.
     head: Option<(TxKind, String)>,
@@ -654,6 +660,14 @@ impl Touched {
                 self.ids.push(id);
             }
         }
+        for id in c.rows {
+            if self.seen_rows.insert(id.clone()) {
+                self.rows.push(id);
+            }
+        }
+        self.rules |= c.rules;
+        self.keys |= c.keys;
+        self.texts |= c.texts;
     }
 
     fn rolled_back(&mut self, c: ChangeInfo) {
@@ -680,6 +694,6 @@ impl Touched {
 
     fn change(self, version: u64) -> Option<ChangeInfo> {
         let (kind, label) = self.head?;
-        Some(ChangeInfo { seq: version, kind, label, touched: self.ids })
+        Some(ChangeInfo { seq: version, kind, label, touched: self.ids, rows: self.rows, rules: self.rules, keys: self.keys, texts: self.texts })
     }
 }

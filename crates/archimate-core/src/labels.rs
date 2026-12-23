@@ -5,10 +5,11 @@
 //! An expression is the `labelExpression` feature of a diagram object, connection or folder
 //! (a folder's expression labels the concepts and views below it in the model tree).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use fancy_regex::Regex;
 
+use crate::index::{Indexed, Kind, ModelIndex};
 use crate::model::*;
 use crate::xml::Node;
 
@@ -27,127 +28,71 @@ pub enum Obj<'a> {
     Connection(&'a Connection),
 }
 
-/// Where everything is, for the prefixes.
+/// Where everything is, for the prefixes: the model with an id index, the caller's or its own.
 pub struct Index<'a> {
     model: &'a Model,
-    folder_of: HashMap<&'a str, &'a Folder>,
-    elements: HashMap<&'a str, &'a Element>,
-    relationships: HashMap<&'a str, &'a Relationship>,
-    views: HashMap<&'a str, &'a Diagram>,
-    folders: HashMap<&'a str, &'a Folder>,
-    figures: HashMap<&'a str, &'a DiagramObject>,
-    connections: HashMap<&'a str, &'a Connection>,
-    /// Figure or connection -> its view.
-    view_of: HashMap<&'a str, &'a Diagram>,
-    /// Figure -> parent figure (top-level figures have none).
-    parent_of: HashMap<&'a str, &'a DiagramObject>,
-    /// Connection -> the figure it is stored under (its eContainer).
-    owner_of: HashMap<&'a str, &'a DiagramObject>,
-    /// Figure or connection id -> connections ending there, in model order.
-    incoming: HashMap<&'a str, Vec<&'a Connection>>,
+    index: Ids<'a>,
+}
+
+enum Ids<'a> {
+    Own(Box<ModelIndex>),
+    Shared(&'a ModelIndex),
 }
 
 impl<'a> Index<'a> {
+    /// Builds an id index of the whole model; with one at hand use [`Index::of`].
     pub fn new(model: &'a Model) -> Self {
-        let mut ix = Index {
-            model,
-            folder_of: HashMap::new(),
-            elements: HashMap::new(),
-            relationships: HashMap::new(),
-            views: HashMap::new(),
-            folders: HashMap::new(),
-            figures: HashMap::new(),
-            connections: HashMap::new(),
-            view_of: HashMap::new(),
-            parent_of: HashMap::new(),
-            owner_of: HashMap::new(),
-            incoming: HashMap::new(),
+        Index { model, index: Ids::Own(Box::new(ModelIndex::build(model))) }
+    }
+
+    /// On an index that is there already (the editor's): costs nothing.
+    pub fn of(at: Indexed<'a>) -> Self {
+        Index { model: at.model, index: Ids::Shared(at.index) }
+    }
+
+    fn at(&self) -> Indexed<'_> {
+        let index = match &self.index {
+            Ids::Own(ix) => ix,
+            Ids::Shared(ix) => *ix,
         };
-        fn objects<'a>(ix: &mut Index<'a>, d: &'a Diagram, list: &'a [DiagramObject], parent: Option<&'a DiagramObject>) {
-            for o in list {
-                ix.figures.insert(&o.common.id, o);
-                ix.view_of.insert(&o.common.id, d);
-                if let Some(p) = parent {
-                    ix.parent_of.insert(&o.common.id, p);
-                }
-                for c in &o.source_connections {
-                    ix.connections.insert(&c.common.id, c);
-                    ix.view_of.insert(&c.common.id, d);
-                    ix.owner_of.insert(&c.common.id, o);
-                    ix.incoming.entry(&c.target).or_default().push(c);
-                }
-                objects(ix, d, &o.children, Some(o));
-            }
-        }
-        fn folder<'a>(ix: &mut Index<'a>, f: &'a Folder) {
-            ix.folders.insert(&f.common.id, f);
-            for sub in &f.folders {
-                ix.folder_of.insert(&sub.common.id, f);
-                folder(ix, sub);
-            }
-            for item in &f.items {
-                match item {
-                    Item::Element(e) => {
-                        ix.elements.insert(&e.common.id, e);
-                        ix.folder_of.insert(&e.common.id, f);
-                    }
-                    Item::Relationship(r) => {
-                        ix.relationships.insert(&r.common.id, r);
-                        ix.folder_of.insert(&r.common.id, f);
-                    }
-                    Item::Diagram(d) => {
-                        ix.views.insert(&d.common.id, d);
-                        ix.folder_of.insert(&d.common.id, f);
-                        objects(ix, d, &d.children, None);
-                    }
-                    Item::Other(_) => {}
-                }
-            }
-        }
-        for f in &model.folders {
-            folder(&mut ix, f);
-        }
-        ix
+        Indexed { model: self.model, index }
+    }
+
+    /// The folder holding a folder, concept or view (a top-level folder has none).
+    fn folder_of(&self, id: &str) -> Option<&Folder> {
+        let at = self.at();
+        matches!(at.kind(id)?, Kind::Folder | Kind::Element | Kind::Relationship | Kind::Diagram).then(|| at.folder(at.parent(id)?)).flatten()
     }
 
     /// The object with this id, as a renderer context.
-    pub fn obj(&self, id: &str) -> Option<Obj<'a>> {
-        if self.model.common.id == id {
-            return Some(Obj::Model(self.model));
+    pub fn obj(&self, id: &str) -> Option<Obj<'_>> {
+        let at = self.at();
+        match at.kind(id)? {
+            Kind::Model => Some(Obj::Model(self.model)),
+            Kind::Object | Kind::Connection => self.end(id),
+            Kind::Element | Kind::Relationship => self.concept(id),
+            Kind::Diagram => at.diagram(id).map(Obj::View),
+            Kind::Folder => at.folder(id).map(Obj::Folder),
+            Kind::Other => None,
         }
-        if let Some(f) = self.figures.get(id) {
-            return Some(Obj::Figure(f));
-        }
-        if let Some(c) = self.connections.get(id) {
-            return Some(Obj::Connection(c));
-        }
-        if let Some(e) = self.elements.get(id) {
-            return Some(Obj::Element(e));
-        }
-        if let Some(r) = self.relationships.get(id) {
-            return Some(Obj::Relationship(r));
-        }
-        if let Some(d) = self.views.get(id) {
-            return Some(Obj::View(d));
-        }
-        self.folders.get(id).map(|f| Obj::Folder(f))
     }
 
     /// `getActualObject`: a figure or connection of a concept is that concept, a view reference the view.
-    fn actual(&self, o: Obj<'a>) -> Obj<'a> {
+    fn actual<'s>(&'s self, o: Obj<'s>) -> Obj<'s> {
+        let at = self.at();
         match o {
             Obj::Figure(f) => {
-                if let Some(e) = f.archimate_element.as_deref().and_then(|id| self.elements.get(id)) {
+                if let Some(e) = f.archimate_element.as_deref().and_then(|id| at.element(id)) {
                     return Obj::Element(e);
                 }
                 if f.kind == "DiagramModelReference" {
-                    if let Some(d) = attr(&f.common, "model").and_then(|id| self.views.get(id)) {
+                    if let Some(d) = attr(&f.common, "model").and_then(|id| at.diagram(id)) {
                         return Obj::View(d);
                     }
                 }
                 o
             }
-            Obj::Connection(c) => c.archimate_relationship.as_deref().and_then(|id| self.relationships.get(id)).map_or(o, |r| Obj::Relationship(r)),
+            Obj::Connection(c) => c.archimate_relationship.as_deref().and_then(|id| at.relationship(id)).map_or(o, Obj::Relationship),
             _ => o,
         }
     }
@@ -165,8 +110,9 @@ impl<'a> Index<'a> {
     }
 
     /// A connection end (figure or connection) as an object.
-    fn end(&self, id: &str) -> Option<Obj<'a>> {
-        self.figures.get(id).map(|f| Obj::Figure(f)).or_else(|| self.connections.get(id).map(|c| Obj::Connection(c)))
+    fn end(&self, id: &str) -> Option<Obj<'_>> {
+        let at = self.at();
+        at.object(id).map(|(_, f)| Obj::Figure(f)).or_else(|| at.connection(id).map(|(_, _, c)| Obj::Connection(c)))
     }
 
     /// The EClass name of an object (`eClass().getName()`).
@@ -190,33 +136,47 @@ impl<'a> Index<'a> {
     /// The view an object is drawn in. A view is a diagram component itself
     /// (`IDiagramModelComponent.getDiagramModel` returns the view), so `$view`, `$vfolder` and
     /// `${viewpoint}` work on it too.
-    fn view_containing(&self, object: Obj<'a>) -> Option<&'a Diagram> {
+    fn view_containing<'s>(&'s self, object: Obj<'s>) -> Option<&'s Diagram> {
         match object {
             Obj::View(d) => Some(d),
-            Obj::Figure(_) | Obj::Connection(_) => self.view_of.get(Self::id(object)).copied(),
+            Obj::Figure(_) | Obj::Connection(_) => self.at().diagram_of(Self::id(object)),
             _ => None,
         }
     }
 
+    /// The connections on the view of figure or connection `id` that `keep` takes, in model order.
+    fn connections_beside(&self, id: &str, keep: impl Fn(&Connection) -> bool) -> Vec<&Connection> {
+        fn walk<'m>(list: &'m [DiagramObject], keep: &dyn Fn(&Connection) -> bool, out: &mut Vec<&'m Connection>) {
+            for o in list {
+                out.extend(o.source_connections.iter().filter(|c| keep(c)));
+                walk(&o.children, keep, out);
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(d) = self.at().diagram_of(id) {
+            walk(&d.children, &keep, &mut out);
+        }
+        out
+    }
+
     /// `AbstractTextRenderer.getObjectFromPrefix`.
-    fn object_for_prefix(&self, object: Obj<'a>, prefix: Option<&str>) -> Option<Obj<'a>> {
+    fn object_for_prefix<'s>(&'s self, object: Obj<'s>, prefix: Option<&str>) -> Option<Obj<'s>> {
+        let at = self.at();
         let actual = self.actual(object);
         let Some(prefix) = prefix else { return Some(actual) };
         match prefix {
             "model" => return Some(Obj::Model(self.model)),
             "view" => return self.view_containing(object).map(Obj::View),
-            "mfolder" => return self.folder_of.get(Self::id(actual)).map(|f| Obj::Folder(f)),
-            "vfolder" => return self.view_containing(object).and_then(|d| self.folder_of.get(d.common.id.as_str())).map(|f| Obj::Folder(f)),
+            "mfolder" => return self.folder_of(Self::id(actual)).map(Obj::Folder),
+            "vfolder" => return self.view_containing(object).and_then(|d| self.folder_of(&d.common.id)).map(Obj::Folder),
             "parent" => {
                 let parent = match object {
-                    Obj::Figure(f) => self
-                        .parent_of
-                        .get(f.common.id.as_str())
-                        .map(|p| Obj::Figure(p))
-                        .or_else(|| self.view_of.get(f.common.id.as_str()).map(|d| Obj::View(d))),
-                    Obj::Connection(c) => self.owner_of.get(c.common.id.as_str()).map(|o| Obj::Figure(o)),
+                    // The figure around it (a connection: the one it is stored under), else the view.
+                    Obj::Figure(_) | Obj::Connection(_) => {
+                        at.parent(Self::id(object)).and_then(|p| at.object(p).map(|(_, f)| Obj::Figure(f)).or_else(|| at.diagram(p).map(Obj::View)))
+                    }
                     Obj::Model(_) => None,
-                    other => self.folder_of.get(Self::id(other)).map(|f| Obj::Folder(f)),
+                    other => self.folder_of(Self::id(other)).map(Obj::Folder),
                 };
                 return parent.map(|p| self.actual(p));
             }
@@ -234,45 +194,33 @@ impl<'a> Index<'a> {
             return None;
         }
         let me = Self::id(object);
+        let is_concept = matches!(actual, Obj::Element(_) | Obj::Relationship(_));
+        let matching = |c: &Connection, kind: &str| self.class(self.actual(Obj::Connection(c))).to_lowercase().contains(kind);
+        let related =
+            |ids: Vec<&'s str>, kind: &str| ids.into_iter().filter_map(|id| at.relationship_ends(id)).find(|(k, _, _)| k.to_lowercase().contains(kind));
         if let Some(kind) = prefix.strip_suffix(":source") {
-            for c in self.incoming.get(me).into_iter().flatten() {
-                if self.class(self.actual(Obj::Connection(c))).to_lowercase().contains(kind) {
-                    return self.end(&c.source).map(|e| self.actual(e));
-                }
+            if let Some(c) = self.connections_beside(me, |c| c.target == me).into_iter().find(|c| matching(c, kind)) {
+                return self.end(&c.source).map(|e| self.actual(e));
             }
-            if let Obj::Element(_) | Obj::Relationship(_) = actual {
-                let concept = Self::id(actual);
-                for r in self.model.relationships() {
-                    if r.target == concept && r.kind.to_lowercase().contains(kind) {
-                        return self.concept(&r.source);
-                    }
-                }
+            if is_concept {
+                let (_, source, _) = related(at.in_model_order(at.incoming(Self::id(actual))), kind)?;
+                return self.concept(source);
             }
         } else if let Some(kind) = prefix.strip_suffix(":target") {
-            let outgoing: Vec<&Connection> = match object {
-                Obj::Figure(f) => f.source_connections.iter().collect(),
-                Obj::Connection(c) => self.connections.values().filter(|x| x.source == c.common.id).copied().collect(),
-                _ => Vec::new(),
-            };
-            for c in outgoing {
-                if self.class(self.actual(Obj::Connection(c))).to_lowercase().contains(kind) {
-                    return self.end(&c.target).map(|e| self.actual(e));
-                }
+            if let Some(c) = self.connections_beside(me, |c| c.source == me).into_iter().find(|c| matching(c, kind)) {
+                return self.end(&c.target).map(|e| self.actual(e));
             }
-            if let Obj::Element(_) | Obj::Relationship(_) = actual {
-                let concept = Self::id(actual);
-                for r in self.model.relationships() {
-                    if r.source == concept && r.kind.to_lowercase().contains(kind) {
-                        return self.concept(&r.target);
-                    }
-                }
+            if is_concept {
+                let (_, _, target) = related(at.in_model_order(at.outgoing(Self::id(actual))), kind)?;
+                return self.concept(target);
             }
         }
         None
     }
 
-    fn concept(&self, id: &str) -> Option<Obj<'a>> {
-        self.elements.get(id).map(|e| Obj::Element(e)).or_else(|| self.relationships.get(id).map(|r| Obj::Relationship(r)))
+    fn concept(&self, id: &str) -> Option<Obj<'_>> {
+        let at = self.at();
+        at.element(id).map(Obj::Element).or_else(|| at.relationship(id).map(Obj::Relationship))
     }
 }
 
@@ -585,31 +533,17 @@ pub fn connection_label(renderer: &Renderer, ix: &Index, c: &Connection, name: &
 /// expression (`TreeModelViewer.getAncestorFolderRenderText`): newlines as spaces, at most 256
 /// characters; `None` without an expression or when the result is empty.
 pub fn tree_label(renderer: &Renderer, ix: &Index, id: &str) -> Option<String> {
-    let mut folder = ix.folder_of.get(id).copied();
+    let mut folder = ix.folder_of(id);
     let mut expr = None;
     while let Some(f) = folder {
         if let Some(e) = feature(&f.common, "labelExpression") {
             expr = Some(e);
             break;
         }
-        folder = ix.folder_of.get(f.common.id.as_str()).copied();
+        folder = ix.folder_of(&f.common.id);
     }
     let text = renderer.render(ix, ix.obj(id)?, expr?);
-    // `StringUtils.normaliseNewLineCharacters`: every run of line breaks becomes one space.
-    let mut normalised = String::with_capacity(text.len());
-    let mut in_break = false;
-    for ch in text.chars() {
-        if ch == '\r' || ch == '\n' {
-            if !in_break {
-                normalised.push(' ');
-            }
-            in_break = true;
-        } else {
-            normalised.push(ch);
-            in_break = false;
-        }
-    }
-    let text = normalised;
+    let text = crate::tree::normalise(&text);
     if text.is_empty() {
         return None;
     }

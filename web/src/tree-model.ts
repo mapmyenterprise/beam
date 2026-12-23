@@ -41,6 +41,7 @@ export class Collation {
 
   /** Letters first, then accents, then the ignored characters, then case (Java's levels, roughly). */
   compareKeys(a: SortKey, b: SortKey): number {
+    if (a.label === b.label) return 0;
     return this.base(a.bare, b.bare) || this.accent(a.bare, b.bare) || a.ignored - b.ignored || this.full(a.bare, b.bare) || this.full(a.label, b.label);
   }
 

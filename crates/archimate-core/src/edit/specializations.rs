@@ -80,6 +80,9 @@ impl Editor {
     /// The model's specializations in their order, with their usage.
     pub fn specializations(&self) -> Vec<SpecializationInfo> {
         let m = &self.model;
+        if profiles(m).next().is_none() {
+            return Vec::new();
+        }
         let mut usage: HashMap<&str, usize> = HashMap::new();
         for c in m.elements().map(|e| &e.common).chain(m.relationships().map(|r| &r.common)) {
             for p in concept_profiles(c) {

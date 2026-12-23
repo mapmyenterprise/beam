@@ -22,19 +22,38 @@ Order: 50 → 51 → 52 (done); 54 and 55 alongside, one module per commit.
   one transaction, rebasing if the model moved meanwhile (the same mechanism as E8); the oracle
   scripts in `scripts.spec.ts` keep passing.
 
-### 54 · Responsive at 50,000 objects · NF · P2 · [ ]
-- **Why:** each edit rebuilds the whole model tree with one inline SVG icon per row, validates the
-  whole model and re-renders the view; a selection change or a drag frame rebuilds the whole SVG.
-- **Measured 2026-10-16** (`npm run bench`, after bug 91): 5,000 elements: open 0.95 s, select
-  88 ms, rename 0.54 s, drop after a drag 0.65 s, drag frame under 16 ms. Large model (50k + 50k,
-  500 views): open 7.7 s, select 0.57 s, rename 5.6 s, drop 5.4 s, drag frame 0.59 s. In WASM per
-  refresh: the tree 217 ms (serialising 100k nodes), validation 42 ms, one view 78 ms (the renderer
-  builds a map of all elements per call; `render_view` should use the index), the inspector 14 ms
-  (`query::inspect` walks the model); saving the 26 MB file 2.2 s.
+### 54 · Responsive at 50,000 objects · NF · P2 · [~]
+- **Why:** each edit rebuilt the whole model tree with one inline SVG icon per row, validated the
+  whole model and re-rendered the view; a selection change or a drag frame rebuilt the whole SVG.
 - **Acceptance:** with the generated 50k benchmark model (80): an edit is visible in under 100 ms,
-  selection in under 50 ms, a drag frame under 16 ms on a mid-range laptop; achieved by incremental
-  refresh driven by change events (48), a lazily built and virtualised tree, one cached icon per
-  type, validation and property keys only when relevant, keyed SVG patching on the canvas.
+  selection in under 50 ms, a drag frame under 16 ms on a mid-range laptop.
+- **Built 2026-12-23, the tree in parts:** the core serves shallow rows (`src/tree.rs`: all folders, a
+  folder's concepts and views, single rows, the rows a change affects). `web/src/tree-data.ts` (no
+  DOM) loads a folder's rows when they are first needed, sorts them in Archi's order and patches
+  them change by change. `web/src/model-tree.ts` draws them as before, but a long folder, or any
+  folder of a model with more than 2,000 concepts and views, is filled when it is opened, and only
+  the rows near the shown part are in the page (`row-chunks.ts`, also for the search results).
+  Folders with more than 1,000 rows start closed. Selection, keys, ranges, drag and drop and
+  Find/Replace ask the data, not the page.
+- **Change events** say what a change can affect (`ChangeInfo`: `rows`, `rules`, `keys`, `texts`): rows,
+  validation and property keys are refreshed only then. The tree is read again for more than 500
+  rows, a reloaded shared model, or when a folder has a label expression.
+- **Canvas:** views, the inspector, label expressions and viewpoint greying use the index (45); a
+  selection does not ask the core for the view again; figures that did not change keep their SVG
+  elements, also while dragging.
+- **Measured 2026-12-23**, large model, `npm run bench`, before → after: open 10.9 → 1.5–2.8 s (4.3 s
+  once, on a throttled processor right after the build), select 0.94 s → 40–56 ms, rename 7.4 s →
+  16–24 ms (60 ms once), drop 7.2 s → 32–56 ms, drag frame 0.52 s → 5 ms median, slowest 7–14 ms
+  (script and layout), reload from autosave 11.6 → 1.2 s (2.3 s once).
+- **Left:** the first selection after opening is not reliably under 50 ms (later ones take 32–40 ms):
+  about half is the first run of the inspector and SVG code, the rest layout and the wait for the
+  next frame. Opening is mostly reading the file (0.5–0.7 s) and writing the working copy for
+  autosave (0.35 s). Connections are drawn anew on every selection and drag frame.
+- **Tests:** `tests/tree_rows.rs` (the parts equal the whole tree for every fixture and after 3,600
+  random commands; what a change names is enough; views and inspector are the same with and without
+  the index), `web/unit/tree-data.test.mjs` (1,800 random commands with undo and redo against the
+  sorted whole tree), `web/e2e/large-tree.spec.ts` (6,000 rows: scrolling, reveal, ranges, keys,
+  rename, undo, drag, search, Find/Replace).
 
 ### 55 · Split `main.ts` into modules · NF · P2 · [ ]
 - **Why:** 2,626 lines with about 33 module-level variables mix canvas interaction, tree, menus,

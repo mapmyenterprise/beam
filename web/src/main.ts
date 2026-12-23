@@ -47,16 +47,18 @@ import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
 import { initCollab } from "./collab";
-import { rowInfo, TreeSelection } from "./tree-select";
+import { TreeSelection } from "./tree-select";
+import { ModelTree } from "./model-tree";
+import { SearchResults, type Hit } from "./search-results";
 import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, sameTypeEntry, screenEntries, viewActionKey } from "./view-actions";
 import { confirmTreeDelete } from "./tree-delete";
-import { Collation, sortTree } from "./tree-model";
-import type { TreeNode } from "./generated/TreeNode";
+import { Collation } from "./tree-model";
+import type { TreeRow } from "./generated/TreeRow";
 import { openFindReplace } from "./find-replace";
 import { openSpecializationsManager, specializationRow } from "./specializations";
 import type { FindMatch } from "./generated/FindMatch";
 import type { SpecializationInfo } from "./generated/SpecializationInfo";
-import { cutPasteEntries, draggedFor, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
+import { cutPasteEntries, draggedFor, dragStart, folderDropTarget, initTreeActions, isDragging, markCut, treeKey } from "./tree-actions";
 import { dropTreeItems, wantsConnections, type TreeDropHost } from "./tree-drop";
 import { chooseRelationship } from "./reuse-relationship";
 
@@ -81,14 +83,6 @@ interface History {
   undo: string | null;
   redo: string | null;
   dirty: boolean;
-}
-
-interface Hit {
-  id: string;
-  name: string;
-  kind: string;
-  matched: "" | "name" | "documentation" | "property";
-  detail: string;
 }
 
 /**
@@ -198,6 +192,8 @@ let model: ArchiModel | null = null;
 let modelId: string | null = null;
 let viewId: string | null = null;
 let view: RenderView | null = null;
+/** The model changed since `view` was read from the core. */
+let viewStale = false;
 let issues: Issue[] = [];
 let invalid = new Set<string>();
 let selection = new Set<string>();
@@ -223,8 +219,13 @@ function nodeById(id: string | null): RenderNode | undefined {
   return id === null ? undefined : view?.nodes.find((n) => n.id === id);
 }
 
+/** The canvas's figures by their data (`RenderOptions.figures`). */
+const figures = new WeakMap<RenderNode, SVGElement>();
+
+/** The live canvas's next drawing (it replaces the last one). */
 function svgFor(v: RenderView) {
   return renderSvg(v, {
+    figures,
     imageUrl: (path) => session.imageUrl(path),
     invalid,
     selected: selection,
@@ -239,36 +240,66 @@ function svgFor(v: RenderView) {
   });
 }
 
+/** Draw the open view; read from the core only when the model changed or another view is open. */
 function draw() {
   if (!model || !viewId) return;
-  view = model.renderView(viewId) as RenderView;
+  if (viewStale || view?.id !== viewId) {
+    view = model.renderView(viewId) as RenderView;
+    viewStale = false;
+    markActiveView();
+    applyViewpoint(view.viewpoint);
+  }
   // Drop selected ids that no longer exist (after undo/delete).
   const ids = new Set([...view.nodes.map((n) => n.id), ...view.connections.map((c) => c.id)]);
   selection = new Set([...selection].filter((id) => ids.has(id)));
   canvas.replaceChildren(svgFor(view));
-  treeEl.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", (e as HTMLElement).dataset.id === viewId));
-  applyViewpoint(view.viewpoint);
   updateButtons();
 }
 
-/** Concept ids greyed in the tree for the open view's viewpoint. */
-let greyed = new Set<string>();
+/** The rows of the model tree that are in the page (not those of the search results). */
+const treeRows = () => treeEl.querySelectorAll<HTMLElement>(".item[data-id]");
+
+function markActiveView(rows: Iterable<HTMLElement> = treeRows()) {
+  for (const e of rows) if (e.classList.contains("view")) e.classList.toggle("active", e.dataset.id === viewId);
+}
+
+/** The open view's viewpoint; `""` without one. */
+let viewpointShown = "";
 
 /**
  * What the open view's viewpoint changes outside the canvas, as in Archi: the palette offers only
  * allowed types, and the model tree greys disallowed concepts (`TreeViewpointFilterProvider`).
  */
 function applyViewpoint(viewpoint: string) {
+  viewpointShown = viewpoint;
   const allowed = (kind: string) => ["Note", "Group", "Legend"].includes(kind) || ArchiModel.isAllowedInViewpoint(viewpoint, kind);
   filterPalette(paletteEl, allowed);
   if (tool.mode === "create" && !allowed(tool.kind)) setTool({ mode: "select" });
-  greyed = new Set(model && viewpoint ? model.greyedInTree(viewpoint) : []);
-  markGreyed(treeEl);
-  markGreyed(resultsEl);
+  markGreyed([...treeRows(), ...resultsEl.querySelectorAll<HTMLElement>(".item[data-id]")]);
 }
 
-function markGreyed(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>(".item[data-id]").forEach((e) => e.classList.toggle("vp-greyed", greyed.has(e.dataset.id!)));
+/** Grey the concepts among `rows` that the open view's viewpoint does not allow. */
+function markGreyed(rows: HTMLElement[]) {
+  const greyed = new Set(model && viewpointShown ? model.greyedAmong(viewpointShown, [...new Set(rows.map((e) => e.dataset.id!))]) : []);
+  for (const e of rows) e.classList.toggle("vp-greyed", greyed.has(e.dataset.id!));
+}
+
+/** Mark relationships that break Archi's rules. */
+function markInvalid() {
+  for (const e of $("sidebar").querySelectorAll<HTMLElement>(".item[data-kind]:not(.view)")) e.classList.toggle("invalid", invalid.has(e.dataset.id!));
+}
+
+/** Rows that were just put into the page (the tree or the results draw rows as they are scrolled to). */
+function rowsDrawn(rows: HTMLElement[]) {
+  if (!rows.length) return;
+  const items = rows.filter((r) => r.classList.contains("item") && r.dataset.id);
+  fitIcons(...items);
+  if (viewpointShown) markGreyed(items);
+  if (!rows[0].closest("#results")) {
+    markActiveView(items);
+    markCut(rows.filter((r) => r.dataset.id));
+  }
+  treeSel.mark(rows.filter((r) => r.dataset.id));
 }
 
 function updateButtons() {
@@ -282,15 +313,18 @@ function updateButtons() {
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
 
-function buildProblems() {
-  if (issues.length === 0) return;
+/** More invalid relationships than this are counted, not listed. */
+const PROBLEMS_LISTED = 500;
+
+function problemList(): HTMLElement[] {
+  if (issues.length === 0) return [];
   const d = document.createElement("details");
   d.className = "problems";
   d.open = true;
   const s = document.createElement("summary");
   s.textContent = t("Problems ({n})", { n: issues.length });
   d.appendChild(s);
-  for (const i of issues) {
+  for (const i of issues.slice(0, PROBLEMS_LISTED)) {
     const div = document.createElement("div");
     div.className = "problem";
     div.textContent = `${label(i.relationship_kind)}: ${i.source_name} → ${i.target_name}`;
@@ -301,7 +335,13 @@ function buildProblems() {
     div.appendChild(why);
     d.appendChild(div);
   }
-  treeEl.appendChild(d);
+  if (issues.length > PROBLEMS_LISTED) {
+    const more = document.createElement("div");
+    more.className = "problem";
+    more.textContent = t("… and {n} more", { n: issues.length - PROBLEMS_LISTED });
+    d.appendChild(more);
+  }
+  return [d];
 }
 
 /**
@@ -337,49 +377,56 @@ function itemRow(id: string, name: string, kind: string, text = name || `(${labe
   return div;
 }
 
-/** Build the tree rows; `open` = the folders open before, null on the first build (small folders open). */
-function buildTree(nodes: TreeNode[], parent: HTMLElement, open: Set<string> | null, firstView: { id?: string }) {
-  for (const n of nodes) {
-    if (n.kind === "folder") {
-      const d = document.createElement("details");
-      d.dataset.id = n.id;
-      d.open = open ? open.has(n.id) : nodes.length < 12;
-      const s = document.createElement("summary");
-      s.textContent = `${n.label} (${n.children.length})`;
-      s.dataset.name = n.name;
-      s.dataset.id = n.id;
-      s.dataset.kind = "folder";
-      s.dataset.folderType = n.folder_type ?? "";
-      if (n.top) s.dataset.top = "1";
-      else {
-        s.draggable = true;
-        s.addEventListener("dragstart", (e) => dragStart(e, n.id));
-      }
-      s.addEventListener("click", (ev) => {
-        // Alt+click opens or closes the whole branch (as in many tree views; Archi: Expand / Collapse).
-        if (ev.altKey) {
-          ev.preventDefault();
-          setBranchOpen(d, !d.open);
-        }
-        if (treeRowClick(ev, n.id)) return;
-        inspect(n.id);
-      });
-      folderDropTarget(s, n.id);
-      d.appendChild(s);
-      buildTree(n.children, d, open, firstView);
-      parent.appendChild(d);
-    } else {
-      if (n.kind === "view") {
-        firstView.id ??= n.id;
-        viewNames.set(n.id, n.name);
-      }
-      parent.appendChild(itemRow(n.id, n.name, n.kind, n.label + (n.ends ?? ""), n.unused));
-    }
+/** The row of a folder in the model tree: click, drag and drop. */
+function folderRow(s: HTMLElement, row: TreeRow) {
+  const id = row.id;
+  if (row.top) s.dataset.top = "1";
+  else {
+    s.draggable = true;
+    s.addEventListener("dragstart", (e) => dragStart(e, id));
   }
+  s.addEventListener("click", (ev) => {
+    // Alt+click opens or closes the whole branch (as in many tree views; Archi: Expand / Collapse).
+    if (ev.altKey) {
+      ev.preventDefault();
+      tree.setBranchOpen(id, !tree.isOpen(id));
+    }
+    if (treeRowClick(ev, id)) return;
+    inspect(id);
+  });
+  folderDropTarget(s, id);
+}
+
+/** The model's own row, above the folders. */
+function modelRow(s: Summary): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "item model";
+  root.dataset.id = s.id;
+  root.textContent = s.name || "(unnamed model)";
+  root.title = t("Model");
+  root.addEventListener("click", (ev) => {
+    if (!treeRowClick(ev, s.id)) inspect(s.id);
+  });
+  return root;
 }
 
 /** How the model tree compares labels (Archi: java.text.Collator), in the UI language. */
 const collation = new Collation(lang);
+
+/** The model tree; it asks the core only for what it shows (story 54). */
+const tree = new ModelTree(treeEl, {
+  collation,
+  itemRow: (row) => itemRow(row.id, row.name, row.kind, row.label + (row.ends ?? ""), row.unused),
+  folderRow,
+  drawn: rowsDrawn,
+  dragging: isDragging,
+});
+const results = new SearchResults(resultsEl, { itemRow: (hit) => itemRow(hit.id, hit.name, hit.kind), drawn: rowsDrawn, dragging: isDragging });
+/** View names for the tab labels, from the model tree. */
+const viewNames = {
+  has: (id: string) => tree.data.views.has(id),
+  get: (id: string) => tree.data.views.get(id)?.name,
+};
 
 // Names are edited in place, on the canvas and in the tree (story 94).
 initNameEdit({
@@ -393,20 +440,24 @@ initNameEdit({
   },
   setName: (id, name) => dispatch({ type: "rename", id, name }),
   setNoteText: (id, text) => dispatch({ type: "setNoteText", id, text }),
-  treeRow: (id) => treeSel.row(id),
+  treeRow: (id) => treeSel.element(id),
   focusTree: () => treeEl.focus(),
 });
 
 /** The model tree's selection (several rows: story 102); the inspected object is always in it. */
-const treeSel = new TreeSelection(() => (resultsEl.hidden ? treeEl : resultsEl));
+const treeSel = new TreeSelection(
+  () => (resultsEl.hidden ? tree : results),
+  (ids) => tree.existing(ids),
+  $("sidebar"),
+);
 
 initTreeActions({
   sel: treeSel,
-  tree: treeEl,
+  tree,
   dispatch: dispatchOk,
   show: (id) => {
-    const kind = treeSel.row(id)?.dataset.kind;
-    if (kind && kind !== "view" && kind !== "folder") selectOnView(id);
+    const kind = treeSel.info(id)?.kind;
+    if (kind && !["model", "view", "folder"].includes(kind)) selectOnView(id);
     inspect(id);
   },
   openViews: (ids) => ids.forEach(openView),
@@ -442,7 +493,6 @@ function treeRowClick(ev: MouseEvent, id: string): boolean {
 }
 
 function markInspectedInTree() {
-  treeSel.prune();
   // A selection made elsewhere (the canvas, a link) becomes the tree's selection, as Archi's
   // TreeSelectionSynchroniser does.
   if (inspected && !treeSel.has(inspected)) treeSel.set([inspected]);
@@ -452,18 +502,21 @@ function markInspectedInTree() {
 /** Open the folders above a tree row and scroll it into view (Archi: "Select in Model Tree"). */
 function revealInTree(id: string) {
   clearSearch();
-  const row = treeEl.querySelector<HTMLElement>(`.item[data-id="${id}"], summary[data-id="${id}"]`);
-  if (!row) return;
-  for (let d = row.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
-  row.scrollIntoView({ block: "nearest" });
+  if (!tree.info(id)) return;
+  tree.openTo([id]);
+  tree.reveal(id);
   inspect(id);
 }
 
 /** Select objects in the model tree, open the folders above them and show the first in the inspector. */
 function selectInTree(ids: string[]) {
   if (!ids.length) return;
-  for (const id of [...ids].reverse()) revealInTree(id);
+  clearSearch();
+  tree.openTo(ids);
   treeSel.set(ids, ids[0]);
+  if (!tree.info(ids[0])) return;
+  tree.reveal(ids[0]);
+  inspect(ids[0]);
 }
 
 /** Archi's Find/Replace on the model tree (story 90c). */
@@ -473,7 +526,7 @@ function findReplace() {
     find: (query) => model!.find(query) as FindMatch[],
     replace: (query, replacement, ids) => dispatch({ type: "replace", query, replacement, ids }) as string[] | undefined,
     select: selectInTree,
-    order: () => [...treeEl.querySelectorAll<HTMLElement>(".item[data-id], summary[data-id]")].map((r) => r.dataset.id!),
+    order: (ids) => tree.data.sorted(ids),
     current: () => treeSel.get()[0] ?? null,
   });
 }
@@ -506,13 +559,22 @@ async function chooseFigureImage(ids: string[]) {
   if (chosen) dispatch({ type: "setFigureImage", ids, ...chosen });
 }
 
-/** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
-function refresh() {
+/** What `refresh` has to look at, from a change; without one everything. */
+type Affected = Pick<Change, "rows" | "rules" | "keys" | "texts">;
+
+/**
+ * Show the model as it is after a change: status, view and inspector always, and of what costs a
+ * look at the whole model (tree, problems, property keys) only what the change can affect.
+ */
+function refresh(change: Affected = { rows: null, rules: true, keys: true, texts: true }) {
   if (!model) return;
   const s = model.summary() as Summary;
-  modelId = s.id;
-  issues = model.validate() as Issue[];
-  invalid = new Set(issues.map((i) => i.relationship_id));
+  // The names in the list of problems can change with anything.
+  const check = change.rules || issues.length > 0;
+  if (check) {
+    issues = model.validate() as Issue[];
+    invalid = new Set(issues.map((i) => i.relationship_id));
+  }
   status.textContent =
     t("{name} — {elements} elements, {relationships} relationships, {views} views", {
       name: s.name,
@@ -520,35 +582,21 @@ function refresh() {
       relationships: s.relationships,
       views: s.views,
     }) + (issues.length === 1 ? " — ⚠ " + t("1 invalid relationship") : issues.length ? " — ⚠ " + t("{n} invalid relationships", { n: issues.length }) : "");
-  const folders = [...treeEl.querySelectorAll<HTMLDetailsElement>("details[data-id]")];
-  const open = folders.length ? new Set(folders.filter((d) => d.open).map((d) => d.dataset.id!)) : null;
-  const scroll = treeEl.parentElement!.scrollTop;
-  treeEl.replaceChildren();
-  const root = document.createElement("div");
-  root.className = "item model";
-  root.dataset.id = s.id;
-  root.textContent = s.name || "(unnamed model)";
-  root.title = t("Model");
-  root.addEventListener("click", (ev) => {
-    if (!treeRowClick(ev, s.id)) inspect(s.id);
-  });
-  treeEl.appendChild(root);
-  buildProblems();
-  const firstView: { id?: string } = {};
-  viewNames = new Map();
-  // Archi's order: folders first, then by label (story 103, web/src/tree-model.ts).
-  buildTree(sortTree(model.tree() as TreeNode[], collation), treeEl, open, firstView);
-  markCut();
-  fitIcons(treeEl);
-  treeEl.parentElement!.scrollTop = scroll;
-  firstViewId = firstView.id ?? null;
+  tree.setHead([modelRow(s), ...problemList()]);
+  const first = modelId === null;
+  modelId = s.id;
+  if (first) tree.open(model, s.id);
+  else tree.update(model, s.id, change.rows, change.texts);
+  if (check) markInvalid();
+  viewStale = true;
   // Tabs of deleted views close (Archi closes the editor of a deleted diagram).
   tabs.closeMissingViews((id) => viewNames.has(id));
   tabs.renderStrips();
   showTabs();
   renderVisualiser();
-  updatePropertyKeys();
-  runSearch();
+  if (change.keys) updatePropertyKeys();
+  treeSel.prune();
+  if (searchShown()) runSearch();
   showInspector();
   updateButtons();
 }
@@ -646,9 +694,6 @@ function showInspector() {
 let pane: "view" | "visualiser" | "none" = "none";
 /** The tab the live canvas shows. */
 let liveKey: number | null = null;
-/** View names for the tab labels (from the model tree). */
-let viewNames = new Map<string, string>();
-let firstViewId: string | null = null;
 /** The first model opens with the visualiser tab; later models keep the user's choice. */
 let tabsStarted = false;
 const visualiserEl = $("visualiser");
@@ -736,7 +781,7 @@ function showTabs() {
       canvas.replaceChildren();
       applyViewpoint("");
       if (tool.mode !== "select") setTool({ mode: "select" });
-      treeEl.querySelectorAll(".view.active").forEach((e) => e.classList.remove("active"));
+      markActiveView();
     }
   }
   // The view toolbar keeps its place (the tabs below must not jump) but only works on a view.
@@ -789,29 +834,21 @@ function showInVisualiser(id: string) {
 
 // ───────────────────────── model tree: expand, collapse ─────────────────────────
 
-/** Open or close a folder and every folder below it (Archi: Expand / Collapse, all levels). */
-function setBranchOpen(d: HTMLDetailsElement | null, open: boolean) {
-  const all = [...(d ?? treeEl).querySelectorAll<HTMLDetailsElement>("details[data-id]")];
-  if (d) all.unshift(d);
-  for (const x of all) x.open = open;
-}
-
-/** Archi shows "Expand" while something below is closed, "Collapse" while the folder is open. */
-function branchEntries(d: HTMLDetailsElement | null): MenuEntry[] {
-  const all = [...(d ?? treeEl).querySelectorAll<HTMLDetailsElement>("details[data-id]")];
-  if (d) all.unshift(d);
-  const expandable = all.filter((x) => x.childElementCount > 1);
+/** Archi shows "Expand" while something below is closed, "Collapse" while the folder is open; `null`: the whole tree. */
+function branchEntries(folder: string | null): MenuEntry[] {
+  const all = tree.data.branch(folder);
+  const closed = all.some((f) => tree.data.row(f)!.count > 0 && !tree.isOpen(f));
+  const collapsible = folder ? tree.isOpen(folder) : all.some(tree.isOpen);
   return [
-    { label: t("Expand"), action: () => setBranchOpen(d, true), disabled: !expandable.some((x) => !x.open), hint: "Ctrl+Num *" },
-    { label: t("Collapse"), action: () => setBranchOpen(d, false), disabled: d ? !d.open : !all.some((x) => x.open), hint: "Ctrl+Shift+Num /" },
+    { label: t("Expand"), action: () => tree.setBranchOpen(folder, true), disabled: !closed, hint: "Ctrl+Num *" },
+    { label: t("Collapse"), action: () => tree.setBranchOpen(folder, false), disabled: !collapsible, hint: "Ctrl+Shift+Num /" },
   ];
 }
 
 /** The folder the tree selection stands for: the inspected folder, or the whole tree (model, nothing). */
-function selectedBranch(): HTMLDetailsElement | null | undefined {
+function selectedBranch(): string | null | undefined {
   if (!inspected || inspected === modelId) return null;
-  const d = treeEl.querySelector<HTMLDetailsElement>(`details[data-id="${inspected}"]`);
-  return d ?? undefined;
+  return tree.data.isFolder(inspected) ? inspected : undefined;
 }
 
 // ───────────────────────── bottom tabs, analysis ─────────────────────────
@@ -936,23 +973,18 @@ function showValidator() {
 /** Archi's "Reveal Object": a figure on its view (opened), a view, or a concept in the tree. */
 function revealObject(id: string) {
   if (!model) return;
-  const views = (model.tree() as TreeNode[]).flatMap(function walk(n: TreeNode): string[] {
-    return n.kind === "view" ? [n.id] : n.children.flatMap(walk);
-  });
-  if (views.includes(id)) {
+  if (viewNames.has(id)) {
     openView(id);
     revealInTree(id);
     return;
   }
-  for (const v of views) {
-    const shown = model.renderView(v) as RenderView;
-    const n = shown.nodes.find((n) => n.id === id);
-    if (n) {
-      openView(v);
-      select([id]);
-      if (n.element_id) inspect(n.element_id);
-      return;
-    }
+  const on = model.viewOfFigure(id);
+  if (on) {
+    openView(on);
+    select([id]);
+    const element = nodeById(id)?.element_id;
+    if (element) inspect(element);
+    return;
   }
   revealInTree(id);
   selectOnView(id);
@@ -1076,8 +1108,9 @@ function inspectSelection() {
 
 function select(ids: string[]) {
   selection = new Set(ids);
-  inspectSelection();
+  // First the canvas, which reads its size: after the inspector changed, that would lay out the page twice.
   draw();
+  inspectSelection();
 }
 
 /** Select the figures of a concept on the current view, if it is shown there. */
@@ -1117,48 +1150,36 @@ function filterActive() {
   return searchEl.value.trim() !== "" || keySelect.value !== "" || scopeSelect.value !== "all";
 }
 
+/** Results are shown, or will be. */
+const searchShown = () => filterActive() || !resultsEl.hidden;
+
 function runSearch() {
   const active = !!model && filterActive();
   resultsEl.hidden = !active;
   treeEl.hidden = active;
   $("filter-toggle").classList.toggle("on", keySelect.value !== "" || scopeSelect.value !== "all");
-  if (!active) return;
-  const hits = model!.search({
+  if (!active) {
+    results.show(null);
+    return;
+  }
+  const query = {
     text: searchEl.value,
     in_name: checks.name.checked,
     in_documentation: checks.doc.checked,
     in_properties: checks.prop.checked,
     property_key: keySelect.value || null,
     scope: scopeSelect.value,
-  }) as Hit[];
-  const head = document.createElement("div");
-  head.className = "results-head";
-  head.textContent = `${hits.length} result${hits.length === 1 ? "" : "s"}`;
-  resultsEl.replaceChildren(head);
-  for (const hit of hits) {
-    const row = itemRow(hit.id, hit.name, hit.kind);
-    const kind = document.createElement("small");
-    kind.className = "kind";
-    kind.textContent = hit.kind === "view" ? "View" : label(hit.kind);
-    row.appendChild(kind);
-    if (hit.detail) {
-      const detail = document.createElement("small");
-      detail.className = "detail";
-      detail.textContent = hit.detail;
-      row.appendChild(detail);
-    }
-    resultsEl.appendChild(row);
-  }
-  fitIcons(resultsEl);
-  markGreyed(resultsEl);
+  };
+  results.show(JSON.parse(model!.search(query)) as Hit[]);
   markInspectedInTree();
 }
 
 function clearSearch() {
+  const shown = searchShown();
   searchEl.value = "";
   keySelect.value = "";
   scopeSelect.value = "all";
-  runSearch();
+  if (shown) runSearch();
 }
 
 // ───────────────────────── editing helpers ─────────────────────────
@@ -2330,7 +2351,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
   const title = many ? t("{n} selected", { n: treeSel.size }) : null;
   if (kind === "folder") {
     const folderName = name.replace(/ \(\d+\)$/, "");
-    const branch = branchEntries(row.closest("details"));
+    const branch = branchEntries(id);
     showMenu(ev.clientX, ev.clientY, title, [
       ...folderEntries(id, row.dataset.folderType ?? "", !!row.dataset.top),
       ...treeEditEntries(),
@@ -2417,8 +2438,8 @@ function treeEditEntries(): MenuEntry[] {
 /** The selected tree rows Archi can duplicate: elements and views (`DuplicateCommandHandler.canDuplicate`). */
 const duplicable = () =>
   treeSel.get().filter((id) => {
-    const kind = treeSel.row(id)?.dataset.kind;
-    return !!kind && kind !== "folder" && !kind.endsWith("Relationship");
+    const kind = treeSel.info(id)?.kind;
+    return !!kind && kind !== "model" && kind !== "folder" && !kind.endsWith("Relationship");
   });
 
 /** Archi's Duplicate (story 90d): copied views open, the copies are selected. */
@@ -2446,10 +2467,7 @@ const typeHost: ChangeTypeHost = {
 
 /** Selected tree rows a tree command can take: not the model, not a top-level folder (Archi's canDelete). */
 function treeTargets(): string[] {
-  return treeSel.get().filter((id) => {
-    const row = treeSel.row(id);
-    return !row || !rowInfo(row).top;
-  });
+  return treeSel.get().filter((id) => !treeSel.info(id)?.top);
 }
 
 /**
@@ -2463,7 +2481,7 @@ async function deleteFromTree(ids = treeTargets()) {
   if (!(await confirmTreeDelete(views))) return;
   const before = treeSel.rowsBefore(ids[0]);
   if (!dispatchOk({ type: "deleteModelObjects", ids })) return;
-  const next = before.find((id) => treeSel.row(id));
+  const next = before.find((id) => treeSel.info(id));
   if (next) inspect(next);
 }
 
@@ -2568,6 +2586,20 @@ canvas.addEventListener("pointerdown", (ev) => {
 let previewFrame = 0;
 
 /**
+ * The open view as the core draws it with some objects moved or resized. The figures that stay
+ * where they are keep their data, so only the dragged ones are drawn again (`svgFor`).
+ */
+function previewView(preview: Record<string, unknown>): RenderView {
+  const v = model!.renderViewPreview(viewId!, preview) as RenderView;
+  const before = new Map(view!.nodes.map((n) => [n.id, n]));
+  const nodes = v.nodes.map((n) => {
+    const o = before.get(n.id);
+    return o && o.x === n.x && o.y === n.y && o.width === n.width && o.height === n.height ? o : n;
+  });
+  return { ...v, nodes };
+}
+
+/**
  * Live drag feedback: the view is re-rendered by the core with the dragged objects moved or
  * resized, so connections (and nested objects) follow the pointer as in Archi.
  */
@@ -2619,16 +2651,14 @@ function drawPreview(p: { x: number; y: number }) {
     // The core routes the connection with the dragged bendpoint (Archi's anchors).
     const t = bendTarget(d);
     if (!t) return;
-    canvas.replaceChildren(
-      svgFor(model.renderViewPreview(viewId, { [d.conn]: { dx: 0, dy: 0, bend: { index: d.index, insert: d.insert, x: t.x, y: t.y } } }) as RenderView),
-    );
+    canvas.replaceChildren(svgFor(previewView({ [d.conn]: { dx: 0, dy: 0, bend: { index: d.index, insert: d.insert, x: t.x, y: t.y } } })));
     return;
   }
   const preview: Record<string, { dx: number; dy: number; dw?: number; dh?: number }> = {};
   if (d.type === "move") for (const id of d.ids) preview[id] = { dx: d.dx, dy: d.dy };
   else if (d.rect) preview[d.id] = { dx: d.rect.dx, dy: d.rect.dy, dw: d.rect.dw, dh: d.rect.dh };
   const scroll = { left: canvas.scrollLeft, top: canvas.scrollTop };
-  const svg = svgFor(model.renderViewPreview(viewId, preview) as RenderView);
+  const svg = svgFor(previewView(preview));
   canvas.replaceChildren(svg);
   canvas.scrollLeft = scroll.left;
   canvas.scrollTop = scroll.top;
@@ -2888,7 +2918,8 @@ canvas.addEventListener("pointerup", (ev) => {
       const rest = [...selection].filter((id) => id !== pending.id);
       select(pending.mode === "toggle" ? rest : pending.mode === "append" ? [...rest, pending.id] : [pending.id]);
       if (pending.mode === "only") clickToEdit(pending.id, svgPoint(ev));
-    } else if (d) draw();
+      // Before the drag threshold nothing was previewed: the press drew what is selected.
+    } else if (d?.started) draw();
     return;
   }
   if (d.type === "end") {
@@ -2989,7 +3020,7 @@ document.addEventListener("keydown", (ev) => {
     const branch = selectedBranch();
     if (branch !== undefined) {
       ev.preventDefault();
-      setBranchOpen(branch, ev.code === "NumpadMultiply");
+      tree.setBranchOpen(branch, ev.code === "NumpadMultiply");
       return;
     }
   }
@@ -3315,9 +3346,7 @@ async function saveAsTemplate() {
   if (answer !== "save") return;
   const pngs: number[][] = [];
   if (thumbs.checked) {
-    const views = (model.tree() as TreeNode[]).flatMap(function walk(n: TreeNode): string[] {
-      return n.kind === "view" ? [n.id] : n.children.flatMap(walk);
-    });
+    const views = (JSON.parse(model.treeViews()) as TreeRow[]).map((v) => v.id);
     const order = viewId ? [viewId, ...views.filter((v) => v !== viewId)] : views;
     for (const id of order.slice(0, 50)) {
       const blob = await thumbnailPng(model.renderView(id) as RenderView, imageDataUrl);
@@ -3475,12 +3504,31 @@ async function clearLibrary() {
   status.textContent = t("Removed {count} kept models", { count: entries.length });
 }
 
+/** What earlier changes of the same step affect: they are shown together with the last one. */
+let waiting: Affected | null = null;
+
 /** Every change to the open model refreshes the UI; another model resets it first. */
 function onChange(change: Change) {
-  if (change.kind === "open") showOpenedModel();
-  else if (change.kind === "broken") void showBroken(change.label);
+  if (change.kind === "open") {
+    waiting = null;
+    showOpenedModel();
+  } else if (change.kind === "broken") void showBroken(change.label);
   else {
-    refresh();
+    const affected: Affected = waiting
+      ? {
+          rows: change.rows && waiting.rows && [...new Set([...waiting.rows, ...change.rows])],
+          rules: change.rules || waiting.rules,
+          keys: change.keys || waiting.keys,
+          texts: change.texts || waiting.texts,
+        }
+      : change;
+    // The core is ahead: the next change is told right after this one.
+    if (session.model && session.model.version() > change.version) {
+      waiting = affected;
+      return;
+    }
+    waiting = null;
+    refresh(affected);
     updateButtons();
   }
 }
@@ -3528,11 +3576,14 @@ function showOpenedModel() {
   zoomLevelBtn.textContent = "100%";
   inspected = null;
   selection.clear();
-  treeEl.replaceChildren();
   setTool({ mode: "select" });
+  // No model's tree is shown: this one's is built new, with its small folders open.
+  modelId = null;
+  issues = [];
   refresh();
   // Like Beam always did: the first view opens; the visualiser tab stays as the user left it.
-  tabs.resetTabs(firstViewId ? [firstViewId] : [], tabsStarted ? tabs.visualiserOpen() : true);
+  const firstView = tree.data.firstView();
+  tabs.resetTabs(firstView ? [firstView] : [], tabsStarted ? tabs.visualiserOpen() : true);
   tabsStarted = true;
   saveBtn.disabled = false;
   showValidator();
@@ -3591,8 +3642,8 @@ async function main() {
   );
   registerSettings();
   tabs.initTabs($("editor-area"), tabsHost);
-  $("tree-expand").addEventListener("click", () => setBranchOpen(null, true));
-  $("tree-collapse").addEventListener("click", () => setBranchOpen(null, false));
+  $("tree-expand").addEventListener("click", () => tree.setBranchOpen(null, true));
+  $("tree-collapse").addEventListener("click", () => tree.setBranchOpen(null, false));
   initVisualiser($("visualiser"), {
     model: () => model,
     inspected: () => inspected,

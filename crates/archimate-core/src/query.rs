@@ -8,35 +8,8 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog;
+use crate::index::{Indexed, ModelIndex};
 use crate::model::*;
-
-/// Shared fields of any object with an id: the model, a folder, a concept, a view, a diagram
-/// object or a connection.
-pub fn common<'a>(model: &'a Model, id: &str) -> Option<&'a Common> {
-    fn in_objects<'a>(list: &'a [DiagramObject], id: &str) -> Option<&'a Common> {
-        list.iter().find_map(|o| {
-            if o.common.id == id {
-                return Some(&o.common);
-            }
-            o.source_connections.iter().find(|c| c.common.id == id).map(|c| &c.common).or_else(|| in_objects(&o.children, id))
-        })
-    }
-    if model.common.id == id {
-        return Some(&model.common);
-    }
-    model.all_folders().into_iter().find_map(|f| {
-        if f.common.id == id {
-            return Some(&f.common);
-        }
-        f.items.iter().find_map(|item| match item {
-            Item::Element(e) if e.common.id == id => Some(&e.common),
-            Item::Relationship(r) if r.common.id == id => Some(&r.common),
-            Item::Diagram(d) if d.common.id == id => Some(&d.common),
-            Item::Diagram(d) => in_objects(&d.children, id),
-            _ => None,
-        })
-    })
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -104,29 +77,23 @@ fn concept_attr<'a>(c: &'a Common, key: &str) -> Option<&'a str> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-fn concept_ref(model: &Model, id: &str) -> Ref {
-    if let Some(e) = model.element(id) {
-        return Ref { id: id.into(), name: e.common.name.clone().unwrap_or_default(), kind: e.kind.clone() };
+fn concept_ref(at: Indexed, id: &str) -> Ref {
+    match (at.concept_type(id), at.common(id)) {
+        (Some(kind), Some(c)) => Ref { id: id.into(), name: c.name.clone().unwrap_or_default(), kind: kind.into() },
+        _ => Ref { id: id.into(), name: format!("<missing {id}>"), kind: String::new() },
     }
-    if let Some(r) = model.relationships().find(|r| r.common.id == id) {
-        return Ref { id: id.into(), name: r.common.name.clone().unwrap_or_default(), kind: r.kind.clone() };
-    }
-    Ref { id: id.into(), name: format!("<missing {id}>"), kind: String::new() }
 }
 
-fn view_shows(d: &Diagram, concept: &str) -> bool {
-    fn walk(objs: &[DiagramObject], concept: &str) -> bool {
-        objs.iter().any(|o| {
-            o.archimate_element.as_deref() == Some(concept)
-                || o.source_connections.iter().any(|c| c.archimate_relationship.as_deref() == Some(concept))
-                || walk(&o.children, concept)
-        })
-    }
-    walk(&d.children, concept)
-}
-
+/// As [`inspect_indexed`] for a model without an index: builds one.
 pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
-    let c = common(model, id)?;
+    let index = ModelIndex::build(model);
+    inspect_indexed(Indexed { model, index: &index }, id)
+}
+
+/// The inspector's data for one object, looked up in the index.
+pub fn inspect_indexed(at: Indexed, id: &str) -> Option<Inspection> {
+    let model = at.model;
+    let c = at.common(id)?;
     let base = |kind: String, category| Inspection {
         id: id.into(),
         kind,
@@ -149,28 +116,28 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         legend: crate::legend::options_in(c),
     };
     let concept_extras = |mut i: Inspection| {
-        i.relations = model
-            .relationships()
-            .filter_map(|r| {
-                let (direction, other) = if r.source == id {
-                    ("out", &r.target)
-                } else if r.target == id {
-                    ("in", &r.source)
-                } else {
-                    return None;
-                };
-                Some(Relation {
+        // In model order; a relationship from the concept to itself is listed once, as outgoing.
+        let incoming = at.incoming(id).filter(|r| at.relationship_ends(r).is_some_and(|(_, source, _)| source != id));
+        i.relations = at
+            .in_model_order(at.outgoing(id).chain(incoming))
+            .into_iter()
+            .filter_map(|r| at.relationship(r))
+            .map(|r| {
+                let (direction, other) = if r.source == id { ("out", &r.target) } else { ("in", &r.source) };
+                Relation {
                     id: r.common.id.clone(),
                     kind: r.kind.clone(),
                     name: r.common.name.clone().unwrap_or_default(),
                     direction,
-                    other: concept_ref(model, other),
-                })
+                    other: concept_ref(at, other),
+                }
             })
             .collect();
-        i.views = model
-            .diagrams()
-            .filter(|d| view_shows(d, id))
+        let shown_on: BTreeSet<&str> = at.shown_by(id).filter_map(|o| at.diagram_of(o)).map(|d| d.common.id.as_str()).collect();
+        i.views = at
+            .in_model_order(shown_on.into_iter())
+            .into_iter()
+            .filter_map(|d| at.diagram(d))
             .map(|d| Ref { id: d.common.id.clone(), name: d.common.name.clone().unwrap_or_default(), kind: "view".into() })
             .collect();
         i
@@ -181,20 +148,20 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         i.purpose = Some(model.purpose.clone().unwrap_or_default());
         return Some(i);
     }
-    if model.all_folders().iter().any(|f| f.common.id == id) {
+    if at.folder(id).is_some() {
         return Some(base("folder".into(), "folder"));
     }
-    if let Some(e) = model.element(id) {
+    if let Some(e) = at.element(id) {
         let mut i = concept_extras(base(e.kind.clone(), "element"));
         if e.kind == "Junction" {
             i.junction_type = Some(if concept_attr(&e.common, "type") == Some("or") { "or" } else { "and" }.into());
         }
         return Some(i);
     }
-    if let Some(r) = model.relationships().find(|r| r.common.id == id) {
+    if let Some(r) = at.relationship(id) {
         let mut i = concept_extras(base(r.kind.clone(), "relationship"));
-        i.source = Some(concept_ref(model, &r.source));
-        i.target = Some(concept_ref(model, &r.target));
+        i.source = Some(concept_ref(at, &r.source));
+        i.target = Some(concept_ref(at, &r.target));
         // As Archi's sections show them: a value out of range is Write (AccessRelationshipSection#update).
         match r.kind.as_str() {
             "AccessRelationship" => i.access_type = Some(concept_attr(&r.common, "accessType").and_then(|v| v.parse().ok()).filter(|v| *v <= 3).unwrap_or(0)),
@@ -204,13 +171,13 @@ pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
         }
         return Some(i);
     }
-    if let Some(d) = model.diagrams().find(|d| d.common.id == id) {
+    if let Some(d) = at.diagram(id) {
         let mut i = base("view".into(), "view");
         i.viewpoint = Some(d.viewpoint.clone().unwrap_or_default());
         return Some(i);
     }
     // A diagram object or connection that is not an ArchiMate concept (note, group, plain line).
-    let kind = crate::arm::find_object(model, id).map_or_else(|| "DiagramModelConnection".into(), |(_, o)| o.kind.clone());
+    let kind = at.object(id).map_or_else(|| "DiagramModelConnection".into(), |(_, o)| o.kind.clone());
     Some(base(kind, "diagram-object"))
 }
 
