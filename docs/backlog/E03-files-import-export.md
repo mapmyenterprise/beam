@@ -70,3 +70,4 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 | 41 | Table export, configurable: Archi's CSV plus Beam's tables (views, view objects, view connections, folders, extra columns), as CSV files, one ZIP, into a folder, or Excel; whole model or a part; export profiles in Settings (`beamFormat` 1) | `tables.rs`, `tests/tables.rs`, `exchange_csv.rs` still byte-identical, `table-export.spec.ts` |
 | – | Archi's archive format (models with images): open and save | `archive.rs`, `tests/archive.rs` (c5785d5) |
 | – | Model templates (`.architemplate`): New Model from Template, Save As Template | see 35 in E6 |
+| 153 | Bug: a CSV file with missing columns stops editing (found while measuring story 54): the core read columns the header did not have. Now "Incorrect Header in Elements file" / "… Relations file"; only the Specialization is optional | `exchange_csv_import.rs` |
