@@ -67,6 +67,10 @@ export interface Appearance {
   fontData: string | null;
   /** An image object with its image, or a figure its image fills: the aspect ratio can be reset. */
   imageFits: boolean;
+  /** Connections: the offset of a middle label (`textRelativePosition`). */
+  textOffset: number;
+  /** Plain connections: the `type` flags (line style, arrowheads); `null` = a relationship is among them. */
+  lineType: number | null;
   align: number | null;
   defaultAlign: number;
   position: number | null;
@@ -95,6 +99,7 @@ export type AppearanceKey =
   | "font"
   | "textAlignment"
   | "textPosition"
+  | "textRelativePosition"
   | "borderColor"
   | "type";
 
@@ -251,6 +256,59 @@ const POSITION: [number, string][] = [
   [2, t("Bottom")],
 ];
 
+/** Archi's DiagramConnectionLabelPositionSection; the offsets are Draw2d's PositionConstants. */
+const LABEL_POSITION: [number, string][] = [
+  [0, t("Source")],
+  [1, t("Middle")],
+  [2, t("Target")],
+];
+const LABEL_OFFSET: [number, string][] = [
+  [2, t("Centre")],
+  [1, t("North")],
+  [4, t("South")],
+  [16, t("East")],
+  [8, t("West")],
+  [17, t("North East")],
+  [9, t("North West")],
+  [20, t("South East")],
+  [12, t("South West")],
+];
+
+function labelPositionRows(a: Appearance, set: (key: AppearanceKey) => (v: string | null) => void): HTMLElement[] {
+  const position = a.position ?? 1;
+  const offset = choiceRow(t("Label offset"), "textRelativePosition", LABEL_OFFSET, a.textOffset, Number.NaN, set("textRelativePosition"));
+  // It applies to a label in the middle only.
+  offset.querySelector("select")!.disabled = position !== 1;
+  return [choiceRow(t("Label position"), "textPosition", LABEL_POSITION, position, Number.NaN, set("textPosition")), offset];
+}
+
+/** Archi's DiagramConnectionLineStyleSection: three choices that make up the `type` of a plain connection. */
+function lineTypeRows(type: number, set: (v: string | null) => void): HTMLElement[] {
+  const arrows = (fill: number, line: number, hollow: number): [number, string][] => [
+    [0, t("None")],
+    [fill, t("Fill")],
+    [hollow, t("Hollow")],
+    [line, t("Line")],
+  ];
+  const parts: { title: string; field: string; options: [number, string][] }[] = [
+    {
+      title: t("Line style"),
+      field: "lineStyle",
+      options: [
+        [0, t("Solid")],
+        [2, t("Dashed")],
+        [4, t("Dotted")],
+      ],
+    },
+    { title: t("Source arrow"), field: "sourceArrow", options: arrows(8, 128, 32) },
+    { title: t("Target arrow"), field: "targetArrow", options: arrows(1, 64, 16) },
+  ];
+  const values = parts.map((p) => p.options.find(([v]) => v && type & v)?.[0] ?? 0);
+  return parts.map((p, i) =>
+    choiceRow(p.title, p.field, p.options, values[i], Number.NaN, (v) => set(String(values.reduce((all, other, k) => all | (k === i ? Number(v) : other), 0)))),
+  );
+}
+
 /** Archi's Label tab: the label expression (`${name}`, `${property:key}`, …; see Archi's help). */
 function labelRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
   const rows: HTMLElement[] = [];
@@ -349,7 +407,9 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
     col.append(
       colourRow(t("Line colour"), "lineColor", a.line, "#000000", set("lineColor")),
       choice(t("Line width"), "lineWidth", LINE_WIDTH, a.lineWidth),
+      ...(a.lineType === null ? [] : lineTypeRows(a.lineType, set("type"))),
       ...fontRows(a, set),
+      ...labelPositionRows(a, set),
     );
     const straighten = h("button", { disabled: a.bendpoints === 0 || n > 1 }, t("Remove all bendpoints"));
     straighten.addEventListener("click", handlers.clearBendpoints);

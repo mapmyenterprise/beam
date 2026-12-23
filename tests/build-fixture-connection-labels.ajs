@@ -1,0 +1,207 @@
+/*
+ * Oracle for connection label positions and plain-connection styles (story 105): where Archi's locators put a
+ * connection's label, and the arrowheads and dashes of a plain connection's `type`.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-connection-labels.ajs -TimeoutSec 300
+ *
+ * Builds a NEW model "Fixture Connection Labels":
+ *   view "Labels": source, target and middle labels in every direction, the nine offsets of a middle label,
+ *                  bendpoints, a junction, and connections on connections
+ *   view "Lines":  plain connections with every line style and arrowhead, and flags set together
+ *
+ * Output 1: tests/fixtures/connection-labels.archimate (Archi XML, CRLF)
+ * Output 2: tests/fixtures/expected/connection-labels.txt (UTF-8, LF), after reload in an off-screen viewer:
+ *   label|conn=<id>|position=<n>|offset=<n>|points=x,y ...|box=x,y,w,h|case=<case>
+ *   line|conn=<id>|type=<n>|style=<swt>|dash=<n,..>|source=<class sx,sy|->|target=<class sx,sy|->|case=<case>
+ * Output 3: tests/fixtures/expected/connection-labels.png and connection-lines.png (scale 1)
+ */
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+console.log("=== build-fixture-connection-labels ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var targetModel = dir + "/fixtures/connection-labels.archimate";
+var targetTxt = dir + "/fixtures/expected/connection-labels.txt";
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var IDiagramModelConnection = Java.type("com.archimatetool.model.IDiagramModelConnection");
+
+function getEO(proxy) {
+  var meth = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  meth.setAccessible(true);
+  return meth.invoke(proxy);
+}
+
+var m = $.model.create("Fixture Connection Labels");
+var labels = m.createArchimateView("Labels");
+var lines = m.createArchimateView("Lines");
+var labelCases = [];
+var lineCases = [];
+
+function box(view, x, y, w, h, type) {
+  return view.add(m.createElement(type || "business-actor", ""), x, y, w, h);
+}
+
+// position: 0 source, 1 middle, 2 target; offset: PositionConstants (2 = centre, the default)
+function label(name, da, db, position, offset, bends) {
+  var a = da.concept, b = db.concept;
+  var conn = labels.add(m.createRelationship("association-relationship", name, a, b), da, db);
+  (bends || []).forEach(function (p, i) { conn.addRelativeBendpoint(p, i); });
+  var eo = getEO(conn);
+  eo.setTextPosition(position);
+  eo.setRelativePosition(offset);
+  labelCases.push({ label: name, id: String(conn.id) });
+  return conn;
+}
+
+// A: source and target labels in every direction (8 compass points and flat angles)
+var dirs = [[200, 0], [200, 60], [200, 150], [60, 150], [0, 150], [-60, 150], [-200, 150], [-200, 60], [-200, 0],
+  [-200, -60], [-200, -150], [-60, -150], [0, -150], [60, -150], [200, -150], [200, -60]];
+dirs.forEach(function (d, i) {
+  var x = 260 + (i % 4) * 560, y = 200 + Math.floor(i / 4) * 440;
+  [0, 2].forEach(function (position) {
+    var ox = x, oy = y + (position === 2 ? 0 : 0);
+    if (position === 2) ox += 2300;
+    label((position ? "T" : "S") + d[0] + "/" + d[1], box(labels, ox, oy, 60, 40), box(labels, ox + d[0], oy + d[1], 60, 40), position, 2);
+  });
+});
+// B: the nine offsets of a middle label, on a flat, a steep and a bent line; odd and even label widths
+[2, 1, 4, 16, 8, 17, 9, 20, 12].forEach(function (offset, i) {
+  var x = 40 + i * 240;
+  label("off " + offset, box(labels, x, 1900, 30, 30), box(labels, x + 170, 1900, 30, 30), 1, offset);
+  label("steep " + offset, box(labels, x, 1980, 30, 30), box(labels, x + 21, 2131, 30, 30), 1, offset);
+  label("bent " + offset, box(labels, x, 2180, 30, 30), box(labels, x + 170, 2250, 30, 30), 1, offset,
+    [{ startX: 100, startY: 0, endX: -70, endY: -70 }]);
+});
+// C: the middle is the middle segment's middle, not the middle of the length
+label("two bends", box(labels, 40, 2340, 30, 30), box(labels, 440, 2440, 30, 30), 1, 2,
+  [{ startX: 40, startY: 0, endX: -360, endY: -100 }, { startX: 40, startY: 100, endX: -360, endY: 0 }]);
+label("three bends", box(labels, 540, 2340, 30, 30), box(labels, 940, 2440, 30, 30), 1, 2,
+  [{ startX: 40, startY: 0, endX: -360, endY: -100 }, { startX: 60, startY: 100, endX: -340, endY: 0 }, { startX: 300, startY: 90, endX: -100, endY: -10 }]);
+// An offset is ignored at the source and target
+label("source north", box(labels, 1040, 2340, 60, 40), box(labels, 1300, 2400, 60, 40), 0, 1);
+label("target south", box(labels, 1440, 2340, 60, 40), box(labels, 1700, 2400, 60, 40), 2, 4);
+// The first segment counts, not the other end: a bendpoint next to the source and the target
+label("source bend", box(labels, 1840, 2340, 60, 40), box(labels, 2100, 2440, 60, 40), 0, 2, [{ startX: 0, startY: 90, endX: -260, endY: -10 }]);
+label("target bend", box(labels, 2240, 2340, 60, 40), box(labels, 2500, 2440, 60, 40), 2, 2, [{ startX: 260, startY: 0, endX: 0, endY: -100 }]);
+// Wide and tall owners (the quadrant comes from the owner's diagonal)
+label("wide", box(labels, 40, 2560, 300, 30), box(labels, 260, 2700, 60, 40), 0, 2);
+label("tall", box(labels, 440, 2540, 30, 200), box(labels, 640, 2560, 60, 40), 0, 2);
+label("junction", box(labels, 740, 2560, 15, 15, "junction"), box(labels, 900, 2640, 60, 40), 0, 2);
+// D: a label at an end on another connection
+var under = label("under", box(labels, 1040, 2560, 60, 40), box(labels, 1400, 2560, 60, 40), 0, 2);
+(function () {
+  var from = box(labels, 1200, 2700, 60, 40);
+  var rel = m.createRelationship("association-relationship", "on a line", from.concept, under.concept);
+  var conn = labels.add(rel, from, under);
+  getEO(conn).setTextPosition(2);
+  labelCases.push({ label: "on a line", id: String(conn.id) });
+})();
+
+// Plain connections: one group per end, all flags
+function plain(name, type, x, y) {
+  var a = lines.createObject("diagram-model-group", x, y, 60, 40);
+  var b = lines.createObject("diagram-model-group", x + 200, y + 30, 60, 40);
+  a.name = ""; b.name = "";
+  var conn = lines.createConnection(a, b);
+  conn.name = name;
+  getEO(conn).setType(type);
+  getEO(conn).setTextPosition(1);
+  lineCases.push({ label: name, id: String(conn.id) });
+  return conn;
+}
+var LINES = [["solid", 0], ["dashed", 2], ["dotted", 4]];
+var SOURCES = [["-", 0], ["fill", 8], ["hollow", 32], ["line", 128]];
+var TARGETS = [["-", 0], ["fill", 1], ["hollow", 16], ["line", 64]];
+var n = 0;
+LINES.forEach(function (l) {
+  SOURCES.forEach(function (s) {
+    TARGETS.forEach(function (t) {
+      plain(l[0] + " " + s[0] + " " + t[0], l[1] | s[1] | t[1], 20 + (n % 4) * 300, 20 + Math.floor(n / 4) * 90);
+      n++;
+    });
+  });
+});
+// Flags Archi's own section never sets together: which one wins
+plain("dashed+dotted", 2 | 4, 20, 1120);
+plain("all sources", 8 | 32 | 128, 320, 1120);
+plain("hollow+line source", 32 | 128, 620, 1120);
+plain("all targets", 1 | 16 | 64, 920, 1120);
+plain("hollow+line target", 16 | 64, 20, 1210);
+plain("heavy dashed", 2 | 1, 320, 1210).lineWidth = 3;
+plain("heavy dotted", 4 | 16, 620, 1210).lineWidth = 3;
+
+m.save(targetModel);
+console.log("saved " + targetModel + " (" + labelCases.length + " labels, " + lineCases.length + " lines)");
+
+// ── reload and read what Archi draws ──
+var r = $.model.load(targetModel);
+var out = [];
+function text(pts) {
+  var list = [];
+  for (var i = 0; i < pts.size(); i++) { var q = pts.getPoint(i); list.push(q.x + "," + q.y); }
+  return list.join(" ");
+}
+function privateField(name, cls, object) {
+  var f = Java.type(cls).class.getDeclaredField(name);
+  f.setAccessible(true);
+  return f.get(object);
+}
+function decoration(d) {
+  if (d === null) return "-";
+  var cls = String(d.getClass().getSimpleName());
+  var full = cls === "PolygonDecoration" ? "org.eclipse.draw2d.PolygonDecoration" : "org.eclipse.draw2d.PolylineDecoration";
+  var tr = privateField("transform", full, d);
+  var sx = privateField("scaleX", "org.eclipse.draw2d.geometry.Transform", tr);
+  var sy = privateField("scaleY", "org.eclipse.draw2d.geometry.Transform", tr);
+  var bg = d.getLocalBackgroundColor();
+  return cls + " " + sx + "," + sy + (bg === null ? "" : " bg=" + bg.getRed() + "," + bg.getGreen() + "," + bg.getBlue());
+}
+
+var shell = new Shell();
+try {
+  [["Labels", labelCases], ["Lines", lineCases]].forEach(function (p) {
+    var rView = null;
+    $(r).find("archimate-diagram-model").each(function (v) { if (v.name === p[0]) rView = v; });
+    var rViewEO = getEO(rView);
+    var connById = {};
+    var it = rViewEO.eAllContents();
+    while (it.hasNext()) {
+      var o = it.next();
+      if (o instanceof IDiagramModelConnection) connById[String(o.getId())] = o;
+    }
+    var viewer = DiagramUtils.createViewer(rViewEO, shell);
+    var root = viewer.getRootEditPart().getFigure();
+    if (String(root.getClass().getSimpleName()) !== "FreeformViewport") {
+      console.error("draw2d autoscale still active");
+      exit();
+    }
+    root.validate();
+    var reg = viewer.getEditPartRegistry();
+    p[1].forEach(function (k) {
+      var eo = connById[k.id];
+      var figure = reg.get(eo).getFigure();
+      if (p[0] === "Labels") {
+        var b = figure.getConnectionLabel().getParent().getBounds();
+        out.push("label|conn=" + k.id + "|position=" + eo.getTextPosition() + "|offset=" + eo.getRelativePosition() + "|points=" + text(figure.getPoints()) +
+          "|box=" + b.x + "," + b.y + "," + b.width + "," + b.height + "|case=" + k.label);
+      } else {
+        var dash = figure.getLineDash();
+        var list = [];
+        if (dash !== null) for (var i = 0; i < dash.length; i++) list.push(String(Number(dash[i])));
+        out.push("line|conn=" + k.id + "|type=" + eo.getType() + "|style=" + figure.getLineStyle() + "|dash=" + list.join(",") +
+          "|source=" + decoration(privateField("startArrow", "org.eclipse.draw2d.PolylineConnection", figure)) +
+          "|target=" + decoration(privateField("endArrow", "org.eclipse.draw2d.PolylineConnection", figure)) + "|case=" + k.label);
+      }
+    });
+    $.model.renderViewToFile(rView, dir + "/fixtures/expected/connection-" + p[0].toLowerCase() + ".png", "PNG", { scale: 1, margin: 10 });
+  });
+} finally {
+  shell.dispose();
+}
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+var UTF8 = Java.type("java.nio.charset.StandardCharsets").UTF_8;
+Files.writeString(new JFile(targetTxt).toPath(), out.join("\n") + "\n", UTF8);
+console.log("wrote " + targetTxt + " (" + out.length + " lines)");
+console.log("=== done ===");

@@ -34,6 +34,13 @@ working; later, extensions (plugins) build on the same runtime.
 - **Why:** jArchi's `ArchimateElementProxy` `setType`, `merge` and `duplicate`, `DiagramModelProxy.createViewReference`, `DOM/Model.renderViewAs*` and `$.model.create`. `knowledge/jarchi-in-beam.md` §2.4 lists them as priority C, with no story.
 - **Acceptance:** One oracle script per call in `tests/jarchi-oracle/`; Rendering returns Beam's PNG/SVG, documented as not pixel-identical; Depends on 97 and 90d.
 
+### 152 · jArchi: label and line settings of connections in scripts · F · P3 · [ ]
+- Found with story 105 (2026-12-23).
+- **Why:** jArchi reads and sets `labelVisible`, `textPosition`, `textAlignment` and `style` on connections
+  (`DiagramModelConnectionProxy`); in Beam's script runtime (`web/src/jarchi/runtime.ts`) `textPosition` and
+  `textAlignment` answer for figures only and the other two do not exist.
+- **Acceptance:** the four attributes behave as in jArchi, values out of range included (oracle script).
+
 ## Done
 
 | # | Story | Proof |

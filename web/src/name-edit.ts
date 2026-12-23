@@ -5,7 +5,7 @@
 import { cssFont, parseFont } from "./font";
 import { t } from "./i18n";
 import { afterPress, editInPlace } from "./inline-edit";
-import { connectionMiddle, type RenderConnection, type RenderNode } from "./render";
+import { labelBox, type RenderConnection, type RenderNode } from "./render";
 
 /** What in-place editing needs from the workbench. */
 export interface NameEditHost {
@@ -94,8 +94,9 @@ function canvasBox(id: string) {
     const top = n.kind === "Note" ? n.y : (text?.[1] ?? n.y + 3);
     return { left: svg.left + n.x * z, top: svg.top + top * z, width: n.width * z, height: n.height * z };
   }
-  // A connection: at its label, 100 to 600 px wide; without a label at the middle of the line.
-  const [x, y] = connectionMiddle(c!.points);
+  // A connection: at its label, 100 to 600 px wide; without a label where it would be.
+  const at = labelBox(c!, text?.[2] ?? 0, text?.[3] ?? 0);
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
   const width = Math.max(100, Math.min(600, (text?.[2] ?? 0) * z + 12));
   return { left: svg.left + x * z - width / 2, top: svg.top + y * z - 11, width, height: 22 };
 }

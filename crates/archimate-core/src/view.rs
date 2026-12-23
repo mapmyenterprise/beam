@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
+use crate::anchors::LabelSpot;
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
@@ -161,6 +162,17 @@ pub struct RenderConnection {
     pub font_color: Option<String>,
     /// Line width 1..3.
     pub line_width: u8,
+    /// `textPosition`: 0 source, 1 middle (default), 2 target.
+    pub text_position: u8,
+    /// `textRelativePosition`: the offset of a middle label, Draw2d's `PositionConstants` flags
+    /// (2 = centre, the default).
+    pub text_offset: u8,
+    /// Where these put the label.
+    pub label_spot: LabelSpot,
+    /// Alignment of a label with several lines: 1 left, 2 centre (default), 4 right.
+    pub text_alignment: u8,
+    /// A plain connection's `type` flags: line style and arrowheads (0 on relationships).
+    pub line_type: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -183,6 +195,23 @@ struct Rect {
 }
 
 /// An attribute not modelled explicitly (kept in `extra_attrs`).
+/// `textPosition` of a connection; its default is the middle.
+fn text_position(c: &Connection) -> u8 {
+    attr(&c.common, "textPosition").and_then(|v| v.parse().ok()).unwrap_or(1)
+}
+
+fn text_offset(c: &Connection) -> u8 {
+    feature(&c.common, "textRelativePosition").and_then(|v| v.parse().ok()).unwrap_or(2)
+}
+
+/// The `type` flags; only plain connections are drawn by them.
+fn line_type(c: &Connection) -> u32 {
+    if c.archimate_relationship.is_some() {
+        return 0;
+    }
+    attr(&c.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
 fn attr(c: &Common, key: &str) -> Option<String> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
 }
@@ -411,8 +440,22 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         *n += 1;
         fan_index.insert(c.common.id.as_str(), *n);
     }
-    // Routed connections: id -> (points, figure bounds).
-    type Route = (Vec<(i32, i32)>, IRect);
+    // Routed connections: id -> (points, figure bounds, label position).
+    type Route = (Vec<(i32, i32)>, IRect, LabelSpot);
+    let finish = |c: &Connection, points: Vec<(i32, i32)>, (source, target): (IRect, IRect)| -> Route {
+        let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
+        let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
+        let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");
+        let decorations = match rel {
+            Some(r) => anchors::decorations(&r.kind, &points, access, directed),
+            None => anchors::plain_decorations(line_type(c), &points),
+        };
+        let label = c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default();
+        let position = text_position(c);
+        let spot = anchors::label_spot(&points, position, text_offset(c), if position == 0 { source } else { target });
+        let bounds = anchors::connection_bounds(&points, &decorations, &label, spot);
+        (points, bounds, spot)
+    };
     let mut routed: HashMap<&str, Route> = HashMap::new();
     // Archi's Manhattan router for the whole view (`connectionRouterType` 2): bendpoints and the
     // FanRouter do not apply (`AbstractDiagramPart.setConnectionRouter`).
@@ -436,7 +479,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 if let Some(&(r, corner, junction)) = figure.get(id) {
                     return Some(End::Figure(r, corner, junction));
                 }
-                routed.get(id).map(|(p, b)| End::Line(p.as_slice(), *b))
+                routed.get(id).map(|(p, b, _)| End::Line(p.as_slice(), *b))
             };
             let (Some(s), Some(t)) = (end(&c.source), end(&c.target)) else { return true };
             let reference = |e: &End| match e {
@@ -457,13 +500,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 let first = locate(&s, tref, remote(&t));
                 let last = locate(&t, sref, remote(&s));
                 let points = router.route(first, last, remote(&s), remote(&t));
-                let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
-                let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
-                let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");
-                let decorations = rel.map(|r| anchors::decorations(&r.kind, &points, access, directed)).unwrap_or_default();
-                let label = c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default();
-                let bounds = anchors::connection_bounds(&points, &decorations, &label);
-                routed.insert(&c.common.id, (points, bounds));
+                let ends = (remote(&s), remote(&t));
+                routed.insert(&c.common.id, finish(c, points, ends));
                 return false;
             }
             // Draw2d RelativeBendpoint: weight (i + 1) / (n + 1), the point floored (PrecisionPoint).
@@ -498,13 +536,8 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
             if let Some(&i) = fan_index.get(c.common.id.as_str()) {
                 anchors::fan(&mut points, i);
             }
-            let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
-            let access = rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0);
-            let directed = rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true");
-            let decorations = rel.map(|r| anchors::decorations(&r.kind, &points, access, directed)).unwrap_or_default();
-            let label = c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default();
-            let bounds = anchors::connection_bounds(&points, &decorations, &label);
-            routed.insert(&c.common.id, (points, bounds));
+            let ends = (remote(&s), remote(&t));
+            routed.insert(&c.common.id, finish(c, points, ends));
             false
         });
         if left.len() == before {
@@ -514,7 +547,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let connections: Vec<RenderConnection> = visible
         .into_iter()
         .filter_map(|c| {
-            let (points, _) = routed.get(c.common.id.as_str())?;
+            let (points, _, spot) = routed.get(c.common.id.as_str())?;
             let rel = c.archimate_relationship.as_deref().and_then(|id| rel_kinds.get(id));
             Some(RenderConnection {
                 id: c.common.id.clone(),
@@ -535,6 +568,11 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 font: attr(&c.common, "font").filter(|f| !f.is_empty()),
                 font_color: attr(&c.common, "fontColor"),
                 line_width: attr(&c.common, "lineWidth").and_then(|v| v.parse().ok()).unwrap_or(1),
+                text_position: text_position(c),
+                text_offset: text_offset(c),
+                label_spot: *spot,
+                text_alignment: attr(&c.common, "textAlignment").and_then(|v| v.parse().ok()).unwrap_or(2),
+                line_type: line_type(c),
             })
         })
         .collect();
