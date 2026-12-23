@@ -32,12 +32,14 @@ mod diff;
 mod drop;
 mod history;
 mod log;
+mod patch;
 mod reconnect;
 pub use clipboard::Clip;
 pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
 pub use diff::{diff, patch};
 pub use history::{Field, FieldChange, HistoryEntry};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
+pub use patch::Patch;
 mod attributes;
 mod layout;
 mod legend;
@@ -106,6 +108,13 @@ pub enum EditError {
     /// another restore (24c).
     #[error("cannot restore: {reason}")]
     InvalidRestore { reason: String },
+    /// A patch (an import, a script run) that no Beam makes: refused before it changes anything
+    /// (`edit/patch.rs`, story 144).
+    #[error("invalid patch: {reason}")]
+    InvalidPatch { reason: String },
+    /// The change's message would be larger than the shared model's server takes (bytes).
+    #[error("too large for the server: {size} bytes, at most {limit}")]
+    TooLarge { size: usize, limit: usize },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent
@@ -890,6 +899,10 @@ pub struct Editor {
     /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
     /// change it sets back, and its undo label.
     restoring: Option<(u64, &'static str)>,
+    /// The newest transaction that ran a patch, and how many objects it left out (`edit/patch.rs`).
+    left_out: (u64, usize),
+    /// The largest message the shared model's server takes, in bytes (`edit/patch.rs`).
+    message_limit: Option<usize>,
 }
 
 fn no_clock() -> i64 {
@@ -915,6 +928,8 @@ impl Editor {
             fresh_ids: None,
             local_undo: true,
             restoring: None,
+            left_out: (0, 0),
+            message_limit: None,
         }
     }
 
@@ -981,11 +996,17 @@ impl Editor {
                 return Err(e);
             }
         }
-        let inverses = Arc::new(inverses);
         let label = self.restoring.map_or(label, |(_, restore)| restore);
-        let seq = self.record(label, TxKind::Do, None, applied, inverses.clone());
+        self.finish(label, TxKind::Do, applied, inverses);
+        Ok(())
+    }
+
+    /// Log ops that were just applied and make them the newest undo step.
+    fn finish(&mut self, label: &str, kind: TxKind, applied: Vec<Op>, inverses: Vec<Op>) {
+        let inverses = Arc::new(inverses);
+        let seq = self.record(label, kind, None, applied, inverses.clone());
         if !self.local_undo {
-            return Ok(());
+            return;
         }
         self.undo.push(Transaction { label: label.to_string(), ops: inverses, seq });
         // A save point in the discarded redo branch can never be reached again.
@@ -993,7 +1014,6 @@ impl Editor {
             self.save_point = None;
         }
         self.redo.clear();
-        Ok(())
     }
 
     pub fn undo(&mut self) -> Option<String> {
@@ -1390,37 +1410,32 @@ impl Editor {
         })
     }
 
-    /// Archi's "Import Model…": merge `imported` into this model, one undo step.
+    /// Archi's "Import Model…": merge `imported` into this model, one undo step (in a shared model
+    /// the command [`Command::ApplyPatch`], which may be refused as [`EditError::TooLarge`]).
     pub fn import_model(
         &mut self,
         imported: &Model,
         opts: crate::importer::ImportOptions,
     ) -> Result<Vec<crate::importer::Status>, crate::importer::ImportError> {
         let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
-        self.replace_with("Import Model", merged);
+        self.replace_since("Import Model", None, merged)?;
         Ok(status)
     }
 
-    /// Archi's CSV import into this model, one undo step.
+    /// Archi's CSV import into this model, one undo step (as [`Editor::import_model`]).
     pub fn import_csv(&mut self, files: &crate::csv_import::CsvFiles) -> Result<Vec<crate::importer::Status>, crate::csv_import::CsvError> {
+        self.fresh_id_stream();
         let (merged, status) = crate::csv_import::import_csv(&self.model, files, &mut self.ids)?;
-        self.replace_with("Import CSV", merged);
+        self.replace_since("Import CSV", None, merged)?;
         Ok(status)
     }
 
     /// Make the model equal to `model` in one undo step (imports, merges, script runs), committing
     /// the ops of the difference (`diff`, backlog 49), so history and sync see what changed and
-    /// undo keeps no copy of the whole model. No step if nothing changed. Images are not part of
-    /// the XML, so a model read from XML (a script's result) has none: it keeps the current
-    /// model's images (backlog 44). Saving writes only the referenced ones.
-    pub fn replace_with(&mut self, label: &str, mut model: Model) {
-        for (path, bytes) in &self.model.images {
-            model.images.entry(path.clone()).or_insert_with(|| bytes.clone());
-        }
-        let ops = diff::diff_indexed(&self.model, self.index.clone(), &model);
-        if !ops.is_empty() {
-            self.commit(label, ops).expect("a diff applies to the model it was made from");
-        }
+    /// undo keeps no copy of the whole model. No step if nothing changed, or if a shared model
+    /// refuses it ([`Editor::replace_since`] says why).
+    pub fn replace_with(&mut self, label: &str, model: Model) {
+        let _ = self.replace_since(label, None, model);
     }
 
     /// Appearance of diagram objects/connections (Archi's Appearance tab: fill colour, gradient,

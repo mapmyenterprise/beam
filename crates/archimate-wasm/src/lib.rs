@@ -125,11 +125,6 @@ pub struct ArchiModel {
     sync: Option<SyncClient>,
 }
 
-/// Changes that replace the whole model are not shared yet (an import, a merge, a script run).
-fn not_shared(what: &str) -> JsError {
-    JsError::new(&format!("{what} is not available in a shared model yet"))
-}
-
 // ── live collaboration (backlog 19.1, 19.3, 19.6; docs/architecture/collaboration-client.md) ──
 
 #[wasm_bindgen]
@@ -405,15 +400,17 @@ impl ArchiModel {
         shown.map_or(Ok(JsValue::NULL), |v| to_js(&v))
     }
 
-    /// Replace this model with another one (a script run), one undo step labelled `label`.
+    /// Take over what a script run changed: `xml` is its result, `base` the model's XML when it
+    /// started (left out: the model has not changed since). The difference goes into the model as it
+    /// is now, one undo step labelled `label`, also in a shared model. Returns how many objects were left out because they, or what they need,
+    /// were deleted meanwhile. Errors are `EditError` JSON: `changed` when another model is open now,
+    /// `too-large` when a shared model's server does not take it.
     #[wasm_bindgen(js_name = replaceWithXml)]
-    pub fn replace_with_xml(&mut self, xml: &str, label: &str) -> Result<(), JsError> {
-        if self.sync.is_some() {
-            return Err(not_shared("A script run"));
-        }
-        let model = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
-        self.editor.replace_with(label, model);
-        Ok(())
+    pub fn replace_with_xml(&mut self, xml: &str, label: &str, base: Option<String>) -> Result<usize, JsError> {
+        let read = |xml: &str| from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()));
+        let result = read(xml)?;
+        let base = base.filter(|b| to_archimate_xml(self.editor.model()) != *b).map(|b| read(&b)).transpose()?;
+        self.editor.replace_since(label, base.as_ref(), result).map_err(edit_err)
     }
 
     // ── exchange formats ──
@@ -500,26 +497,25 @@ impl ArchiModel {
     }
 
     /// Archi's CSV import into this model (one undo step). Any file may be missing. Returns the
-    /// status messages; errors carry Archi's message text.
+    /// status messages; errors carry Archi's message text, or `EditError` JSON when a shared model
+    /// did not take it (`too-large`).
     #[wasm_bindgen(js_name = importCsv)]
     pub fn import_csv(&mut self, elements: Option<String>, relations: Option<String>, properties: Option<String>) -> Result<Vec<String>, JsError> {
-        if self.sync.is_some() {
-            return Err(not_shared("CSV import"));
-        }
         let files = archimate_core::csv_import::CsvFiles { elements, relations, properties };
         let status = self.editor.import_csv(&files).map_err(|e| JsError::new(&e.0))?;
         Ok(status.iter().map(|s| s.message()).collect())
     }
 
-    /// Archi's "Import Model…": merge another `.archimate` file into this model (one undo step).
+    /// Archi's "Import Model…": merge another `.archimate` file into this model (one undo step;
+    /// errors as in `importCsv`).
     #[wasm_bindgen(js_name = importModel)]
     pub fn import_model(&mut self, xml: &str, update: bool, update_all: bool) -> Result<Vec<String>, JsError> {
-        if self.sync.is_some() {
-            return Err(not_shared("Import Model"));
-        }
         let imported = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
         let opts = archimate_core::importer::ImportOptions { update, update_all };
-        let status = self.editor.import_model(&imported, opts).map_err(|e| JsError::new(&e.to_string()))?;
+        let status = self.editor.import_model(&imported, opts).map_err(|e| match e {
+            archimate_core::importer::ImportError::Refused(e) => edit_err(e),
+            e => JsError::new(&e.to_string()),
+        })?;
         Ok(status.iter().map(|s| s.message()).collect())
     }
 

@@ -8,4 +8,10 @@ import type { Presence } from "./Presence";
 /**
  * Server to client.
  */
-export type ServerMsg = { "type": "joined", you: Peer, peers: Array<PeerState>, } | { "type": "snapshot", version: number, file: string, } | { "type": "catchup", transactions: Array<Applied>, } | { "type": "ack", applied: Applied, } | { "type": "applied", applied: Applied, } | { "type": "reject", tx: string, error: EditError, } | { "type": "peerJoined", peer: Peer, } | { "type": "peerLeft", session: string, } | { "type": "presence", session: string, presence: Presence, } | { "type": "refused", reason: string, };
+export type ServerMsg = { "type": "joined", you: Peer, peers: Array<PeerState>, 
+/**
+ * The largest message the server takes, in bytes: the client refuses a change over it
+ * (a large import) before it changes anything. Added with story 144 (optional, so the
+ * format stays compatible).
+ */
+maxMessage?: number, } | { "type": "snapshot", version: number, file: string, } | { "type": "catchup", transactions: Array<Applied>, } | { "type": "ack", applied: Applied, } | { "type": "applied", applied: Applied, } | { "type": "reject", tx: string, error: EditError, } | { "type": "peerJoined", peer: Peer, } | { "type": "peerLeft", session: string, } | { "type": "presence", session: string, presence: Presence, } | { "type": "refused", reason: string, };

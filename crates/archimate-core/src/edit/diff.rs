@@ -19,7 +19,13 @@
 //!    `targetConnections` lists, the model's purpose, version and images.
 //!
 //! Lists that already match are skipped, so a small change to a big model costs little more than
-//! a walk over it. Imports, model merges and script runs commit these ops instead of replacing
+//! a walk over it.
+//!
+//! The diff for a [`Patch`] ([`gentle_diff`]) makes the same model with ops that say more about what
+//! happened, so that they can be merged with what others changed: what `b` keeps from inside a
+//! removed folder, view or figure is moved out before the container goes.
+//!
+//! Imports, model merges and script runs commit these ops instead of replacing
 //! the whole model, so history, sync and undo see what really changed. Compare (59), three-way
 //! merge (60) and import with review (61) build on it.
 
@@ -35,11 +41,22 @@ pub fn diff(a: &Model, b: &Model) -> Vec<Op> {
 
 /// As [`diff`], with an index of `a` to start from (the editor's).
 pub(crate) fn diff_indexed(a: &Model, ax: ModelIndex, b: &Model) -> Vec<Op> {
-    let mut d = Differ { w: a.clone(), ix: ax, b, bmap: b_map(b), ops: Vec::new() };
+    run_diff(a, ax, b, false)
+}
+
+/// As [`diff_indexed`], with the ops of a patch (see the module documentation).
+pub(super) fn gentle_diff(a: &Model, ax: ModelIndex, b: &Model) -> Vec<Op> {
+    run_diff(a, ax, b, true)
+}
+
+fn run_diff(a: &Model, ax: ModelIndex, b: &Model, gentle: bool) -> Vec<Op> {
+    let mut d = Differ { w: a.clone(), ix: ax, b, bmap: b_map(b), ops: Vec::new(), gentle, emptied: Vec::new() };
     d.remove_missing();
     d.place_folders();
     d.place_objects();
     d.place_connections();
+    let emptied = std::mem::take(&mut d.emptied);
+    d.remove(emptied);
     d.update_fields();
     d.ops
 }
@@ -89,6 +106,10 @@ struct Differ<'b> {
     b: &'b Model,
     bmap: HashMap<&'b str, BRef<'b>>,
     ops: Vec<Op>,
+    /// Make the ops of a patch.
+    gentle: bool,
+    /// Removals of containers `b` keeps something from: they run once that is moved out.
+    emptied: Vec<Op>,
 }
 
 fn same_item(a: &Item, b: &Item) -> bool {
@@ -111,12 +132,12 @@ fn same_connection(a: &Connection, b: &Connection) -> bool {
 }
 
 /// A folder without its contents (they are placed one by one).
-fn folder_shell(f: &Folder) -> Folder {
+pub(super) fn folder_shell(f: &Folder) -> Folder {
     Folder { common: f.common.clone(), kind: f.kind.clone(), folders: Vec::new(), items: Vec::new() }
 }
 
 /// An item as inserted: a view without its figures (placed in step 3).
-fn item_shell(item: &Item) -> Item {
+pub(super) fn item_shell(item: &Item) -> Item {
     match item {
         Item::Diagram(d) => Item::Diagram(Box::new(Diagram { common: d.common.clone(), viewpoint: d.viewpoint.clone(), children: Vec::new() })),
         other => other.clone(),
@@ -124,11 +145,11 @@ fn item_shell(item: &Item) -> Item {
 }
 
 /// A figure as inserted: without children and connections (placed in steps 3 and 4).
-fn object_shell(o: &DiagramObject) -> DiagramObject {
+pub(super) fn object_shell(o: &DiagramObject) -> DiagramObject {
     DiagramObject { children: Vec::new(), source_connections: Vec::new(), target_connections: Vec::new(), ..o.clone() }
 }
 
-fn connection_shell(c: &Connection) -> Connection {
+pub(super) fn connection_shell(c: &Connection) -> Connection {
     Connection { target_connections: Vec::new(), ..c.clone() }
 }
 
@@ -179,7 +200,80 @@ fn missing_folders(list: &[Folder], inside: bool, bmap: &HashMap<&str, BRef>, it
     }
 }
 
+/// What `b` has of a container and its contents: under the same identity, or as something else.
+#[derive(Default)]
+struct Kept {
+    same: bool,
+    other: bool,
+}
+
+impl Kept {
+    /// Can the container's contents be moved out before it goes?
+    fn movable(&self) -> bool {
+        self.same && !self.other
+    }
+}
+
+/// Is figure `o` one `b` has too?
+fn keeps_object(o: &DiagramObject, bmap: &HashMap<&str, BRef>) -> bool {
+    matches!(bmap.get(o.common.id.as_str()), Some(BRef::Object(bo)) if same_object(o, bo))
+}
+
+fn kept_in_objects(list: &[DiagramObject], bmap: &HashMap<&str, BRef>, kept: &mut Kept) {
+    walk_objects(list, &mut |o| {
+        let same = keeps_object(o, bmap);
+        kept.same |= same;
+        kept.other |= !same && bmap.contains_key(o.common.id.as_str());
+    });
+}
+
+fn kept_in_item(item: &Item, bmap: &HashMap<&str, BRef>, kept: &mut Kept) {
+    if let Some(b) = item.id().and_then(|id| bmap.get(id)) {
+        let same = matches!(b, BRef::Item(bi) if same_item(item, bi));
+        kept.same |= same;
+        kept.other |= !same;
+    }
+    if let Item::Diagram(d) = item {
+        kept_in_objects(&d.children, bmap, kept);
+    }
+}
+
+fn kept_in_folder(f: &Folder, bmap: &HashMap<&str, BRef>, kept: &mut Kept) {
+    for s in &f.folders {
+        if let Some(b) = bmap.get(s.common.id.as_str()) {
+            let same = matches!(b, BRef::Folder(bf) if bf.kind == s.kind);
+            kept.same |= same;
+            kept.other |= !same;
+        }
+        kept_in_folder(s, bmap, kept);
+    }
+    f.items.iter().for_each(|i| kept_in_item(i, bmap, kept));
+}
+
 impl Differ<'_> {
+    /// Does the container that `op` removes hold something `b` keeps, which can be moved out first?
+    fn empties(&self, op: &Op) -> bool {
+        let (at, mut kept) = (self.at(), Kept::default());
+        let id = match op {
+            Op::RemoveObject { id } => {
+                at.object(id).into_iter().for_each(|(_, o)| kept_in_objects(&o.children, &self.bmap, &mut kept));
+                id
+            }
+            Op::RemoveItem { id } => {
+                if let Some(Item::Diagram(d)) = at.item(id) {
+                    kept_in_objects(&d.children, &self.bmap, &mut kept);
+                }
+                id
+            }
+            Op::RemoveFolder { id } => {
+                at.folder(id).into_iter().for_each(|f| kept_in_folder(f, &self.bmap, &mut kept));
+                id
+            }
+            _ => return false,
+        };
+        self.gentle && kept.movable() && !self.bmap.contains_key(id.as_str())
+    }
+
     fn emit(&mut self, op: Op) {
         apply(&mut self.w, &mut self.ix, op.clone()).unwrap_or_else(|e| panic!("diff produced an op that does not apply ({e}): {op:?}"));
         self.ops.push(op);
@@ -206,7 +300,7 @@ impl Differ<'_> {
             for d in w.model.diagrams() {
                 // Parents come before their children, so a figure inside a removed one is skipped.
                 walk_objects(&d.children, &mut |o| {
-                    let kept = matches!(bmap.get(o.common.id.as_str()), Some(BRef::Object(bo)) if same_object(o, bo));
+                    let kept = keeps_object(o, bmap);
                     if !kept {
                         let inside = w.parent(&o.common.id).is_some_and(|p| removed.contains(p));
                         removed.insert(o.common.id.clone());
@@ -228,6 +322,12 @@ impl Differ<'_> {
             ops.extend(items);
             ops.extend(folders);
         }
+        let (later, ops) = ops.into_iter().partition(|op| self.empties(op));
+        self.emptied = later;
+        self.remove(ops);
+    }
+
+    fn remove(&mut self, ops: Vec<Op>) {
         for op in ops {
             // A connection may already be gone with a figure removed before it.
             let gone = match &op {

@@ -2,7 +2,7 @@
 //! and serialisable ops. Every other test exercises `Editor::execute` too: the typed methods build
 //! a command, and debug builds send each one through JSON and back.
 
-use archimate_core::edit::{Command, EditError, Editor, FindQuery, NestRelation, NewImage, Op, Outcome, Specialization};
+use archimate_core::edit::{Command, EditError, Editor, FindQuery, NestRelation, NewImage, Op, Outcome, Patch, Specialization};
 use archimate_core::{from_archimate_xml, Bounds, Common, Element, Item, Property};
 
 const BASIC: &str = include_str!("../../../tests/fixtures/basic.archimate");
@@ -202,6 +202,13 @@ fn every_command_type_survives_json() {
         Command::SetSpecialization { ids: vec![s("e")], specialization: Some(s("p")) },
         Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
         Command::Restore { reverts: 12, command: Box::new(Command::Rename { id: s("e"), name: s("n") }) },
+        Command::ApplyPatch {
+            label: s("Script"),
+            patch: Patch {
+                ops: vec![Op::SetProperties { id: s("e"), properties: vec![] }],
+                before: vec![Op::SetProperties { id: s("e"), properties: vec![] }],
+            },
+        },
     ];
     let mut types = std::collections::BTreeSet::new();
     for c in &samples {
@@ -274,7 +281,8 @@ fn every_command_type_survives_json() {
             | Command::Replace { .. }
             | Command::SetSpecialization { .. }
             | Command::SetAttributes { .. }
-            | Command::Restore { .. } => {}
+            | Command::Restore { .. }
+            | Command::ApplyPatch { .. } => {}
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");

@@ -10,6 +10,8 @@
 //!   applied, so every client ends with exactly the server's model.
 //! - A resent transaction (same `tx`, after a reconnect) gets the same answer again (§6).
 //!
+//! - An import, a merge or a script run is a command too: it carries the difference it made
+//!   ([`crate::edit::Patch`], story 144), which the server merges into the current model.
 //! - Undo and redo are per user (§3.6): the server reverts the sender's own transaction against
 //!   the current model ([`Authority::undo`]).
 //! - The client's side is [`SyncClient`]: a confirmed model, pending transactions on top, rebase.
@@ -212,6 +214,12 @@ pub enum ServerMsg {
     Joined {
         you: Peer,
         peers: Vec<PeerState>,
+        /// The largest message the server takes, in bytes: the client refuses a change over it
+        /// (a large import) before it changes anything. Added with story 144 (optional, so the
+        /// format stays compatible).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        max_message: Option<usize>,
     },
     /// The whole model at `version`: base64 of the file as `archive::save_with_all_images`
     /// writes it (plain XML, or a ZIP when the model has images).
@@ -404,6 +412,7 @@ impl Authority {
     /// The transaction just committed, logged under the client's id `tx`.
     fn committed_as(&mut self, tx: &str) -> Applied {
         self.editor.rename_last_transaction(tx);
+        self.editor.drop_patch_command(self.version());
         let last = self.editor.log().last().expect("a transaction was committed");
         self.committed.insert(tx.to_string(), last.seq);
         Applied::from(last)

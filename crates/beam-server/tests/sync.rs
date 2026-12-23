@@ -44,7 +44,7 @@ async fn two_clients_see_each_others_changes() {
     let (version, m) = snapshot_model(&state);
     assert_eq!(version, 0);
     match &a_joined {
-        ServerMsg::Joined { you, peers } => {
+        ServerMsg::Joined { you, peers, .. } => {
             assert_eq!((you.name.as_str(), you.role), ("ANNA", archimate_core::sync::Role::Editor));
             assert!(you.color.starts_with('#'));
             assert!(peers.is_empty());

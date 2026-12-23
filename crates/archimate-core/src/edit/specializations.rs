@@ -76,6 +76,14 @@ fn with_profiles(c: &Common, ids: &[&str]) -> Vec<(String, String)> {
     attrs
 }
 
+/// The concept's attributes without the specializations that are not in `there`; `None` if it names
+/// no missing one.
+pub(super) fn without_missing(c: &Common, there: &std::collections::HashSet<String>) -> Option<Vec<(String, String)>> {
+    let named = concept_profiles(c);
+    let kept: Vec<&str> = named.iter().copied().filter(|p| there.contains(*p)).collect();
+    (kept.len() < named.len()).then(|| with_profiles(c, &kept))
+}
+
 impl Editor {
     /// The model's specializations in their order, with their usage.
     pub fn specializations(&self) -> Vec<SpecializationInfo> {
@@ -110,7 +118,7 @@ impl Editor {
 
     /// The concepts (elements and relationships) that use one of the specializations `ids`, in model
     /// order, with their attributes without them.
-    fn profile_users(&self, ids: &[&str]) -> Vec<(String, Vec<(String, String)>)> {
+    pub(super) fn profile_users(&self, ids: &[&str]) -> Vec<(String, Vec<(String, String)>)> {
         let m = &self.model;
         m.elements()
             .map(|e| &e.common)

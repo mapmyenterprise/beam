@@ -1,6 +1,6 @@
 //! Live collaboration, randomised (backlog 19.1, 19.6): three clients and the server, random edits
 //! from a realistic generator (create, rename, move, nest, connect, reconnect, delete, properties,
-//! folders, paste, an unsupported script run, …), per-user undo and redo, and random interleavings,
+//! folders, paste, script runs on a model that changes meanwhile, …), per-user undo and redo, and random interleavings,
 //! delays, disconnects and reconnects. When everything is delivered, every client must have exactly
 //! the server's model (the same XML), with a consistent index, and every acknowledgement must have
 //! matched what the client predicted (same code, same model, same ids: no ops replaced). A server
@@ -115,7 +115,10 @@ fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
     net.assert_converged();
     for (version, file) in snapshots {
         let again = Authority::restore(archive::load(&file).unwrap(), version, net.server.editor().log(), 77).unwrap();
-        assert_eq!(again.editor().log(), net.server.editor().log(), "the log after a restart from version {version}");
+        for (a, b) in again.editor().log().iter().zip(net.server.editor().log()) {
+            assert_eq!(a, b, "transaction {} after a restart from version {version}", b.seq);
+        }
+        assert_eq!(again.version(), net.server.version());
         assert_eq!(archive::save_with_all_images(again.model()), archive::save_with_all_images(net.server.model()), "restart from version {version}");
     }
     for cl in &net.clients {
@@ -175,9 +178,10 @@ fn a_long_busy_session_converges() {
             (total.remote_changes + seen.remote_changes, total.reloads + seen.reloads, total.undone + seen.undone);
     }
     eprintln!("{total:?}");
-    for kind in ["Discarded", "Unsupported"] {
+    for kind in ["Discarded", "Partial"] {
         assert!(total.notices.get(kind).is_some_and(|n| *n > 0), "no {kind} notice in the whole session: {total:?}");
     }
+    assert!(!total.notices.contains_key("Unsupported"), "every edit can be shared: {total:?}");
     assert!(total.remote_changes > 100 && total.undone > 10 && total.reloads > 0, "{total:?}");
     assert!(total.restored > 10 && total.restored_pending > 0, "{total:?}");
 }

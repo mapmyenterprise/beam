@@ -16,12 +16,12 @@ const ORDER = "id-b303bbbee93d49c5ba2003301b5d7325";
 const text = (msg) => JSON.stringify(msg);
 const nameOf = (model, id) => model.inspect(id).name;
 
-/** A shared model for `user`, joined and filled with the fixture at `version`. */
-function joined(user, seed, version = 0) {
+/** A shared model for `user`, joined and filled with the fixture at `version`; the server takes messages up to `maxMessage`. */
+function joined(user, seed, version = 0, maxMessage = undefined) {
   const model = ArchiModel.forCollaboration(seed);
   const join = JSON.parse(model.syncJoin("m1"));
   assert.deepEqual(join, { type: "join", model: "m1", protocol: 1, version: null }, "the first join asks for the whole model");
-  model.syncReceive(text({ type: "joined", you: { session: `s-${user}`, user, name: user, color: "#e11d48", role: "editor" }, peers: [] }));
+  model.syncReceive(text({ type: "joined", you: { session: `s-${user}`, user, name: user, color: "#e11d48", role: "editor" }, peers: [], maxMessage }));
   const report = model.syncReceive(text({ type: "snapshot", version, file: FILE }));
   assert.equal(report.reload, true);
   assert.deepEqual(report.status, { status: "synced", version, pending: 0 });
@@ -129,10 +129,52 @@ test("a restore from the history shows its mark to the others", () => {
   assert.equal(nameOf(anna, CUSTOMER), "Customer");
 });
 
-test("changes that replace the whole model are refused in a shared model", () => {
+test("a script run in a shared model is one change, made on the model as it is when it ends", () => {
   const anna = joined("anna", 1n);
-  assert.throws(() => anna.replaceWithXml(Buffer.from(FILE, "base64").toString("utf8"), "Script"), /not available in a shared model/);
+  const bob = joined("bob", 2n);
+  const base = anna.toXml();
+  const result = base.replace('name="Customer"', 'name="Scripted"');
+  // While it runs: an own change and one of Bob's.
+  anna.execute({ type: "rename", id: ORDER, name: "Purchase" });
+  const first = JSON.parse(anna.syncFlush().send[0]);
+  anna.syncReceive(text({ type: "ack", applied: committed(anna, first, 1, "anna") }));
+  bob.syncReceive(text({ type: "applied", applied: committed(anna, first, 1, "anna") }));
+  bob.execute({ type: "setDocumentation", id: CUSTOMER, text: "Bob's" });
+  const second = JSON.parse(bob.syncFlush().send[0]);
+  anna.syncReceive(text({ type: "applied", applied: committed(bob, second, 2, "bob") }));
+
+  assert.equal(anna.replaceWithXml(result, "Script", base), 0, "nothing left out");
+  const { send } = anna.syncFlush();
+  assert.equal(send.length, 1);
+  const submit = JSON.parse(send[0]);
+  assert.deepEqual([submit.command.type, submit.command.label], ["applyPatch", "Script"]);
+  assert.deepEqual(submit.command.patch.ops, [{ op: "setName", id: CUSTOMER, name: "Scripted" }], "only what the script changed");
+  assert.equal(nameOf(anna, CUSTOMER), "Scripted");
+  assert.equal(nameOf(anna, ORDER), "Purchase");
+  assert.equal(anna.inspect(CUSTOMER).documentation, "Bob's");
+  const ack = anna.syncReceive(text({ type: "ack", applied: { ...committed(anna, submit, 3, "anna"), of: undefined } }));
+  assert.deepEqual(ack.status, { status: "synced", version: 3, pending: 0 });
+  assert.equal(anna.undo(), "Script");
+  assert.equal(nameOf(anna, CUSTOMER), "Customer");
+  assert.equal(nameOf(anna, ORDER), "Purchase");
   assert.equal(ArchiModel.newModel("local", 3n).isShared(), false);
+});
+
+test("an import larger than the server takes is refused and changes nothing", () => {
+  const anna = joined("anna", 1n, 0, 2000);
+  const csv = `"ID","Type","Name","Documentation","Specialization"\n"new-1","BusinessActor","Big","${"x".repeat(3000)}",""\n`;
+  const before = anna.toXml();
+  assert.throws(
+    () => anna.importCsv(csv, undefined, undefined),
+    (e) => {
+      const error = JSON.parse(e.message);
+      return error.error === "too-large" && error.limit === 2000 && error.size > 3000;
+    },
+  );
+  assert.equal(anna.toXml(), before);
+  assert.deepEqual([anna.syncFlush().send.length, anna.syncFlush().notices.length], [0, 0]);
+  anna.importCsv(csv.replace(/x+/, "small"), undefined, undefined);
+  assert.equal(anna.syncFlush().send.length, 1);
 });
 
 test("offline edits are kept and sent again after the next join", () => {

@@ -87,7 +87,7 @@ impl Editor {
     }
 
     /// Top-level folder that holds `id` (a folder, concept or view).
-    fn top_of(&self, id: &str) -> Option<&Folder> {
+    pub(super) fn top_of(&self, id: &str) -> Option<&Folder> {
         let at = self.indexed();
         if !matches!(at.kind(id)?, Kind::Folder | Kind::Element | Kind::Relationship | Kind::Diagram | Kind::Other) {
             return None;

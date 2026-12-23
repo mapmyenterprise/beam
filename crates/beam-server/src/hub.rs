@@ -61,6 +61,8 @@ pub struct HubSettings {
     pub idle_unload: Duration,
     /// Messages waiting for one connection; a client that falls further behind is disconnected.
     pub outbound: usize,
+    /// The largest message a client may send (told in `joined`).
+    pub max_message: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -456,7 +458,7 @@ impl Actor {
         let session = format!("s-{}", random_hex(8));
         let peer = Peer { session: session.clone(), user: user.id.clone(), name: user.name.clone(), color: color(&user.id), role };
         let peers = self.conns.values().map(|c| PeerState { peer: c.peer.clone(), presence: c.presence.clone() }).collect();
-        let joined = ServerMsg::Joined { you: peer.clone(), peers };
+        let joined = ServerMsg::Joined { you: peer.clone(), peers, max_message: Some(self.hub.0.settings.max_message) };
         let state = match version.and_then(|v| self.authority.since(v)) {
             Some(transactions) => ServerMsg::Catchup { transactions },
             None => {
