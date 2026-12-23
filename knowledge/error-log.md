@@ -1949,3 +1949,11 @@
   stand-in server of `collab.spec.ts` accepts two joins, so its reconnect test passed.
 - **Fix / rule:** act on the change of a state, not on each report of it. Reconnecting is tested against the real server too.
 - **Tags:** #collaboration #websocket #reconnect #test-double
+
+### 2026-12-23 — The documented server install could not work on Linux: `chmod 600` on a compose secret
+- **Context:** `docs/operations/server.md` and the README told the user to `chmod 600` the password file; the container
+  runs as UID 65532.
+- **Cause:** file-based secrets of Docker Compose are bind mounts, with the owner and mode of the host file (`uid`, `gid` and
+  `mode` are ignored outside swarm). CI started the image with `docker run` and mode 644, so it never saw it.
+- **Fix / rule:** mode 644 in a folder with mode 700. CI now runs the documented commands themselves.
+- **Tags:** #docker #documentation #ci

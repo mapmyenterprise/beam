@@ -1,0 +1,61 @@
+/* Beam's website: one dark line goes in, three colours come out, as in the logo.
+   Layout: a single column of text, the app's picture wide, tables and steps without boxes. */
+@font-face { font-family: Archivo; src: url("fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root {
+  --bg: #f3f5f5; --surface: #ffffff; --ink: #263943; --soft: #56686f; --line: #ccd5d7;
+  --teal: #2f7377; --teal-ink: #ffffff; --gold: #c2a146; --violet: #8f57a0; --stone: #9b9890;
+  --text: Archivo, "Segoe UI", system-ui, sans-serif; --code: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #162228; --surface: #1e2d34; --ink: #e8eeef; --soft: #a9b9be; --line: #37484f; --teal: #7fc0c2; --teal-ink: #10201f; --violet: #b98bc7; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+.page { overflow: clip; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.6 var(--text); }
+.wrap { max-width: 69rem; margin-inline: auto; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
+a { color: var(--teal); text-underline-offset: .2em; }
+a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+h1, h2, h3 { line-height: 1.1; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.4rem, 6.5vw, 4.5rem); font-weight: 750; font-stretch: 118%; letter-spacing: -.02em; max-width: 14ch; }
+h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 700; font-stretch: 112%; letter-spacing: -.01em; }
+h3 { font-size: 1.125rem; font-weight: 700; }
+p { margin: 0; max-width: 62ch; }
+.top { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.1rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font-size: 1.3rem; font-weight: 750; font-stretch: 118%; color: var(--ink); text-decoration: none; margin-right: auto; }
+.brand img { width: 3.4rem; height: auto; background: #f3f5f5; border-radius: 4px; padding: 3px; }
+.top a:not(.brand) { color: var(--ink); font-weight: 550; }
+.hero { display: grid; gap: 1.4rem; padding-block: clamp(2rem, 6vw, 4.5rem) 2.5rem; }
+.hero p { font-size: clamp(1.1rem, 2vw, 1.3rem); color: var(--soft); max-width: 48ch; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.6rem; margin-top: .4rem; }
+.button { background: var(--teal); color: var(--teal-ink); font-weight: 650; text-decoration: none; padding: .75rem 1.4rem; border-radius: 4px; }
+.button:hover { background: color-mix(in srgb, var(--teal) 85%, var(--ink)); }
+.small { font-size: .95rem; color: var(--soft); }
+/* The signature: the line runs into the picture and leaves it in the three colours. */
+.prism { position: relative; }
+.prism::before, .prism::after { content: ""; position: absolute; z-index: 0; width: 50vw; }
+.prism::before { right: calc(100% - 2rem); top: 62%; height: 12px; background: var(--stone); transform: rotate(-7deg); transform-origin: right; }
+.prism::after { left: calc(100% - 2rem); top: 26%; height: 92px; transform: skewY(-12deg); transform-origin: left;
+  background: linear-gradient(var(--violet) 0 12px, transparent 12px 40px, #4a8b8e 40px 52px, transparent 52px 80px, var(--gold) 80px); }
+.prism img { position: relative; z-index: 1; display: block; width: 100%; height: auto; border: 8px solid #263943; border-radius: 10px; background: #fff; }
+.prism figcaption { margin-top: .7rem; }
+figure { margin: 0; }
+section { padding-block: clamp(2.5rem, 6vw, 4.5rem) 0; display: grid; gap: 1.6rem; }
+.two { display: grid; gap: 1.5rem 3.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.two > div { display: grid; gap: .7rem; align-content: start; min-width: 0; border-top: 4px solid var(--c, var(--stone)); padding-top: 1rem; }
+.facts { display: grid; gap: 1.6rem 3.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 0; }
+.facts dt { font-weight: 700; }
+.facts dd { margin: .2rem 0 0; color: var(--soft); max-width: 56ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; }
+th, td { text-align: left; vertical-align: top; padding: .7rem 1.2rem .7rem 0; border-bottom: 1px solid var(--line); }
+thead th { border-bottom: 2px solid var(--ink); }
+tbody th { font-weight: 600; width: 32%; }
+ol { margin: 0; padding-left: 1.4rem; display: grid; gap: .8rem; max-width: 64ch; }
+ol li::marker { font-weight: 700; color: var(--teal); }
+pre { margin: 0; overflow-x: auto; background: #263943; color: #eef3f3; padding: 1rem 1.2rem; border-radius: 4px; font: .875rem/1.65 var(--code); }
+code, kbd { font-family: var(--code); font-size: .9em; }
+footer { margin-top: clamp(3rem, 7vw, 5rem); border-top: 1px solid var(--line); padding-block: 1.6rem 2.5rem; }
+footer .wrap { display: grid; gap: .8rem; }
+footer nav { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -127,6 +127,20 @@ jobs:
           test -s "$RUNNER_TEMP/after.xml"
           cmp "$RUNNER_TEMP/before.xml" "$RUNNER_TEMP/after.xml"
           healthy
+      - name: Install as documented (docs/operations/server.md, README, website)
+        run: |
+          set -eu
+          docker logs beam > "$RUNNER_TEMP/beam.log" 2>&1
+          docker rm -f beam
+          docker tag beam-server:ci beam-server:local
+          mkdir -p -m 700 secrets
+          printf '%s' 'a long password' > secrets/beam_admin_password
+          chmod 644 secrets/beam_admin_password
+          docker compose up -d
+          for i in $(seq 1 60); do curl -fsS http://localhost:8080/readyz >/dev/null 2>&1 && break; sleep 1; done
+          docker compose logs beam | tail -n 20
+          curl -fsS -H 'content-type: application/json' -d '{"username":"admin","password":"a long password"}' http://localhost:8080/api/login | grep -q '"admin":true'
+          docker compose down -v
       - name: Keep the session's export for Archi
         uses: actions/upload-artifact@v7.0.1
         with:
@@ -135,7 +149,7 @@ jobs:
           retention-days: 14
       - name: Server log
         if: always()
-        run: docker logs beam 2>&1 | tail -n 100 || true
+        run: (cat "$RUNNER_TEMP/beam.log" 2>/dev/null || docker logs beam 2>&1) | tail -n 100 || true
 
   web:
     name: Web

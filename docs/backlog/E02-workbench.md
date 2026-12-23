@@ -59,6 +59,14 @@ languages.
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
+### 150 · Bug: the header is cut off in narrow windows · Bug · P1 · [ ]
+- Found while making the website's screenshots (2026-12-23), 0.3.0.
+- **Why:** the header is one line that does not wrap. In a shared model with the German UI, a window 1280 pixels
+  wide shows it up to the avatars: account menu, language and settings are outside the window. The status text goes
+  first at any width, and the view toolbar has the same problem.
+- **Acceptance:** at 1024 pixels, in both languages, with and without a server, every control of the header and the
+  toolbar can be reached (wrap, or a menu for what does not fit); Playwright checks it.
+
 ## Done
 
 | # | Story | Proof |

@@ -14,6 +14,14 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- A website, <https://mapmyenterprise.github.io/beam/>, in English and German: what Beam does, what it needs, the first
+  steps, and the web app of the latest release to try in the browser.
+
+### Fixed
+- The server guide made the administrator's password file readable for its owner only (`chmod 600`), so the container,
+  which runs as its own user, could not read it on Linux. The folder is protected instead.
+
 ## [0.3.0] - 2026-12-23
 
 The MVP: Beam works like Archi for everyday modelling, and several people can edit one model at the same time

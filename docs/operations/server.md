@@ -12,12 +12,13 @@ Design: `docs/collaboration-concept.md` (§3 protocol, §5 persistence, §6 acco
 You need Docker with the compose plugin, and for TLS a host name that points at the machine.
 
 1. Get the repository (or just `Dockerfile`, `docker-compose.yml`, `deploy/` and the source).
-2. Put the first administrator's password into a file that only you can read:
+2. Put the first administrator's password into a file. The container runs as its own user and must be
+   able to read the file, so the folder is closed to others, not the file:
 
    ```sh
-   mkdir -p secrets
+   mkdir -p -m 700 secrets
    printf '%s' 'a long password' > secrets/beam_admin_password
-   chmod 600 secrets/beam_admin_password
+   chmod 644 secrets/beam_admin_password
    ```
 
 3. Try it on this machine (plain HTTP, port published on `127.0.0.1` only):
