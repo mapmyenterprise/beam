@@ -3,31 +3,13 @@
 // an .archimate file as a new one, download a model's current file, or share the model open in this
 // window.
 
-import { t, lang } from "../i18n";
+import { t } from "../i18n";
 import { pickFiles } from "../exchange";
 import { ApiError, type Account, type ServerApi, type SharedModel } from "./api";
+import { when } from "./dialog";
+import { shareDialog } from "./sharing";
+import { describeApiError } from "./errors";
 import { roleName } from "./ui";
-
-/** Words for a failed request. */
-export function describeApiError(e: unknown): string {
-  if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e);
-  switch (e.kind) {
-    case "unauthorized":
-      return t("You are not signed in, or your session has ended.");
-    case "forbidden":
-      return t("You have no access to this.");
-    case "not-found":
-      return t("Not found on the server.");
-    case "rate-limited":
-      return t("Too many tries. Wait a moment and try again.");
-    case "too-large":
-      return t("The file is too large for the server.");
-    case "network":
-      return t("The server cannot be reached.");
-    default:
-      return t("The server answered: {message}", { message: e.message || String(e.status) });
-  }
-}
 
 function field(label: string, input: HTMLInputElement): HTMLLabelElement {
   const l = document.createElement("label");
@@ -104,6 +86,8 @@ export function loginPage(api: ServerApi, why: string | null, leave: string): Pr
 
 export interface SharedModelsHost {
   api: ServerApi;
+  /** The signed-in user's id (marks them in the Share dialog). */
+  me: string | null;
   /** The shared model open in this window, if any. */
   current: string | null;
   /** The model open in this window as a file and its name, to share it; `null` when none is open. */
@@ -112,8 +96,6 @@ export interface SharedModelsHost {
   open(id: string): void;
   download(name: string, bytes: Uint8Array): void;
 }
-
-const when = (ms: number | null) => (ms === null ? "" : new Date(ms).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }));
 
 /** The list of shared models on the server, with Open, Download, Upload and Share. */
 export function sharedModelsDialog(host: SharedModelsHost): Promise<void> {
@@ -199,7 +181,18 @@ export function sharedModelsDialog(host: SharedModelsHost): Promise<void> {
             host.download(file.name ?? `${m.name || "model"}.archimate`, file.bytes);
           }),
       );
-      r.append(name, role, changed, download);
+      const actions = document.createElement("span");
+      actions.className = "row-actions";
+      actions.append(download);
+      if (m.role === "owner") {
+        const sharing = Object.assign(document.createElement("button"), { type: "button", textContent: t("Share…") });
+        sharing.dataset.action = "share-model";
+        sharing.title = t("Who may open this model, and invite links");
+        sharing.setAttribute("aria-label", t("Share {name}", { name: m.name || t("(unnamed model)") }));
+        sharing.addEventListener("click", () => void shareDialog(host.api, m, host.me));
+        actions.append(sharing);
+      }
+      r.append(name, role, changed, actions);
       return r;
     };
 

@@ -46,3 +46,14 @@ export function socketUrl(root: URL, model: string): string {
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }
+
+/**
+ * The token of an invite link: `<app>/m/<id>#invite=<token>` (story 139). It sits in the fragment, so
+ * it never reaches a server log or a `Referer`; the app reads it, uses it once and removes it from
+ * the address.
+ */
+export function inviteToken(hash: string): string | null {
+  const token = new URLSearchParams(hash.replace(/^#/, "")).get("invite");
+  // Whatever it holds goes to the server once, which says whether it is valid.
+  return token && token.length <= 256 ? token : null;
+}

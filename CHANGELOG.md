@@ -35,6 +35,17 @@ starts with one or two sentences saying what it is about.
 - Presence on shared models: avatars of the people on the model in the header (a click goes to their view), coloured
   outlines with their names on what they selected, a live preview of what they are dragging, their pointers on the same
   view (your own can be hidden in the account menu), and a dot next to the views they have open in the model tree.
+- Accounts on the Beam server: **Change Password…** in the account menu (current password and the new one twice;
+  a wrong password, the length rule and too many tries are said in words; your other sessions end). Administrators
+  also get **Users…**: a table of the accounts (user name, display name, admin, last sign-in, state) to create a
+  user with an initial password, reset a password, disable or enable, grant or revoke admin and delete (an app dialog
+  first: the history stays as "Former user #n"). The only administrator cannot give up the role.
+- Sharing shared models: owners get **Share…** in the list of shared models. It shows who has which role (change the
+  role, remove, add by user name) and makes invite links (role editor or viewer, 1 to 365 days, default 7; for one person
+  or for anyone until it expires). The full link is shown once with a Copy button; open links list their role, expiry,
+  uses and maker and can be revoked. Opening `/m/<id>#invite=<token>` asks for sign-in if needed, grants the role,
+  removes the token from the address and opens the model; a revoked, expired or used link says so. The token is
+  never logged or stored in the browser and goes only to the one request that accepts it.
 - Model tree like Archi's: rows sorted as Archi sorts them (folders first, then alphabetically, with Java's
   collation rules), relationships shown as "name (source - target)" with the default name when unnamed, unnamed
   elements by their type, and concepts that no view shows in italics, updated as views change.
