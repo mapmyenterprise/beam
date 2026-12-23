@@ -15,7 +15,9 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
   `docs/architecture/collaboration-client.md` "Patches"). The server's `max_message_bytes` is 8 MB now.
 - **Graph index (84):** `Indexed` in `index.rs` answers what a query needs (concepts by type, neighbours, views, folders),
   in model order. New code that asks such questions uses it instead of walking the model.
-- **Next:** the 0.4.0 block, first the query language (23, syntax decided as D2); 148 the flaky
+- **Query language (23.1):** the core has it (`graph_query/`, `ArchiModel.graphQuery`, reference in `docs/query-language.md`);
+  nobody can reach it in the app yet.
+- **Next:** the 0.4.0 block, first the query panel (23.2, listed in the story); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

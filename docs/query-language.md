@@ -315,7 +315,7 @@ Names of functions and keywords can be written in capital or small letters. `+` 
 lists; `-`, `*`, `/` and `%` calculate (whole numbers divide to whole numbers). `list[0]` is the first entry
 of a list, `list[-1]` the last.
 
-Texts are in `"` or `'`, with `\\`, `\"`, `\'`, `\n`, `\t` and `ä` for special characters. Names with spaces
+Texts are in `"` or `'`, with `\\`, `\"`, `\'`, `\n`, `\t` and `\u00e4` (ä) for special characters. Names with spaces
 are in backticks: `` `my name` ``. `//` starts a comment to the end of the line, `/* … */` encloses one.
 
 ## Limits
