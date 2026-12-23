@@ -19,6 +19,8 @@ starts with one or two sentences saying what it is about.
   steps, and the web app of the latest release to try in the browser.
 
 ### Fixed
+- In narrow windows the header and the view toolbar were cut off: account menu, language and settings could not be
+  reached. Both now wrap onto further rows, and the status text keeps its place.
 - The server guide made the administrator's password file readable for its owner only (`chmod 600`), so the container,
   which runs as its own user, could not read it on Linux. The folder is protected instead.
 

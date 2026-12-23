@@ -114,6 +114,9 @@ export class Notices {
     close.setAttribute("aria-label", t("Close"));
     close.addEventListener("click", () => n.remove());
     n.append(body, close);
+    // Below the header, which has more than one row in a narrow window (bug 150).
+    const header = document.querySelector("header");
+    if (header) this.el.style.top = `${header.getBoundingClientRect().bottom + 8}px`;
     this.el.appendChild(n);
     // At most five at a time: the oldest go first.
     while (this.el.children.length > 5) this.el.firstElementChild?.remove();
