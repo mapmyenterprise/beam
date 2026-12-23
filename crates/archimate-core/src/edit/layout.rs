@@ -103,6 +103,12 @@ fn to_int(d: f64) -> i32 {
 }
 
 impl Editor {
+    /// The diagram object shows a Junction (Archi: `LeafEditPart` with a `NonResizableEditPolicy`).
+    pub(crate) fn is_junction_figure(&self, id: &str) -> bool {
+        let at = self.indexed();
+        at.object(id).and_then(|(_, o)| o.archimate_element.as_deref()).and_then(|e| at.element(e)).is_some_and(|e| e.kind == "Junction")
+    }
+
     fn placed_all(&self, ids: &[String]) -> Result<Vec<Placed>, EditError> {
         ids.iter().map(|id| placed(self.indexed(), id).ok_or_else(|| EditError::NotFound { id: id.clone() })).collect()
     }
@@ -180,6 +186,10 @@ impl Editor {
         let changes: Vec<(String, Bounds)> = parts
             .iter()
             .filter(|p| &p.id != primary)
+            // A junction is not resizable (`LeafEditPart` → `NonResizableEditPolicy` gives no
+            // command for GEF's REQ_RESIZE), so match size leaves it alone; it can still be the
+            // reference.
+            .filter(|p| !self.is_junction_figure(&p.id))
             .filter_map(|p| {
                 let mut b = p.shown;
                 if what != Match::Height {
@@ -240,7 +250,9 @@ impl Editor {
         let changes: Vec<(String, Bounds)> = parts
             .iter()
             .filter_map(|p| {
-                let (w, h) = default_figure_size(&p.kind, p.element_kind.as_deref(), p.figure_type);
+                // A legend's own default (the UI, which can measure text, fits it to its rows).
+                let legend = self.indexed().object(&p.id).is_some_and(|(_, o)| crate::legend::options_of(o).is_some());
+                let (w, h) = if legend { crate::legend::DEFAULT_SIZE } else { default_figure_size(&p.kind, p.element_kind.as_deref(), p.figure_type) };
                 (p.bounds.width != w || p.bounds.height != h).then(|| (p.id.clone(), Bounds { width: w, height: h, ..p.bounds }))
             })
             .collect();

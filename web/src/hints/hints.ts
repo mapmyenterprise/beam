@@ -18,6 +18,7 @@ const HINTS = data as Record<string, Hint>;
 const ALIASES: Record<string, string> = {
   Note: "DiagramModelNote",
   Group: "DiagramModelGroup",
+  Legend: "DiagramModelLegend",
   view: "ArchimateDiagramModel",
   folder: "Folder",
   model: "ArchimateModel",

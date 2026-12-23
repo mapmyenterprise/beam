@@ -37,7 +37,9 @@ pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
 pub use diff::{diff, patch};
 pub use history::{Field, FieldChange, HistoryEntry};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
+mod attributes;
 mod layout;
+mod legend;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
 mod magic;
@@ -1545,6 +1547,7 @@ fn appearance(key: &str) -> Option<Look> {
         "textPosition" => attr(Some("0"), "Text Position"),
         "type" => attr(Some("0"), "Figure"),
         "borderColor" => attr(None, "Change Border Colour"),
+        "deriveElementLineColor" => feature(Some("true"), "Derive line colour"),
         "lineAlpha" => feature(Some("255"), "Change Opacity"),
         "gradient" => feature(Some("-1"), "Gradient"),
         "lineStyle" => feature(None, "Change Line Style"),

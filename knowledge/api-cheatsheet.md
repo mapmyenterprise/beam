@@ -216,6 +216,14 @@ ref.labelExpression= "${name}";   // Label-Tab; also on notes, groups, view refs
                                   // (knowledge/archi-internals/labels.md, error-log 2026-10-15)
 conn.labelVisible  = false;       // connection label hidden (feature nameVisible=false); labelValue still rendered
 ref.imagePosition  = 0..;         // Image-Tab (imageSource = Bild im Image-Store, separat)
+ref.deriveLineColor = false;      // 1.12.0: feature deriveElementLineColor=false, so lineColor is used
+                                  // (default true: line colour derived from the fill; error-log 2026-12-22)
+note.borderType    = 0|1|2;       // note: dog ear | rectangle | none; group: 0 tabbed | 1 rectangle
+junction.junctionType = "or";     // the element (not the figure): "and" | "or"
+var legend = view.createObject("diagram-model-legend", x, y, 210, 320);  // Archi 5.10 legend (a note)
+legend.options = { rows: 6, offset: 20, color: 0, sort: 0,       // NOT legendOptions (silent no-op)
+                   showElements: true, showRelations: true,     // error-log 2026-12-22
+                   showSpecializationElements: true, showSpecializationRelations: true };
 ```
 
 ### Bilder und Specialization-Bilder (1.12.0 / GraalJS, headless, Save→Reload verifiziert 2026-10-14)

@@ -1,0 +1,61 @@
+/*
+ * Every concept type in a legend (backlog 100): the icons LegendGraphics draws, their order and
+ * Archi's type names. Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-legend.ajs
+ * Output: tests/fixtures/legend-all.archimate, tests/fixtures/notation/legend-all.png (scale 1)
+ */
+console.log("=== build-fixture-legend ===");
+
+var m = $.model.create("Fixture Legend");
+var v = m.createArchimateView("All types");
+var TYPES = ["resource", "capability", "value-stream", "course-of-action",
+  "business-actor", "business-role", "business-collaboration", "business-interface", "business-process", "business-function",
+  "business-interaction", "business-event", "business-service", "business-object", "contract", "representation", "product",
+  "application-component", "application-collaboration", "application-interface", "application-function", "application-interaction",
+  "application-process", "application-event", "application-service", "data-object",
+  "node", "device", "system-software", "technology-collaboration", "technology-interface", "path", "communication-network",
+  "technology-function", "technology-process", "technology-interaction", "technology-event", "technology-service", "artifact",
+  "equipment", "facility", "distribution-network", "material",
+  "stakeholder", "driver", "assessment", "goal", "outcome", "principle", "requirement", "constraint", "meaning", "value",
+  "work-package", "deliverable", "implementation-event", "plateau", "gap",
+  "location", "grouping", "junction"];
+var els = {}, figs = {};
+TYPES.forEach(function (type, i) {
+  els[type] = m.createElement(type, type);
+  // Small figures below the legends: only their types matter.
+  var size = type === "junction" ? 15 : 30;
+  figs[type] = v.add(els[type], 20 + (i % 20) * 45, 780 + Math.floor(i / 20) * 45, size, size);
+});
+[["composition", "business-actor", "business-role"], ["aggregation", "business-process", "business-function"],
+ ["assignment", "business-actor", "business-process"], ["realization", "application-component", "application-service"],
+ ["specialization", "goal", "outcome"], ["serving", "application-service", "business-process"],
+ ["access", "business-process", "business-object"], ["influence", "driver", "goal"],
+ ["triggering", "business-event", "business-process"], ["flow", "business-process", "business-interaction"],
+ ["association", "stakeholder", "driver"]].forEach(function (r) {
+  // Specialization needs two elements of one type.
+  if (r[0] === "specialization") {
+    els.goal2 = m.createElement("goal", "goal 2");
+    figs.goal2 = v.add(els.goal2, 920, 780, 30, 30);
+    r[2] = "goal2";
+  }
+  if (r[0] === "composition") {
+    els.actor2 = m.createElement("business-actor", "actor 2");
+    figs.actor2 = v.add(els.actor2, 920, 825, 30, 30);
+    r[2] = "actor2";
+  }
+  if (r[0] === "aggregation") {
+    els.process2 = m.createElement("business-process", "process 2");
+    figs.process2 = v.add(els.process2, 920, 870, 30, 30);
+    r[2] = "process2";
+  }
+  v.add(m.createRelationship(r[0] + "-relationship", "", els[r[1]], els[r[2]]), figs[r[1]], figs[r[2]]);
+});
+var core = v.createObject("diagram-model-legend", 20, 20, 960, 360);
+core.options = { rows: 15 };
+var plain = v.createObject("diagram-model-legend", 20, 400, 960, 360);
+plain.options = { rows: 15, color: 0, sort: 0 };
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+m.save(dir + "/fixtures/legend-all.archimate");
+$.model.renderViewToFile(v, dir + "/fixtures/notation/legend-all.png", "PNG", { scale: 1, margin: 10 });
+console.log("=== done ===");

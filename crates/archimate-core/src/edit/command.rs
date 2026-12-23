@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::legend::LegendOptions;
 use crate::visualiser::VisualQuery;
 
 /// New bounds of one diagram object, relative to its parent (`-1` width/height = default size).
@@ -175,6 +176,20 @@ pub enum Command {
         width: i32,
         height: i32,
         text: String,
+    },
+    /// Archi's palette "Legend": a note named "Legend" with the feature `legend` (crate::legend);
+    /// `-1` width/height = 210 x 320.
+    CreateLegend {
+        parent: String,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
+    /// The options of legends, all of them replaced on each (Archi's `LegendSection`), one step.
+    SetLegendOptions {
+        ids: Vec<String>,
+        options: LegendOptions,
     },
     SetNoteText {
         id: String,
@@ -340,6 +355,14 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
+    /// One of Archi's fixed attributes on several objects of one type, one step (`None` = the
+    /// default): `accessType`, `strength`, `directed`, junction `type`, `borderType`
+    /// (edit/attributes.rs).
+    SetAttributes {
+        ids: Vec<String>,
+        key: String,
+        value: Option<String>,
+    },
     /// A restore from the history (24c): `command` sets back the change of version `reverts`
     /// (the history offers it, [`FieldChange::restore`]). It runs like `command`, labelled
     /// "Restore …" and logged with [`LoggedTransaction::restores`]; `reverts` must be a version
@@ -503,6 +526,8 @@ impl Editor {
             C::DeleteDiagramComponent { id } => self.cmd_delete_diagram_component(&id).map(|_| O::Done)?,
             C::CreateGroup { parent, x, y, width, height } => O::Id(self.cmd_create_group(&parent, x, y, width, height)?),
             C::CreateNote { parent, x, y, width, height, text } => O::Id(self.cmd_create_note(&parent, x, y, width, height, &text)?),
+            C::CreateLegend { parent, x, y, width, height } => O::Id(self.cmd_create_legend(&parent, x, y, width, height)?),
+            C::SetLegendOptions { ids, options } => self.cmd_set_legend_options(&ids, options).map(|_| O::Done)?,
             C::SetNoteText { id, text } => self.cmd_set_note_text(&id, &text).map(|_| O::Done)?,
             C::CreatePlainConnection { source, target } => O::Id(self.cmd_create_plain_connection(&source, &target)?),
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
@@ -538,6 +563,7 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
             C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })
     }
@@ -802,6 +828,12 @@ impl Editor {
         self.execute(Command::SetFeature { ids: vec![id.into()], name: name.into(), value: value.map(str::to_string) }).map(Outcome::done)
     }
 
+    /// Access type, influence strength, directed association, junction type or border type on
+    /// several objects of one type, one undo step (`None` = the default; edit/attributes.rs).
+    pub fn set_attributes(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
+        self.execute(Command::SetAttributes { ids: owned(ids), key: key.into(), value: value.map(str::to_string) }).map(Outcome::done)
+    }
+
     /// New Group on a view or in a container.
     pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
         self.execute(Command::CreateGroup { parent: parent.into(), x, y, width, height }).map(Outcome::id)
@@ -810,6 +842,16 @@ impl Editor {
     /// New Note.
     pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
         self.execute(Command::CreateNote { parent: parent.into(), x, y, width, height, text: text.into() }).map(Outcome::id)
+    }
+
+    /// New legend of the view.
+    pub fn create_legend(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
+        self.execute(Command::CreateLegend { parent: parent.into(), x, y, width, height }).map(Outcome::id)
+    }
+
+    /// The options of one or more legends.
+    pub fn set_legend_options(&mut self, ids: &[String], options: LegendOptions) -> Result<(), EditError> {
+        self.execute(Command::SetLegendOptions { ids: owned(ids), options }).map(Outcome::done)
     }
 
     /// A note's text.

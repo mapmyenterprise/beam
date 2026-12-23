@@ -182,7 +182,7 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => match rng.below(10) {
+        _ => match rng.below(12) {
             0..=4 => {
                 let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
                 let kind = if source_end { "AssociationRelationship" } else { kind };
@@ -190,8 +190,13 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
             }
             5 => format!("delete_model_objects {:?}", ed.delete_model_objects(&[rng.pick(&concepts), rng.pick(&p.user_folders)]).err()),
             6 => format!("move_items_to_folder {:?}", ed.move_items_to_folder(&[rng.pick(&concepts), rng.pick(&concepts)], &rng.pick(&p.folders)).err()),
+            7 => format!("create_legend {:?}", ed.create_legend(&rng.pick(&p.views), x, y, -1, -1).err()),
+            8 => {
+                let some = [rng.pick(&p.relationships), rng.pick(&p.relationships)];
+                format!("set_attributes {:?}", ed.set_attributes(&some, "directed", source_end.then_some("true")).err())
+            }
             undos => {
-                for _ in 6..undos {
+                for _ in 8..undos {
                     ed.undo();
                 }
                 "undo several".into()

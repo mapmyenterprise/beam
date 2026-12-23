@@ -50,8 +50,8 @@ test("layout: model tree left, palette right, inspector below", async ({ page })
   expect(tree!.x).toBeLessThan(canvas!.x);
   expect(palette!.x).toBeGreaterThan(canvas!.x + canvas!.width - 1);
   expect(inspector!.y).toBeGreaterThan(canvas!.y + canvas!.height - 1);
-  await expect(page.locator("#palette .palette-item")).toHaveCount(63); // 61 element types + Note + Group
-  await expect(page.locator("#palette .palette-item svg.icon")).toHaveCount(63);
+  await expect(page.locator("#palette .palette-item")).toHaveCount(64); // 61 element types + Note, Group, Legend
+  await expect(page.locator("#palette .palette-item svg.icon")).toHaveCount(64);
   // With nothing selected the inspector shows the view.
   await expect(page.locator("#inspector .insp-head")).toContainText("Main View");
   await page.screenshot({ path: `${SCREENS}/10-workbench.png` });

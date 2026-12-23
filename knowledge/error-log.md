@@ -299,6 +299,8 @@
      hinzufügen (XML-Format verifiziert). Nicht im GUI-Workflow nutzbar.
 - **Verlinkt nach:** api-cheatsheet (Low-Level-Korrektur), patterns
 - **Tags:** #lineColor #deriveElementLineColor #feature #gui #archi-5 #no-proxy-bridge #xml-postprocessing
+- **Update 2026-12-22:** jArchi 1.12.0 sets it with `o.deriveLineColor = false` (the property name was the problem);
+  see the entry of that date.
 
 ### 2026-06-19 — `__DIR__` in der GUI undefiniert (ungespeichertes Skript) → ReferenceError beim Laden
 - **Engine:** beide | **jArchi:** 1.11.0 | **Kontext:** GUI
@@ -1595,6 +1597,31 @@
   purpose (with a `.gitattributes` comment) or convert it to CRLF to match the others.
 - **Tags:** #fixtures #linux #line-endings #oracle
 
+### 2026-12-22 — Legend options set from jArchi were silently ignored: the property is `options`, not `legendOptions`
+- **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless (`tests/build-fixture-notation-extras.ajs`)
+- **Symptom:** `legend.legendOptions = { rows: 6, color: 0 }` ran without an error, but the saved file had the default
+  feature `legend="display=15,rows=15,offset=0,color=1,sort=1"` for every legend; reading `legend.legendOptions` gave
+  `undefined`.
+- **Cause:** `DiagramModelLegendProxy` has the bean methods `getOptions()` / `setOptions(Map)`, so the JavaScript
+  property is `options`. `legendOptions` is only the name `attr()` understands (`IModelConstants.LEGEND_OPTIONS`);
+  assigning an unknown property on a proxy does nothing.
+- **Fix / rule:** `legend.options = { rows: 6, offset: 20, color: 0, sort: 0 }` (or `legend.attr("legendOptions", {...})`).
+  The keys are `showElements`, `showRelations`, `showSpecializationElements`, `showSpecializationRelations`, `rows`,
+  `offset`, `color` (0 none, 1 core, 2 user), `sort` (0 name, 1 category). A JS object passes as the `Map`. Printing
+  `legend.options` shows the Java map.
+- **Tags:** #legend #proxy #silent-no-op #api
+
+### 2026-12-22 — `deriveElementLineColor` *can* be set from jArchi 1.12: the property is `deriveLineColor`
+- **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless
+- **Finding:** the entry of 2026-06-19 (jArchi 1.11) found no way to switch the feature and suggested patching the XML.
+  `o.deriveLineColor = false` on a diagram object works (`IModelConstants.DERIVE_LINE_COLOR`,
+  `DiagramModelObjectProxy#setDeriveLineColor`): the saved file has `<feature name="deriveElementLineColor"
+  value="false"/>`. `deriveElementLineColor` is the feature name in the file, not the proxy property.
+- **Rule:** use `deriveLineColor`; no XML post-processing needed. Other names found while building the fixture: junction
+  type `junctionType` (`"and"`/`"or"`), `borderType` (0/1/2 on notes, 0/1 on groups), new legend
+  `view.createObject("diagram-model-legend", x, y, w, h)`.
+- **Tags:** #lineColor #deriveElementLineColor #feature #api
+
 ### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
 - **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
 - **Finding:** `tests/build-fixture-tree-order.ajs` sorted awkward names with Java's Collator inside Archi:
@@ -1743,6 +1770,26 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — Legend order: Java's collator ignores spaces, and Material counts as a technology element
+- **Context:** the rows of Archi's legend (`LegendGraphics#update`) in the core (`legend.rs`, backlog 100).
+- **Finding 1:** `Collator.getInstance()` gives spaces and hyphens no primary weight: "Workflow" sorts before
+  "Work Package", "Value-added" before "Valued" before "Value Stream" (`tests/probe-legend-collator.ajs`; the same for
+  `de` and `en`). A plain lower-case comparison puts them the other way round.
+- **Finding 2:** sorted by category, Material is listed among the technology elements, not with Equipment, Facility and
+  Distribution Network: its EClass has `TechnologyElement` as a super type and Archi asks for that before
+  `PhysicalElement` (`tests/fixtures/notation/legend-all.png`).
+- **Fix / rule:** use `legend::collate` where Archi sorts with a `Collator`; check an order against a fixture with
+  every type, not a sample.
+- **Linked to:** archi-internals/legend.md §2 ✔
+- **Tags:** #oracle #legend #sorting
+
+### 2026-12-22 — UI test: a second `page.goto("/")` after an edit restores the edited model
+- **Context:** `web/e2e/inspector-attributes.spec.ts` opened a second fixture in the same test.
+- **Error:** the status showed "Restored notation.archimate" instead of "Ready.": autosave (52) brings the changed model
+  back on a reload, as it should.
+- **Fix / rule:** one model per test; a second fixture gets a test of its own.
+- **Tags:** #playwright #autosave
 
 ### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
 - **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
