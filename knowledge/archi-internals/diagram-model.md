@@ -662,6 +662,14 @@ element figures: `MAX_IMAGESIZE = -1`) inside the figure bounds, clipped to the 
 - `FILL` (9): "cover" fill. Scale so the image covers the figure keeping its aspect ratio, centred, clipped:
   `newW = imgRatio < figRatio ? fig.w : fig.h * imgRatio`, `newH = imgRatio < figRatio ? fig.w / imgRatio : fig.h`.
   For FILL with no children, the figure's default size is the image's size (§3).
+- **Area and offsets per figure** (recorded for all types, `tests/fixtures/expected/figure-images.txt`; Beam: `web/src/notation/image.ts`).
+  `rect` = the bounds after `applyLineWidthOffset` (1 px smaller for a 1 px line):
+  - rectangles with icon, notes with a rectangle border, view references, objects/contract/product type 1: `rect`; motivation
+    type 0: `rect` inset by 5; everything else the bounds, with:
+  - type 1: Process top/bottom `h/5+1`, right `w*0.2`; Function top/bottom `h/5` (corners at the bottom `h/5/3`); Service inset by a sixth
+    of the arc `(min(h, w*8/10), h)`; Application Component left 20; Node without the 14 px edges; Device inset 3 above its foot;
+    Value corners by a sixth; Value Stream left/right by its point; tabbed Group and Grouping below the tab.
+  - FILL covers the bounds (`rect` where the area is `rect`). The image is drawn over the fill and under outline, icon and text.
 - Render evidence: Order Service (640,300 120×55) with the 48×24 image at BOTTOM_RIGHT shows the blue
   rectangle flush with the bottom-right corner, drawn over the rounded border. Shop App's 32×32
   circle sits flush top-right.

@@ -23,11 +23,15 @@ starts with one or two sentences saying what it is about.
   Before, they were all drawn as solid lines without arrows.
 - View references show the icon of the view they refer to, as in Archi. A double-click opens the view (also **Open View** in
   the context menu), and Properties shows the view's name, documentation and properties.
+- Images on figures: choose an image of the model or a file for an element, a group, a note, a view reference or an image
+  object, its position, and whether an element shows its own image or that of its specialization (Properties ▸ Appearance).
+- **Show icon**: the type icon of an element shows if there is no image (as before), always or never.
 
 ### Fixed
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
   shows it. References to sketches and canvases show their names.
 - Left-aligned text in a figure with an icon uses the full width, as in Archi; it wrapped too early.
+- Images on groups, notes and view references were not drawn. All images are where Archi draws them, under the outline.
 - The label of a connection with bendpoints is in the middle of the middle segment, as in Archi, not halfway along the
   line. A label of several lines is drawn on several lines.
 

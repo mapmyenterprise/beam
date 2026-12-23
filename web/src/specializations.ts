@@ -9,6 +9,7 @@ import type { NewImage } from "./generated/NewImage";
 import type { Specialization } from "./generated/Specialization";
 import type { SpecializationInfo } from "./generated/SpecializationInfo";
 import { t } from "./i18n";
+import { chooseImage as openImageChooser } from "./image-chooser";
 import { relationshipIcon } from "./legend";
 import { elementIcon, fitIcons, label } from "./palette";
 
@@ -42,16 +43,6 @@ const collator = new Intl.Collator();
 const isElementType = (types: string[], kind: string) => !kind.endsWith("Relationship") && types.includes(kind);
 /** `ProfilesManagerDialog.canHaveImage`: elements other than a Junction. */
 const canHaveImage = (types: string[], kind: string) => isElementType(types, kind) && kind !== "Junction";
-
-/** A file chosen from disk, as bytes. */
-function pickImageFile(): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = el("input", { type: "file", accept: ".png,.jpg,.jpeg,.gif,.bmp,.svg,.ico,.tif,.tiff" });
-    input.addEventListener("change", () => resolve(input.files?.[0] ?? null));
-    input.addEventListener("cancel", () => resolve(null));
-    input.click();
-  });
-}
 
 /**
  * Archi's Specializations Manager. `defaultType` is the type a new specialization starts with
@@ -185,40 +176,15 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
       sync();
     });
 
-    /** Archi's "My Images": the model's images, or a file. */
     const chooseImage = async () => {
       const targets = [...selected];
-      const list = el("div", { className: "spec-images" });
-      const pick = await new Promise<string | null>((done) => {
-        const box = el("dialog", { className: "app-dialog spec-image-dialog" });
-        for (const path of [...host.imagePaths(), ...localUrls.keys()]) {
-          const b = el("button", { type: "button", title: path }, el("img", { src: urlOf(path) ?? "", alt: path }));
-          b.addEventListener("click", () => box.close(path));
-          list.append(b);
-        }
-        const file = el("button", { type: "button" }, t("Open from File…"));
-        file.addEventListener("click", () => box.close("\u0000file"));
-        const cancel = el("button", { type: "button" }, t("Cancel"));
-        cancel.addEventListener("click", () => box.close(""));
-        box.append(el("h3", {}, t("Choose an Image")), list, el("div", { className: "buttons" }, file, cancel));
-        box.addEventListener("close", () => {
-          box.remove();
-          done(box.returnValue || null);
-        });
-        document.body.append(box);
-        box.showModal();
-      });
-      let path = pick;
-      if (pick === "\u0000file") {
-        const f = await pickImageFile();
-        if (!f) return;
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        const ext = (f.name.match(/\.[^.]+$/)?.[0] ?? ".png").toLowerCase();
-        path = `images/${crypto.randomUUID().replace(/-/g, "")}${ext}`;
-        images.push({ path, bytes: [...bytes] });
-        localUrls.set(path, URL.createObjectURL(new Blob([bytes])));
+      const chosen = await openImageChooser([...host.imagePaths(), ...localUrls.keys()], urlOf);
+      if (!chosen) return;
+      if (chosen.image) {
+        images.push(chosen.image);
+        localUrls.set(chosen.path, URL.createObjectURL(new Blob([new Uint8Array(chosen.image.bytes)])));
       }
-      if (path) for (const r of targets) r.image_path = path;
+      for (const r of targets) r.image_path = chosen.path;
       sync();
     };
 

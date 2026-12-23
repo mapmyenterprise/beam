@@ -2,7 +2,7 @@
 //! model by kind, and one random editor command.
 #![allow(dead_code)]
 
-use archimate_core::edit::{Command, Editor, FindQuery, Order, Specialization};
+use archimate_core::edit::{Command, Editor, FindQuery, NewImage, Order, Specialization};
 use archimate_core::index::Kind;
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, DiagramObject, Item, Model};
 
@@ -182,7 +182,7 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => match rng.below(23) {
+        _ => match rng.below(24) {
             0..=4 => {
                 let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
                 let kind = if source_end { "AssociationRelationship" } else { kind };
@@ -229,8 +229,13 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
                 let specialization = Some(rng.pick(&all)).filter(|s| !s.is_empty());
                 format!("set_specialization {:?}", ed.execute(Command::SetSpecialization { ids: p.elements.clone(), specialization }).err())
             }
+            20 => {
+                let image = NewImage { path: format!("images/{x}.png"), bytes: vec![x as u8] };
+                let command = Command::SetFigureImage { ids: vec![rng.pick(&p.objects)], path: Some(image.path.clone()), image: Some(image) };
+                format!("set_figure_image {:?}", ed.execute(command).err())
+            }
             undos => {
-                for _ in 19..undos {
+                for _ in 20..undos {
                     ed.undo();
                 }
                 "undo several".into()

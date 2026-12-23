@@ -166,6 +166,7 @@ fn every_command_type_survives_json() {
             relations: vec![NestRelation { child: s("e"), kind: s("CompositionRelationship") }],
         },
         Command::ResetAspectRatio { ids: vec![s("o")] },
+        Command::SetFigureImage { ids: vec![s("o")], path: Some(s("images/a.png")), image: Some(NewImage { path: s("images/a.png"), bytes: vec![137, 80] }) },
         Command::CreateConcept { kind: s("Goal"), name: s("g"), folder: None },
         Command::CreateRelationship { kind: s("InfluenceRelationship"), name: s(""), source: s("a"), target: s("b"), folder: Some(s("f")) },
         Command::SetRelationshipEnd { relationship: s("r"), concept: s("e"), source_end: false },
@@ -242,6 +243,7 @@ fn every_command_type_survives_json() {
             | Command::PasteSpecial { .. }
             | Command::DropOnView { .. }
             | Command::ResetAspectRatio { .. }
+            | Command::SetFigureImage { .. }
             | Command::CreateConcept { .. }
             | Command::CreateRelationship { .. }
             | Command::SetRelationshipEnd { .. }

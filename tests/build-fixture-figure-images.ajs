@@ -1,0 +1,200 @@
+/*
+ * Oracle for images and icons on figures (story 107): where Archi draws a figure's image, when it shows the type
+ * icon, and what its settings write.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-figure-images.ajs -TimeoutSec 300
+ *
+ * Input: tests/fixtures/images/blue-rect-48x24.png, red-circle-32x32.png
+ * Builds a NEW model "Fixture Figure Images":
+ *   view "Types":    every element type in both figure types, a group, notes, a view reference, line widths
+ *                    and no outline, all with the blue image as their own
+ *   view "Settings": every combination of "Show Icon" with and without an image, the image positions, the
+ *                    image source, icon colour, and an image object
+ *
+ * Output 1 (ZIP with the images): tests/fixtures/expected/figure-images.archimate
+ * Output 2: tests/fixtures/expected/figure-images-plain.archimate (ZIP): the same model before the settings
+ *           (icon visibility, source, position, image) of view "Settings" were made
+ * Output 3: tests/fixtures/expected/figure-images.txt (UTF-8, LF)
+ *   image|kind=|element=|type=|border=|width=<line width>|style=<line style>|bounds=x,y,w,h|at=<ten boxes x,y,w,h, positions 0..9>
+ *       (what IconicDelegate passes to Graphics.drawImage, relative to the figure, without the half-pixel translation)
+ *   icon|id=|name=|visible=<isIconVisible()>
+ * Output 4: tests/fixtures/expected/figure-images-types.png, figure-images-settings.png (scale 1)
+ */
+Java.type("java.lang.System").setProperty("draw2d.enableAutoscale", "false");
+console.log("=== build-fixture-figure-images ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var out = dir + "/fixtures/expected/figure-images";
+
+var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils");
+var Shell = Java.type("org.eclipse.swt.widgets.Shell");
+var IDiagramModelObject = Java.type("com.archimatetool.model.IDiagramModelObject");
+var Factory = Java.type("com.archimatetool.editor.diagram.ArchimateDiagramModelFactory");
+var Pkg = Java.type("com.archimatetool.model.IArchimatePackage");
+var getEObject = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+getEObject.setAccessible(true);
+function getEO(proxy) { return getEObject.invoke(proxy); }
+
+var TYPES = [
+  "resource", "capability", "value-stream", "course-of-action",
+  "business-actor", "business-role", "business-collaboration", "business-interface", "business-process",
+  "business-function", "business-interaction", "business-event", "business-service", "business-object",
+  "contract", "representation", "product",
+  "application-component", "application-collaboration", "application-interface", "application-function",
+  "application-interaction", "application-process", "application-event", "application-service", "data-object",
+  "node", "device", "system-software", "technology-collaboration", "technology-interface", "path",
+  "communication-network", "technology-function", "technology-process", "technology-interaction",
+  "technology-event", "technology-service", "artifact", "equipment", "facility", "distribution-network", "material",
+  "stakeholder", "driver", "assessment", "goal", "outcome", "principle", "requirement", "constraint", "meaning", "value",
+  "work-package", "deliverable", "implementation-event", "plateau", "gap", "grouping", "location"
+];
+
+var m = $.model.create("Fixture Figure Images");
+var types = m.createArchimateView("Types");
+var settings = m.createArchimateView("Settings");
+var blue = m.createImage(dir + "/fixtures/images/blue-rect-48x24.png").path;
+var red = m.createImage(dir + "/fixtures/images/red-circle-32x32.png").path;
+
+// ── view "Types" ──
+var n = 0;
+function place(w, h) {
+  var at = { x: 20 + (n % 12) * 160, y: 20 + Math.floor(n / 12) * 100, w: w, h: h };
+  n++;
+  return at;
+}
+function own(o) {
+  var eo = getEO(o);
+  if (eo.setImageSource) eo.setImageSource(1);
+  eo.setImagePath(blue);
+  return o;
+}
+function figure(type, figureType, w, h) {
+  var at = place(w || 135, h || 77);
+  var o = own(types.add(m.createElement(type, ""), at.x, at.y, at.w, at.h));
+  if (figureType) o.figureType = figureType;
+  return o;
+}
+TYPES.forEach(function (t) { figure(t, 0); figure(t, 1); });
+// Wide lines and no outline, on a rectangle, a rounded one, a motivation element and a shape
+[["business-actor", 0], ["business-process", 0], ["goal", 0], ["node", 1], ["application-service", 1], ["value", 1], ["grouping", 0]].forEach(function (k) {
+  figure(k[0], k[1]).lineWidth = 2;
+  figure(k[0], k[1]).lineWidth = 3;
+  figure(k[0], k[1]).lineStyle = 3;
+});
+// Smaller than the image
+figure("business-actor", 0, 40, 20);
+[0, 1].forEach(function (border) {
+  var at = place(135, 77);
+  var g = own(types.createObject("group", at.x, at.y, at.w, at.h));
+  g.name = "G";
+  g.borderType = border;
+});
+[0, 1, 2].forEach(function (border) {
+  var at = place(135, 77);
+  own(types.createObject("note", at.x, at.y, at.w, at.h)).borderType = border;
+});
+(function () {
+  var at = place(135, 77);
+  own(types.createViewReference(settings, at.x, at.y, at.w, at.h));
+})();
+
+// ── view "Settings" ──
+var todo = [];
+function setting(name, type, x, y, f) {
+  var o = settings.add(m.createElement(type, name), x, y, 130, 70);
+  todo.push(function () { f(getEO(o)); });
+  return o;
+}
+[0, 1, 2].forEach(function (visible) {
+  setting("Icon " + visible, "business-actor", 20 + visible * 150, 20, function (eo) { eo.setIconVisibleState(visible); });
+  setting("Image, icon " + visible, "business-actor", 20 + visible * 150, 110, function (eo) {
+    eo.setIconVisibleState(visible);
+    eo.setImageSource(1);
+    eo.setImagePath(red);
+    eo.setImagePosition(8);
+  });
+});
+for (var p = 0; p < 10; p++) (function (p) {
+  setting("Position " + p, "business-process", 20 + (p % 5) * 150, 200 + Math.floor(p / 5) * 90, function (eo) {
+    eo.setImageSource(1);
+    eo.setImagePath(blue);
+    eo.setImagePosition(p);
+  });
+})(p);
+// The image stays stored while the source is the specialization (it has none here)
+setting("From specialization", "business-role", 480, 20, function (eo) { eo.setImagePath(red); });
+setting("Icon colour", "business-role", 480, 110, function (eo) { eo.setIconColor("#cc0000"); });
+(function () {
+  var dmi = new Factory(Pkg.eINSTANCE.getDiagramModelImage()).getNewObject();
+  dmi.setBounds(640, 20, 120, 90);
+  getEO(settings).getChildren().add(dmi);
+  todo.push(function () { dmi.setImagePath(red); });
+})();
+
+m.save(out + "-plain.archimate");
+todo.forEach(function (f) { f(); });
+m.save(out + ".archimate");
+console.log("saved, figures: " + n);
+
+// ── reload, and record what Archi draws ──
+var r = $.model.load(out + ".archimate");
+var lines = [];
+var SWTGraphics = Java.type("org.eclipse.draw2d.SWTGraphics");
+var Image = Java.type("org.eclipse.swt.graphics.Image");
+var GC = Java.type("org.eclipse.swt.graphics.GC");
+var drawn = null;
+var Recorder = Java.extend(SWTGraphics, {
+  drawImage: function () {
+    var a = Array.prototype.slice.call(arguments);
+    var size = a[0].getBounds();
+    // (image, x, y) or (image, x, y, w, h)
+    drawn = a.length <= 3 ? [a[1], a[2], size.width, size.height] : [a[1], a[2], a[3], a[4]];
+  }
+});
+function box(b) { return [b.x, b.y, b.width, b.height].join(","); }
+
+var shell = new Shell();
+var canvas = new Image(shell.getDisplay(), 10, 10);
+var gc = new GC(canvas);
+try {
+  ["Types", "Settings"].forEach(function (name) {
+    var view = null;
+    $(r).find("archimate-diagram-model").each(function (v) { if (v.name === name) view = v; });
+    var viewer = DiagramUtils.createViewer(getEO(view), shell);
+    viewer.getRootEditPart().getFigure().validate();
+    var registry = viewer.getEditPartRegistry();
+    var children = getEO(view).getChildren();
+    for (var i = 0; i < children.size(); i++) {
+      var eo = children.get(i);
+      var f = registry.get(eo).getFigure();
+      var isElement = !!eo.getArchimateElement;
+      if (name === "Settings") {
+        if (isElement) lines.push("icon|id=" + eo.getId() + "|name=" + eo.getName() + "|visible=" + f.isIconVisible());
+        continue;
+      }
+      var before = eo.getImagePosition();
+      var at = [];
+      for (var q = 0; q < 10; q++) {
+        eo.setImagePosition(q);
+        drawn = null;
+        f.paint(new Recorder(gc));
+        at.push(drawn === null ? "-" : [drawn[0] - eo.getBounds().getX(), drawn[1] - eo.getBounds().getY(), drawn[2], drawn[3]].join(","));
+      }
+      eo.setImagePosition(before);
+      lines.push("image|kind=" + eo.eClass().getName() + "|element=" + (isElement ? eo.getArchimateElement().eClass().getName() : "") +
+        "|type=" + (isElement ? eo.getType() : 0) + "|border=" + (eo.getBorderType ? eo.getBorderType() : 0) +
+        "|width=" + eo.getLineWidth() + "|style=" + eo.getLineStyle() + "|bounds=" + box({ x: eo.getBounds().getX(), y: eo.getBounds().getY(), width: eo.getBounds().getWidth(), height: eo.getBounds().getHeight() }) +
+        "|at=" + at.join(" "));
+    }
+    $.model.renderViewToFile(view, out + "-" + name.toLowerCase() + ".png", "PNG", { scale: 1, margin: 10 });
+  });
+} finally {
+  gc.dispose();
+  canvas.dispose();
+  shell.dispose();
+}
+var Files = Java.type("java.nio.file.Files");
+var JFile = Java.type("java.io.File");
+Files.writeString(new JFile(out + ".txt").toPath(), lines.join("\n") + "\n", Java.type("java.nio.charset.StandardCharsets").UTF_8);
+console.log("wrote " + lines.length + " lines");
+console.log("=== done ===");

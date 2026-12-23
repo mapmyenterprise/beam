@@ -65,6 +65,8 @@ export interface Appearance {
   borderColor: string | null;
   /** SWT FontData string (`null` = the default font). */
   fontData: string | null;
+  /** Figures that can show an image: its settings (Archi's Image section). */
+  image: { path: string | null; source: number; position: number; iconVisible: number; hasIcon: boolean } | null;
   /** An image object with its image, or a figure its image fills: the aspect ratio can be reset. */
   imageFits: boolean;
   /** Connections: the offset of a middle label (`textRelativePosition`). */
@@ -95,6 +97,9 @@ export type AppearanceKey =
   | "lineAlpha"
   | "lineStyle"
   | "iconColor"
+  | "iconVisible"
+  | "imageSource"
+  | "imagePosition"
   | "fontColor"
   | "font"
   | "textAlignment"
@@ -110,6 +115,10 @@ export interface InspectorHandlers {
   border: (value: string) => void;
   /** Legends: all options at once, as Archi writes them. */
   legend: (options: LegendOptions) => void;
+  /** The image settings, on the selected figures of the same kind. */
+  image: (key: "iconVisible" | "imageSource" | "imagePosition", value: string | null) => void;
+  chooseImage: () => void;
+  clearImage: () => void;
   /** Archi's "Reset Image Aspect Ratio". */
   resetAspectRatio: () => void;
   clearBendpoints: () => void;
@@ -396,6 +405,64 @@ const LINE_STYLE: [number, string][] = [
   [3, t("None")],
 ];
 
+const IMAGE_POSITION: [number, string][] = [
+  [0, t("Top Left")],
+  [1, t("Top Centre")],
+  [2, t("Top Right")],
+  [3, t("Middle Left")],
+  [4, t("Middle Centre")],
+  [5, t("Middle Right")],
+  [6, t("Bottom Left")],
+  [7, t("Bottom Centre")],
+  [8, t("Bottom Right")],
+  [9, t("Fill the figure")],
+];
+
+/** Archi's ImageSourceSection, IconSection, DiagramModelImageSection and IconVisibleSection. */
+function imageRows(a: Appearance, handlers: InspectorHandlers): HTMLElement[] {
+  const image = a.image;
+  if (!image) return [];
+  const rows: HTMLElement[] = [];
+  const choice = (title: string, key: "iconVisible" | "imageSource" | "imagePosition", options: [number, string][], value: number) =>
+    choiceRow(title, key, options, value, Number.NaN, (v) => handlers.image(key, v));
+  const element = a.objectKind === "DiagramObject";
+  if (element)
+    rows.push(
+      choice(
+        t("Image source"),
+        "imageSource",
+        [
+          [0, t("From Specialization")],
+          [1, t("Custom")],
+        ],
+        image.source,
+      ),
+    );
+  // An element shows its own image only when the source says so (IconSection.refreshButton).
+  const off = element && image.source !== 1;
+  const choose = h("button", { disabled: off }, t("Choose…"));
+  choose.dataset.field = "chooseImage";
+  choose.addEventListener("click", handlers.chooseImage);
+  const clear = h("button", { disabled: off || !image.path }, t("Remove Image"));
+  clear.addEventListener("click", handlers.clearImage);
+  rows.push(h("div", { className: "appear-row" }, h("span", {}, t("Image")), choose), h("div", { className: "appear-row" }, h("span", {}), clear));
+  if (a.objectKind !== "DiagramModelImage") rows.push(choice(t("Image position"), "imagePosition", IMAGE_POSITION, image.position));
+  if (image.hasIcon)
+    rows.push(
+      choice(
+        t("Show icon"),
+        "iconVisible",
+        [
+          [0, t("If no image defined")],
+          [1, t("Always")],
+          [2, t("Never")],
+        ],
+        image.iconVisible,
+      ),
+    );
+  return rows;
+}
+
 function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLElement {
   const col = h("div", { className: "insp-col insp-appear" });
   const n = a.ids.length;
@@ -445,6 +512,7 @@ function appearanceColumn(a: Appearance, handlers: InspectorHandlers): HTMLEleme
   const borders = BORDER[a.objectKind];
   if (borders && !a.legend) col.append(choiceRow(t("Border"), "borderType", borders, a.borderType, Number.NaN, (v) => handlers.border(v!)));
   if (a.objectKind === "DiagramObject" && !junction) col.append(colourRow(t("Icon colour"), "iconColor", a.iconColor, "#000000", set("iconColor")));
+  col.append(...imageRows(a, handlers));
   if (image || a.imageFits) {
     const reset = h("button", { disabled: !a.imageFits }, t("Reset Image Aspect Ratio"));
     reset.addEventListener("click", handlers.resetAspectRatio);

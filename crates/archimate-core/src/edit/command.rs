@@ -247,6 +247,13 @@ pub enum Command {
     ResetAspectRatio {
         ids: Vec<String>,
     },
+    /// The image of figures and image objects (`ImageChooserSection`): a path the model holds, or
+    /// that of `image`, which comes with its bytes; `None` takes it off.
+    SetFigureImage {
+        ids: Vec<String>,
+        path: Option<String>,
+        image: Option<NewImage>,
+    },
 
     // ── the model: concepts, folders, views ──
     CreateConcept {
@@ -598,6 +605,7 @@ impl Editor {
                 O::Ids(self.cmd_drop_on_view(&parent, &items, x, y, connections, &relations)?)
             }
             C::ResetAspectRatio { ids } => self.cmd_reset_aspect_ratio(&ids).map(|_| O::Done)?,
+            C::SetFigureImage { ids, path, image } => self.cmd_set_figure_image(&ids, path.as_deref(), image.as_ref()).map(|_| O::Done)?,
             C::CreateConcept { kind, name, folder } => O::Id(self.cmd_create_concept(&kind, &name, folder.as_deref())?),
             C::CreateRelationship { kind, name, source, target, folder } => {
                 O::Id(self.cmd_create_relationship(&kind, &name, &source, &target, folder.as_deref())?)

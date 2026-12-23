@@ -26,6 +26,7 @@ for (const lang of ["en", "de"]) {
   test(`${lang}, without a server: header and toolbar are reachable`, async ({ page }) => {
     await page.addInitScript((l) => localStorage.setItem("beam.lang", l), lang);
     await page.goto("/");
+    await expect(page.locator("#status")).toHaveText(lang === "de" ? "Bereit." : "Ready.");
     await page.click("#sample");
     await expect(page.locator("#status")).toContainText("Fixture Basic");
     await expect(page.locator("#autosave")).not.toHaveText("");

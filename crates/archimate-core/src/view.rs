@@ -47,6 +47,12 @@ pub struct RenderNode {
     /// for an element figure its own image if `imageSource` is CUSTOM (1), else the image of its
     /// first specialization (knowledge/archi-internals/diagram-model.md §12).
     pub image: Option<String>,
+    /// The figure's own image path (`imagePath`), shown or not.
+    pub own_image: Option<String>,
+    /// Feature `imageSource` of element figures: 0 the specialization's image, 1 the own one.
+    pub image_source: u8,
+    /// Feature `iconVisible`, the type icon: 0 if there is no image, 1 always, 2 never.
+    pub icon_visible: u8,
     /// `IIconic` image position 0..8 (top-left .. bottom-right, row by row), 9 = fill; default 2.
     pub image_position: u8,
     /// Pixel size of that image, if the model holds it.
@@ -401,6 +407,9 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
                 text_alignment: attr(&o.common, "textAlignment").and_then(|v| v.parse().ok()),
                 text_position: attr(&o.common, "textPosition").and_then(|v| v.parse().ok()),
                 image: images(o, element.copied()),
+                own_image: attr(&o.common, "imagePath"),
+                image_source: feature(&o.common, "imageSource").and_then(|v| v.parse().ok()).unwrap_or(0),
+                icon_visible: feature(&o.common, "iconVisible").and_then(|v| v.parse().ok()).unwrap_or(0),
                 image_position: attr(&o.common, "imagePosition").and_then(|v| v.parse().ok()).unwrap_or(2),
                 image_size: None,
                 ghost: false,
