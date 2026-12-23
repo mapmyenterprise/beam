@@ -130,7 +130,7 @@ label or milestone, the fields below as labels).
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [x] |
 | 52 | Autosave and a local model library | E7 | F | P2 | [x] |
 | 53 | Several models open at once | E2 | F | P2 | [ ] |
-| 54 | Responsive at 50,000 objects | E7 | NF | P2 | [ ] |
+| 54 | Responsive at 50,000 objects | E7 | NF | P2 | [~] |
 | 55 | Split `main.ts` into modules | E7 | NF | P2 | [ ] |
 | 56 | Releases (baselines) | E9 | F | P2 | [ ] |
 | 57 | Branches and merge back | E9 | F | P3 | [ ] |
