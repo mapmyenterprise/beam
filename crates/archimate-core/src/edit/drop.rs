@@ -36,7 +36,7 @@ fn push_unique(list: &mut Vec<String>, id: &str) {
 
 /// Figures and connections of `view` that show `concept` (`findDiagramModelComponentsForArchimateConcept`).
 fn shown_on(at: Indexed, view: &str, concept: &str) -> Vec<String> {
-    at.shown_by(concept).filter(|id| at.diagram_of(id).is_some_and(|d| d.common.id == view)).map(str::to_string).collect()
+    at.in_model_order(at.shown_by(concept)).into_iter().filter(|id| at.diagram_of(id).is_some_and(|d| d.common.id == view)).map(str::to_string).collect()
 }
 
 /// `DiagramModelUtils.shouldBeHiddenConnection` with Archi's default preferences: a connection between
@@ -179,9 +179,9 @@ impl Editor {
 
         // The relationships of everything added, to what was there and to each other.
         for (i, a) in added.iter().enumerate() {
-            let mut relationships: Vec<&str> = at.outgoing(&a.concept).collect();
-            relationships.extend(at.incoming(&a.concept).filter(|r| at.outgoing(&a.concept).all(|o| o != *r)));
-            for r in relationships {
+            // One from the concept to itself is in both lists.
+            let mut seen = std::collections::HashSet::new();
+            for r in at.relationships_of(&a.concept).into_iter().filter(|r| seen.insert(*r)) {
                 if !connections && !what.relationships.iter().any(|x| x == r) {
                     continue;
                 }
@@ -217,7 +217,11 @@ impl Editor {
     pub fn existing_relationships(&self, kind: &str, source: &str, target: &str) -> Vec<Ref> {
         let at = self.indexed();
         let (Some(s), Some(t)) = (concept_shown(at, source), concept_shown(at, target)) else { return Vec::new() };
-        at.outgoing(&s).filter(|r| at.relationship_ends(r).is_some_and(|(k, _, end)| k == kind && end == t)).filter_map(|r| self.relationship_ref(r)).collect()
+        at.in_model_order(at.outgoing(&s))
+            .into_iter()
+            .filter(|r| at.relationship_ends(r).is_some_and(|(k, _, end)| k == kind && end == t))
+            .filter_map(|r| self.relationship_ref(r))
+            .collect()
     }
 
     fn relationship_ref(&self, id: &str) -> Option<Ref> {

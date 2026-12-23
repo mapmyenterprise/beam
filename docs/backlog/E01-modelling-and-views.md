@@ -106,6 +106,16 @@ source and are checked against real Archi (oracle).
 - **Why:** `ED/diagram/figures/AbstractDiagramModelObjectFigure.getToolTip` shows the name and "Type: X" (`VIEW_TOOLTIPS`, on). Beam has tooltips only on connections.
 - **Acceptance:** hovering shows name and type (type alone when unnamed); a Settings toggle.
 
+### 146 · Bug: a group's text position is stored but always drawn at the top · Bug · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** found while comparing with Archi's renderings (archi-notation lane).
+- **Acceptance:** centre and bottom drawn as Archi does; fixture and screenshot.
+
+### 147 · Bug: long names run out of very small figures · Bug · P3 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** Archi clips the text to the figure.
+- **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
+
 ## Done
 
 | # | Story | Proof |

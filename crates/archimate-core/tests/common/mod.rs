@@ -182,12 +182,39 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => {
-            for _ in 0..rng.below(4) {
-                ed.undo();
+        _ => match rng.below(17) {
+            0..=4 => {
+                let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
+                let kind = if source_end { "AssociationRelationship" } else { kind };
+                format!("change_type {:?}", ed.change_type(&[one], kind, None, false).err())
             }
-            "undo several".into()
-        }
+            5 => format!("delete_model_objects {:?}", ed.delete_model_objects(&[rng.pick(&concepts), rng.pick(&p.user_folders)]).err()),
+            6 => format!("move_items_to_folder {:?}", ed.move_items_to_folder(&[rng.pick(&concepts), rng.pick(&concepts)], &rng.pick(&p.folders)).err()),
+            7 => format!("create_legend {:?}", ed.create_legend(&rng.pick(&p.views), x, y, -1, -1).err()),
+            8 => {
+                let some = [rng.pick(&p.relationships), rng.pick(&p.relationships)];
+                format!("set_attributes {:?}", ed.set_attributes(&some, "directed", source_end.then_some("true")).err())
+            }
+            9 | 10 => {
+                let items = [rng.pick(&p.elements), rng.pick(&p.relationships), rng.pick(&p.views)];
+                format!("drop_on_view {:?}", ed.drop_on_view(&rng.pick(&containers), &items, x, y, source_end).err())
+            }
+            11 => {
+                let pasted = ed.copy(&[rng.pick(&p.objects), rng.pick(&p.objects)]).and_then(|clip| ed.paste_special(&rng.pick(&p.views), &clip, 20, 20));
+                format!("paste_special {:?}", pasted.err())
+            }
+            12 => match ed.copy_format(&rng.pick(&p.objects)) {
+                Some(format) => format!("paste_format {:?}", ed.paste_format(&format, &rng.pick(&p.objects)).err()),
+                None => "copy_format".into(),
+            },
+            13 => format!("set_connection_router {:?}", ed.set_connection_router(&rng.pick(&p.views), source_end).err()),
+            undos => {
+                for _ in 13..undos {
+                    ed.undo();
+                }
+                "undo several".into()
+            }
+        },
     };
     name
 }

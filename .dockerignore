@@ -1,0 +1,24 @@
+# Only what the image build needs: Cargo files, crates/, web/ (Dockerfile).
+.git
+.github
+.claude
+target
+sources
+download
+docs
+knowledge
+tools
+# Of tests/ only the web app's sample model (web/src/main.ts imports it).
+tests/*
+!tests/fixtures
+tests/fixtures/*
+!tests/fixtures/basic.archimate
+web/node_modules
+web/dist
+web/src/pkg
+web/test-results
+web/playwright-report
+web/bench/out
+secrets
+**/*.log
+**/*.tmp

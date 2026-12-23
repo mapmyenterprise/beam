@@ -39,10 +39,12 @@ import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
+import type { Property } from "./generated/Property";
 import { ModelSession, type Change, type Refusal } from "./session";
 import type { HistoryEntry } from "./history";
 import { Autosave, unsaved, type AutosaveError, type CopyMeta } from "./autosave";
 import { idbStore, webLocks } from "./autosave-browser";
+import { initCollab } from "./collab";
 import { rowInfo, TreeSelection } from "./tree-select";
 import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, sameTypeEntry, screenEntries, viewActionKey } from "./view-actions";
 import { confirmTreeDelete } from "./tree-delete";
@@ -163,6 +165,27 @@ const autosave = new Autosave(session, {
   tabs: () => (model ? tabs.tabsState() : null),
   failed: (e) => void autosaveFailed(e),
   written: (meta) => autosaveWritten(meta),
+  keep: () => !collab.openingShared,
+});
+/** Shared models from a Beam server and the people on them (backlog 19.3, 19.5). */
+const collab = initCollab({
+  session,
+  canvas,
+  tree: treeEl,
+  results: resultsEl,
+  view: () => view,
+  selection: () => [...selection],
+  inspected: () => inspected,
+  dragging: () => (drag?.type === "move" && drag.started ? { ids: drag.ids, dx: drag.dx, dy: drag.dy } : null),
+  zoom: () => zoom,
+  openView: (id) => openView(id),
+  viewName: (id) => viewNames.get(id) ?? null,
+  seed: () => randomSeed(),
+  download: (name, content, type) => download(name, content, type),
+  explain: (error) => describeRefusal(error),
+  updateButtons: () => updateButtons(),
+  updateHistory: () => showHistory(),
+  saveButton: saveBtn,
 });
 /** `session.model`, for reading; changes go through `session`. */
 let model: ArchiModel | null = null;
@@ -248,7 +271,7 @@ function updateButtons() {
   redoBtn.disabled = !h?.redo;
   undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
   redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
-  document.title = `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
+  document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
@@ -513,15 +536,23 @@ function showInspector() {
           ? dispatch({ type: "setFeature", ids: [info!.id], name: "labelExpression", value })
           : look && dispatch({ type: "setFeature", ids: look.ids, name: "labelExpression", value }),
       nameVisible: (visible) => look && dispatch({ type: "setFeature", ids: look.ids, name: "nameVisible", value: visible ? "" : "false" }),
-      rename: (name) => dispatch({ type: "rename", id: info!.id, name }),
-      documentation: (text) => dispatch({ type: "setDocumentation", id: info!.id, text }),
-      purpose: (text) => dispatch({ type: "setPurpose", text }),
-      noteText: (text) => dispatch({ type: "setNoteText", id: info!.id, text }),
+      // A text equal to the current value is no change (Archi's EObjectFeatureCommand.canExecute):
+      // a field drawn before a refresh can still hold an older value and commit it on blur.
+      rename: (name) => changed(info!.id, "name", name) && dispatch({ type: "rename", id: info!.id, name }),
+      documentation: (text) => changed(info!.id, "documentation", text) && dispatch({ type: "setDocumentation", id: info!.id, text }),
+      purpose: (text) => changed(info!.id, "purpose", text) && dispatch({ type: "setPurpose", text }),
+      noteText: (text) => changed(info!.id, "text", text) && dispatch({ type: "setNoteText", id: info!.id, text }),
       addProperty: (index) => dispatch({ type: "addProperty", id: info!.id, index, key: "", value: "" }),
       // The property edits name the entry the inspector showed: if it changed meanwhile, they are refused.
       removeProperty: (i) => dispatch({ type: "removeProperties", id: info!.id, indices: [i], expected: [info!.properties[i]] }),
-      setKey: (i, key) => dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] }),
-      setValue: (i, value) => dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] }),
+      setKey: (i, key) => {
+        dispatch({ type: "setPropertyKey", id: info!.id, index: i, key, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], key });
+      },
+      setValue: (i, value) => {
+        dispatch({ type: "setPropertyValue", id: info!.id, index: i, value, expected: info!.properties[i] });
+        followProperty(info!, i, { ...info!.properties[i], value });
+      },
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       attribute: (key, value) => dispatch({ type: "setAttributes", ids: sameTypeConcepts(info!, view, selection), key, value }),
@@ -760,6 +791,29 @@ function showAnalysis() {
   });
 }
 
+/**
+ * After an edit of property `i` from the inspector showing `info`: if the model now holds `edited`, `info`
+ * takes it over. Commits run after the blur, so the value of a property can be waiting while its name is
+ * committed; without this the inspector's own edit of the name would count as "changed meanwhile".
+ */
+function followProperty(info: Inspection, i: number, edited: Property) {
+  try {
+    const now = (model?.inspect(info.id) as Inspection | undefined)?.properties[i];
+    if (now && (now.key ?? "") === (edited.key ?? "") && (now.value ?? "") === (edited.value ?? "")) info.properties[i] = now;
+  } catch {
+    // Gone meanwhile: the next edit is refused by the core.
+  }
+}
+
+/** Whether `value` differs from the inspected object's current `field` (read now, not when drawn). */
+function changed(id: string, field: "name" | "documentation" | "purpose" | "text", value: string): boolean {
+  try {
+    return ((model?.inspect(id) as Inspection | undefined)?.[field] ?? "") !== value;
+  } catch {
+    return true;
+  }
+}
+
 /** The History tab (backlog 24): the changes to the inspected object, from the transaction log. */
 function showHistory() {
   const host = $("history");
@@ -780,6 +834,7 @@ function showHistory() {
     restore: (command) => dispatch(command),
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
     open: revealObject,
+    authorName: (author) => (collab.shared ? collab.authorName(author) : author),
     saveLog: () => model && download(session.fileName.replace(/\.archimate$/i, "") + ".history.json", model.exportLog(), "application/json"),
   });
 }
@@ -1047,6 +1102,8 @@ function describeRefusal(r: Refusal): string {
       return t("That object cannot be connected here");
     case "changed":
       return t("This was changed meanwhile; your edit was not applied");
+    case "invalid-restore":
+      return t("This value cannot be restored from the history");
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":
@@ -3036,6 +3093,7 @@ const randomSeed = () => crypto.getRandomValues(new BigUint64Array(1))[0];
 
 /** Unsaved changes in the open model may be thrown away? */
 function mayReplace(): boolean {
+  if (collab.shared) return collab.mayLeave();
   return !model || !(model.history() as History).dirty || confirm(t("The open model has unsaved changes. Discard them?"));
 }
 
@@ -3495,7 +3553,7 @@ async function main() {
   restoreLayout();
   initResizers();
   window.addEventListener("beforeunload", (ev) => {
-    if (model && (model.history() as History).dirty) ev.preventDefault();
+    if (collab.shared ? collab.pending > 0 : model && (model.history() as History).dirty) ev.preventDefault();
   });
   // Leaving or hiding the page writes what autosave has not written yet; a crash loses at most
   // the last two seconds (REL-2).
@@ -3504,7 +3562,8 @@ async function main() {
     if (document.visibilityState === "hidden") void autosave.flush();
   });
   status.textContent = t("Ready.");
-  await restoreAtStart();
+  // A /m/<id> address opens a shared model from the server instead of the copy kept in the browser.
+  if (!(await collab.start())) await restoreAtStart();
 }
 
 void main();

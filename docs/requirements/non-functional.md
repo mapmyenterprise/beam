@@ -57,8 +57,8 @@ current Chromium.
 | COLLAB-1 | With 5 editors on the large model, a remote edit is visible to the others within 250 ms (p95, same region) | load test | later | 19 |
 | COLLAB-2 | One model actor handles ≥ 100 simple transactions/s on the large model, server time p99 ≤ 50 ms | load test | later | 19, 45 |
 | COLLAB-3 | All clients converge to identical `.archimate` output under random interleavings | property test (N clients) | later | 19.1 |
-| COLLAB-4 | A transaction is stored before its `ack` | integration test | later | 19.4 |
-| COLLAB-5 | A reconnect within 5 min catches up from the log; a cold load of the large model takes ≤ 3 s | integration test | later | 19.2 |
+| COLLAB-4 | A transaction is stored before its `ack` | integration test | **met** (2026-12-22): the model's actor stores the transaction before it sends `ack`; when the store fails nobody gets an ack (`crates/beam-server/tests/store.rs`) | 19.4 |
+| COLLAB-5 | A reconnect within 5 min catches up from the log; a cold load of the large model takes ≤ 3 s | integration test | **partly** (2026-12-22): a reconnect with its last version gets `catchup` from the log, up to 1,000 transactions before the latest snapshot, also after a server restart (`tests/sync.rs`, `tests/store.rs`); the cold load of the large model is not measured yet | 19.2 |
 | COLLAB-6 | A merge with 1,000 changed objects takes ≤ 5 s; the result passes validation and opens in Archi | benchmark + oracle | later | 60 |
 | COLLAB-7 | Releases are immutable and hash-checked on read; deleting one needs admin rights and is audited | tests | later | 56 |
 
@@ -94,11 +94,11 @@ current Chromium.
 | SEC-1 | The browser app works without sending model data anywhere (no server mode) | review; CSP `connect-src 'self'` | met (no network calls besides loading the app) | – |
 | SEC-2 | Content Security Policy without `unsafe-eval` (`'wasm-unsafe-eval'` only), asserted in UI tests | Playwright | open | 75 |
 | SEC-3 | Model text is always rendered as text, never as HTML (names, documentation, properties, imported files) | review + tests with hostile names | partly (validator explanations escape; to audit everywhere) | 75 |
-| SEC-4 | Passwords: argon2id at or above OWASP's minimum; login rate-limited with generic errors | tests | later | 71 |
-| SEC-5 | Sessions: `__Host-` cookie, Secure, HttpOnly, SameSite=Lax, rotated at login, 30 min idle / 12 h absolute; logout ends the session on the server | tests | later | 71 |
-| SEC-6 | `Origin` checked on every state-changing request and on the WebSocket upgrade | test with a foreign origin | later | 75 |
-| SEC-7 | Container runs non-root, read-only root filesystem, no shell; releases have no critical CVEs | image scan in CI | later | 73 |
-| SEC-8 | TLS only through the reverse proxy, HSTS ≥ 1 year; the app port is never published | deployment test | later | 73 |
+| SEC-4 | Passwords: argon2id at or above OWASP's minimum; login rate-limited with generic errors | tests | **met** (2026-12-22): argon2id 19 MiB × 2 × 1 (lower refused at start), 5 failures per account and 20 per address per minute, one generic error (`crates/beam-server/tests/auth.rs`) | 71 |
+| SEC-5 | Sessions: `__Host-` cookie, Secure, HttpOnly, SameSite=Lax, rotated at login, 30 min idle / 12 h absolute; logout ends the session on the server | tests | **met** (2026-12-22): `__Host-beam`, Secure, HttpOnly, SameSite=Lax, new at every sign-in, 30 min / 12 h, sign-out ends it on the server (`tests/auth.rs`); sessions live in memory, so a restart signs everyone out (decision 2026-12-22) | 71 |
+| SEC-6 | `Origin` checked on every state-changing request and on the WebSocket upgrade | test with a foreign origin | **met** (2026-12-22): the WebSocket upgrade needs an allowed `Origin` (403 otherwise), changing REST requests with a foreign one are refused (`tests/auth.rs`) | 75 |
+| SEC-7 | Container runs non-root, read-only root filesystem, no shell; releases have no critical CVEs | image scan in CI | **partly** (2026-12-22): distroless, UID 65532, no shell, read-only root filesystem with `/data` as the only write target (CI job "Docker image" runs it so); the CVE scan is open (81) | 73 |
+| SEC-8 | TLS only through the reverse proxy, HSTS ≥ 1 year; the app port is never published | deployment test | **partly** (2026-12-22): `docker-compose.yml` profile `tls` puts Caddy (HSTS 1 year) in front; the trial setup publishes the app on 127.0.0.1 only, the TLS setup not at all (`docs/operations/server.md`); no deployment test | 73 |
 | SEC-9 | OWASP ASVS 5.0 Level 2 self-assessment in `docs/` before 1.0 | document | later | 75 |
 | SEC-10 | CI fails on high or critical advisories; every release has an SBOM and signed artefacts | CI | open | 81 |
 
@@ -106,17 +106,17 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | later | 76 |
-| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | later | 76 |
+| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; deleting a user removes the name at once and leaves "Former user #n" (`tests/accounts.rs`). Names in backups made before stay until those are deleted | 76 |
+| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout) | 76 |
 | PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | later | 74 |
 
 ## OPS · Operations
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| OPS-1 | One container plus a compose file is all an operator needs; install documented in under one page | install test on a clean VM | later | 73 |
-| OPS-2 | Health, readiness and metrics endpoints; optional OpenTelemetry traces | test | later | 74 |
-| OPS-3 | Upgrades are tested from each of the last two minor versions; a downgrade means restoring the pre-upgrade backup (documented) | CI | later | 70, 73 |
+| OPS-1 | One container plus a compose file is all an operator needs; install documented in under one page | install test on a clean VM | **partly** (2026-12-22): one image plus `docker-compose.yml`, install on one page of `docs/operations/server.md`; no test on a clean VM yet | 73 |
+| OPS-2 | Health, readiness and metrics endpoints; optional OpenTelemetry traces | test | **partly** (2026-12-22): `/healthz` and `/readyz` (the store can write); metrics and traces open (74) | 74 |
+| OPS-3 | Upgrades are tested from each of the last two minor versions; a downgrade means restoring the pre-upgrade backup (documented) | CI | **partly** (2026-12-22): forward-only migrations with a backup first, a newer database refused, rollback documented; upgrade tests wait for a second server version | 70, 73 |
 | OPS-4 | The server is optional: everything that works without it today keeps working | UI tests in no-server mode | met | – |
 
 ## BAK · Backup and recovery
@@ -145,7 +145,7 @@ current Chromium.
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
 | PORT-1 | Works in current Chrome, Edge, Firefox and Safari; save-in-place where the browser offers it, download elsewhere | Playwright per engine | partly (tests run in Chromium only) | 63, 77 |
-| PORT-2 | The same core runs in the browser (WASM), on the server, in the CLI and in the MCP program | builds in CI | partly (browser only today) | 66, 67, 69 |
+| PORT-2 | The same core runs in the browser (WASM), on the server, in the CLI and in the MCP program | builds in CI | partly (browser and, since 2026-12-22, the server) | 66, 67, 69 |
 
 ## USE · Usability and accessibility
 

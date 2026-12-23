@@ -2,7 +2,12 @@
 // the value before and after, read from the transaction log by the core (edit/history.rs). A
 // value can be set back (one undo step); a view can be shown as it was after a change. The log
 // can be saved next to the model as JSON (`<model>.history.json`).
+// Restore rules (24c): the newest change of a field is set back at once, an older one asks first
+// and lists the later changes it overwrites; the restore names the version it sets back, and that
+// change shows "restored in version N". One value of a change to several objects is not set back
+// alone; "created" is never reverted here. The core decides; this module only shows it.
 
+import { dialog } from "./exchange";
 import type { Command } from "./generated/Command";
 import type { Field } from "./generated/Field";
 import type { FieldChange } from "./generated/FieldChange";
@@ -15,12 +20,15 @@ export type { HistoryEntry };
 export interface HistoryHandlers {
   /** The entries for the object, newest first; `null` when nothing is open. */
   history(): { id: string; name: string; isView: boolean; entries: HistoryEntry[] } | null;
+  /** Run a restore (a `restore` command from the core, naming the version it sets back). */
   restore(command: Command): void;
   /** Show the view as it was after `seq`, with `object` picked out. */
   showView(seq: number, object: string | null): void;
   /** Inspect another object (a figure's concept, for instance). */
   open(id: string): void;
   saveLog(): void;
+  /** The name to show for an author (a user id in a shared model); `null` = not known. */
+  authorName(author: string): string | null;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) {
@@ -95,9 +103,9 @@ const GROUPS: [Group, string, string][] = [
 const filter = { off: new Set<Group>(), text: "", undo: true };
 
 function kindLabel(e: HistoryEntry): string {
-  if (e.kind === "undo") return t("Undo {label}", { label: e.label });
-  if (e.kind === "redo") return t("Redo {label}", { label: e.label });
-  return e.label;
+  if (e.kind === "undo") return t("Undo {label}", { label: t(e.label) });
+  if (e.kind === "redo") return t("Redo {label}", { label: t(e.label) });
+  return t(e.label);
 }
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString(lang) : t("(no time)"));
@@ -111,8 +119,79 @@ function value(v: string | null, cls: string): HTMLElement {
   return h("span", { className: `hist-value ${cls}`, title: v }, short);
 }
 
-function changeRow(c: FieldChange, entry: HistoryEntry, target: string, handlers: HistoryHandlers): HTMLElement {
-  const field = FIELD[c.field] + (c.key != null ? ` ${c.key}` : "");
+/** What a row needs besides its change: the object shown, every entry, and how to pick one out. */
+interface Context {
+  target: string;
+  entries: HistoryEntry[];
+  handlers: HistoryHandlers;
+  /** Select the entry of version `seq` (a "restored in version N" link). */
+  select(seq: number): void;
+}
+
+const fieldName = (c: FieldChange) => FIELD[c.field] + (c.key != null ? ` ${c.key}` : "");
+
+/** A link to the entry of version `seq` in this history. */
+function versionLink(text: string, seq: number, ctx: Context, action: string): HTMLElement {
+  const a = h("a", { href: "#", textContent: text });
+  a.dataset.action = action;
+  a.dataset.seq = String(seq);
+  a.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ctx.select(seq);
+  });
+  return a;
+}
+
+const authorOf = (e: HistoryEntry, handlers: HistoryHandlers) => (e.author && handlers.authorName(e.author)) || t("(unknown)");
+
+/**
+ * Ask before setting back an older change: the later changes to the same field it overwrites,
+ * newest first (the core counts them in `later`; the list comes from the entries shown).
+ */
+async function confirmOlder(c: FieldChange, entry: HistoryEntry, ctx: Context): Promise<boolean> {
+  const field = fieldName(c);
+  const same = (d: FieldChange) => d.object === c.object && d.field === c.field && (d.key ?? null) === (c.key ?? null);
+  const later = ctx.entries.filter((e) => e.seq > entry.seq && e.changes.some(same));
+  const shown = 6;
+  const list = h(
+    "ul",
+    { className: "hist-later" },
+    ...later
+      .slice(0, shown)
+      .map((e) =>
+        h(
+          "li",
+          {},
+          h("span", { className: "muted" }, `${t("version {n}", { n: e.seq })} · ${authorOf(e, ctx.handlers)} · ${when(e.time)}: `),
+          value(e.changes.find(same)!.after, "after"),
+        ),
+      ),
+  );
+  if (later.length > shown) list.append(h("li", { className: "muted" }, t("… and {n} more", { n: later.length - shown })));
+  const answer = await dialog(
+    t("Restore an older value?"),
+    [
+      h("p", {}, t("Set {field} back to its value before version {n}:", { field, n: entry.seq }), " ", value(c.before, "restored")),
+      h(
+        "p",
+        {},
+        c.later === 1 ? t("This overwrites 1 later change to {field}:", { field }) : t("This overwrites {n} later changes to {field}:", { n: c.later, field }),
+      ),
+      list,
+      h("p", { className: "note" }, t("The later changes stay in the history. The restore is one new change; Undo takes it back.")),
+    ],
+    [
+      { label: t("Cancel"), value: "cancel" },
+      { label: t("Restore"), value: "restore", primary: true },
+    ],
+    "restore-older-dialog",
+  );
+  return answer === "restore";
+}
+
+function changeRow(c: FieldChange, entry: HistoryEntry, ctx: Context): HTMLElement {
+  const { target, handlers } = ctx;
+  const field = fieldName(c);
   const what = h("td", { className: "hist-field" });
   if (c.object !== target) {
     // Unnamed: its type, as the model tree shows it ("(Access)").
@@ -135,12 +214,27 @@ function changeRow(c: FieldChange, entry: HistoryEntry, target: string, handlers
   else if (c.field === "deleted" || c.field === "removed") change.append(value(c.before, "before"));
   else change.append(value(c.before, "before"), h("span", { className: "muted" }, " → "), value(c.after, "after"));
   const actions = h("td", { className: "hist-actions" });
+  if (c.restoredIn != null) {
+    const mark = h("span", { className: "hist-restored" }, versionLink(t("restored in version {n}", { n: c.restoredIn }), c.restoredIn, ctx, "restored-in"));
+    actions.append(mark);
+  }
   if (c.restore) {
     const b = h("button", { className: "icon-btn", textContent: t("Restore") });
     b.dataset.action = "restore";
-    b.title = t("Set the value before this change again");
+    b.dataset.later = String(c.later);
+    b.title =
+      c.later === 0
+        ? t("Set the value before this change again")
+        : t("Set the value before this change again; asks first, as {n} later changes are overwritten", { n: c.later });
     const command = c.restore;
-    b.addEventListener("click", () => handlers.restore(command));
+    b.addEventListener("click", async () => {
+      if (c.later === 0 || (await confirmOlder(c, entry, ctx))) handlers.restore(command);
+    });
+    actions.append(b);
+  } else if (c.wholeChangeOnly) {
+    const b = h("button", { className: "icon-btn", textContent: t("Restore"), disabled: true });
+    b.dataset.action = "restore";
+    b.title = t("Part of a change to several objects: one value is not set back alone");
     actions.append(b);
   }
   const row = h("tr", {}, what, change, actions);
@@ -151,7 +245,8 @@ function changeRow(c: FieldChange, entry: HistoryEntry, target: string, handlers
   return row;
 }
 
-export function renderHistory(host: HTMLElement, handlers: HistoryHandlers) {
+/** Draw the History tab; `selected`: the version whose entry is picked out (a link followed). */
+export function renderHistory(host: HTMLElement, handlers: HistoryHandlers, selected?: number) {
   const shown = handlers.history();
   const save = h("button", { textContent: t("Save History…") });
   save.dataset.action = "save-history";
@@ -226,12 +321,34 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers) {
     apply();
   });
   bar.append(count, search);
+  const select = (seq: number) => {
+    const body = [...table.tBodies].find((b) => b.dataset.seq === String(seq));
+    if (!body) return;
+    if (body.hidden) {
+      // Hidden by the filter: show everything again, then pick it out.
+      filter.off.clear();
+      filter.text = "";
+      filter.undo = true;
+      renderHistory(host, handlers, seq);
+      return;
+    }
+    for (const b of table.tBodies) {
+      b.classList.toggle("selected", b === body);
+      if (b === body) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    }
+    body.scrollIntoView({ block: "center" });
+  };
+  const ctx: Context = { target: shown.id, entries: shown.entries, handlers, select };
   for (const e of shown.entries) {
     const meta = h("td", { colSpan: 3 });
     meta.append(
       h("strong", {}, kindLabel(e)),
-      h("span", { className: "muted" }, ` · ${e.author || t("(unknown)")} · ${when(e.time)} · ${t("version {n}", { n: e.seq })}`),
+      h("span", { className: "muted" }, ` · ${authorOf(e, handlers)} · ${when(e.time)} · ${t("version {n}", { n: e.seq })}`),
     );
+    if (e.restores != null) {
+      meta.append(h("span", { className: "muted" }, " · "), versionLink(t("restores version {n}", { n: e.restores }), e.restores, ctx, "restores"));
+    }
     if (shown.isView) {
       const b = h("button", { className: "icon-btn", textContent: t("Show View as It Was") });
       b.dataset.action = "show-view";
@@ -242,10 +359,12 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers) {
     }
     const head = h("tr", { className: "hist-entry" }, meta);
     head.dataset.seq = String(e.seq);
-    const body = h("tbody", {}, head, ...e.changes.map((c) => changeRow(c, e, shown.id, handlers)));
+    const body = h("tbody", {}, head, ...e.changes.map((c) => changeRow(c, e, ctx)));
     body.dataset.kind = e.kind;
+    body.dataset.seq = String(e.seq);
     table.append(body);
   }
   apply();
   host.replaceChildren(h("div", { className: "hist-top" }, top, bar), table, empty);
+  if (selected != null) select(selected);
 }

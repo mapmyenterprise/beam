@@ -192,6 +192,7 @@ fn every_command_type_survives_json() {
         Command::SetAttribute { id: s("o"), key: s("accessType"), value: None },
         Command::SetFeature { ids: vec![s("a"), s("b")], name: s("nameVisible"), value: Some(s("false")) },
         Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
+        Command::Restore { reverts: 12, command: Box::new(Command::Rename { id: s("e"), name: s("n") }) },
     ];
     let mut types = std::collections::BTreeSet::new();
     for c in &samples {
@@ -258,7 +259,8 @@ fn every_command_type_survives_json() {
             | Command::SetProperties { .. }
             | Command::SetAttribute { .. }
             | Command::SetFeature { .. }
-            | Command::SetAttributes { .. } => {}
+            | Command::SetAttributes { .. }
+            | Command::Restore { .. } => {}
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");

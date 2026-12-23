@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 142) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 149) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -39,7 +39,7 @@ label or milestone, the fields below as labels).
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
-| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24 done; 24c bug, 24b, 24d–24g open |
+| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c done; 24b, 24d–24g open |
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
@@ -115,14 +115,14 @@ accepted 2026-10-16).
 | 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |
 | 17 | Layout and design tools | E1 | F | – | [x] |
 | 18 | Export a view as PNG / JPEG / SVG / PDF | E3 | F | – | [x] |
-| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [ ] |
+| 19 | Online collaboration, phases P1–P8 (19.1–19.10) | E8 | F | P1 | [~] |
 | 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
 | 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
 | 22 | coArchi2 bridge | E10 | F | P3 | [ ] |
 | 23 | Graph queries with a standard pattern language | E5 | F | P2 | [ ] |
 | 24 | Change history per object | E9 | F | P2 | [x] |
 | 24b | History across reopening a file; load a saved history | E9 | F | P3 | [ ] |
-| 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [ ] |
+| 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [x] |
 | 24d | Revert a whole change (rollback) with a conflict check | E9 | F | P2 | [ ] |
 | 24e | The model's whole change log as a view | E9 | F | P2 | [ ] |
 | 24f | Keeping and deleting the history | E9 | F | P3 | [ ] |
@@ -176,11 +176,11 @@ accepted 2026-10-16).
 | 66 | MCP server for language models | E10 | F | P2 | [ ] |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [ ] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
-| 69 | Server foundation | E11 | NF | P1 | [ ] |
-| 70 | Storage and migrations | E11 | NF | P1 | [ ] |
-| 71 | Accounts, roles and sign-in | E11 | NF | P1 | [ ] |
+| 69 | Server foundation | E11 | NF | P1 | [x] |
+| 70 | Storage and migrations | E11 | NF | P1 | [~] |
+| 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
 | 72 | Backup and restore | E11 | NF | P2 | [ ] |
-| 73 | Deployment and upgrades | E11 | NF | P1 | [ ] |
+| 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
@@ -247,5 +247,12 @@ accepted 2026-10-16).
 | 137 | User management in the UI | E11 | F | P1 | [ ] |
 | 138 | Change your own password | E11 | F | P1 | [ ] |
 | 139 | Invite links for a model | E8 | F | P1 | [ ] |
-| 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
+| 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [x] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
+| 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
+| 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
+| 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
+| 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
+| 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
+| 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
+| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |

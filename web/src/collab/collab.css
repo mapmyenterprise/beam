@@ -1,0 +1,74 @@
+/* Collaboration (backlogs 19.3, 19.5): connection state, avatars, account menu, notices, presence
+   dots in the model tree, the sign-in page and the list of shared models. */
+
+/* Connection state of a shared model, next to Save: a dot and a word. */
+.sync-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sync-status[hidden], .account[hidden] { display: none; }
+.sync-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
+.sync-status[data-tone="ok"] .dot { background: #16a34a; }
+.sync-status[data-tone="busy"] .dot { background: #f59e0b; animation: sync-pulse 1s ease-in-out infinite alternate; }
+.sync-status[data-tone="offline"] { color: #b45309; font-weight: 600; }
+.sync-status[data-tone="offline"] .dot { background: #f59e0b; }
+.sync-status[data-tone="error"] { color: #b3261e; font-weight: 600; }
+.sync-status[data-tone="error"] .dot { background: #dc2626; }
+.sync-status .retry { font-size: 12px; }
+.sync-status [hidden] { display: none; }
+@keyframes sync-pulse { from { opacity: 1; } to { opacity: 0.35; } }
+
+/* The people on the shared model. */
+.avatars { display: inline-flex; align-items: center; }
+.avatars[hidden] { display: none; }
+.avatar {
+  width: 26px; height: 26px; padding: 0; border-radius: 50%; margin-left: -4px;
+  border: 2px solid var(--panel); background: var(--peer, #6b7280); color: #fff;
+  font-size: 11px; font-weight: 600; line-height: 22px; text-align: center; cursor: default;
+}
+.avatar:first-child { margin-left: 0; }
+.avatar:not(.you)[title*="'"] { cursor: pointer; }
+.avatar.you { box-shadow: 0 0 0 2px var(--peer, #6b7280); border-color: #fff; margin-right: 6px; }
+.account { white-space: nowrap; }
+
+/* Notices: a change of this user that did not make it, and other news. */
+.notices { position: fixed; top: 52px; right: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+.notice {
+  display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px 8px 12px; border-radius: 6px;
+  background: #fff; border: 1px solid var(--border); border-left: 4px solid var(--accent);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); font-size: 13px;
+}
+.notice.warn { border-left-color: #f59e0b; }
+.notice .body { flex: 1; }
+.notice .close { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 16px; line-height: 1; }
+
+/* Views others have open, in the model tree. */
+.presence-dots { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.presence-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* The canvas layer never takes the mouse; tags stay readable over figures. */
+svg g.presence-layer { pointer-events: none; }
+svg g.presence-layer text { font-family: system-ui, "Segoe UI", sans-serif; font-weight: 600; }
+
+/* The sign-in page covers the workbench. */
+dialog.login-page { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: var(--panel); display: grid; place-items: center; }
+dialog.login-page::backdrop { background: var(--panel); }
+.login-card { width: min(380px, calc(100vw - 32px)); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.08); }
+.login-card h2 { margin: 0 0 8px; font-size: 18px; }
+.login-card p { margin: 0 0 12px; font-size: 13px; }
+.login-card label.field { display: flex; flex-direction: column; gap: 3px; margin: 10px 0; font-size: 12px; color: var(--muted); }
+.login-card input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 14px; }
+.login-card input:focus { border-color: var(--accent); outline: none; }
+.login-card .error { color: #dc2626; }
+.login-card .error[hidden] { display: none; }
+.login-card .buttons { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+.login-card button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* The list of shared models. */
+.app-dialog.shared-models { min-width: 520px; }
+.shared-models .model-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; max-height: 50vh; overflow: auto; min-height: 60px; }
+.shared-models .model-list > p { padding: 10px 12px; margin: 0; }
+.shared-models .model-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.shared-models .model-row:last-child { border-bottom: 0; }
+.shared-models .model-row.current { background: var(--accent-soft); }
+.shared-models .model-row .name { text-align: left; font-weight: 600; }
+.shared-models .model-row .role, .shared-models .model-row .created { color: var(--muted); font-size: 12px; }
+.shared-models p.note.error { color: #dc2626; }
+.shared-models .buttons button.primary { margin-left: auto; }

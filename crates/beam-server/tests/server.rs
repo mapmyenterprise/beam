@@ -1,0 +1,153 @@
+//! Server foundation (backlog 69): health, readiness, the web app, one actor per model loaded on
+//! demand and unloaded when idle, graceful shutdown.
+
+mod common;
+
+use std::time::Duration;
+
+use archimate_core::edit::Command;
+use archimate_core::sync::ServerMsg;
+use beam_server::store::Store;
+use beam_server::Config;
+use common::*;
+use hyper::StatusCode;
+
+#[tokio::test]
+async fn health_readiness_and_security_headers() {
+    let (server, store) = start().await;
+    let addr = server.addr;
+    let r = http(addr, "GET", "/healthz", &[], "").await;
+    assert_eq!((r.status, r.text().as_str()), (StatusCode::OK, "ok"));
+    assert_eq!(r.headers["x-content-type-options"], "nosniff");
+    assert_eq!(r.headers["x-frame-options"], "DENY");
+    assert_eq!(http(addr, "GET", "/readyz", &[], "").await.status, StatusCode::OK);
+    // Not ready when the store cannot write.
+    store.set_failing(true);
+    assert_eq!(http(addr, "GET", "/readyz", &[], "").await.status, StatusCode::SERVICE_UNAVAILABLE);
+    store.set_failing(false);
+    // An unknown API path is a JSON 404, not the web app.
+    let r = http(addr, "GET", "/api/nothing", &[], "").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(r.json()["error"], "not-found");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_web_app_is_served_with_client_routes() {
+    let dir = std::env::temp_dir().join(format!("beam-web-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><head><title>Beam</title></head>").unwrap();
+    std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
+    let (server, _) = start_with(Config { web_dir: Some(dir.clone()), ..config() }).await;
+    let addr = server.addr;
+    // The page says that a server sent it (bug 140); without that the app asks for none.
+    let marker = r#"<head><meta name="beam-server" content="1">"#;
+    assert!(http(addr, "GET", "/index.html", &[], "").await.text().contains(&format!("{marker}<title>")));
+    let r = http(addr, "GET", "/", &[], "").await;
+    assert!(r.text().contains(&format!("{marker}<title>")), "no <base> at the root");
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.text().contains("<title>Beam</title>"));
+    let r = http(addr, "GET", "/assets/app.js", &[], "").await;
+    assert_eq!((r.status, r.text().as_str()), (StatusCode::OK, "console.log(1)"));
+    assert!(r.headers["content-type"].to_str().unwrap().contains("javascript"));
+    // A client-side route gets the app; a missing asset does not.
+    let r = http(addr, "GET", "/m/m-123", &[], "").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.text().contains("<title>Beam</title>"));
+    assert!(r.text().contains(&format!(r#"{marker}<base href="../"><title>"#)));
+    assert!(http(addr, "GET", "/m/m-123/", &[], "").await.text().contains(r#"<base href="../../">"#));
+    assert_eq!(http(addr, "GET", "/assets/missing.js", &[], "").await.status, StatusCode::NOT_FOUND);
+    assert_eq!(http(addr, "GET", "/healthz", &[], "").await.text(), "ok");
+    server.stop().await;
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// The acceptance of story 69: start, open a model, run commands, stop.
+#[tokio::test]
+async fn start_open_a_model_run_commands_and_stop() {
+    let (server, store) = start().await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let model = upload(addr, &admin, BASIC).await;
+    assert!(!server.app.hub.is_loaded(&model), "loaded on demand only");
+
+    let (mut ws, _, state) = joined(addr, &model, &admin, None).await;
+    assert!(server.app.hub.is_loaded(&model));
+    let (version, m) = snapshot_model(&state);
+    assert_eq!(version, 0);
+    let customer = element(&m, "Customer");
+    // The same Command fixtures as the browser (JSON on the wire).
+    let commands = [
+        Command::Rename { id: customer.clone(), name: "Client".into() },
+        Command::CreateConcept { kind: "BusinessRole".into(), name: "Clerk".into(), folder: None },
+        Command::SetDocumentation { id: customer.clone(), text: "Buys things".into() },
+    ];
+    for (i, c) in commands.into_iter().enumerate() {
+        send(&mut ws, &archimate_core::sync::ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(c) }).await;
+        match recv(&mut ws).await {
+            ServerMsg::Ack { applied } => assert_eq!(applied.version, i as u64 + 1),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 0, "no snapshot before 200 transactions or the last user leaving");
+
+    // Stopping writes the snapshot and tells the connection.
+    server.stop().await;
+    assert_eq!(recv(&mut ws).await, ServerMsg::Refused { reason: "shutdown".into() });
+    assert!(closed(&mut ws).await);
+    let snap = store.latest_snapshot(&model).unwrap().unwrap();
+    assert_eq!(snap.version, 3);
+    let saved = archimate_core::archive::load(&snap.file).unwrap();
+    assert_eq!(saved.elements().find(|e| e.common.id == customer).unwrap().common.name.as_deref(), Some("Client"));
+    assert_eq!(saved.elements().filter(|e| e.common.name.as_deref() == Some("Clerk")).count(), 1);
+}
+
+#[tokio::test]
+async fn an_idle_model_is_unloaded_and_loads_again() {
+    let (server, store) = start_with(Config { idle_unload_seconds: 1, ..config() }).await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let model = upload(addr, &admin, BASIC).await;
+    let (mut ws, _, state) = joined(addr, &model, &admin, None).await;
+    let customer = element(&snapshot_model(&state).1, "Customer");
+    send(
+        &mut ws,
+        &archimate_core::sync::ClientMsg::Submit {
+            tx: "tx-1".into(),
+            base: 0,
+            ids: None,
+            command: Box::new(Command::Rename { id: customer.clone(), name: "Client".into() }),
+        },
+    )
+    .await;
+    assert!(matches!(recv(&mut ws).await, ServerMsg::Ack { .. }));
+    ws.close(None).await.unwrap();
+    drop(ws);
+    // The last user left: snapshot at once; unloaded after the idle time.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while server.app.hub.is_loaded(&model) {
+        assert!(tokio::time::Instant::now() < deadline, "the model stays loaded");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(store.latest_snapshot(&model).unwrap().unwrap().version, 1);
+    // A new join loads it again, with the change.
+    let (_ws, _, state) = joined(addr, &model, &admin, None).await;
+    let (version, m) = snapshot_model(&state);
+    assert_eq!(version, 1);
+    assert_eq!(m.elements().find(|e| e.common.id == customer).unwrap().common.name.as_deref(), Some("Client"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_binary_answers_its_healthcheck() {
+    let (server, _) = start().await;
+    let exe = env!("CARGO_BIN_EXE_beam-server");
+    let url = format!("http://{}/healthz", server.addr);
+    let ok = tokio::task::spawn_blocking(move || std::process::Command::new(exe).args(["healthcheck", &url]).status().unwrap()).await.unwrap();
+    assert!(ok.success());
+    let addr = server.addr;
+    server.stop().await;
+    let url = format!("http://{addr}/healthz");
+    let down = tokio::task::spawn_blocking(move || std::process::Command::new(exe).args(["healthcheck", &url]).output().unwrap()).await.unwrap();
+    assert!(!down.status.success());
+}

@@ -583,6 +583,22 @@ impl<'a> Indexed<'a> {
         self.index.shown_by.get(concept).into_iter().flatten().map(|id| &**id)
     }
 
+    /// `ids` as they stand in the model. The lists above keep the order of this session's changes,
+    /// which another client or the server need not share: a command that makes ids or ops from them
+    /// goes through this, so that it does the same everywhere.
+    pub(crate) fn in_model_order(&self, ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+        let mut ids: Vec<&str> = ids.collect();
+        ids.sort_by_cached_key(|id| self.route(id));
+        ids
+    }
+
+    /// The relationships starting at `concept`, then those ending there, each in model order.
+    pub(crate) fn relationships_of(&self, concept: &str) -> Vec<&'a str> {
+        let mut out = self.in_model_order(self.outgoing(concept));
+        out.extend(self.in_model_order(self.incoming(concept)));
+        out
+    }
+
     pub fn common(&self, id: &str) -> Option<&'a Common> {
         let f = self.find(id)?;
         match f.kind {

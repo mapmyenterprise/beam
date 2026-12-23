@@ -1,0 +1,209 @@
+//! Everything in memory: nothing survives the process. For tests and for trying the server out.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use archimate_core::edit::LoggedTransaction;
+use archimate_core::sync::Role;
+
+use super::*;
+
+#[derive(Default)]
+pub struct MemoryStore {
+    data: Mutex<Data>,
+    /// Tests: make `append` and `put_snapshot` fail, as a full disk would.
+    failing: AtomicBool,
+}
+
+#[derive(Default)]
+struct Data {
+    users: Vec<User>,
+    /// Deleted accounts, the first is "former user #1".
+    former: Vec<String>,
+    models: Vec<ModelInfo>,
+    invites: Vec<Invite>,
+    /// (model, user) → role
+    grants: BTreeMap<(String, String), Role>,
+    log: HashMap<String, Vec<LoggedTransaction>>,
+    snapshots: HashMap<String, BTreeMap<u64, Vec<u8>>>,
+}
+
+impl MemoryStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Tests: from now on, writing transactions and snapshots fails (`true`) or works again.
+    pub fn set_failing(&self, failing: bool) {
+        self.failing.store(failing, Ordering::SeqCst);
+    }
+
+    fn data(&self) -> std::sync::MutexGuard<'_, Data> {
+        self.data.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn check_writable(&self) -> Result<()> {
+        if self.failing.load(Ordering::SeqCst) {
+            return Err(StoreError::Backend("the store refuses writes (test)".into()));
+        }
+        Ok(())
+    }
+}
+
+impl Store for MemoryStore {
+    fn ping(&self) -> Result<()> {
+        self.check_writable()
+    }
+
+    fn create_user(&self, user: &User) -> Result<()> {
+        let mut d = self.data();
+        if d.users.iter().any(|u| u.username == user.username || u.id == user.id) {
+            return Err(StoreError::Exists(user.username.clone()));
+        }
+        d.users.push(user.clone());
+        Ok(())
+    }
+
+    fn user_by_name(&self, username: &str) -> Result<Option<User>> {
+        Ok(self.data().users.iter().find(|u| u.username == username).cloned())
+    }
+
+    fn user_by_id(&self, id: &str) -> Result<Option<User>> {
+        Ok(self.data().users.iter().find(|u| u.id == id).cloned())
+    }
+
+    fn users(&self) -> Result<Vec<User>> {
+        Ok(self.data().users.clone())
+    }
+
+    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
+        let mut d = self.data();
+        let user = d.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        change.apply(user);
+        Ok(user.clone())
+    }
+
+    fn delete_user(&self, id: &str) -> Result<u64> {
+        let mut d = self.data();
+        let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.users.remove(at);
+        d.grants.retain(|(_, user), _| user != id);
+        d.former.push(id.to_string());
+        Ok(d.former.len() as u64)
+    }
+
+    fn former_users(&self) -> Result<Vec<(String, u64)>> {
+        Ok(self.data().former.iter().zip(1..).map(|(id, n)| (id.clone(), n)).collect())
+    }
+
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
+        let mut d = self.data();
+        if d.models.iter().any(|m| m.id == model.id) {
+            return Err(StoreError::Exists(model.id.clone()));
+        }
+        d.models.push(model.clone());
+        d.grants.insert((model.id.clone(), owner.to_string()), Role::Owner);
+        d.snapshots.entry(model.id.clone()).or_default().insert(0, file.to_vec());
+        Ok(())
+    }
+
+    fn model(&self, id: &str) -> Result<Option<ModelInfo>> {
+        Ok(self.data().models.iter().find(|m| m.id == id).cloned())
+    }
+
+    fn models(&self) -> Result<Vec<ModelInfo>> {
+        Ok(self.data().models.clone())
+    }
+
+    fn rename_model(&self, id: &str, name: &str) -> Result<()> {
+        let mut d = self.data();
+        let m = d.models.iter_mut().find(|m| m.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        m.name = name.to_string();
+        Ok(())
+    }
+
+    fn grants(&self, model: &str) -> Result<Vec<(String, Role)>> {
+        Ok(self.data().grants.iter().filter(|((m, _), _)| m == model).map(|((_, u), r)| (u.clone(), *r)).collect())
+    }
+
+    fn grants_of(&self, user: &str) -> Result<Vec<(String, Role)>> {
+        Ok(self.data().grants.iter().filter(|((_, u), _)| u == user).map(|((m, _), r)| (m.clone(), *r)).collect())
+    }
+
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()> {
+        let mut d = self.data();
+        let key = (model.to_string(), user.to_string());
+        match role {
+            Some(role) => d.grants.insert(key, role),
+            None => d.grants.remove(&key),
+        };
+        Ok(())
+    }
+
+    fn create_invite(&self, invite: &Invite) -> Result<()> {
+        self.data().invites.push(invite.clone());
+        Ok(())
+    }
+
+    fn invites(&self, model: &str) -> Result<Vec<Invite>> {
+        Ok(self.data().invites.iter().filter(|i| i.model == model).cloned().collect())
+    }
+
+    fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>> {
+        Ok(self.data().invites.iter().find(|i| i.token_hash == token_hash).cloned())
+    }
+
+    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
+        let mut d = self.data();
+        let at = d.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.invites.remove(at);
+        Ok(())
+    }
+
+    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
+        let mut d = self.data();
+        let Some(invite) = d.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)) else { return Ok(false) };
+        invite.uses += 1;
+        let (model, role) = (invite.model.clone(), invite.role);
+        d.grants.insert((model, user.to_string()), role);
+        Ok(true)
+    }
+
+    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+        self.check_writable()?;
+        let mut d = self.data();
+        let log = d.log.entry(model.to_string()).or_default();
+        if let Some(last) = log.last() {
+            if tx.seq != last.seq + 1 {
+                return Err(StoreError::Backend(format!("transaction {} does not follow {}", tx.seq, last.seq)));
+            }
+        }
+        log.push(tx.clone());
+        Ok(())
+    }
+
+    fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
+        Ok(self.data().log.get(model).map(|log| log.iter().filter(|t| t.seq > version).cloned().collect()).unwrap_or_default())
+    }
+
+    fn authors(&self, model: &str) -> Result<Vec<String>> {
+        let authors: std::collections::BTreeSet<String> = self.data().log.get(model).into_iter().flatten().map(|t| t.author.clone()).collect();
+        Ok(authors.into_iter().collect())
+    }
+
+    fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {
+        self.check_writable()?;
+        let mut d = self.data();
+        let snapshots = d.snapshots.entry(model.to_string()).or_default();
+        snapshots.insert(version, file.to_vec());
+        for v in snapshots_to_drop(snapshots.keys().copied().collect()) {
+            snapshots.remove(&v);
+        }
+        Ok(())
+    }
+
+    fn latest_snapshot(&self, model: &str) -> Result<Option<Snapshot>> {
+        Ok(self.data().snapshots.get(model).and_then(|s| s.iter().next_back()).map(|(v, f)| Snapshot { version: *v, file: f.clone() }))
+    }
+}

@@ -1,0 +1,7 @@
+# TLS in front of the Beam server (docker-compose.yml, profile `tls`). Caddy gets and renews the
+# certificate for BEAM_HOST and passes WebSocket upgrades through.
+{$BEAM_HOST} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy beam:8080
+}
