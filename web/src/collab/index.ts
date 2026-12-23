@@ -17,12 +17,14 @@ import type { Peer } from "../generated/Peer";
 import type { RenderView } from "../generated/RenderView";
 import type { Notice } from "../generated/Notice";
 import type { ModelSession } from "../session";
-import { ServerApi, type Account } from "./api";
+import { ApiError, ServerApi, type Account } from "./api";
 import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
+import { changePasswordDialog, usersDialog } from "./accounts";
+import { describeApiError } from "./errors";
 import { loginPage, sharedModelsDialog } from "./pages";
 import { PresenceBoard, PresenceSender } from "./presence";
-import { appRoot, routeOf, servedByBeam, sharedUrl, socketUrl } from "./route";
+import { appRoot, inviteToken, routeOf, servedByBeam, sharedUrl, socketUrl } from "./route";
 import { SharedSession } from "./shared";
 import {
   actionPhrase,
@@ -378,6 +380,7 @@ export function initCollab(host: CollabHost): Collab {
     if (!me && !(await signIn())) return;
     await sharedModelsDialog({
       api,
+      me: me?.id ?? null,
       current: shared?.model ?? null,
       openFile: () => {
         const m = host.session.model;
@@ -399,6 +402,9 @@ export function initCollab(host: CollabHost): Collab {
       { heading: t("Signed in as {name}", { name: me.name }) },
       { label: t("Shared Models…"), action: () => void openList() },
       ...(shared ? [{ label: t("Leave the Shared Model"), action: () => collab.mayLeave() && goHome() }] : []),
+      "-",
+      { label: t("Change Password…"), action: () => void changePasswordDialog(api) },
+      ...(me.admin ? [{ label: t("Users…"), action: () => void usersDialog(api, me!.id) }] : []),
       "-",
       {
         label: t("Show My Pointer to Others"),
@@ -437,13 +443,35 @@ export function initCollab(host: CollabHost): Collab {
         history.replaceState(null, "", root.href);
         return false;
       }
+      // An invite link (story 139): the token lives in this variable only, from the address to the
+      // one request that uses it; it is never logged or stored.
+      let invite = inviteToken(location.hash);
       if (!me) {
-        me = await loginPage(api, t("Sign in to open this shared model."), t("Work Without the Server"));
+        me = await loginPage(
+          api,
+          invite ? t("Sign in to accept the invitation to this shared model.") : t("Sign in to open this shared model."),
+          t("Work Without the Server"),
+        );
         showAccount();
         if (!me) {
+          invite = null;
           history.replaceState(null, "", root.href);
           return false;
         }
+      }
+      if (invite) {
+        const token = invite;
+        invite = null;
+        try {
+          await api.acceptInvite(route.model, token);
+        } catch (e) {
+          // Without an answer the link may still work: it stays in the address, for a reload.
+          if (!(e instanceof ApiError && e.kind === "network")) history.replaceState(null, "", root.href);
+          notices.show(describeApiError(e));
+          return false;
+        }
+        // The token is used up: out of the address bar and the history entry.
+        history.replaceState(null, "", location.pathname + location.search);
       }
       enter(route.model);
       showState();

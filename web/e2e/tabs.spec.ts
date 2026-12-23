@@ -84,7 +84,7 @@ test("several views as tabs: open, switch, close, reorder", async ({ page }) => 
     .getByRole("menuitem", { name: /^Delete/ })
     .click();
   await page.locator("dialog.delete-dialog").getByRole("button", { name: "Yes" }).click();
-  expect(await labels(page)).toEqual(["Visualiser"]);
+  await expect.poll(() => labels(page)).toEqual(["Visualiser"]);
 });
 
 test("split: two views side by side, the other pane is a picture until clicked", async ({ page }) => {

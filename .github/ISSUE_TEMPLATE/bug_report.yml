@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in Beam does not work, or does not match Archi
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Security problems do not belong here: use the link under "Report a vulnerability" in the issue chooser (see SECURITY.md).
+        Please do not attach models that contain confidential information.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. If Archi behaves differently, say how.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: A small model or a few steps are the most useful. You can attach an .archimate file (zipped) if it is not confidential.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Beam version
+      description: Shown in the header and under "About Beam".
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen
+      options:
+        - Web app on its own (no server)
+        - Web app with a Beam server (shared model)
+        - Beam server
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: Firefox 150 on Linux
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Error messages, the browser console, the server log.

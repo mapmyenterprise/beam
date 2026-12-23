@@ -1,27 +1,27 @@
-# Bewährte jArchi-Muster
+# Proven jArchi patterns
 
-Wiederverwendbare, getestete Bausteine. Jedes Muster, das sich im Headless-Test bewährt,
-kommt hierher (mit kurzer Notiz, gegen welche Engine getestet).
+Reusable, tested building blocks. Every pattern that proves itself in a headless test
+goes here (with a short note on which engine it was tested against).
 
-## Vorlage für neuen Eintrag
+## Template for a new entry
 ```
-## <Titel>
-**Zweck:** …
-**Engine getestet:** Nashorn / GraalJS / beide
-**Stand:** YYYY-MM-DD
+## <Title>
+**Purpose:** …
+**Engine tested:** Nashorn / GraalJS / both
+**Status:** YYYY-MM-DD
 
 ​```js
-// Code
+// code
 ​```
-**Hinweise:** …
+**Notes:** …
 ```
 
 ---
 
-## Headless-safe Logging-Header
-**Zweck:** Reproduzierbarer Lauf-Header + frühe Modellprüfung.
-**Engine getestet:** —
-**Stand:** 2026-06-16
+## Headless-safe logging header
+**Purpose:** Reproducible run header + early model check.
+**Engine tested:** —
+**Status:** 2026-06-16
 ```js
 console.clear();
 console.log("=== " + (__FILE__ || "script") + " ===");
@@ -30,148 +30,148 @@ else { console.log("Modell '" + model.name + "': " +
        $("element").size() + " Elemente, " + $("relationship").size() + " Relationen"); }
 ```
 
-## `concept()` – Diagramm-Objekt → Modell-Concept (DER Standard-Helper)
-**Zweck:** Egal ob ein Objekt aus `selection` ein Canvas-Objekt oder ein Modell-Concept ist –
-immer das Modell-Concept bekommen. Kommt in praktisch jedem selektionsbasierten Skript vor.
-**Engine getestet:** beide (Produktionscode)
-**Stand:** 2026-06-16
+## `concept()` – diagram object → model concept (THE standard helper)
+**Purpose:** Whether an object from `selection` is a canvas object or a model concept, always
+get the model concept. Appears in practically every selection-based script.
+**Engine tested:** both (production code)
+**Status:** 2026-06-16
 ```js
 function concept(o) { return (o && o.concept) ? o.concept : o; }
-// Nutzung:
+// Usage:
 $(selection).each(function(o) { doStuff(concept(o)); });
 ```
 
-## Sammeln-dann-Löschen (nie während Iteration löschen)
-**Stand:** 2026-06-16
+## Collect, then delete (never delete during iteration)
+**Status:** 2026-06-16
 ```js
-var toDelete = $("#null");                 // leere Collection
+var toDelete = $("#null");                 // empty collection
 coll.each(function(o) { toDelete.add(concept(o)); });
-toDelete.each(function(e) { e.delete(); }); // zweite Schleife
+toDelete.each(function(e) { e.delete(); }); // second loop
 ```
 
-## Bounds verändern (Snapshot neu zuweisen)
-**Stand:** 2026-06-16
+## Changing bounds (assign the snapshot back)
+**Status:** 2026-06-16
 ```js
-var b = obj.bounds;            // Kopie!
+var b = obj.bounds;            // copy!
 b.x *= 2; b.y *= 2; b.width *= 2; b.height *= 2;
-obj.bounds = b;                // zurückschreiben – sonst wirkungslos
+obj.bounds = b;                // write it back, otherwise it has no effect
 obj.fontSize *= 2;
 ```
 
-## Visuelles Nesting in einer View (Kind in Parent)
-**Zweck:** Echte hierarchische Verschachtelung auf dem Canvas erzwingen.
-**Stand:** 2026-06-16
+## Visual nesting in a view (child in parent)
+**Purpose:** Force real hierarchical nesting on the canvas.
+**Status:** 2026-06-16
 ```js
 var parentDO = view.add(parentEl, x, y, w, h);
-// Koordinaten sind RELATIV zur linken oberen Ecke des Parents:
-var childDO  = parentDO.add(childEl, relX, relY, w, h);   // VERIFIZIERT (nicht .children().add!)
+// Coordinates are RELATIVE to the top left corner of the parent:
+var childDO  = parentDO.add(childEl, relX, relY, w, h);   // VERIFIED (not .children().add!)
 ```
 
-## CSV-Escaping (Semikolon, UTF-8 BOM)
-**Stand:** 2026-06-16
+## CSV escaping (semicolon, UTF-8 BOM)
+**Status:** 2026-06-16
 ```js
 function esc(v){ var t = (v==null?"":String(v)).replace(/"/g,'""').replace(/\r?\n/g,' '); return '"'+t+'"'; }
 var csv = "﻿" + rows.map(function(r){ return r.map(esc).join(";"); }).join("\r\n");
 $.fs.writeFile(path, csv);
 ```
 
-## Excel-Brücke über PowerShell (kein openpyxl in jArchi)
-**Zweck:** XLSX schreiben/lesen, indem jArchi eine .ps1 erzeugt und via `ProcessBuilder`
-PowerShell + Excel-COM aufruft (CSV ↔ XLSX). **Headless-Vorsicht:** funktioniert nur mit
-installiertem Excel und ist Windows-spezifisch.
-**Hinweise:**
-- Beim Start eines Prozesses **stdout/stderr lesen**, bevor `process.waitFor()` aufgerufen wird —
-  sonst Deadlock, sobald der Puffer voll ist.
-- `.ps1` vorher mit `[System.Management.Automation.Language.Parser]::ParseFile(...)` prüfen
-  (siehe error-log 2026-09-16).
-- Zahlen, die Excel als Datum formatiert, kommen als OADate-Seriennummer/ISO-Datum zurück —
-  Rückrechnung siehe error-log 2026-09-08.
-**Stand:** 2026-06-16
+## Excel bridge via PowerShell (no openpyxl in jArchi)
+**Purpose:** Write/read XLSX by having jArchi generate a .ps1 and call PowerShell + Excel COM via
+`ProcessBuilder` (CSV ↔ XLSX). **Headless caution:** works only with Excel installed and is
+Windows-specific.
+**Notes:**
+- When starting a process, **read stdout/stderr** before calling `process.waitFor()` —
+  otherwise it deadlocks as soon as the buffer is full.
+- Check the `.ps1` beforehand with `[System.Management.Automation.Language.Parser]::ParseFile(...)`
+  (see error-log 2026-09-16).
+- Numbers that Excel formats as dates come back as an OADate serial number/ISO date —
+  for the conversion back see error-log 2026-09-08.
+**Status:** 2026-06-16
 
-## Sicherer Abbruch
-**Stand:** 2026-06-16
+## Safe abort
+**Status:** 2026-06-16
 ```js
-if (badCondition) { console.error("Grund"); exit(); }   // NIE throw zum Abbrechen!
+if (badCondition) { console.error("Grund"); exit(); }   // NEVER use throw to abort!
 ```
 
-## Regelbasiertes Styling (Design nach Typ/Specialization/Property)
-**Zweck:** Elemente nach Typ/Specialization (modellweit) oder nach Property-Wert (Heatmap pro
-View) einfärben. Alle Appearance-Properties sind setzbar (siehe api-cheatsheet „Style-/Appearance").
-**Engine getestet:** beide, headless gegen ein Testmodell, Save→Reload-verifiziert. **Stand:** 2026-06-19
+## Rule-based styling (design by type/specialization/property)
+**Purpose:** Colour elements by type/specialization (model-wide) or by property value (heatmap per
+view). All appearance properties are settable (see api-cheatsheet "Style/Appearance").
+**Engine tested:** both, headless against a test model, verified by save → reload. **Status:** 2026-06-19
 ```js
-// 1) NUR über objectRefs() stylen (find("element") = No-Op außer fillColor):
+// 1) Style ONLY via objectRefs() (find("element") is a no-op except fillColor):
 $(el).objectRefs().each(function(ref){ ref.fillColor=c; ref.lineColor=l; ref.fontColor=t; });
-// 2) Styling ist pro Diagramm-Objekt/View -> für "eine View": objectRefs per View-Obj-ID filtern
+// 2) Styling is per diagram object/view -> for "one view": filter objectRefs by view object ID
 var ids={}; $(view).find("element").each(function(d){ if(d.concept) ids[d.id]=true; });
 $(concept).objectRefs().each(function(ref){ if(ids[ref.id]) ref.fillColor=c; });
-// 3) Auto-Kontrast-Schrift: luminance(fill)<140 ? "#ffffff" : "#000000"
-// 4) Heatmap: t=(v-min)/(max-min); 3-Stop mix(low,mid,high) per linearer Interpolation
+// 3) Auto-contrast font: luminance(fill)<140 ? "#ffffff" : "#000000"
+// 4) Heatmap: t=(v-min)/(max-min); 3-stop mix(low,mid,high) by linear interpolation
 ```
-**Hinweis:** Regeln als Map `TYPE_STYLES`/`SPEC_STYLES` (Specialization überschreibt Typ). Nicht
-`model.save()` erzwingen — Nutzer prüft in GUI und speichert selbst (CONFIG.save für Headless).
-Bei vielen Elementen `objectRefs()` NICHT pro Element aufrufen, sondern einmal einen Index bauen
+**Note:** Keep the rules as maps `TYPE_STYLES`/`SPEC_STYLES` (specialization overrides type). Do not
+force `model.save()`: the user checks in the GUI and saves themselves (CONFIG.save for headless).
+With many elements, do NOT call `objectRefs()` per element; build an index once
 (error-log 2026-09-17).
 
-## Modellweites Farbsystem nach Ebene/Aspekt + Beziehungs-Strichart
-**Zweck:** Ein verbindliches ArchiMate-Farbsystem (Ebenen × Aspektgruppen) modellweit anwenden;
-Beziehungen einfarbig grau + Strichart/Stärke nach Typ; optional Heatmap-Modus nach Property.
-**Engine getestet:** GraalJS, headless gegen ein Testmodell (534 Elemente, 627 Beziehungen),
-Save→Reload + Archi-Re-Save verifiziert.
-**Stand:** 2026-08-31
+## Model-wide colour scheme by layer/aspect + relationship line style
+**Purpose:** Apply one binding ArchiMate colour scheme (layers × aspect groups) model-wide;
+relationships in a single grey + line style/width by type; optional heatmap mode by property.
+**Engine tested:** GraalJS, headless against a test model (534 elements, 627 relationships),
+verified by save → reload + Archi re-save.
+**Status:** 2026-08-31
 ```js
-// Typ -> {fillColor,lineColor} aus einer ASPECTS-Liste aufbauen (eine Quelle, DRY).
-// Elemente: nur über objectRefs() stylen; fontColor fix dunkel (#1e1e1c).
-// Beziehungen: lineColor + lineWidth via objectRefs(); lineStyle NICHT (No-Op) -> XML-Patch.
-// Nach model.save(): patchArchimateXml(model.getPath(), connLineStyleById)
-//   - <feature name="lineStyle" value="1|2"/> je <sourceConnection>
-//   - <feature name="deriveElementLineColor" value="false"/> je <child DiagramObject lineColor=…>
+// Build type -> {fillColor,lineColor} from one ASPECTS list (single source, DRY).
+// Elements: style only via objectRefs(); fontColor fixed dark (#1e1e1c).
+// Relationships: lineColor + lineWidth via objectRefs(); NOT lineStyle (no-op) -> XML patch.
+// After model.save(): patchArchimateXml(model.getPath(), connLineStyleById)
+//   - <feature name="lineStyle" value="1|2"/> per <sourceConnection>
+//   - <feature name="deriveElementLineColor" value="false"/> per <child DiagramObject lineColor=…>
 ```
-**Hinweise:** `model.getPath()`/`model.path` liefern den Pfad auch headless. XML-Patches
-idempotent halten (direkt-folgendes Alt-Feature ersetzen; verstreute `value="true"` entfernen).
-Archi dedupt doppelte gleichnamige Features beim Speichern.
+**Notes:** `model.getPath()`/`model.path` return the path headless as well. Keep XML patches
+idempotent (replace the directly following old feature; remove stray `value="true"`).
+Archi deduplicates duplicate features of the same name when saving.
 
-## Archi `.archimate` Style-XML — direktes Designen ohne jArchi
-**Zweck:** `.archimate`-Datei direkt im XML stylen (z. B. um `deriveElementLineColor` zu setzen,
-was jArchi 1.11.0 nicht kann). **Stand:** 2026-06-19, verifiziert via Python+lxml + jArchi-Read-Back
-(Round-Trip alle 15 Felder OK).
+## Archi `.archimate` style XML — designing directly without jArchi
+**Purpose:** Style the `.archimate` file directly in XML (e.g. to set `deriveElementLineColor`,
+which jArchi 1.11.0 cannot do). **Status:** 2026-06-19, verified via Python+lxml + jArchi read-back
+(round trip of all 15 fields OK).
 
-Kodierung am `<child xsi:type="archimate:DiagramObject" archimateElement="id-…">`:
+Encoding on `<child xsi:type="archimate:DiagramObject" archimateElement="id-…">`:
 ```
-Attribute:  fillColor, lineColor, fontColor, lineWidth, textAlignment, textPosition,
-            alpha(=opacity), type(=figureType), font(=SWT-FontData-String)
+Attributes: fillColor, lineColor, fontColor, lineWidth, textAlignment, textPosition,
+            alpha(=opacity), type(=figureType), font(=SWT FontData string)
 <feature>:  gradient, lineAlpha(=outlineOpacity), lineStyle, iconColor, deriveElementLineColor
-Concept:    <element xsi:type="archimate:Capability" id=".." profiles="id-..">  (PascalCase-Typ)
-Profile:    <profile name="My-Application" id="id-.." conceptType="ApplicationComponent"/>  (Modell-Root)
+Concept:    <element xsi:type="archimate:Capability" id=".." profiles="id-..">  (PascalCase type)
+Profile:    <profile name="My-Application" id="id-.." conceptType="ApplicationComponent"/>  (model root)
 ```
-**Fallen:**
-- `deriveElementLineColor` default `true` → ohne `<feature name="deriveElementLineColor" value="false"/>`
-  bleibt jede gesetzte `lineColor` unsichtbar (Archi leitet aus Füllfarbe ab).
-- **Font-String:** auf Windows entscheidet das **LOGFONT-Gewicht** (`lfWeight` 700/400) über Bold,
-  NICHT der SWT-Style-Code an Index 3. Beim Umschreiben beide mitziehen, sonst liest jArchi „normal".
+**Pitfalls:**
+- `deriveElementLineColor` defaults to `true` → without `<feature name="deriveElementLineColor" value="false"/>`
+  any `lineColor` that is set stays invisible (Archi derives it from the fill colour).
+- **Font string:** on Windows the **LOGFONT weight** (`lfWeight` 700/400) decides bold,
+  NOT the SWT style code at index 3. When rewriting, change both, otherwise jArchi reads "normal".
   Format: `1|Name|Size.0|StyleCode|WINDOWS|1|lfHeight|0|0|0|lfWeight|lfItalic|0|0|0|3|2|1|34|Name`.
-- Typ-Mapping: XML PascalCase (`ApplicationComponent`) ↔ jArchi-kebab (`application-component`).
+- Type mapping: XML PascalCase (`ApplicationComponent`) ↔ jArchi kebab case (`application-component`).
 
-## Mehrfeld-Eingabedialog (SWT-Formular statt 5× window.prompt)
-**Zweck:** In EINEM Popup mehrere Werte abfragen (Text + Zahlen), mit Validierung. jArchi hat
-dafür keine API (`window.prompt` kann nur ein Feld) → SWT-Shell selbst bauen.
-**Engine getestet:** GraalJS (skipDialog-Pfad headless); Dialog-Pfad = GUI-only, nicht headless testbar.
-**Stand:** 2026-08-31
+## Multi-field input dialog (SWT form instead of 5× window.prompt)
+**Purpose:** Ask for several values (text + numbers) in ONE popup, with validation. jArchi has no
+API for this (`window.prompt` handles only one field) → build the SWT shell yourself.
+**Engine tested:** GraalJS (skipDialog path headless); the dialog path is GUI-only, not testable headless.
+**Status:** 2026-08-31
 ```js
 var SWT=Java.type("org.eclipse.swt.SWT"), Display=Java.type("org.eclipse.swt.widgets.Display");
 var Shell=Java.type("org.eclipse.swt.widgets.Shell"), Text=Java.type("org.eclipse.swt.widgets.Text");
-if (!hasGui()) { /* headless: Defaults verwenden, KEIN Dialog */ }
-var display = Display.getCurrent();               // ACHTUNG: headless NICHT null! (s. u.)
+if (!hasGui()) { /* headless: use defaults, NO dialog */ }
+var display = Display.getCurrent();               // WARNING: NOT null headless! (see below)
 var shell = new Shell(display.getActiveShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
 shell.setLayout(new (Java.type("org.eclipse.swt.layout.GridLayout"))(2, false));
-// ... Label + Text je Feld; Buttons OK/Abbrechen ...
-btn.addListener(SWT.Selection, function(){ /* einsammeln + validieren */ result = {...}; shell.close(); });
+// ... label + text per field; OK/Cancel buttons ...
+btn.addListener(SWT.Selection, function(){ /* collect + validate */ result = {...}; shell.close(); });
 shell.pack(); shell.open();
 while (!shell.isDisposed()) { if (!display.readAndDispatch()) display.sleep(); }
 ```
-**Hinweise:**
-- ⚠️ **KORREKTUR 2026-09-07:** `Display.getCurrent()` liefert headless **NICHT `null`**, sondern ein
-  echtes Display — der Guard `if (!Display.getCurrent())` greift nie, der Dialog wird headless
-  wirklich geöffnet und blockiert (gemessen: 18,5 s bis Rückkehr). Headless stattdessen so erkennen:
+**Notes:**
+- ⚠️ **CORRECTION 2026-09-07:** `Display.getCurrent()` returns a real display headless, **NOT `null`**.
+  The guard `if (!Display.getCurrent())` never triggers, the dialog really opens headless and
+  blocks (measured: 18.5 s until it returns). Detect headless like this instead:
   ```js
   function hasGui() {
       try { return !!Java.type("org.eclipse.ui.PlatformUI").isWorkbenchRunning(); } catch (e) {}
@@ -179,27 +179,26 @@ while (!shell.isDisposed()) { if (!display.readAndDispatch()) display.sleep(); }
           var app = java.lang.System.getProperty("eclipse.application");
           if (app && String(app).indexOf("commandline") >= 0) return false;
       } catch (e2) {}
-      return (typeof shell !== "undefined");   // jArchi-Global 'shell' gibt es nur in der GUI
+      return (typeof shell !== "undefined");   // the jArchi global 'shell' exists only in the GUI
   }
   ```
-  Siehe error-log 2026-09-07. Ein explizites `CONFIG.skipDialog` bleibt zusätzlich sinnvoll
-  (Dialog auch in der GUI überspringen).
-- Integer-Felder: `SWT.Verify`-Listener lässt nur `^-?\d*$` zu; harte Prüfung + Bereich beim OK.
-- Float→Int: `shell.setLocation(Math.round(x), Math.round(y))` (GraalJS wirft sonst „lossy").
-- Listener als reine JS-Funktion an `addListener(SWT.Selection, fn)` (Listener = Functional Interface).
-- `finally { if (!shell.isDisposed()) shell.dispose(); }` — Fenster immer aufräumen.
+  See error-log 2026-09-07. An explicit `CONFIG.skipDialog` is still useful in addition
+  (to skip the dialog in the GUI too).
+- Integer fields: an `SWT.Verify` listener allows only `^-?\d*$`; do the hard check + range at OK.
+- Float→int: `shell.setLocation(Math.round(x), Math.round(y))` (GraalJS otherwise throws "lossy").
+- Pass the listener as a plain JS function to `addListener(SWT.Selection, fn)` (a listener is a functional interface).
+- `finally { if (!shell.isDisposed()) shell.dispose(); }` — always clean up the window.
 
-## Rekursion über Modell-Beziehungen MIT Visited-Schutz
-**Zweck:** Hierarchien (z. B. Composition) traversieren, ohne bei Zyklen/Self-Loops endlos zu
-laufen. Reale Modelle enthalten solche Konstrukte (Self-Loops über Composition sind ArchiMate-valide
-und kommen z. B. bei Meta-Elementen bewusst vor). Ohne Schutz → StackOverflow (headless still
-verschluckt!).
-**Stand:** 2026-06-16 — bewiesen via `tests/probe-composition-cycles.ajs` und
-`tests/probe-guarded-traversal.ajs` gegen `tests/models/broken-test.archimate`
+## Recursion over model relationships WITH visited guard
+**Purpose:** Traverse hierarchies (e.g. composition) without running forever on cycles/self-loops.
+Real models contain such constructs (self-loops over composition are valid in ArchiMate and occur
+deliberately, e.g. on meta elements). Without a guard → StackOverflow (swallowed silently headless!).
+**Status:** 2026-06-16 — proven via `tests/probe-composition-cycles.ajs` and
+`tests/probe-guarded-traversal.ajs` against `tests/models/broken-test.archimate`
 ```js
 var visited = {};
 function walk(el, level) {
-  if (visited[el.id]) return;          // Zyklus-/Doppelbesuch-Schutz
+  if (visited[el.id]) return;          // cycle/double-visit guard
   visited[el.id] = true;
   el.prop("Level", String(level));     // (Number -> String!)
   $(el).outRels("composition-relationship").each(function(rel) {
@@ -208,148 +207,148 @@ function walk(el, level) {
   });
 }
 ```
-**Hinweis:** Reicht der Schutz pro Wurzel nicht (DAG mit Mehrfachpfaden), Visited bewusst pro
-Lauf vs. pro Wurzel wählen; propagiert der Algorithmus den stärksten Wert, gehört der Schutz auf
-den aktuellen **Pfad** statt global (error-log „var-Hoisting", zweiter Befund). Vor „fertig" eine
-**Abschluss-Marke** loggen (siehe error-log „StackOverflow … verschluckt").
-Zustandsvariablen (`visited`) **vor** der ersten Aufrufstelle zuweisen (Hoisting!).
+**Note:** If the guard per root is not enough (DAG with multiple paths), choose deliberately between
+visited per run and per root; if the algorithm propagates the strongest value, the guard belongs on
+the current **path** instead of global (error-log "var-Hoisting", second finding). Before "done",
+log a **completion marker** (see error-log "StackOverflow … verschluckt").
+Assign state variables (`visited`) **before** the first call site (hoisting!).
 
-## Skripte mit GUI-Dialogen headless testen (`window` stubben, Service-Layer direkt aufrufen)
-**Zweck:** Skript-Suiten (z. B. Import↔Export einer Datei), deren `execute()`-Funktionen
-`window.confirm/alert/promptOpenFile/promptSaveFile` direkt und ungegatet aufrufen, headless
-verifizieren, ohne dass ein Dialog den Prozess blockiert.
-**Engine getestet:** GraalJS, jArchi 1.11.0, headless (Modell nicht gespeichert). **Stand:** 2026-09-03
-1. **`window` global überschreiben, bevor die Service-Skripte geladen werden:**
+## Testing scripts with GUI dialogs headless (stub `window`, call the service layer directly)
+**Purpose:** Verify script suites (e.g. import ↔ export of a file) headless whose `execute()`
+functions call `window.confirm/alert/promptOpenFile/promptSaveFile` directly and ungated, without a
+dialog blocking the process.
+**Engine tested:** GraalJS, jArchi 1.11.0, headless (model not saved). **Status:** 2026-09-03
+1. **Overwrite the `window` global before the service scripts are loaded:**
    ```js
    window = {
        alert: function(msg){ console.log("[alert] " + msg); },
-       confirm: function(msg){ return true; },          // auto-OK, sonst Hänger headless
+       confirm: function(msg){ return true; },          // auto-OK, otherwise it hangs headless
        promptOpenFile: function(){ return null; },
        promptSaveFile: function(){ return null; }
    };
    ```
-2. **Service-Funktionen direkt aufrufen, Datei-Parsing überspringen**, wenn nur die Diff-/Apply-Logik
-   interessiert: bereits geparste Records (`{propertyKey: value}`) von Hand bauen. Für den Export
-   dagegen den **echten** Rundgang bis zur Datei laufen lassen (ein Dry-Run ruft die eigentliche
-   Engine oft gar nicht auf) und die Datei zurücklesen.
-3. **Lade-Reihenfolge beachten:** Module mit `if (typeof X === 'undefined') load(...)`-Guards erst
-   laden, wenn ihre Abhängigkeiten schon da sind — sonst werden (evtl. falsche) Relativpfade
-   erreicht.
-4. **`java.io.tmpdir` hat unter Windows einen Trailing-Backslash** — Ausgabepfade mit
-   `new (Java.type("java.io.File"))(tmpdir, "datei.xlsx").getAbsolutePath()` bauen statt per
-   String-Konkatenation (sonst doppelter Separator → COM-`SaveAs` schlägt fehl).
+2. **Call the service functions directly and skip file parsing** if only the diff/apply logic is of
+   interest: build already parsed records (`{propertyKey: value}`) by hand. For the export, on the
+   other hand, let the **real** round trip run through to the file (a dry run often does not call
+   the actual engine at all) and read the file back.
+3. **Mind the load order:** load modules with `if (typeof X === 'undefined') load(...)` guards only
+   when their dependencies are already there — otherwise (possibly wrong) relative paths are
+   reached.
+4. **`java.io.tmpdir` has a trailing backslash on Windows** — build output paths with
+   `new (Java.type("java.io.File"))(tmpdir, "datei.xlsx").getAbsolutePath()` instead of string
+   concatenation (otherwise a double separator → COM `SaveAs` fails).
 
-## Roundtrip-Identifier: Schreib- und Leseseite aus EINER Quelle
-**Zweck:** Bei jedem Export↔Import-Rundlauf über eine Kennung (z. B. `"Name <id>"`-Token in einer
-Datei) erzeugt genau eine Funktion das Format und genau eine Funktion die Menge aller Identifier
-eines Elements. Driften Export, Dropdown-/Auswahlliste und Import-Matching auseinander, wird beim
-Reimport einer **unveränderten** Datei still gelöscht oder dupliziert (error-log 2026-09-04
-„Roundtrip-Stabilität").
-**Engine getestet:** GraalJS, jArchi 1.11.0, headless. **Stand:** 2026-09-04
+## Round-trip identifier: write and read side from ONE source
+**Purpose:** In every export ↔ import round trip over an identifier (e.g. a `"Name <id>"` token in
+a file), exactly one function produces the format and exactly one function produces the set of all
+identifiers of an element. If export, dropdown/selection list and import matching drift apart,
+re-importing an **unchanged** file silently deletes or duplicates (error-log 2026-09-04
+"Roundtrip-Stabilität").
+**Engine tested:** GraalJS, jArchi 1.11.0, headless. **Status:** 2026-09-04
 ```js
-// alle Identifier, unter denen ein Element adressierbar ist (Reihenfolge = Anzeige-Priorität)
+// all identifiers under which an element is addressable (order = display priority)
 function conceptIdentifiers(c) {
     var ids = [];
     ["Contact.EMail", "Custom-ID"].forEach(function (k) { var v = c.prop(k); if (v) ids.push(String(v)); });
     ids.push(c.id);
     return ids;
 }
-// EINZIGE Formatfunktion — von Zellwert UND Auswahlliste benutzt
+// the ONLY format function — used by cell value AND selection list
 function formatRelationValue(c) {
     var ids = conceptIdentifiers(c);
     return (ids.length > 1) ? (c.name + " <" + ids[0] + ">") : c.name;
 }
-// "meint dieser Token dieses Element?" = Schnittmenge, nicht Gleichheit mit EINEM Identifier
+// "does this token mean this element?" = intersection, not equality with ONE identifier
 function tokenMatches(tokenId, c) { return conceptIdentifiers(c).indexOf(tokenId) >= 0; }
 ```
-**Hinweise:**
-- Der Import-Parser behandelt die Klammern-Gruppe optional (`/^([^<]+)(?:\s*<([^>]*)>)?$/`), dann
-  funktionieren alte und neue Formate nebeneinander.
-- Warnungen in solchen Formatfunktionen deduplizieren (`warnOnce(key + ":" + c.id, msg)`) — sie
-  werden je Element vielfach aufgerufen.
-- **Verifikation:** Import → Export → Reimport derselben Datei; Relations-IDs vorher/nachher
-  vergleichen (No-Op) und Elemente je Name zählen. Fixtures mit **allen** Identifier-Quellen
-  gleichzeitig gesetzt.
+**Notes:**
+- The import parser treats the bracket group as optional (`/^([^<]+)(?:\s*<([^>]*)>)?$/`), so old and
+  new formats work side by side.
+- Deduplicate warnings in such format functions (`warnOnce(key + ":" + c.id, msg)`) — they are
+  called many times per element.
+- **Verification:** import → export → re-import of the same file; compare relationship IDs
+  before/after (no-op) and count elements per name. Use fixtures with **all** identifier sources
+  set at the same time.
 
-## Relationship-Identifikation über `specialization` statt `name`
-**Zweck:** Ein Feld hält mehrere Relationen, deren sichtbarer `rel.name` je nach Ziel variiert
-(z. B. „User (Org)" vs. „User"). `r.name` taugt dann nicht mehr als Matching-/Dedup-Key. Lösung:
-eine FIXE Relationship-Specialization als Identifikations-Anker; der Name bleibt kosmetisch.
-**Engine getestet:** GraalJS, jArchi 1.11.0, headless (Export+Reimport-No-Op). **Stand:** 2026-09-04
+## Identifying relationships via `specialization` instead of `name`
+**Purpose:** One field holds several relationships whose visible `rel.name` varies with the target
+(e.g. "User (Org)" vs. "User"). `r.name` is then no longer usable as a matching/dedup key. Solution:
+a FIXED relationship specialization as identification anchor; the name stays cosmetic.
+**Engine tested:** GraalJS, jArchi 1.11.0, headless (export + re-import no-op). **Status:** 2026-09-04
 ```js
-// Anlegen
+// Create
 var rel = model.createRelationship("serving-relationship", nameFor(target), target, el);
-try { model.createSpecialization("User", "serving-relationship"); } catch (e) {}  // nicht idempotent
-rel.specialization = "User";                 // NUR amerikanische Schreibweise auf Relationen!
+try { model.createSpecialization("User", "serving-relationship"); } catch (e) {}  // not idempotent
+rel.specialization = "User";                 // ONLY the American spelling on relationships!
 
-// Wiederfinden (Richtung beachten: Element ist hier Ziel -> inRels)
+// Find again (mind the direction: the element is the target here -> inRels)
 var existing = $(el).inRels("serving-relationship").filter(function (r) {
-    return r.specialization === "User";      // Boolean zurückgeben (GraalJS)
+    return r.specialization === "User";      // return a boolean (GraalJS)
 });
 ```
-**Hinweis:** Import- und Exportseite müssen exakt dieselbe Matching-Regel benutzen. Bestehende
-Relationen ohne die Specialization sind danach für den Matcher unsichtbar → ggf. migrieren.
+**Note:** Import and export side must use exactly the same matching rule. Existing relationships
+without the specialization are invisible to the matcher afterwards → migrate if necessary.
 
-## Specialization ist ein natives Attribut — Lese- und Schreibpfad müssen dieselbe Quelle bedienen
-**Problem:** ArchiMate-Specializations existieren in jArchi als **natives** Concept-Attribut
-(`el.specialization`). Gewachsene Skripte führen daneben oft eine Property gleicher Bedeutung.
-Liest die eine Seite nativ und schreibt die andere nur die Property, verschwindet jede Änderung
-still: der Import meldet Erfolg, der nächste Export zeigt wieder den alten Wert.
+## Specialization is a native attribute — read and write path must use the same source
+**Problem:** In jArchi, ArchiMate specializations exist as a **native** concept attribute
+(`el.specialization`). Grown scripts often keep a property with the same meaning next to it.
+If one side reads the native attribute and the other writes only the property, every change
+disappears silently: the import reports success, the next export shows the old value again.
 
-**Regel:** In **Lese- und Schreibpfad** dieselbe Quelle bedienen — und wenn eine Property als
-sekundärer Matching-Key existiert, beide synchron halten:
+**Rule:** Use the same source in the **read and write path** — and if a property exists as a
+secondary matching key, keep both in sync:
 
 ```js
-// lesen
+// read
 oldVal = element.specialization || "";
 
-// schreiben
-try { model.createSpecialization(newVal, elementType); } catch (e) {}  // nicht idempotent
-el.specialization = newVal ? newVal : null;                            // leeren mit null, nicht ""
-el.prop("Specialization", newVal);                                     // optionaler Spiegel, synchron
+// write
+try { model.createSpecialization(newVal, elementType); } catch (e) {}  // not idempotent
+el.specialization = newVal ? newVal : null;                            // clear with null, not ""
+el.prop("Specialization", newVal);                                     // optional mirror, kept in sync
 ```
 
-**Fallen dahinter:** Ein Flag, das nur auf einer Seite berechnet wird (z. B. beim Kompilieren des
-Export-Schemas), ist auf der anderen Seite immer `undefined` — der vorgesehene Zweig ist toter Code.
-`element[propKey]` für einen Property-Key wie `"Info.Specialization"` ist immer `undefined`: ein
-Property-Key ist kein JS-Attributname.
+**Pitfalls behind it:** A flag computed on one side only (e.g. when compiling the export schema)
+is always `undefined` on the other side — the intended branch is dead code.
+`element[propKey]` for a property key such as `"Info.Specialization"` is always `undefined`: a
+property key is not a JS attribute name.
 
-**Stand:** 2026-09-04
+**Status:** 2026-09-04
 
-## Gemeinsame Bibliothek per `load()`
-**Zweck:** Mehrere Skripte eines Ordners teilen sich Helfer, statt sie zu kopieren. jArchi kennt
-kein `require`; das Modul-Werkzeug ist `load(pfad)` (beide Engines).
-**Engine getestet:** GraalJS, headless. **Stand:** 2026-09-07
+## Shared library via `load()`
+**Purpose:** Several scripts in a folder share helpers instead of copying them. jArchi has no
+`require`; the module tool is `load(path)` (both engines).
+**Engine tested:** GraalJS, headless. **Status:** 2026-09-07
 ```js
-// Bibliothek: EIN Global, Revealing-Module-IIFE
+// Library: ONE global, revealing-module IIFE
 var MyLib = (function () { "use strict"; /* ... */ return { concept: concept, /* ... */ }; })();
 
-// Einbindung in jedem Skript:
+// Inclusion in every script:
 var SCRIPT_DIR = (typeof __DIR__ !== "undefined" && __DIR__) ? String(__DIR__) : "";
 if (!SCRIPT_DIR) { console.error("Bitte aus der gespeicherten Datei starten."); exit(); }
 if (typeof MyLib === "undefined") load(SCRIPT_DIR + "lib-my.ajs");
 if (typeof MyLib === "undefined") { console.error("lib-my.ajs nicht geladen."); exit(); }
 ```
-**Hinweise:**
-- `__DIR__` endet **bereits** auf einen Pfadtrenner → `SCRIPT_DIR + "datei.ajs"`, nie `+ "/datei.ajs"`.
-- `__DIR__` ist in der GUI bei einem **ungespeicherten** Editor-Puffer undefiniert → Guard zwingend.
-- Ein falscher `load()`-Pfad bleibt **still**, wenn die Guard-Variable schon definiert ist → deshalb
-  die **zweite** Prüfung nach dem `load()`.
-- Keine Kopien derselben Skripte in einem zweiten Ordner (error-log 2026-09-07 „Nested View").
+**Notes:**
+- `__DIR__` **already** ends in a path separator → `SCRIPT_DIR + "datei.ajs"`, never `+ "/datei.ajs"`.
+- `__DIR__` is undefined in the GUI for an **unsaved** editor buffer → the guard is mandatory.
+- A wrong `load()` path stays **silent** if the guard variable is already defined → hence the
+  **second** check after `load()`.
+- No copies of the same scripts in a second folder (error-log 2026-09-07 "Nested View").
 
-## Layout-Helfer: drei Regeln, die eine Bibliothek erzwingen sollte
-**Zweck:** Die drei Fehler, die in Layout-Skripten immer wieder auftauchen, strukturell unmöglich machen.
-**Engine getestet:** GraalJS, headless (Save→Reload-verifiziert). **Stand:** 2026-09-07
+## Layout helpers: three rules a library should enforce
+**Purpose:** Make the three mistakes that keep recurring in layout scripts structurally impossible.
+**Engine tested:** GraalJS, headless (verified by save → reload). **Status:** 2026-09-07
 ```js
-// 1) EIN Platzierungsaufruf — kapselt absolut (View) vs. parent-relativ (Nesting)
+// 1) ONE placement call — encapsulates absolute (view) vs. parent-relative (nesting)
 function addTo(parent, el, x, y, w, h) { return parent.add(el, x, y, w, h); }
-addTo(view,     el, absX, absY, w, h);   // Ebene 1
-addTo(parentDO, el, relX, relY, w, h);   // ab Ebene 2 -> ECHTES Nesting
-// niemals parentDO.children().add(...)  (existiert nicht)
+addTo(view,     el, absX, absY, w, h);   // level 1
+addTo(parentDO, el, relX, relY, w, h);   // from level 2 -> REAL nesting
+// never parentDO.children().add(...)  (does not exist)
 
-// 2) Traversierung mit nicht abschaltbarem Visited-Set (+ maxDepth, Zähler für Zyklen-Abbrüche)
+// 2) Traversal with a visited set that cannot be switched off (+ maxDepth, counter for cycle aborts)
 
-// 3) bounds ist ein Snapshot — setBounds schreibt zurück; null = Wert unverändert lassen
+// 3) bounds is a snapshot — setBounds writes it back; null = leave the value unchanged
 function setBounds(o, x, y, w, h) {
     var b = o.bounds;
     if (x != null) b.x = x; if (y != null) b.y = y;
@@ -357,34 +356,34 @@ function setBounds(o, x, y, w, h) {
     o.bounds = b;
 }
 ```
-**Hinweise:**
-- **Headless-Test von selektionsbasierten Skripten:** Helfer wie `selectedElements(fallback)`
-  nutzen die Selektion, wenn es eine gibt, und sonst einen konfigurierten Fallback (Selektor-String,
-  ID-Array, View-Name oder Funktion). Damit werden Skripte headless testbar, ohne ihre
-  GUI-Bedienung zu ändern.
-- **Abschluss-Marke `=== fertig ===`** in jedem Skript: headless ist sie der einzige Beleg, dass
-  kein StackOverflow passiert ist — der liefert ebenfalls Exit 0 mit leerem stderr.
-- **Koordinatensysteme:** `bounds` eines verschachtelten Objekts sind **parent-relativ**. Objekte
-  mit verschiedenen Eltern dürfen nicht gemeinsam ausgerichtet werden;
-  `$(diagramObject).parent()` liefert das Elternobjekt (bzw. die View) und taugt zur Prüfung.
+**Notes:**
+- **Headless testing of selection-based scripts:** helpers such as `selectedElements(fallback)`
+  use the selection if there is one, and otherwise a configured fallback (selector string,
+  ID array, view name or function). This makes scripts testable headless without changing their
+  GUI operation.
+- **Completion marker `=== fertig ===`** in every script: headless it is the only proof that no
+  StackOverflow happened — that also gives exit 0 with empty stderr.
+- **Coordinate systems:** the `bounds` of a nested object are **parent-relative**. Objects with
+  different parents must not be aligned together;
+  `$(diagramObject).parent()` returns the parent object (or the view) and is suitable for the check.
 
-## Selektions-Scope auflösen (Modell / Ordner rekursiv / View / Einzelauswahl)
-**Zweck:** Ein Skript soll genau das bearbeiten, was der Nutzer im Model-Tree bzw. in einer View
-markiert hat — und headless (leere Selektion) trotzdem sinnvoll laufen.
-**Engine getestet:** GraalJS, jArchi 1.11.0, **headless verifiziert** gegen
-`tests/models/broken-test.archimate` (53/53 Assertions).
-**Stand:** 2026-09-15
+## Resolving the selection scope (model / folder recursive / view / single selection)
+**Purpose:** A script should process exactly what the user marked in the model tree or in a view
+— and still run sensibly headless (empty selection).
+**Engine tested:** GraalJS, jArchi 1.11.0, **verified headless** against
+`tests/models/broken-test.archimate` (53/53 assertions).
+**Status:** 2026-09-15
 ```js
 function conceptOf(o) { return (o && o.concept) ? o.concept : o; }
 var IGNORED = ["archimate-model","folder","archimate-diagram-model","canvas-model",
                "sketch-model","diagram-model-note","diagram-model-group","diagram-model-reference"];
 
-// Ordner REKURSIV: children() liefert Concepts UND Unterordner (type === "folder").
-// NICHT $(folder).find("element") verwenden - das liefert auch Diagramm-Objekte und
-// zieht Concepts aus Views ausserhalb des Ordners mit hinein.
+// Folder RECURSIVE: children() returns concepts AND subfolders (type === "folder").
+// Do NOT use $(folder).find("element") - it also returns diagram objects and
+// pulls in concepts from views outside the folder.
 function collectFolder(folder, add, visited) {
     if (!folder || !folder.id || visited[folder.id]) return;
-    visited[folder.id] = true;                       // Visited-Set: Pflicht bei jeder Rekursion
+    visited[folder.id] = true;                       // visited set: mandatory for every recursion
     $(folder).children().each(function (child) {
         if (child.type === "folder") collectFolder(child, add, visited);
         else add(child);
@@ -392,61 +391,61 @@ function collectFolder(folder, add, visited) {
 }
 
 $(selection).each(function (o) {
-    if (o.type === "archimate-model" || (MODEL_ID && o.id === MODEL_ID)) { /* ganzes Modell */ }
+    if (o.type === "archimate-model" || (MODEL_ID && o.id === MODEL_ID)) { /* whole model */ }
     else if (o.type === "folder")                  collectFolder(o, add, {});
     else if (o.type === "archimate-diagram-model") { $(o).find("element").each(add);
                                                      $(o).find("relationship").each(add); }
-    else                                           add(o);   // Element/Relation, Tree ODER Canvas
+    else                                           add(o);   // element/relationship, tree OR canvas
 });
 ```
-**Verifizierte Fakten (headless, 1.11.0):**
-- `$(selection).size() === 0` headless → Fallback auf das ganze Modell **mit WARN-Zeile**
-  (Golden Rule: niemals auf `selection` verlassen).
-- **Modellknoten:** `model.type === "archimate-model"` UND `$(model).first().id === model.id` —
-  **beide** Erkennungswege gelten; `$(model)` ist headless als Test-Ersatz für die Tree-Selektion nutzbar.
-- **Ordner:** `$(folder).children()` funktioniert auf dem Folder-Proxy und liefert Unterordner als
-  Einträge mit `type === "folder"` → Rekursion. `folder.createFolder(name)` und `folder.add(concept)`
-  (= verschieben) existieren; `model.createFolder` existiert **nicht**. `$("folder")` liefert auch
-  verschachtelte Unterordner.
-- **Dedupe über `conceptOf(o).id`** ist Pflicht: dasselbe Concept ist über Ordner + Canvas-Objekt +
-  View doppelt erreichbar.
-- **Relation erkennen** ohne Typliste: `c.source !== undefined && c.target !== undefined`.
-- Ein Folder-Proxy hat **kein** `.concept` (`undefined`) → `conceptOf()` gibt ihn unverändert
-  zurück, deshalb zusätzlich die `IGNORED`-Typliste.
+**Verified facts (headless, 1.11.0):**
+- `$(selection).size() === 0` headless → fall back to the whole model **with a WARN line**
+  (golden rule: never rely on `selection`).
+- **Model node:** `model.type === "archimate-model"` AND `$(model).first().id === model.id` —
+  **both** detection routes hold; `$(model)` can be used headless as a stand-in for the tree selection.
+- **Folder:** `$(folder).children()` works on the folder proxy and returns subfolders as
+  entries with `type === "folder"` → recursion. `folder.createFolder(name)` and `folder.add(concept)`
+  (= move) exist; `model.createFolder` does **not** exist. `$("folder")` also returns nested
+  subfolders.
+- **Dedupe via `conceptOf(o).id`** is mandatory: the same concept is reachable twice via folder +
+  canvas object + view.
+- **Detect a relationship** without a type list: `c.source !== undefined && c.target !== undefined`.
+- A folder proxy has **no** `.concept` (`undefined`) → `conceptOf()` returns it unchanged,
+  hence the additional `IGNORED` type list.
 
-## Selektionsabhängiges Skript headless testbar machen (`SCOPE_OVERRIDE` + `load()`)
-**Zweck:** GUI-Selektion ist headless nicht simulierbar — aber die Scope-Auflösung ist es, wenn
-die Quelle der Selektion eine einzige, überschreibbare Stelle ist.
-**Engine getestet:** GraalJS, headless verifiziert (2026-09-15).
+## Making a selection-dependent script testable headless (`SCOPE_OVERRIDE` + `load()`)
+**Purpose:** The GUI selection cannot be simulated headless — but the scope resolution can, if
+the source of the selection is a single, overridable place.
+**Engine tested:** GraalJS, verified headless (2026-09-15).
 ```js
-// Im Produktivskript (eine Zeile, keine weitere Test-Logik):
+// In the production script (one line, no further test logic):
 var scopeSource = (typeof SCOPE_OVERRIDE !== "undefined" && SCOPE_OVERRIDE) ? SCOPE_OVERRIDE : $(selection);
 
-// Im Probe-Skript:
-var SCOPE_OVERRIDE = null;                       // deklariert => Probe-Modus, null => Fallback-Pfad
+// In the probe script:
+var SCOPE_OVERRIDE = null;                       // declared => probe mode, null => fallback path
 function run(ov) { SCOPE_OVERRIDE = ov; load(__DIR__ + "pfad/zum/skript.ajs"); return RESULT; }
 run($("folder").filter(function(f){ return f.name === "Application"; }));
 ```
-**Hinweise:**
-- `load()` teilt den globalen Scope: Top-Level-`var` der Probe sind im geladenen Skript sichtbar,
-  und das geladene Skript kann sein Ergebnis über ein globales `var RESULT = ...` zurückgeben.
-  Mehrfaches `load()` desselben Skripts im selben Lauf funktioniert (jedes Mal neu ausgewertet).
-- `console.clear()` im Produktivskript an `typeof SCOPE_OVERRIDE === "undefined"` koppeln, sonst
-  löscht jeder Lauf die Probe-Ausgabe (GUI).
-- Der Override darf Collection **oder** Array sein, wenn `each`/`forEach` und `size`/`length`
-  abgefragt werden.
+**Notes:**
+- `load()` shares the global scope: top-level `var`s of the probe are visible in the loaded script,
+  and the loaded script can return its result via a global `var RESULT = ...`.
+  Calling `load()` on the same script several times in one run works (it is evaluated anew each time).
+- Tie `console.clear()` in the production script to `typeof SCOPE_OVERRIDE === "undefined"`, otherwise
+  every run clears the probe output (GUI).
+- The override may be a collection **or** an array, as long as `each`/`forEach` and `size`/`length`
+  are queried.
 
-## Bootstrap: `load()` in einer IIFE definiert trotzdem Globals
-**Zweck:** Ein Skript an eine gemeinsame Logger-/Config-Kette hängen, ohne in der GUI an einem
-ungespeicherten Editorpuffer zu zerschellen und ohne bei fehlender Bibliothek stumm zu sterben.
-**Engine getestet:** GraalJS (jArchi 1.11.0), headless verifiziert 2026-09-15
-**Stand:** 2026-09-15
+## Bootstrap: `load()` inside an IIFE still defines globals
+**Purpose:** Attach a script to a shared logger/config chain without crashing in the GUI on an
+unsaved editor buffer and without dying silently when the library is missing.
+**Engine tested:** GraalJS (jArchi 1.11.0), verified headless 2026-09-15
+**Status:** 2026-09-15
 
 ```js
 (function () {
     var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? String(__DIR__) : "";
-    // config VOR logger: der Logger deklariert sonst seinen eigenen
-    // GLOBAL_CONFIG-Fallback und ueberschattet damit logLevel/isDryRun.
+    // config BEFORE logger: otherwise the logger declares its own
+    // GLOBAL_CONFIG fallback and thereby shadows logLevel/isDryRun.
     if (typeof GLOBAL_CONFIG === 'undefined') { try { load(dir + "lib/config-global.ajs"); } catch (e) {} }
     if (typeof Logger === 'undefined') { try { load(dir + "lib/util-logger.ajs"); } catch (e) {} }
 })();
@@ -455,23 +454,22 @@ if (typeof Logger === 'undefined') {
     Logger.log("WARN", "util-logger.ajs nicht geladen - Inline-Fallback aktiv.");
 }
 ```
-**Hinweise:**
-- **VERIFIZIERT:** `load()` aus einem Funktions-Scope heraus definiert die Variablen des
-  geladenen Skripts trotzdem **global** — der `var Logger` aus der Bibliothek ist nach der
-  IIFE sichtbar. Bewiesen dadurch, dass die Fallback-WARN-Zeile im Headless-Lauf **nicht**
-  erscheint.
-- **Reihenfolge ist keine Kosmetik.** Zuerst den Logger zu laden macht `isDryRun` dauerhaft
-  `false`, weil dessen Fallback `GLOBAL_CONFIG` belegt und der `typeof`-Guard danach nicht mehr
-  greift. Der Fehler ist still — der Dry-Run schreibt einfach.
-- `__DIR__` nie roh anfassen (error-log 2026-06-19), aber auch der `try/catch` ist nötig: ohne
-  ihn bricht ein fehlgeschlagener `load()` das ganze Skript ab, statt in den Fallback zu laufen.
-- `tools/lint-std-conformance.ps1` prüft diese Konventionen mechanisch.
+**Notes:**
+- **VERIFIED:** `load()` called from a function scope still defines the variables of the loaded
+  script **globally** — the `var Logger` from the library is visible after the IIFE. Proven by
+  the fallback WARN line **not** appearing in the headless run.
+- **The order is not cosmetic.** Loading the logger first makes `isDryRun` permanently `false`,
+  because its fallback sets `GLOBAL_CONFIG` and the `typeof` guard no longer applies afterwards.
+  The error is silent — the dry run simply writes.
+- Never touch `__DIR__` raw (error-log 2026-06-19), but the `try/catch` is needed too: without
+  it a failed `load()` aborts the whole script instead of running into the fallback.
+- `tools/lint-std-conformance.ps1` checks these conventions mechanically.
 
-## Dialog nur in der GUI zeigen, headless überspringen
-**Zweck:** Ein destruktives Skript behält seine Sicherheitsabfrage in der GUI und wird trotzdem
-headless testbar (Golden Rule: jeder Dialog hängt die CLI bis zum Timeout).
-**Engine getestet:** GraalJS (jArchi 1.11.0), headless verifiziert 2026-09-15
-**Stand:** 2026-09-15
+## Show a dialog only in the GUI, skip it headless
+**Purpose:** A destructive script keeps its safety prompt in the GUI and is still testable
+headless (golden rule: every dialog hangs the CLI until the timeout).
+**Engine tested:** GraalJS (jArchi 1.11.0), verified headless 2026-09-15
+**Status:** 2026-09-15
 
 ```js
 function isWorkbenchRunning() {
@@ -484,22 +482,22 @@ if (!isDryRun && isWorkbenchRunning()) {
     if (!window.confirm("Produktivlauf?")) { isDryRun = true; }
 }
 ```
-**Hinweise:**
-- `PlatformUI.isWorkbenchRunning()` ist headless `false` (api-cheatsheet) — im Gegensatz zu
-  `Display.getCurrent()`, das ein Objekt liefert und **nicht** als Headless-Test taugt.
-- Damit wurden mehrere Lösch-/Bereinigungsskripte erstmals headless lauffähig (vorher
-  blockierte der `confirm`).
-- `GLOBAL_CONFIG.isDryRun` bleibt die Wahrheit; der Dialog kann nur **zusätzlich** bremsen,
-  nie einen Dry-Run in einen Produktivlauf verwandeln.
+**Notes:**
+- `PlatformUI.isWorkbenchRunning()` is `false` headless (api-cheatsheet) — unlike
+  `Display.getCurrent()`, which returns an object and is **not** usable as a headless test.
+- With this, several delete/cleanup scripts became runnable headless for the first time (before,
+  the `confirm` blocked).
+- `GLOBAL_CONFIG.isDryRun` stays the truth; the dialog can only brake **additionally**,
+  never turn a dry run into a production run.
 
-## Dry-Run, der nicht lügt: Overlay statt „einfach nicht schreiben"
-**Zweck:** Bei Skripten, die ihren **eigenen** geschriebenen Wert wieder auslesen (Propagation
-entlang von Beziehungen), verfälscht ein bloßes „Schreiben überspringen" das Ergebnis.
-**Engine getestet:** GraalJS (jArchi 1.11.0)
-**Stand:** 2026-09-15
+## A dry run that does not lie: overlay instead of "just don't write"
+**Purpose:** For scripts that read back their **own** written value (propagation along
+relationships), merely "skipping the write" distorts the result.
+**Engine tested:** GraalJS (jArchi 1.11.0)
+**Status:** 2026-09-15
 
 ```js
-var simulated = {};                                   // id -> Wert, den ein echter Lauf schriebe
+var simulated = {};                                   // id -> value a real run would write
 function readVal(e) {
     if (isDryRun && Object.prototype.hasOwnProperty.call(simulated, e.id)) return simulated[e.id];
     return e.prop(KEY);
@@ -509,19 +507,19 @@ function writeVal(e, v) {
     e.prop(KEY, v, false);
 }
 ```
-**Hinweise:**
-- Ohne Overlay sieht der Vergleich im Dry-Run immer den **alten** Wert, die Bedingung
-  „ist der Zielwert stärker?" ist dauerhaft wahr, und der Zähler meldet ein Vielfaches der
-  echten Änderungen (aufgetreten bei einer Propagation entlang `serving`-Ketten).
-- Faustregel: Dry-Run ohne Overlay reicht nur, solange das Skript seinen eigenen Schreibwert
-  **nicht** wieder liest.
+**Notes:**
+- Without the overlay, the comparison in the dry run always sees the **old** value, the condition
+  "is the target value stronger?" is permanently true, and the counter reports a multiple of the
+  real changes (occurred in a propagation along `serving` chains).
+- Rule of thumb: a dry run without an overlay is enough only as long as the script does **not**
+  read its own written value back.
 
-## EMF-Objekt hinter einem Proxy (Reflection) — z. B. DiagramModelImage anlegen
-**Zweck:** Objekte/Features, die die jArchi-Proxy-API nicht anbietet (hier: ein `DiagramModelImage`
-auf einer View, das `createObject` nicht kennt), mit Archis **eigener** Fabrik erzeugen, damit die
-gespeicherte Datei exakt dem GUI-Verhalten entspricht.
-**Engine getestet:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. Save → Reload verifiziert.
-**Stand:** 2026-10-14 (`tests/build-fixture-specializations.ajs`)
+## EMF object behind a proxy (reflection) — e.g. creating a DiagramModelImage
+**Purpose:** Create objects/features that the jArchi proxy API does not offer (here: a
+`DiagramModelImage` on a view, which `createObject` does not know) with Archi's **own** factory, so
+that the saved file matches the GUI behaviour exactly.
+**Engine tested:** GraalJS (jArchi 1.12.0, Archi 5.10.0), headless. Verified by save → reload.
+**Status:** 2026-10-14 (`tests/build-fixture-specializations.ajs`)
 
 ```js
 var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
@@ -531,19 +529,19 @@ var viewEO = getEObject.invoke(view);                                     // IAr
 
 var Factory = Java.type("com.archimatetool.editor.diagram.ArchimateDiagramModelFactory");
 var Pkg = Java.type("com.archimatetool.model.IArchimatePackage");
-var dmi = new Factory(Pkg.eINSTANCE.getDiagramModelImage()).getNewObject(); // Palette-Defaults, 200x150
+var dmi = new Factory(Pkg.eINSTANCE.getDiagramModelImage()).getNewObject(); // palette defaults, 200x150
 dmi.setBounds(700, 40, dmi.getBounds().getWidth(), dmi.getBounds().getHeight());
-dmi.setImagePath(m.createImage(pngPath).path);                           // Bild im ArchiveManager
+dmi.setImagePath(m.createImage(pngPath).path);                           // image in the ArchiveManager
 viewEO.getChildren().add(dmi);
 m.save(target);
 ```
-**Hinweise:**
-- Direkter Aufruf `proxy.getEObject()` scheitert (`Unknown identifier`, protected); über
-  `Class.getDeclaredMethod` + `setAccessible(true)` geht es (OSGi-Bundles sind keine JPMS-Module).
-- Änderungen am EObject laufen **am CommandStack vorbei** (kein Undo, keine jArchi-Prüfungen wie
-  Gültigkeit von Relationen). Nur für Fixtures/Orakel verwenden, nicht in Nutzer-Skripten.
-- Zurück zum Proxy: `$(eObject)` braucht ein *current model*; in selbst ladenden Skripten das Modell
-  neu laden (`$.model.load(target)`) und über `m.find(...)`/`$(view).find()` suchen.
+**Notes:**
+- A direct call `proxy.getEObject()` fails (`Unknown identifier`, protected); via
+  `Class.getDeclaredMethod` + `setAccessible(true)` it works (OSGi bundles are not JPMS modules).
+- Changes to the EObject go **past the CommandStack** (no undo, no jArchi checks such as validity
+  of relationships). Use only for fixtures/oracles, not in user scripts.
+- Back to the proxy: `$(eObject)` needs a *current model*; in scripts that load their own model,
+  reload the model (`$.model.load(target)`) and search via `m.find(...)`/`$(view).find()`.
 
 ## Archi's computed geometry from an off-screen viewer (polylines, anchors, figure bounds)
 **Purpose:** read what Archi actually draws (connection point lists, anchor reference points, figure bounds incl.
@@ -560,7 +558,7 @@ var DiagramUtils = Java.type("com.archimatetool.editor.diagram.util.DiagramUtils
 var Shell = Java.type("org.eclipse.swt.widgets.Shell");
 var shell = new Shell();                                  // fine headless (renderViewToFile does the same)
 try {
-  var viewer = DiagramUtils.createViewer(getEO(view), shell);   // getEO: "EMF-Objekt hinter einem Proxy"
+  var viewer = DiagramUtils.createViewer(getEO(view), shell);   // getEO: "EMF object behind a proxy (reflection)"
   var root = viewer.getRootEditPart().getFigure();
   if (String(root.getClass().getSimpleName()) !== "FreeformViewport") { console.error("autoscale on"); exit(); }
   root.validate();                                        // routes the connections
@@ -600,7 +598,7 @@ var Platform = Java.type("org.eclipse.core.runtime.Platform");
 var bundle = Platform.getBundle("com.archimatetool.hammer");
 var V = bundle.loadClass("com.archimatetool.hammer.validation.Validator");   // also activates the lazy bundle
 var IArchimateModel = Java.type("com.archimatetool.model.IArchimateModel");   // visible: jArchi imports the model
-var validator = V.getConstructor(IArchimateModel.class).newInstance(getEO(model)); // getEO: "EMF-Objekt hinter einem Proxy"
+var validator = V.getConstructor(IArchimateModel.class).newInstance(getEO(model)); // getEO: "EMF object behind a proxy (reflection)"
 var result = validator.validate();                         // java.util.List: result.size(), result.get(i)
 var store = bundle.loadClass("com.archimatetool.hammer.ArchiHammerPlugin")
                   .getMethod("getInstance").invoke(null).getPreferenceStore();
@@ -631,6 +629,6 @@ var type = pkg.getEClassifier("AssociationRelationship");   // or pkg.getDiagram
 var ok = isSrc.invoke(null, getEO(srcProxy), type) && isConn.invoke(null, getEO(srcProxy), getEO(tgtProxy), type);
 ```
 **Notes:**
-- `getEO`: section "EMF-Objekt hinter einem Proxy" above. Read-only; works on a live, unsaved model.
+- `getEO`: section "EMF object behind a proxy (reflection)" above. Read-only; works on a live, unsaved model.
 - The statics only judge the end *types*. In the editor an end must also be a `NodeEditPart`: figures and ArchiMate
   connections are, plain connections are not (error-log 2026-10-15 "Conn-from-conn oracle").

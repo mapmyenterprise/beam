@@ -3,31 +3,27 @@
 Last updated 2026-12-23. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: the MVP (paused 2026-12-23)
+## Now: release 0.3.0, the MVP
 
-Goal of the user: **an MVP that works like Archi, plus live collaboration** (release 0.3.0; scope in
-`docs/DECISIONS.md`, 2026-12-22). Tracking issue **#27**, milestone `0.3.0 MVP`; the state of each story
-is a comment on its issue.
+Goal of the user: **an MVP that works like Archi, plus live collaboration**. Everything planned for it is in
+`main` (2026-12-23): tracking issue **#27**, milestone `0.3.0 MVP`.
 
+- **Last step:** the release branch `mvp-acceptance` (PR #83, story 141): version, notes, second look at
+  the parity audit. Then the checklist in `docs/RELEASES.md` from step 6 on; tagging publishes a
+  GitHub Release, which needs the user's yes.
+- **After the release, first:** what a user coming from Archi notices: 104 line curves and jumps, 105
+  connection labels and plain-connection styles, 108 view references; then large models in the browser
+  (54), 143 and 144 for shared models, 148 the flaky crash test, 149 the old error-log entries.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.
-- **In `main`:** 24/24c history and restore rules, 52 autosave, 19.1 + 19.6 collaboration core, 69-71, 73 and
-  19.2/19.4/19.7 server, 82, 90a, 90e.
-- **Next, in this order, one lane at a time:**
-  1. 142 snapshot order: branch `fix-snapshot-order` (fix written, to verify with 3,000 cases); first merge.
-  2. #64 tree (93, 102, 103), #65 in-place names and Change Type (94, 97; an autosave test fails in
-     Firefox), #66 notation (95, 96, 100, 101, 106, 125), #69 accounts and invites (server part of
-     137-139), #67 web sync and presence (19.3, 19.5, 140). #64 and #69 were red only because of 142.
-  3. Not public yet, to be transferred: canvas (90b, 90f, 90g, 98, 99; built, 161 e2e tests green) and model
-     (90c, 90d, 14; built, `test:unit` to rerun). Both contain #65 and #66.
-  4. Web pages for 137-139, bug 121 (started), open-source documents (30), acceptance against Archi (141).
 - **Defaults taken, the user may change them:** administrators own every model; sessions in memory; invite
-  links are for one person; the pointer is shared unless switched off; Find/Replace on Ctrl+H; no imports
-  or scripts in shared models.
-- **Working rules:** agents at effort medium, Sonnet for simple work; CI skips the Web job on drafts; the
-  coordinating session merges when CI is green, with merge commits. Building the server on Windows
-  needs WinLibs GCC on PATH. Keep the Archi window closed during oracle runs.
+  links are for one person unless the owner says otherwise; the pointer is shared unless switched off;
+  Find/Replace on Ctrl+H; no imports or scripts in shared models.
+- **Working rules:** one lane at a time, agents at effort medium, Sonnet for simple work; CI skips the Web
+  job on drafts; merge when CI is green, with merge commits. Every new command goes into
+  `crates/archimate-core/tests/common/mod.rs` `step`, so the random collaboration test covers it. Building
+  the server on Windows needs WinLibs GCC on PATH. Keep the Archi window closed during oracle runs.
 
 ## State of the repository
 

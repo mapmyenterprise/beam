@@ -13,6 +13,15 @@
 //   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role }
 //   GET  api/models/<id>/authors    200 [{ id, name, former }]: who changed the model
 //   GET  api/models/<id>/file       the current file (Archi's format), its version in X-Beam-Version
+// Accounts (stories 137, 138; errors carry the server's `error` code in `ApiError.code`):
+//   POST api/me/password {current, new}    204 | 403 wrong-password | 400 rules | 429 too-many-attempts
+//   GET/POST api/users, PATCH/DELETE api/users/<id>, POST api/users/<id>/password   (administrators;
+//                                   409 last-admin, 409 exists)
+// Sharing (story 139):
+//   GET api/models/<id>/grants, PUT/DELETE api/models/<id>/grants/<user name>   (owners; 409 last-owner)
+//   GET/POST api/models/<id>/invites, DELETE api/models/<id>/invites/<invite>   (owners)
+//   POST api/models/<id>/invites/accept {token}   200 the model | 404 invalid-invite | 410 invite-expired,
+//                                   invite-used
 //
 // No DOM: `fetch` is passed in (tested in Node: web/unit/collab-api.test.mjs).
 
@@ -21,6 +30,45 @@ import type { Role } from "../generated/Role";
 export interface Account {
   id: string;
   name: string;
+  /** May manage users (the server checks it again with every request). */
+  admin: boolean;
+}
+
+/** An account as administrators see it (`GET api/users`). */
+export interface UserAccount {
+  id: string;
+  username: string;
+  name: string;
+  admin: boolean;
+  disabled: boolean;
+  created: number | null;
+  /** ms since 1970; `null` when the user never signed in. */
+  lastSignIn: number | null;
+}
+
+/** Someone with a role on a model (`GET api/models/<id>/grants`). */
+export interface Grant {
+  id: string;
+  username: string;
+  name: string;
+  role: Role;
+}
+
+/** A link that still works (`GET api/models/<id>/invites`); never has the token. */
+export interface Invite {
+  id: string;
+  role: Role;
+  created: number | null;
+  createdBy: string;
+  expires: number | null;
+  once: boolean;
+  uses: number;
+}
+
+/** An invite just made: the only answer with its token; `path` is relative to the app's root. */
+export interface NewInvite extends Invite {
+  token: string;
+  path: string;
 }
 
 export interface SharedModel {
@@ -46,10 +94,13 @@ export type ApiErrorKind = "unauthorized" | "forbidden" | "not-found" | "rate-li
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number;
-  constructor(kind: ApiErrorKind, status: number, message: string) {
+  /** The server's error code (`wrong-password`, `last-admin`, `invite-used`, ...), `null` when it sent none. */
+  readonly code: string | null;
+  constructor(kind: ApiErrorKind, status: number, message: string, code: string | null = null) {
     super(message);
     this.kind = kind;
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -66,10 +117,47 @@ const KINDS: Record<number, ApiErrorKind> = {
 };
 
 function account(data: unknown): Account {
-  const a = data as { id?: unknown; name?: unknown; username?: unknown };
+  const a = data as { id?: unknown; name?: unknown; username?: unknown; admin?: unknown };
   const id = typeof a.id === "string" ? a.id : "";
   const name = typeof a.name === "string" && a.name ? a.name : typeof a.username === "string" ? a.username : id;
-  return { id, name };
+  return { id, name, admin: a.admin === true };
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const time = (v: unknown) => (typeof v === "number" ? v : null);
+const roleOf = (v: unknown): Role => (v === "owner" || v === "editor" ? v : "viewer");
+
+function userAccount(data: unknown): UserAccount {
+  const u = data as Record<string, unknown>;
+  const a = account(u);
+  return {
+    id: a.id,
+    username: str(u.username) || a.id,
+    name: a.name,
+    admin: a.admin,
+    disabled: u.disabled === true,
+    created: time(u.created),
+    lastSignIn: time(u.lastSignIn),
+  };
+}
+
+function grant(data: unknown): Grant {
+  const g = data as { user?: Record<string, unknown>; role?: unknown };
+  const u = userAccount(g.user ?? {});
+  return { id: u.id, username: u.username, name: u.name, role: roleOf(g.role) };
+}
+
+function invite(data: unknown): Invite {
+  const i = data as Record<string, unknown>;
+  return {
+    id: str(i.id),
+    role: roleOf(i.role),
+    created: time(i.created),
+    createdBy: str(i.createdBy),
+    expires: time(i.expires),
+    once: i.once !== false,
+    uses: typeof i.uses === "number" ? i.uses : 0,
+  };
 }
 
 function sharedModel(data: unknown): SharedModel {
@@ -113,16 +201,18 @@ export class ServerApi {
     }
     if (!response.ok) {
       let message = response.statusText;
+      let code: string | null = null;
       const body = (await response.text().catch(() => "")).trim();
       if (body) {
         try {
           const json = JSON.parse(body) as { error?: string; message?: string };
           message = json.message ?? json.error ?? body;
+          code = typeof json.error === "string" ? json.error : null;
         } catch {
           message = body;
         }
       }
-      throw new ApiError(KINDS[response.status] ?? "server", response.status, message);
+      throw new ApiError(KINDS[response.status] ?? "server", response.status, message, code);
     }
     return response;
   }
@@ -150,8 +240,8 @@ export class ServerApi {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ username, password }),
     });
-    const text = await response.text();
-    return text ? account(JSON.parse(text)) : { id: username, name: username };
+    const body = await response.text();
+    return body ? account(JSON.parse(body)) : { id: username, name: username, admin: false };
   }
 
   async logout(): Promise<void> {
@@ -190,5 +280,74 @@ export class ServerApi {
       version: Number.isFinite(version) ? version : null,
       bytes: new Uint8Array(await response.arrayBuffer()),
     };
+  }
+
+  // ───── accounts (stories 137, 138) ─────
+
+  /** Replace the own password; the server ends the user's other sessions. */
+  async changePassword(current: string, next: string): Promise<void> {
+    await this.#send("me/password", "POST", { current, new: next });
+  }
+
+  async users(): Promise<UserAccount[]> {
+    const data = (await (await this.#call("users", { headers: { Accept: "application/json" } })).json()) as unknown;
+    return Array.isArray(data) ? data.map(userAccount) : [];
+  }
+
+  async createUser(user: { username: string; password: string; name: string; admin: boolean }): Promise<UserAccount> {
+    return userAccount(await (await this.#send("users", "POST", user)).json());
+  }
+
+  /** Change the display name, the administrator flag or whether the user may sign in. */
+  async updateUser(id: string, change: { name?: string; admin?: boolean; disabled?: boolean }): Promise<UserAccount> {
+    return userAccount(await (await this.#send(`users/${encodeURIComponent(id)}`, "PATCH", change)).json());
+  }
+
+  async resetPassword(id: string, password: string): Promise<void> {
+    await this.#send(`users/${encodeURIComponent(id)}/password`, "POST", { password });
+  }
+
+  /** The history keeps the user as "Former user #n". */
+  async deleteUser(id: string): Promise<void> {
+    await this.#call(`users/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  // ───── sharing (story 139) ─────
+
+  async grants(model: string): Promise<Grant[]> {
+    const data = (await (await this.#call(`models/${encodeURIComponent(model)}/grants`, { headers: { Accept: "application/json" } })).json()) as unknown;
+    return Array.isArray(data) ? data.map(grant) : [];
+  }
+
+  async setGrant(model: string, username: string, role: Role): Promise<void> {
+    await this.#send(`models/${encodeURIComponent(model)}/grants/${encodeURIComponent(username)}`, "PUT", { role });
+  }
+
+  async removeGrant(model: string, username: string): Promise<void> {
+    await this.#call(`models/${encodeURIComponent(model)}/grants/${encodeURIComponent(username)}`, { method: "DELETE" });
+  }
+
+  async invites(model: string): Promise<Invite[]> {
+    const data = (await (await this.#call(`models/${encodeURIComponent(model)}/invites`, { headers: { Accept: "application/json" } })).json()) as unknown;
+    return Array.isArray(data) ? data.map(invite) : [];
+  }
+
+  /** A link for `role` (editor or viewer), valid `days` days; `once`: for one person. */
+  async createInvite(model: string, link: { role: Role; days: number; once: boolean }): Promise<NewInvite> {
+    const data = (await (await this.#send(`models/${encodeURIComponent(model)}/invites`, "POST", link)).json()) as Record<string, unknown>;
+    return { ...invite(data), token: str(data.token), path: str(data.path) };
+  }
+
+  async revokeInvite(model: string, id: string): Promise<void> {
+    await this.#call(`models/${encodeURIComponent(model)}/invites/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  /** Use an invite link's token: the signed-in user gets its role. The token goes nowhere else. */
+  async acceptInvite(model: string, token: string): Promise<SharedModel> {
+    return sharedModel(await (await this.#send(`models/${encodeURIComponent(model)}/invites/accept`, "POST", { token })).json());
+  }
+
+  #send(path: string, method: string, body: unknown): Promise<Response> {
+    return this.#call(path, { method, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
   }
 }

@@ -78,12 +78,20 @@ change, measured performance, safe dependencies, clear releases, English documen
   attribution (92) but not yet the licence notices of the bundled npm and Rust dependencies (the
   minifier drops their comments): generate a third-party notices file per release.
 
-### 30 · Open-source readiness · NF · P2 · [ ]
+### 30 · Open-source readiness · NF · P2 · [x] 2026-12-23
 - Translate the remaining German parts of `knowledge/` to English; `CONTRIBUTING.md` (how to build,
   test and use the Archi oracle; how to add a UI language); issue and pull-request templates; code
   of conduct; security policy (`SECURITY.md`: how to report a vulnerability); then the public repo.
   Decided 2026-10-14. **When (decided 2026-12-22):** part of phase B; the repository becomes public
   with release 0.3.0.
+- **Done (2026-12-23):** `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting),
+  `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/` (bug report, feature request, config) and
+  `.github/pull_request_template.md`; the README for 0.3.0 (what works, quick start for the web app
+  and the server, contributing, trademark notice); `knowledge/patterns.md`, `api-cheatsheet.md`,
+  `headless-cli.md`, `jarchi-vs-javascript.md`, `engines-nashorn-vs-graal.md`, `tests/MODELS.md` and the
+  comments of two scripts translated. The old German entries of `knowledge/error-log.md` are story 149.
+  Private vulnerability reporting must be switched on in the repository settings (Security tab) when
+  it becomes public.
 
 ### 86 · Architecture documentation · NF · P2 · [ ]
 - A short architecture description kept current (building blocks, the write path, data flows,
@@ -109,6 +117,11 @@ change, measured performance, safe dependencies, clear releases, English documen
 - Found while building the MVP (2026-12-23).
 - **Why:** `autosave.spec.ts:38` waits for Chromium's crash event and times out on a loaded machine (seen in several lanes); alone it passes.
 - **Acceptance:** 20 repeats with parallel workers pass; the crash is simulated without depending on the event's timing.
+
+### 149 · Translate the old German entries of knowledge/error-log.md · NF · P3 · [ ]
+- Found while doing story 30 (2026-12-23); not part of the MVP.
+- **Why:** English is the project's language; the older entries of `knowledge/error-log.md` are still German.
+- **Acceptance:** every entry in English, with its date, citations, code and links unchanged; links to its headings still work.
 
 ## Done
 

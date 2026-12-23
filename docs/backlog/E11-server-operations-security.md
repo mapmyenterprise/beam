@@ -77,7 +77,7 @@ NFR-BAK, NFR-PRIV).
   turns them into "Former user #n" so history stays intact; presence in memory only; IP addresses in
   logs at most 30 days; export of a user's data on request; a short privacy note for operators.
 
-### 137 · User management in the UI · F · P1 · [ ]
+### 137 · User management in the UI · F · P1 · [x] 2026-12-23
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
 - **Why:** the server creates users only through REST (`POST /api/users`, story 71); without a page an
   administrator needs `curl`, so a team cannot start using Beam on its own.
@@ -86,9 +86,10 @@ NFR-BAK, NFR-PRIV).
   user #n", story 76), grants or revokes admin; everything through the existing REST API plus what is
   missing; non-admins never see the page. Server tests for the new endpoints; Playwright for the page.
 - **Server side done 2026-12-22** (`crates/beam-server/tests/accounts.rs`; endpoints in
-  `docs/operations/server.md`); the page is open.
+  `docs/operations/server.md`).
+- **Done 2026-12-23:** **Users…** in the account menu (administrators only) in `web/src/collab/accounts.ts`; not for the own account: no reset (use Change Password), no disable, no delete. `web/e2e/accounts.spec.ts`.
 
-### 138 · Change your own password · F · P1 · [ ]
+### 138 · Change your own password · F · P1 · [x] 2026-12-23
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
 - **Why:** only the administrator sets passwords today; users must be able to replace an initial or
   reset password.
@@ -96,6 +97,7 @@ NFR-BAK, NFR-PRIV).
   rules, the same rate limit as sign-in), all other sessions of the user end; a "Change password" entry
   in the account menu; server tests and Playwright.
 - **Server side done 2026-12-22** (`tests/accounts.rs`); the menu entry is open.
+- **Done 2026-12-23:** **Change Password…** in the account menu (`web/src/collab/accounts.ts`); wrong password, the length rule and too many tries in words. `web/e2e/accounts.spec.ts`.
 
 ### 145 · Server sessions survive a restart · F · P3 · [ ]
 - Found while building the MVP (2026-12-23).

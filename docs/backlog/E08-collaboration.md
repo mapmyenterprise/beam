@@ -46,7 +46,7 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 - Lock a folder or view for a time (the server rejects commands touching it); an alternative to
   scoped branches (58) for "this part is mine for now".
 
-### 139 · Invite links for a model · F · P1 · [ ]
+### 139 · Invite links for a model · F · P1 · [x] 2026-12-23
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
 - **Why:** the rest of 19.7: sharing works only by user name, so the owner must know every account.
 - **Acceptance:** the owner creates a link with a role (editor or viewer) and an expiry (default 7
@@ -55,6 +55,7 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
   revoked, wrong model, viewer cannot create) and Playwright.
 - **Server side done 2026-12-22** (`crates/beam-server/tests/invites.rs`; endpoints in
   `docs/operations/server.md`); the dialog and opening a link are open.
+- **Done 2026-12-23:** **Share…** per owned model in the list of shared models (`web/src/collab/sharing.ts`): people and roles, invite links (shown once, Copy, revoke); `/m/<id>#invite=<token>` is accepted after sign-in and the token removed from the address. `web/e2e/accounts.spec.ts`.
 
 ### 140 · Without a server, every page load logs a 404 for `api/me` · Bug · P1 · [x] 2026-12-23
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
