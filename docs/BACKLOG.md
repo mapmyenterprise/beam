@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 149) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 150) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -133,7 +133,7 @@ accepted 2026-10-16).
 | 27 | Analysis / Navigator: generated query, table and graph views | E5 | F | P2 | [~] |
 | 28 | SQL over the relational view | E5 | F | P2 | [ ] |
 | 29 | UI languages | E2 | F | – | [x] |
-| 30 | Open-source readiness | E12 | NF | P1 | [ ] |
+| 30 | Open-source readiness | E12 | NF | P1 | [x] 2026-12-23 |
 | 31 | Label expressions | E6 | F | – | [x] |
 | 32 | Markdown in documentation | E6 | F | P3 | [ ] |
 | 33 | Report export: HTML and Markdown | E3 | F | P3 | [ ] |
@@ -256,3 +256,4 @@ accepted 2026-10-16).
 | 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
 | 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
 | 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |
+| 149 | Translate the old German entries of knowledge/error-log.md | E12 | NF | P3 | [ ] |
