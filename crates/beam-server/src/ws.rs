@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::auth::SessionWatch;
 use crate::hub::{reason, HubError, Member};
 use crate::store::User;
 use crate::{api::ApiError, App};
@@ -29,6 +30,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_secs(90);
 
 pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    let watch = app.sessions.watch(&headers);
     let Some(user) = app.user(&headers) else {
         return ApiError::new(StatusCode::UNAUTHORIZED, "unauthenticated", "Sign in first").into_response();
     };
@@ -37,7 +39,7 @@ pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers:
         return ApiError::new(StatusCode::FORBIDDEN, "origin", "This origin may not connect").into_response();
     }
     let limit = app.config.max_message_bytes;
-    ws.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| connection(app, model, user, socket))
+    ws.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| connection(app, model, user, watch, socket))
 }
 
 async fn send(socket: &mut WebSocket, msg: &ServerMsg) -> bool {
@@ -99,7 +101,7 @@ impl Bucket {
     }
 }
 
-async fn connection(app: App, path_model: String, user: User, mut socket: WebSocket) {
+async fn connection(app: App, path_model: String, user: User, mut watch: SessionWatch, mut socket: WebSocket) {
     let (model, protocol, version) = match first_join(&mut socket).await {
         Ok(join) => join,
         Err("") => return,
@@ -111,6 +113,12 @@ async fn connection(app: App, path_model: String, user: User, mut socket: WebSoc
     if model != path_model {
         return refuse(&mut socket, reason::BAD_REQUEST).await;
     }
+    // The join may come a while after the upgrade: the account as it is now.
+    let user = match app.active_user(&user.id) {
+        Ok(Some(user)) if !watch.has_ended(&user.id) => user,
+        Ok(_) => return refuse(&mut socket, reason::SIGNED_OUT).await,
+        Err(_) => return refuse(&mut socket, reason::UNAVAILABLE).await,
+    };
     let role = match app.access(&user, &model) {
         Ok(Some(role)) => role,
         Ok(None) if app.model_exists(&model) => return refuse(&mut socket, reason::NO_ACCESS).await,
@@ -126,7 +134,14 @@ async fn connection(app: App, path_model: String, user: User, mut socket: WebSoc
             return refuse(&mut socket, reason::UNAVAILABLE).await;
         }
     };
-    serve(&app, &member, &mut socket, &mut out).await;
+    // A role that changed while joining, before the model knew this connection.
+    if !matches!(app.current_role(&user.id, &model), Ok(now) if now == Some(role)) {
+        app.follow_role(&user.id, &model).await;
+    }
+    tokio::select! {
+        _ = serve(&app, &member, &mut socket, &mut out) => {}
+        _ = watch.ended(&user.id) => refuse(&mut socket, reason::SIGNED_OUT).await,
+    }
     member.leave().await;
 }
 

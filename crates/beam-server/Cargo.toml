@@ -23,6 +23,8 @@ archimate-core = { workspace = true }
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws", "tracing"] }
 base64 = "0.23"
+# Hashes of invite tokens; argon2 brings it anyway.
+blake2 = "0.11"
 getrandom = "0.4"
 rusqlite = { version = "0.44", optional = true }
 serde = { workspace = true }

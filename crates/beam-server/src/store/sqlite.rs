@@ -59,6 +59,25 @@ pub const MIGRATIONS: &[&str] = &[
         file BLOB NOT NULL,
         PRIMARY KEY (model, version)
     );",
+    // 2 (0.3.0): disabled accounts, the last sign-in, deleted accounts, invite links.
+    "ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN last_sign_in INTEGER;
+    CREATE TABLE former_users (
+        id TEXT PRIMARY KEY,
+        number INTEGER NOT NULL UNIQUE
+    );
+    CREATE TABLE invites (
+        id TEXT PRIMARY KEY,
+        model TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
+        token_hash TEXT NOT NULL UNIQUE,
+        created INTEGER NOT NULL,
+        created_by TEXT NOT NULL,
+        expires INTEGER NOT NULL,
+        once INTEGER NOT NULL,
+        uses INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX invites_by_model ON invites(model);",
 ];
 
 pub struct SqliteStore {
@@ -151,14 +170,44 @@ fn parse_kind(text: &str) -> Result<TxKind> {
 }
 
 fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
-    Ok(User { id: row.get(0)?, username: row.get(1)?, name: row.get(2)?, admin: row.get::<_, i64>(3)? != 0, created: row.get(4)?, password_hash: row.get(5)? })
+    Ok(User {
+        id: row.get(0)?,
+        username: row.get(1)?,
+        name: row.get(2)?,
+        admin: row.get(3)?,
+        created: row.get(4)?,
+        password_hash: row.get(5)?,
+        disabled: row.get(6)?,
+        last_sign_in: row.get(7)?,
+    })
+}
+
+/// An invite and its role as stored (`parse_role` can fail, a row function cannot say so).
+fn invite_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(Invite, String)> {
+    let invite = Invite {
+        id: row.get(0)?,
+        model: row.get(1)?,
+        role: Role::Viewer,
+        token_hash: row.get(3)?,
+        created: row.get(4)?,
+        created_by: row.get(5)?,
+        expires: row.get(6)?,
+        once: row.get(7)?,
+        uses: row.get::<_, i64>(8)? as u64,
+    };
+    Ok((invite, row.get(2)?))
+}
+
+fn with_role((invite, role): (Invite, String)) -> Result<Invite> {
+    Ok(Invite { role: parse_role(&role)?, ..invite })
 }
 
 fn model_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModelInfo> {
     Ok(ModelInfo { id: row.get(0)?, name: row.get(1)?, created: row.get(2)?, created_by: row.get(3)? })
 }
 
-const USER_COLUMNS: &str = "id, username, name, admin, created, password_hash";
+const USER_COLUMNS: &str = "id, username, name, admin, created, password_hash, disabled, last_sign_in";
+const INVITE_COLUMNS: &str = "id, model, role, token_hash, created, created_by, expires, once, uses";
 const MODEL_COLUMNS: &str = "id, name, created, created_by";
 
 impl Store for SqliteStore {
@@ -170,8 +219,8 @@ impl Store for SqliteStore {
     fn create_user(&self, user: &User) -> Result<()> {
         let conn = self.conn();
         let done = conn.execute(
-            "INSERT INTO users (id, username, name, admin, created, password_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
-            params![user.id, user.username, user.name, user.admin as i64, user.created, user.password_hash],
+            "INSERT INTO users (id, username, name, admin, created, password_hash, disabled, last_sign_in) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT DO NOTHING",
+            params![user.id, user.username, user.name, user.admin, user.created, user.password_hash, user.disabled, user.last_sign_in],
         );
         match done.map_err(backend)? {
             0 => Err(StoreError::Exists(user.username.clone())),
@@ -193,6 +242,42 @@ impl Store for SqliteStore {
         let conn = self.conn();
         let mut stmt = conn.prepare(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY created, username")).map_err(backend)?;
         let rows = stmt.query_map([], user_from_row).map_err(backend)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
+    }
+
+    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
+        let conn = self.conn();
+        conn.query_row(
+            &format!(
+                "UPDATE users SET name = COALESCE(?2, name), admin = COALESCE(?3, admin), disabled = COALESCE(?4, disabled),
+                 password_hash = COALESCE(?5, password_hash), last_sign_in = COALESCE(?6, last_sign_in) WHERE id = ?1 RETURNING {USER_COLUMNS}"
+            ),
+            params![id, change.name, change.admin, change.disabled, change.password_hash, change.last_sign_in],
+            user_from_row,
+        )
+        .optional()
+        .map_err(backend)?
+        .ok_or_else(|| StoreError::NotFound(id.into()))
+    }
+
+    fn delete_user(&self, id: &str) -> Result<u64> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(backend)?;
+        // The user's grants go with the row (foreign key).
+        if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
+            return Err(StoreError::NotFound(id.into()));
+        }
+        let number: i64 = tx
+            .query_row("INSERT INTO former_users (id, number) SELECT ?1, COALESCE(MAX(number), 0) + 1 FROM former_users RETURNING number", [id], |r| r.get(0))
+            .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        Ok(number as u64)
+    }
+
+    fn former_users(&self) -> Result<Vec<(String, u64)>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT id, number FROM former_users ORDER BY number").map_err(backend)?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64))).map_err(backend)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
     }
 
@@ -261,6 +346,56 @@ impl Store for SqliteStore {
             None => conn.execute("DELETE FROM grants WHERE model = ?1 AND user = ?2", params![model, user]).map_err(backend)?,
         };
         Ok(())
+    }
+
+    fn create_invite(&self, i: &Invite) -> Result<()> {
+        let conn = self.conn();
+        conn.execute(
+            &format!("INSERT INTO invites ({INVITE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
+            params![i.id, i.model, role_name(i.role), i.token_hash, i.created, i.created_by, i.expires, i.once, i.uses as i64],
+        )
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    fn invites(&self, model: &str) -> Result<Vec<Invite>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!("SELECT {INVITE_COLUMNS} FROM invites WHERE model = ?1 ORDER BY created, rowid")).map_err(backend)?;
+        let rows = stmt.query_map([model], invite_from_row).map_err(backend)?;
+        rows.map(|r| with_role(r.map_err(backend)?)).collect()
+    }
+
+    fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>> {
+        let conn = self.conn();
+        conn.query_row(&format!("SELECT {INVITE_COLUMNS} FROM invites WHERE token_hash = ?1"), [token_hash], invite_from_row)
+            .optional()
+            .map_err(backend)?
+            .map(with_role)
+            .transpose()
+    }
+
+    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
+        let conn = self.conn();
+        match conn.execute("DELETE FROM invites WHERE model = ?1 AND id = ?2", params![model, id]).map_err(backend)? {
+            0 => Err(StoreError::NotFound(id.into())),
+            _ => Ok(()),
+        }
+    }
+
+    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(backend)?;
+        if tx.execute("UPDATE invites SET uses = uses + 1 WHERE id = ?1 AND (once = 0 OR uses = 0)", [id]).map_err(backend)? == 0 {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT INTO grants (model, user, role) SELECT model, ?2, role FROM invites WHERE id = ?1
+             ON CONFLICT (model, user) DO UPDATE SET role = excluded.role",
+            params![id, user],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        Ok(true)
     }
 
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
@@ -333,6 +468,13 @@ impl Store for SqliteStore {
                 })
             })
             .collect()
+    }
+
+    fn authors(&self, model: &str) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT DISTINCT author FROM transactions WHERE model = ?1 ORDER BY author").map_err(backend)?;
+        let rows = stmt.query_map([model], |r| r.get(0)).map_err(backend)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
     }
 
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {

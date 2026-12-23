@@ -53,6 +53,8 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
   days), copies it, sees and revokes open links; opening the link signed in grants the role once (or
   until it expires, as chosen); tokens are random, stored hashed, single-model; server tests (expired,
   revoked, wrong model, viewer cannot create) and Playwright.
+- **Server side done 2026-12-22** (`crates/beam-server/tests/invites.rs`; endpoints in
+  `docs/operations/server.md`); the dialog and opening a link are open.
 
 ### 140 · Without a server, every page load logs a 404 for `api/me` · Bug · P1 · [ ]
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).

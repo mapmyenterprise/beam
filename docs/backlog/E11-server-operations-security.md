@@ -85,6 +85,8 @@ NFR-BAK, NFR-PRIV).
   an initial password, resets a password, disables or deletes a user (their history stays: "Former
   user #n", story 76), grants or revokes admin; everything through the existing REST API plus what is
   missing; non-admins never see the page. Server tests for the new endpoints; Playwright for the page.
+- **Server side done 2026-12-22** (`crates/beam-server/tests/accounts.rs`; endpoints in
+  `docs/operations/server.md`); the page is open.
 
 ### 138 · Change your own password · F · P1 · [ ]
 - Found while building the MVP lanes (2026-12-22). Part of the MVP (0.3.0).
@@ -93,6 +95,7 @@ NFR-BAK, NFR-PRIV).
 - **Acceptance:** `POST /api/me/password {current, new}` (current password required, OWASP length
   rules, the same rate limit as sign-in), all other sessions of the user end; a "Change password" entry
   in the account menu; server tests and Playwright.
+- **Server side done 2026-12-22** (`tests/accounts.rs`); the menu entry is open.
 
 ### 145 · Server sessions survive a restart · F · P3 · [ ]
 - Found while building the MVP (2026-12-23).
