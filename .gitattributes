@@ -36,3 +36,4 @@ tests/fixtures/expected/connection-labels.txt -text
 # Oracle output of Archi (story 98), LF
 tests/fixtures/expected/tree-drop.archimate -text
 tests/fixtures/expected/tree-drop.txt -text
+tests/fixtures/expected/view-references-renamed.archimate -text

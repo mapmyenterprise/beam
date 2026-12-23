@@ -21,8 +21,13 @@ starts with one or two sentences saying what it is about.
   (Properties ▸ Appearance). Files from Archi show them where Archi does; before, every label was in the middle.
 - Plain connections: solid, dashed or dotted lines and filled, hollow or open arrowheads at both ends, as in Archi.
   Before, they were all drawn as solid lines without arrows.
+- View references show the icon of the view they refer to, as in Archi. A double-click opens the view (also **Open View** in
+  the context menu), and Properties shows the view's name, documentation and properties.
 
 ### Fixed
+- Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
+  shows it. References to sketches and canvases show their names.
+- Left-aligned text in a figure with an icon uses the full width, as in Archi; it wrapped too early.
 - The label of a connection with bendpoints is in the middle of the middle segment, as in Archi, not halfway along the
   line. A label of several lines is drawn on several lines.
 

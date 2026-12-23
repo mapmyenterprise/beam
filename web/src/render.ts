@@ -9,7 +9,7 @@ import { t } from "./i18n";
 import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
 import { legendRows } from "./legend";
 import { darker, defaultFill, figureFor, type Box, type Colors } from "./notation";
-import { group, junction, lineColour, note } from "./notation/diagram";
+import { group, junction, lineColour, note, viewReference } from "./notation/diagram";
 import { fmt, inner } from "./notation/shapes";
 
 // Render data from the core (view.rs), types generated from the Rust ones (backlog 51).
@@ -330,7 +330,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
     return g;
   }
 
-  const fig = figureFor(n.element_kind ?? "");
+  const fig = n.view_id ? viewReference(n) : figureFor(n.element_kind ?? "");
   const type1 = n.figure_type === 1 && fig.body1 !== undefined;
   // The body in the outline box (a wide line stays inside the figure), the icon at Archi's origin.
   let svg = type1 ? fig.body1!({ ...n, ...outline }, stand) : fig.body0({ ...n, ...outline }, stand);
@@ -348,10 +348,10 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   if (type1) {
     area = fig.text1?.(area) ?? area;
   } else if (fig.icon && position === POS_TOP) {
-    // calculateTextControlBounds: keep text clear of the corner icon.
+    // calculateTextControlBounds: keep text clear of the corner icon, except on the left (Archi draws over it).
     const inset = (fig.iconOffset ?? 20) - 4;
     if (align === ALIGN_CENTER) area = { ...area, x: area.x + inset, width: area.width - 2 * inset };
-    else area = { ...area, width: area.width - inset };
+    else if (align === ALIGN_RIGHT) area = { ...area, width: area.width - inset };
   }
   // A container's label stays at the top; that is Archi's default anyway (TOP).
   void hasChildren;

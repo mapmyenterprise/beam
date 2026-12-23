@@ -28,10 +28,13 @@ export function initNameEdit(h: NameEditHost) {
   host = h;
 }
 
-/** Can this be edited on the canvas? As in Archi not a junction, an image or a legend; view references: story 108. */
+/** Can this be edited on the canvas? As in Archi not a junction, an image or a legend; Beam keeps sketches and canvases as they are. */
 export function canEditOnCanvas(id: string): boolean {
   const n = host.node(id);
-  if (n) return n.kind === "Group" || (n.kind === "Note" && !n.legend) || (!!n.element_id && n.element_kind !== "Junction");
+  if (n)
+    return (
+      n.kind === "Group" || (n.kind === "Note" && !n.legend) || n.view_kind === "ArchimateDiagramModel" || (!!n.element_id && n.element_kind !== "Junction")
+    );
   return !!host.connection(id);
 }
 
@@ -57,7 +60,8 @@ export function editOnCanvas(id: string) {
     const c = host.connection(id);
     if (!n && !c) return;
     const note = n?.kind === "Note";
-    const target = n?.element_id ?? c?.relationship_id ?? id;
+    // A view reference shows its view's name.
+    const target = n?.element_id ?? n?.view_id ?? c?.relationship_id ?? id;
     editInPlace({
       label: note ? t("Text") : t("Name"),
       text: host.text(target),

@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. What a user coming from Archi notices first: **108** view references, **107** icons and images on figures
+1. What a user coming from Archi notices first: **107** icons and images on figures
 2. **54** large models in the browser (PERF-3, PERF-4)
 3. Shared models: **143** undo of property changes, **144** imports and scripts
 4. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
@@ -185,7 +185,7 @@ label or milestone, the fields below as labels).
 | 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [x] |
 | 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [x] |
 | 107 | Icons and images on figures: icon colour, visibility, custom image, image object | E1 | F | P2 | [ ] |
-| 108 | View references: draw, open and rename like Archi | E1 | F | P2 | [ ] |
+| 108 | View references: draw, open and rename like Archi | E1 | F | P2 | [x] |
 | 109 | Relationship tools in the palette | E1 | F | P2 | [ ] |
 | 110 | Quick Add: new element at the pointer (Shift+A) | E1 | F | P2 | [ ] |
 | 111 | Invert connection direction | E1 | F | P2 | [ ] |

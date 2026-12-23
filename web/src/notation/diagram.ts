@@ -2,8 +2,8 @@
 // com.archimatetool.editor/diagram/figures/elements/JunctionFigure.java and
 // diagram/figures/diagram/NoteFigure.java, GroupFigure.java.
 import type { RenderNode } from "../generated/RenderNode";
-import { derivedLine, fmt, inner } from "./shapes";
-import type { Box, Colors } from "./types";
+import { derivedLine, fmt, inner, rect } from "./shapes";
+import type { Box, Colors, Figure } from "./types";
 
 /**
  * `AbstractDiagramModelObjectFigure#getLineColor`: derived from the fill colour unless the feature
@@ -22,6 +22,36 @@ export const BORDER_NONE = 2;
 
 const box = (r: Box, fill: string, stroke: string) =>
   `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(r.width)}" height="${fmt(r.height)}" fill="${fill}" stroke="${stroke}"/>`;
+
+/** Icons of the kinds of view (`ArchimateDiagramModelIconDelegate`, `SketchModelIconDelegate`, `CanvasModelIconDelegate`). */
+const VIEW_ICONS: Record<string, (x: number, y: number) => string> = {
+  ArchimateDiagramModel: (x, y) => {
+    const [dark, light, pale] = ["#1469ab", "#c1e8ff", "#dcf0fa"];
+    const row = (x1: number, y1: number, length: number, color: string) => `<path d="M${fmt(x1)},${fmt(y1)} h${length}" fill="none" stroke="${color}"/>`;
+    return (
+      [0, 9].map((dy) => box({ x, y: y + dy, width: 5, height: 5 }, pale, dark)).join("") +
+      box({ x: x + 8, y: y + 6, width: 2, height: 2 }, "none", dark) +
+      [2, 11].map((dy) => row(x + 7, y + dy, 6, light) + row(x + 7, y + dy + 1, 6, dark)).join("") +
+      row(x + 11, y + 7, 2, dark)
+    );
+  },
+  SketchModel: (x, y) =>
+    box({ x, y, width: 8, height: 5 }, "#fff7ad", "#404040") +
+    box({ x: x + 4, y: y + 8, width: 8, height: 5 }, "#ffd67b", "#404040") +
+    `<path d="M${fmt(x + 2)},${fmt(y + 5)} v6 h2" fill="none" stroke="#404040"/>`,
+  CanvasModel: (x, y) =>
+    box({ x, y, width: 14, height: 12 }, "#ffffff", "none") +
+    box({ x, y, width: 4, height: 8 }, "#c8e6f7", "none") +
+    box({ x, y: y + 8, width: 14, height: 4 }, "#c8e6f7", "none") +
+    box({ x, y, width: 14, height: 12 }, "none", "#404040") +
+    `<path d="M${fmt(x)},${fmt(y + 8)} h14 M${fmt(x + 4)},${fmt(y)} v8 M${fmt(x + 10)},${fmt(y)} v8" fill="none" stroke="#404040"/>`,
+};
+
+/** `DiagramModelReferenceFigure`: a rectangle with the icon of the view's kind. */
+export function viewReference(n: Pick<RenderNode, "view_kind" | "line_width">): Figure {
+  const icon = VIEW_ICONS[n.view_kind ?? ""];
+  return { body0: rect, icon: icon && ((b) => icon(b.x + b.width - 18 - n.line_width + 0.5, b.y + 6.5)), iconOffset: 22 };
+}
 
 /**
  * `NoteFigure#paintFigure`. Dog ear: the bottom right corner cut by 13 px. Rectangle. None: the

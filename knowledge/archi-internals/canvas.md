@@ -304,7 +304,7 @@ Manhattan", no bendpoint handles in Manhattan views (`noBendpoints` in `render.t
   `EDIT_NAME_ON_NEW_OBJECT` is on (default). A drop from the model tree (`AddDiagramArchimateObjectCommand`) does not.
   New folders, elements and views in the tree always open in editing (`TreeEditElementRequest`).
 - **Beam** (`web/src/inline-edit.ts`, `name-edit.ts`): the same, except that the font grows with the zoom (never below its
-  own size) and that Rename on a junction edits its name in the model tree. View references wait for story 108.
+  own size) and that Rename on a junction edits its name in the model tree. References to sketches and canvases are not edited.
   `render.ts` puts the text's box on each figure and label as `data-text`. The midpoint handle of a selected connection
   covers its label: a double-click or a click without a drag on the handle counts for the label.
 

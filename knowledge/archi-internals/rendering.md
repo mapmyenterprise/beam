@@ -265,7 +265,10 @@ pixels: they do not grow with the line width, and arrowheads do not either.
   fill colour, and the outline is dashed by default.
 - **Note** (`FIG/diagram/NoteFigure.java`): DOGEAR = path with the bottom-right corner cut by 13 px.
   RECTANGLE, or NONE (the fill over the whole bounds, no border). Only DOGEAR paints the gradient. Text uses soft wrap, LEFT/TOP by default.
-- **Diagram reference**: a rectangle plus the diagram-type glyph at `(right-18-lineWidth, y+6)`, text inset 22.
+- **Diagram reference**: a rectangle plus the diagram-type glyph at `(right-18-lineWidth, y+6)`, text inset 22. The glyph
+  depends on the referenced view's class and has fixed colours (`ArchimateDiagramModelIconDelegate`,
+  `SketchModelIconDelegate`, `CanvasModelIconDelegate`); there is no `iconColor`. The figure's name is the view's
+  (`DiagramModelReference.getName/setName`), and Properties shows the view (`DiagramModelReferenceEditPart.getAdapter`).
 
 ## 8. SVG export plugin (reference implementation)
 

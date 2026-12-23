@@ -1217,7 +1217,12 @@ impl Editor {
         if self.model.folders.iter().any(|f| f.common.id == id) {
             return Err(EditError::NotRenamable { id: id.to_string() });
         }
-        self.commit("Rename", vec![Op::SetName { id: id.to_string(), name: non_empty(name) }])
+        // `DiagramModelReference.setName`: a view reference has no name of its own, its view gets it.
+        let view = self.indexed().object(id).and_then(|(_, o)| crate::view::referenced_view(o)).map(str::to_string);
+        if view.as_deref().is_some_and(|v| self.indexed().kind(v) != Some(Kind::Diagram)) {
+            return Err(EditError::NotRenamable { id: id.to_string() });
+        }
+        self.commit("Rename", vec![Op::SetName { id: view.unwrap_or_else(|| id.to_string()), name: non_empty(name) }])
     }
 
     /// Set a view's viewpoint (`""` = none). Archi's label: "Set Viewpoint" (ViewpointSection).
