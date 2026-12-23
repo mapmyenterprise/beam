@@ -163,7 +163,9 @@ test("a local edit goes to the server as the core says; its notices and changes 
 
   // Someone else deleted the element: the rebase drops the rename and tells why.
   const dropped = { kind: "discarded", tx: "tx-1", label: "Rename", error: { error: "not-found", id: "e1" }, subject: "Order", by: "u-1" };
-  core.receives.push(report({ change: { seq: 4, kind: "do", label: "Delete from Model", touched: ["e1"] }, notices: [dropped], status: state("synced", 0, 4) }));
+  core.receives.push(
+    report({ change: { seq: 4, kind: "do", label: "Delete from Model", touched: ["e1"] }, notices: [dropped], status: state("synced", 0, 4) }),
+  );
   sockets.last().deliver({ type: "applied", applied: { version: 4, tx: "tx-9", author: "u-1", time: 0, label: "Delete from Model", ops: [] } });
   assert.deepEqual(notices, [dropped]);
   assert.deepEqual(changes.at(-1), { kind: "do", version: 4, label: "Delete from Model", touched: ["e1"] });
@@ -217,6 +219,25 @@ test("when the core lost track of the server it reconnects at once with a new jo
   assert.equal(sockets.all.length, 2);
   sockets.last().accept();
   assert.equal(sockets.last().sent[0].type, "join");
+});
+
+test("after a lost link it joins once, also when the server's answer starts the backoff over", () => {
+  const { sockets, shared, timers, core } = setup();
+  shared.start();
+  sockets.last().accept();
+  core.receives.push(report({ reload: true }));
+  sockets.last().deliver({ type: "snapshot", version: 3, file: "eA==" });
+  sockets.last().drop();
+  timers.advance(1000);
+  sockets.last().accept();
+  assert.equal(shared.link.attempt, 1);
+  sockets.last().deliver({ type: "catchup", version: 3, applied: [] });
+  assert.equal(shared.link.attempt, 0);
+  assert.equal(shared.state.status, "synced");
+  assert.deepEqual(
+    sockets.last().sent.map((m) => m.type),
+    ["join"],
+  );
 });
 
 test("closing frees a placeholder that never opened, and stops listening", () => {

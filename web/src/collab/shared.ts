@@ -123,7 +123,10 @@ export class SharedSession {
   }
 
   #onLink(status: LinkStatus) {
+    const before = this.#link.state;
     this.#link = status;
+    // Only the backoff started over (`healthy`): joined already, and the server ends a link that joins twice.
+    if (status.state === "open" && before === "open") return this.#o.changed();
     if (status.state === "open") {
       if (this.#following) this.#o.link.sendRaw(this.#core().syncJoin(this.model));
       else this.#o.link.send({ type: "join", model: this.model, protocol: PROTOCOL, version: this.#opened ? this.#state.version : null });

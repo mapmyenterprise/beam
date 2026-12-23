@@ -1920,3 +1920,11 @@
 - **Fix / rule:** a command that creates ids or ops from index lists sorts them by `Indexed::route` (model order) first.
   Every new command goes into `tests/common/mod.rs` `step`, so the random collaboration test covers it.
 - **Tags:** #collaboration #determinism #index #property-test
+
+### 2026-12-23 — A shared model joined twice after a reconnect, and the server closed the link for good
+- **Context:** `collab-server.spec.ts` "a session that ends elsewhere …", red only on CI ("Not connected", `bad-request`).
+- **Cause:** `Connection.healthy()` reports the state `open` again when it resets the backoff; `SharedSession` took that
+  for a new link and sent a second `join`. Only after a failed try, so the first connection never showed it. The
+  stand-in server of `collab.spec.ts` accepts two joins, so its reconnect test passed.
+- **Fix / rule:** act on the change of a state, not on each report of it. Reconnecting is tested against the real server too.
+- **Tags:** #collaboration #websocket #reconnect #test-double
