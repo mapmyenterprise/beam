@@ -9,6 +9,7 @@ import { t } from "./i18n";
 import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
 import { legendRows } from "./legend";
 import { darker, defaultFill, figureFor, type Box, type Colors } from "./notation";
+import { imageBox } from "./notation/image";
 import { group, junction, lineColour, note, viewReference } from "./notation/diagram";
 import { fmt, inner } from "./notation/shapes";
 
@@ -217,25 +218,26 @@ function groupTab(font: FontSpec): number {
 }
 
 /**
- * Archi's iconic image: pixel size at one of nine positions (flush to the edges), or FILL (9)
- * covering the figure with its aspect ratio kept; clipped to the figure.
+ * Archi's iconic image, clipped to the figure, and the outline of `body` over it (Archi draws the
+ * fill, the image, then the outline).
  */
-function drawImage(g: SVGGElement, n: RenderNode, url: string) {
-  const [iw, ih] = n.image_size ?? [32, 32];
+function drawImage(g: SVGGElement, n: RenderNode, url: string, body: SVGElement, tab?: number) {
+  // Taken first: a group or note is drawn into `g` itself.
+  const shapes = [...body.childNodes].map((c) => c.cloneNode(true));
   const clipId = `clip-${n.id}`;
   const clip = el("clipPath", { id: clipId });
   clip.appendChild(el("rect", { x: n.x, y: n.y, width: n.width, height: n.height }));
   const box = el("g", { class: "figure-image", "clip-path": `url(#${clipId})` });
-  if (n.image_position === 9) {
-    box.appendChild(el("image", { href: url, x: n.x, y: n.y, width: n.width, height: n.height, preserveAspectRatio: "xMidYMid slice" }));
-  } else {
-    const col = n.image_position % 3;
-    const row = Math.floor(n.image_position / 3);
-    const x = col === 0 ? 0 : col === 1 ? (n.width - iw) / 2 : n.width - iw;
-    const y = row === 0 ? 0 : row === 1 ? (n.height - ih) / 2 : n.height - ih;
-    box.appendChild(el("image", { href: url, x: fmt(n.x + x), y: fmt(n.y + y), width: iw, height: ih }));
-  }
+  const at = imageBox(n, n.image_size ?? [32, 32], tab);
+  // A line of 3 px is drawn half its width further in, and the image with it.
+  const shift = n.line_width === 3 ? 1.5 : 0;
+  box.appendChild(el("image", { href: url, x: fmt(at.x + shift), y: fmt(at.y + shift), width: at.width, height: at.height }));
   g.append(clip, box);
+  const outline = el("g", {});
+  outline.append(...shapes);
+  outline.querySelectorAll("defs").forEach((e) => e.remove());
+  for (const part of outline.querySelectorAll<SVGElement>("[fill]")) part.setAttribute("fill", "none");
+  g.appendChild(outline);
 }
 
 /** A legend: a rectangle with the rows on top, clipped to the bounds (`LegendFigure`). */
@@ -290,13 +292,14 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
     g.appendChild(markup(junction(n, colors, n.junction_type === "or", n.line_width, n.alpha, n.line_alpha)));
     return g;
   }
+  const url = n.image ? imageUrl?.(n.image) : undefined;
   if (n.kind === "Group") {
     g.appendChild(markup(group(outline, stand, n.border_type, textWidth(n.label, font), groupTab(font))));
     paint(g, n, colors, n);
+    if (url) drawImage(g, n, url, g, groupTab(font));
     drawText(g, n.label, { x: n.x, y: n.y - 1, width: n.width, height: groupTab(font) }, n.text_alignment ?? ALIGN_LEFT, POS_TOP, fontColor, font);
     return g;
   }
-  const url = n.image ? imageUrl?.(n.image) : undefined;
   if (n.kind === "DiagramModelImage") {
     // DiagramImageFigure: the picture stretched to the bounds at the fill alpha; an outline only
     // with a border colour.
@@ -326,6 +329,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
     g.appendChild(markup(note(n, outline, stand, n.border_type)));
     // NoteFigure paints the gradient on the dog ear only.
     paint(g, n.border_type === 0 ? n : { ...n, gradient: -1 }, colors, n);
+    if (url) drawImage(g, n, url, g);
     drawText(g, n.label, n, n.text_alignment ?? ALIGN_LEFT, n.text_position ?? POS_TOP, fontColor, font);
     return g;
   }
@@ -333,13 +337,17 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   const fig = n.view_id ? viewReference(n) : figureFor(n.element_kind ?? "");
   const type1 = n.figure_type === 1 && fig.body1 !== undefined;
   // The body in the outline box (a wide line stays inside the figure), the icon at Archi's origin.
-  let svg = type1 ? fig.body1!({ ...n, ...outline }, stand) : fig.body0({ ...n, ...outline }, stand);
-  // An image replaces the corner icon (Archi hides the icon when the figure shows an image).
-  if (!type1 && fig.icon && !url) svg += fig.icon(n, stand);
-  const body = markup(svg);
+  const body = markup(type1 ? fig.body1!({ ...n, ...outline }, stand) : fig.body0({ ...n, ...outline }, stand));
   paint(body, n, colors, outline);
   g.appendChild(body);
-  if (url) drawImage(g, n, url);
+  if (url) drawImage(g, n, url, body);
+  // `isIconVisible`: by default an image replaces the corner icon.
+  const iconVisible = n.icon_visible === 1 || (n.icon_visible === 0 && !url);
+  if (!type1 && fig.icon && iconVisible) {
+    const icon = markup(fig.icon(n, stand));
+    paint(icon, { ...n, gradient: -1 }, colors, outline);
+    g.appendChild(icon);
+  }
 
   const leftByDefault = n.element_kind === "Grouping";
   const align = n.text_alignment ?? (leftByDefault ? ALIGN_LEFT : ALIGN_CENTER);
@@ -347,7 +355,7 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
   let area: Box = { x: n.x, y: n.y, width: n.width, height: n.height };
   if (type1) {
     area = fig.text1?.(area) ?? area;
-  } else if (fig.icon && position === POS_TOP) {
+  } else if (fig.icon && iconVisible && position === POS_TOP) {
     // calculateTextControlBounds: keep text clear of the corner icon, except on the left (Archi draws over it).
     const inset = (fig.iconOffset ?? 20) - 4;
     if (align === ALIGN_CENTER) area = { ...area, x: area.x + inset, width: area.width - 2 * inset };

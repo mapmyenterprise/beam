@@ -7,6 +7,7 @@ import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultSizeCommands, legendIds } from "./inspector-legend";
+import { chooseImage } from "./image-chooser";
 import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { dialog, para, registerExchange, type FileCommand } from "./exchange";
@@ -499,6 +500,12 @@ function manageSpecializations(defaultType?: string) {
   );
 }
 
+/** The inspector's Choose… (Archi's ImageChooserSection): an image of the model or a file. */
+async function chooseFigureImage(ids: string[]) {
+  const chosen = await chooseImage(model!.imagePaths(), (path) => session.imageUrl(path));
+  if (chosen) dispatch({ type: "setFigureImage", ids, ...chosen });
+}
+
 /** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
 function refresh() {
   if (!model) return;
@@ -576,6 +583,9 @@ function showInspector() {
       appearance: (key, value) => look && dispatch({ type: "setAppearance", ids: look.ids, key, value }),
       border: (value) => look && dispatch({ type: "setAttributes", ids: sameKind(look, view), key: "borderType", value }),
       legend: (options) => look && dispatch({ type: "setLegendOptions", ids: legendIds(look.ids, view), options }),
+      image: (key, value) => look && dispatch({ type: "setAppearance", ids: sameKind(look, view), key, value }),
+      chooseImage: () => look && void chooseFigureImage(sameKind(look, view)),
+      clearImage: () => look && dispatch({ type: "setFigureImage", ids: sameKind(look, view), path: null, image: null }),
       resetAspectRatio: () => look && dispatch({ type: "resetAspectRatio", ids: look.ids }),
       clearBendpoints: () => look && dispatch({ type: "clearBendpoints", connection: look.ids[0] }),
       labelExpression: (value) =>
@@ -994,6 +1004,7 @@ function appearanceOf(shownId: string): Appearance | null {
       iconColor: null,
       borderColor: null,
       fontData: c.font,
+      image: null,
       imageFits: false,
       textOffset: c.text_offset,
       lineType: conns.some((c) => c.relationship_id) ? null : c.line_type,
@@ -1030,6 +1041,11 @@ function appearanceOf(shownId: string): Appearance | null {
     iconColor: n.icon_color,
     borderColor: n.border_color,
     fontData: n.font,
+    // No Junction, no legend (`NoteUIProvider.unsupportedLegendFeatures`).
+    image:
+      n.element_kind === "Junction" || n.legend
+        ? null
+        : { path: n.own_image, source: n.image_source, position: n.image_position, iconVisible: n.icon_visible, hasIcon: !!n.element_id || !!n.view_id },
     imageFits: !!n.image_size && (n.kind === "DiagramModelImage" || n.image_position === 9),
     textOffset: 2,
     lineType: null,

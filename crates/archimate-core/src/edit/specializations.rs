@@ -158,19 +158,7 @@ impl Editor {
             }
         }
 
-        let mut ops = Vec::new();
-        // New images; the same bytes under another path are that path.
-        let mut paths: HashMap<&str, String> = HashMap::new();
-        for (i, img) in images.iter().enumerate() {
-            let known = self.model.images.iter().find(|(_, b)| **b == img.bytes).map(|(p, _)| p.clone());
-            let same = known.or_else(|| images[..i].iter().find(|b| b.bytes == img.bytes).map(|b| b.path.clone()));
-            match same {
-                Some(existing) => {
-                    paths.insert(&img.path, existing);
-                }
-                None => ops.push(Op::SetImage { path: img.path.clone(), bytes: Some(img.bytes.clone()) }),
-            }
-        }
+        let (mut ops, paths) = self.new_images(images);
 
         let nodes: Vec<&Node> = profiles(&self.model).collect();
         let position = |id: &str| self.model.common.extra_children.iter().position(|n| n.name == "profile" && n.attr("id") == Some(id));
@@ -208,6 +196,45 @@ impl Editor {
         ops.extend(deleted.iter().map(|id| Op::RemoveProfile { id: id.to_string() }));
         self.commit("Change Specializations", ops)?;
         Ok(ids)
+    }
+
+    /// The ops that bring images into the model; the same bytes under another path are that path
+    /// (new path → the one to use).
+    fn new_images<'i>(&self, images: &'i [NewImage]) -> (Vec<Op>, HashMap<&'i str, String>) {
+        let mut ops = Vec::new();
+        let mut paths = HashMap::new();
+        for (i, img) in images.iter().enumerate() {
+            let known = self.model.images.iter().find(|(_, b)| **b == img.bytes).map(|(p, _)| p.clone());
+            let same = known.or_else(|| images[..i].iter().find(|b| b.bytes == img.bytes).map(|b| b.path.clone()));
+            match same {
+                Some(existing) => {
+                    paths.insert(img.path.as_str(), existing);
+                }
+                None => ops.push(Op::SetImage { path: img.path.clone(), bytes: Some(img.bytes.clone()) }),
+            }
+        }
+        (ops, paths)
+    }
+
+    /// `ImageChooserSection.doImagePathCommand` ("Set Image", "Clear Image") on image objects and
+    /// everything `IIconic`: element figures, groups, notes and view references, no Junction.
+    pub(crate) fn cmd_set_figure_image(&mut self, ids: &[String], path: Option<&str>, image: Option<&NewImage>) -> Result<(), EditError> {
+        let at = self.indexed();
+        for id in ids {
+            let (_, o) = at.object(id).ok_or_else(|| EditError::NotFound { id: id.clone() })?;
+            let kind = o.archimate_element.as_deref().and_then(|e| at.element(e)).map(|e| e.kind.as_str());
+            if kind == Some("Junction") {
+                return Err(EditError::UnknownType { kind: "Junction".into() });
+            }
+        }
+        let image = image.filter(|i| Some(i.path.as_str()) == path);
+        if let Some(p) = path.filter(|p| image.is_none() && !self.model.images.contains_key(*p)) {
+            return Err(EditError::NotFound { id: p.to_string() });
+        }
+        let (mut ops, paths) = self.new_images(image.map(std::slice::from_ref).unwrap_or_default());
+        let value = path.map(|p| paths.get(p).cloned().unwrap_or_else(|| p.to_string()));
+        ops.extend(ids.iter().map(|id| Op::SetAttr { id: id.clone(), key: "imagePath".into(), value: value.clone() }));
+        self.commit(if path.is_some() { "Set Image" } else { "Clear Image" }, ops)
     }
 
     /// The inspector's Specialization (`SetProfileCommand`): the concepts among `ids` whose type

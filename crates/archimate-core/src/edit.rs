@@ -1576,6 +1576,9 @@ fn appearance(key: &str) -> Option<Look> {
         "gradient" => feature(Some("-1"), "Gradient"),
         "lineStyle" => feature(None, "Change Line Style"),
         "iconColor" => feature(None, "Icon Colour"),
+        "iconVisible" => feature(Some("0"), "Show Icon"),
+        "imageSource" => feature(Some("0"), "Image Source"),
+        "imagePosition" => attr(Some("2"), "Icon Position"),
         _ => None,
     }
 }

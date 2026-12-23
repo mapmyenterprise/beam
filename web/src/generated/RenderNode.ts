@@ -41,6 +41,18 @@ text_position: number | null,
  */
 image: string | null, 
 /**
+ * The figure's own image path (`imagePath`), shown or not.
+ */
+own_image: string | null, 
+/**
+ * Feature `imageSource` of element figures: 0 the specialization's image, 1 the own one.
+ */
+image_source: number, 
+/**
+ * Feature `iconVisible`, the type icon: 0 if there is no image, 1 always, 2 never.
+ */
+icon_visible: number, 
+/**
  * `IIconic` image position 0..8 (top-left .. bottom-right, row by row), 9 = fill; default 2.
  */
 image_position: number, 
