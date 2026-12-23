@@ -3,15 +3,13 @@
 Last updated 2026-12-23. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: release 0.3.0, the MVP
+## Now: 0.3.0, the MVP, is released
 
-Goal of the user: **an MVP that works like Archi, plus live collaboration**. Everything planned for it is in
-`main` (2026-12-23): tracking issue **#27**, milestone `0.3.0 MVP`.
+Goal of the user: **an MVP that works like Archi, plus live collaboration**. Released 2026-12-23 as `v0.3.0`;
+real Archi opened the release models and the export of a three-user session on the Docker image without
+errors (story 141).
 
-- **Last step:** the release branch `mvp-acceptance` (PR #83, story 141): version, notes, second look at
-  the parity audit. Then the checklist in `docs/RELEASES.md` from step 6 on; tagging publishes a
-  GitHub Release, which needs the user's yes.
-- **After the release, first:** what a user coming from Archi notices: 104 line curves and jumps, 105
+- **Next:** what a user coming from Archi notices: 104 line curves and jumps, 105
   connection labels and plain-connection styles, 108 view references; then large models in the browser
   (54), 143 and 144 for shared models, 148 the flaky crash test, 149 the old error-log entries.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author

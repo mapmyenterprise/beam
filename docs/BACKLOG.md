@@ -46,42 +46,13 @@ label or milestone, the fields below as labels).
 
 ## Next up
 
-**The MVP = release 0.3.0** (decided 2026-12-22, `docs/DECISIONS.md`): Beam works like Archi, plus live
-collaboration. Built in parallel lanes, tracked on GitHub (milestone `0.3.0 MVP`, one issue per story):
+**The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. **24c** Bug: restore of an older change (history)
-2. Collaboration: **19.1** rebase in the core, **19.6** per-user undo (core part)
-3. Server: **69** foundation, **19.2** sync server, **70** + **19.4** storage, **71** step 1 + **19.7** accounts and roles, **73** Docker
-4. **19.3** web client sync, **19.5** presence (after 2 and 3)
-5. Archi parity: **82** Connect tool, **90** the remaining editor actions, **14** Specializations Manager
-   and, from the parity audit of 2026-12-22 (Archi 5.10 against Beam, 44 new stories 93–136): the P1 gaps
-   **93**–**103** (tree delete, in-place names, relationship attributes, Or junction, Change Type, drop
-   rules, reuse a relationship, Legend, border types, tree multi-selection and order) and the bugs
-   **106**, **121**, **125**
-6. Team use of the server: **137** user management, **138** change your password, **139** invite links;
-   bug **140**; at the end **141** MVP acceptance against Archi
-7. **30** open-source readiness; the repository becomes public with 0.3.0
-
-Moved to 0.4.0: the rest of phase B (84, 23, 27, 28, 66, 67, 50, 61, 60, 59, 56); after the MVP: 72, 74, 75,
-76, 65.
-
-### Earlier: phases A and B
-
-Phase A of the roadmap (review §7): the foundation, before the next big features (decision D1,
-accepted 2026-10-16).
-
-1. ~~**44** Bug: script runs drop archive images (data loss)~~ (done 2026-10-16)
-2. ~~**45** Model index~~ (done 2026-10-16), with **80** the benchmark (Rust, WASM and browser benchmarks done; it found bug 91, fixed)
-3. **77** CI (green on GitHub since 2026-10-19; open: branch protection) and ~~**78** lint~~ (done 2026-10-16)
-4. ~~**46** Commands as data~~ (done 2026-10-16)
-5. ~~**47** Transaction log with author, time and version~~ (done 2026-10-16)
-6. ~~**48** One change funnel with change events~~ (done 2026-10-16)
-7. ~~**49** Model diff and patch~~ (done 2026-10-16)
-8. ~~**51** Typed WASM boundary, panic hook~~ (done 2026-10-16)
-
-~~Release **0.2.0** at the end of phase A~~ (released 2026-10-20, story 92, `docs/RELEASES.md`). Next: phase B, release 0.3.0: ~~52 autosave~~ (done 2026-10-24), ~~24 history~~ (done 2026-10-24; bug **24c** next, the restore rules were accepted 2026-12-22), 84 + 23 + 27 queries, 66 `beam-mcp`, 67 CLI, 50, 61 + 60, 59,
-56, 28, and **30** open-source readiness: the repository becomes public with 0.3.0 (decided
-2026-12-22). Story 54 (large models in the browser) could come first instead: the user's call.
+1. What a user coming from Archi notices first: **104** line curves and jumps, **105** connection label
+   position and plain-connection styles, **108** view references, **107** icons and images on figures
+2. **54** large models in the browser (PERF-3, PERF-4)
+3. Shared models: **143** undo of property changes, **144** imports and scripts
+4. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
 
 ## Waiting for the user
 
@@ -197,7 +168,7 @@ accepted 2026-10-16).
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
 | 89 | Webhooks | E10 | F | P3 | [ ] |
-| 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [~] |
+| 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [x] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
 | 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [x] |
@@ -248,7 +219,7 @@ accepted 2026-10-16).
 | 138 | Change your own password | E11 | F | P1 | [x] |
 | 139 | Invite links for a model | E8 | F | P1 | [x] |
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [x] |
-| 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
+| 141 | MVP acceptance against Archi | E12 | NF | P1 | [x] |
 | 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
 | 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
 | 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
