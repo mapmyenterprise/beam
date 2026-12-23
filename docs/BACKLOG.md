@@ -229,3 +229,4 @@ label or milestone, the fields below as labels).
 | 150 | Bug: the header is cut off in narrow windows | E2 | Bug | P1 | [x] |
 | 151 | Website with the app to try | E12 | F | P1 | [x] |
 | 152 | jArchi: label and line settings of connections in scripts | E4 | F | P3 | [ ] |
+| 153 | Bug: a CSV file with missing columns stops editing | E3 | Bug | P1 | [x] |

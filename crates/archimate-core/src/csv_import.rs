@@ -269,7 +269,8 @@ impl CsvImport<'_> {
     fn elements(&mut self, text: &str) -> Result<(), CsvError> {
         let recs = records(text)?;
         let Some(header) = recs.first() else { return Err(CsvError("No element records in file.".into())) };
-        if !is_header(header, &ELEMENT_HEADER) {
+        // Only the Specialization may be missing. Archi reads the others unchecked and throws.
+        if !is_header(header, &ELEMENT_HEADER) || header.len() < ELEMENT_HEADER.len() - 1 {
             return Err(CsvError("Incorrect Header in Elements file".into()));
         }
         for (n, r) in recs.iter().enumerate().skip(1) {
@@ -313,7 +314,7 @@ impl CsvImport<'_> {
         let recs = records(text)?;
         // Archi calls `records.get(0)` unchecked: an empty file throws.
         let Some(header) = recs.first() else { return Err(CsvError("Index 0 out of bounds for length 0".into())) };
-        if !is_header(header, &RELATION_HEADER) {
+        if !is_header(header, &RELATION_HEADER) || header.len() < RELATION_HEADER.len() - 1 {
             return Err(CsvError("Incorrect Header in Relations file".into()));
         }
         for (n, r) in recs.iter().enumerate().skip(1) {

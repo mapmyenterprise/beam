@@ -28,6 +28,7 @@ starts with one or two sentences saying what it is about.
 - **Show icon**: the type icon of an element shows if there is no image (as before), always or never.
 
 ### Fixed
+- Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
   shows it. References to sketches and canvases show their names.
 - Left-aligned text in a figure with an icon uses the full width, as in Archi; it wrapped too early.
