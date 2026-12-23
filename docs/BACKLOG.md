@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
+1. Release 0.4.0 (`docs/RELEASES.md`): query language **23** (its graph index, 84, is done), compare **59**, import with conflict review **61**
 
 ## Waiting for the user
 
@@ -158,7 +158,7 @@ label or milestone, the fields below as labels).
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
 | 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |
-| 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
+| 84 | Graph index and query engine foundation | E5 | NF | P2 | [x] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |
 | 86 | Architecture documentation | E12 | NF | P2 | [ ] |
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |

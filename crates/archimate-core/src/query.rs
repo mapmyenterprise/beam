@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog;
-use crate::index::{Indexed, ModelIndex};
+use crate::index::{with_index, Indexed};
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
@@ -86,8 +86,7 @@ fn concept_ref(at: Indexed, id: &str) -> Ref {
 
 /// As [`inspect_indexed`] for a model without an index: builds one.
 pub fn inspect(model: &Model, id: &str) -> Option<Inspection> {
-    let index = ModelIndex::build(model);
-    inspect_indexed(Indexed { model, index: &index }, id)
+    with_index(model, |at| inspect_indexed(at, id))
 }
 
 /// The inspector's data for one object, looked up in the index.
@@ -133,11 +132,9 @@ pub fn inspect_indexed(at: Indexed, id: &str) -> Option<Inspection> {
                 }
             })
             .collect();
-        let shown_on: BTreeSet<&str> = at.shown_by(id).filter_map(|o| at.diagram_of(o)).map(|d| d.common.id.as_str()).collect();
         i.views = at
-            .in_model_order(shown_on.into_iter())
+            .views_showing(id)
             .into_iter()
-            .filter_map(|d| at.diagram(d))
             .map(|d| Ref { id: d.common.id.clone(), name: d.common.name.clone().unwrap_or_default(), kind: "view".into() })
             .collect();
         i
@@ -207,28 +204,35 @@ pub struct Hit {
     pub detail: String,
 }
 
+/// As [`search_indexed`] for a model without an index: builds one.
 pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
+    with_index(model, |at| search_indexed(at, q))
+}
+
+/// The objects that match, in model order: elements, then relationships, then views.
+pub fn search_indexed(at: Indexed, q: &SearchQuery) -> Vec<Hit> {
     let needle = q.text.trim().to_lowercase();
     let contains = |s: &str| s.to_lowercase().contains(&needle);
-    let mut candidates: Vec<(&Common, String, &str)> = Vec::new();
-    for e in model.elements() {
-        candidates.push((&e.common, e.kind.clone(), catalog::element_type(&e.kind).map_or("other", |t| t.folder)));
+    let in_scope = |group: &str| match q.scope.as_str() {
+        "" | "all" => true,
+        "elements" => group != "relationships" && group != "views",
+        scope => group == scope,
+    };
+    let is_relationship = |kind: &str| kind.ends_with("Relationship");
+    let mut items = at.concepts_of(|kind| !is_relationship(kind) && in_scope(catalog::element_type(kind).map_or("other", |t| t.folder)));
+    if in_scope("relationships") {
+        items.extend(at.concepts_of(is_relationship));
     }
-    for r in model.relationships() {
-        candidates.push((&r.common, r.kind.clone(), "relationships"));
-    }
-    for d in model.diagrams() {
-        candidates.push((&d.common, "view".into(), "views"));
-    }
+    let concepts = items.into_iter().filter_map(|item| match item {
+        Item::Element(e) => Some((&e.common, e.kind.as_str())),
+        Item::Relationship(r) => Some((&r.common, r.kind.as_str())),
+        _ => None,
+    });
+    let views = in_scope("views").then(|| at.model.diagrams().map(|d| (&d.common, "view")));
 
-    candidates
-        .into_iter()
-        .filter(|(_, _, group)| match q.scope.as_str() {
-            "" | "all" => true,
-            "elements" => *group != "relationships" && *group != "views",
-            scope => *group == scope,
-        })
-        .filter_map(|(c, kind, _)| {
+    concepts
+        .chain(views.into_iter().flatten())
+        .filter_map(|(c, kind)| {
             let props: Vec<&Property> = match &q.property_key {
                 Some(k) => c.properties.iter().filter(|p| p.key.as_deref().unwrap_or("") == k).collect(),
                 None => c.properties.iter().collect(),
@@ -236,7 +240,7 @@ pub fn search(model: &Model, q: &SearchQuery) -> Vec<Hit> {
             if q.property_key.is_some() && props.is_empty() {
                 return None;
             }
-            let hit = |matched, detail: String| Hit { id: c.id.clone(), name: c.name.clone().unwrap_or_default(), kind: kind.clone(), matched, detail };
+            let hit = |matched, detail: String| Hit { id: c.id.clone(), name: c.name.clone().unwrap_or_default(), kind: kind.to_string(), matched, detail };
             if needle.is_empty() {
                 let detail = props.first().map(|p| prop_text(p)).filter(|_| q.property_key.is_some()).unwrap_or_default();
                 return Some(hit("", detail));

@@ -840,30 +840,30 @@ impl ArchiModel {
     /// Archi's model Validator: `[{severity, name, description, explanation, object, object_label}]`,
     /// errors, then warnings, then advice.
     pub fn validator(&self) -> Result<JsValue, JsError> {
-        to_js(&archimate_core::validator::validate(self.editor.model()))
+        to_js(&archimate_core::validator::validate_indexed(self.editor.indexed()))
     }
 
     /// Archi's Navigator: the root node for a concept, `null` if it is not one.
     #[wasm_bindgen(js_name = navigatorRoot)]
     pub fn navigator_root(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
-        to_js(&archimate_core::analysis::navigator_root(self.editor.model(), id, down))
+        to_js(&archimate_core::analysis::navigator_root_indexed(self.editor.indexed(), id, down))
     }
 
     /// Archi's Navigator children (`down` = show target relations).
     pub fn navigator(&self, id: &str, down: bool) -> Result<JsValue, JsError> {
-        to_js(&archimate_core::analysis::navigator(self.editor.model(), id, down))
+        to_js(&archimate_core::analysis::navigator_indexed(self.editor.indexed(), id, down))
     }
 
     /// Neighbourhood by depth: `{start, depth, direction: "out"|"in"|"both", relationship_kinds,
     /// exclude_element_kinds}` -> `{concepts: [{id, name, kind, depth, via, from}], relationships}`.
     pub fn neighbourhood(&self, query: JsValue) -> Result<JsValue, JsError> {
-        to_js(&archimate_core::analysis::neighbourhood(self.editor.model(), &from_js(query)?))
+        to_js(&archimate_core::analysis::neighbourhood_indexed(self.editor.indexed(), &from_js(query)?))
     }
 
     /// Visualiser graph (core `visualiser::VisualQuery`): `{nodes: [{id, name, kind, depth, fixed}],
     /// edges: [{id, kind, source, target}], view}`; `view` is drawn like any view.
     pub fn visualise(&self, query: JsValue) -> Result<JsValue, JsError> {
-        to_js(&archimate_core::visualiser::visualise(self.editor.model(), &from_js(query)?))
+        to_js(&archimate_core::visualiser::visualise_indexed(self.editor.indexed(), &from_js(query)?))
     }
 
     /// Names of the model's specializations, sorted.
@@ -1116,7 +1116,7 @@ impl ArchiModel {
     /// Returns `[{ id, name, kind, matched, detail }]` as JSON text.
     pub fn search(&self, query: JsValue) -> Result<String, JsError> {
         let q: query::SearchQuery = serde_wasm_bindgen::from_value(query)?;
-        to_json(&query::search(self.editor.model(), &q))
+        to_json(&query::search_indexed(self.editor.indexed(), &q))
     }
 
     #[wasm_bindgen(js_name = propertyKeys)]

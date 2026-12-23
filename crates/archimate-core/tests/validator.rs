@@ -29,6 +29,26 @@ fn model(business: &str, relations: &str, views: &str) -> String {
     )
 }
 
+/// Archi asks only whether the child is an end of one of the parent's relationships, which an element
+/// nested in a figure of itself always is.
+#[test]
+fn an_element_nested_in_itself_needs_any_nesting_relationship() {
+    let elements = r#"<element xsi:type="archimate:BusinessActor" name="A" id="a"/><element xsi:type="archimate:BusinessRole" name="B" id="b"/>"#;
+    let view = r#"<element xsi:type="archimate:ArchimateDiagramModel" name="W" id="v"><child xsi:type="archimate:DiagramObject" id="o1" archimateElement="a"><bounds x="0" y="0" width="200" height="200"/><child xsi:type="archimate:DiagramObject" id="o2" archimateElement="a"><bounds x="10" y="30" width="120" height="55"/></child></child></element>"#;
+    let nested = |relations: &str| lines(&model(elements, relations, view)).iter().filter(|l| l.contains("Visual Nesting")).count();
+    assert_eq!(nested(r#"<element xsi:type="archimate:AssignmentRelationship" id="r" source="a" target="b"/>"#), 0);
+    assert_eq!(nested(r#"<element xsi:type="archimate:AssociationRelationship" id="r" source="a" target="b"/>"#), 1);
+}
+
+#[test]
+fn duplicates_follow_the_first_of_their_name() {
+    let actor = |id: &str, name: &str| format!(r#"<element xsi:type="archimate:BusinessActor" name="{name}" id="{id}"/>"#);
+    let elements = [actor("a1", "A"), actor("b1", "B"), actor("c", "C"), actor("a2", "A"), actor("b2", "B")].concat();
+    let m = from_archimate_xml(&model(&elements, "", "")).unwrap();
+    let found: Vec<String> = validate(&m).into_iter().filter(|i| i.name == "Possible duplicate").map(|i| i.object).collect();
+    assert_eq!(found, ["a1", "a2", "b1", "b2"]);
+}
+
 #[test]
 fn basic_fixture() {
     assert_eq!(

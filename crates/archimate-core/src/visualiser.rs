@@ -13,10 +13,10 @@ use std::f64::consts::TAU;
 
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::Direction;
 use crate::catalog;
+use crate::index::{with_index, Direction, Indexed, Kind, Neighbour};
 use crate::model::*;
-use crate::view::{render_view, RenderView};
+use crate::view::{render_view_indexed, RenderView};
 use crate::viewpoints;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -160,9 +160,8 @@ fn contains_ci(hay: &str, needle_lower: &str) -> bool {
     hay.to_lowercase().contains(needle_lower)
 }
 
-fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
-    let elements: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
-    let relationships: Vec<&Relationship> = model.relationships().collect();
+fn build_graph(at: Indexed, q: &VisualQuery) -> Graph {
+    let is_element = |id: &str| at.kind(id) == Some(Kind::Element);
     let hidden: HashSet<&str> = q.hidden.iter().map(String::as_str).collect();
     let text = q.text.trim().to_lowercase();
     let value = q.property_value.trim().to_lowercase();
@@ -181,15 +180,10 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
                 || c.properties.iter().any(|p| {
                     (key.is_empty() || p.key.as_deref() == Some(key)) && (value.is_empty() || p.value.as_deref().is_some_and(|v| contains_ci(v, &value)))
                 }))
-            && (spec.is_empty() || crate::tables::specialization(model, c) == spec)
+            && (spec.is_empty() || crate::tables::specialization(at.model, c) == spec)
     };
     // Archi's Visualiser shows elements as nodes; relationships between them are the edges.
-    let rels: Vec<&Relationship> = relationships
-        .iter()
-        .copied()
-        .filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.contains(&r.kind))
-        .filter(|r| elements.contains_key(r.source.as_str()) && elements.contains_key(r.target.as_str()))
-        .collect();
+    let followed = |kind: &str| kind.ends_with("Relationship") && (q.relationship_kinds.is_empty() || q.relationship_kinds.iter().any(|k| k == kind));
     let node = |e: &Element, depth: u32| VisualNode {
         id: e.common.id.clone(),
         name: e.common.name.clone().unwrap_or_default(),
@@ -201,11 +195,11 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
     // Start elements: a relationship starts from both its ends.
     let mut start: Vec<&str> = Vec::new();
     for s in &q.start {
-        if elements.contains_key(s.as_str()) {
+        if is_element(s) {
             start.push(s);
-        } else if let Some(r) = relationships.iter().find(|r| r.common.id == *s) {
-            for end in [&r.source, &r.target] {
-                if elements.contains_key(end.as_str()) {
+        } else if let Some((_, source, target)) = at.relationship_ends(s) {
+            for end in [source, target] {
+                if is_element(end) {
                     start.push(end);
                 }
             }
@@ -216,42 +210,29 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
 
     let mut nodes = Vec::new();
     let mut parent = HashMap::new();
-    let mut edge_ids: HashSet<&str> = HashSet::new();
+    let mut passed: HashSet<&str> = HashSet::new();
     if q.start.is_empty() {
-        for e in model.elements() {
-            if allowed(e) && visible(e) {
-                nodes.push(node(e, 0));
+        for item in at.concepts_of(|kind| q.element_kinds.is_empty() || q.element_kinds.iter().any(|k| k == kind)) {
+            if let Item::Element(e) = item {
+                if allowed(e) && visible(e) {
+                    nodes.push(node(e, 0));
+                }
             }
         }
-        let shown: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-        edge_ids = rels.iter().filter(|r| shown.contains(r.source.as_str()) && shown.contains(r.target.as_str())).map(|r| r.common.id.as_str()).collect();
     } else {
-        let mut out: HashMap<&str, Vec<&Relationship>> = HashMap::new();
-        let mut inc: HashMap<&str, Vec<&Relationship>> = HashMap::new();
-        for r in &rels {
-            out.entry(r.source.as_str()).or_default().push(r);
-            inc.entry(r.target.as_str()).or_default().push(r);
-        }
         let mut seen: HashSet<&str> = HashSet::new();
         let mut queue: VecDeque<(&str, u32)> = VecDeque::new();
         for s in &start {
             seen.insert(s);
-            nodes.push(node(elements[s], 0));
+            nodes.extend(at.element(s).map(|e| node(e, 0)));
             queue.push_back((s, 0));
         }
         while let Some((id, d)) = queue.pop_front() {
             if q.depth > 0 && d >= q.depth {
                 continue;
             }
-            let mut steps: Vec<(&Relationship, &str)> = Vec::new();
-            if q.direction != Direction::In {
-                steps.extend(out.get(id).into_iter().flatten().map(|r| (*r, r.target.as_str())));
-            }
-            if q.direction != Direction::Out {
-                steps.extend(inc.get(id).into_iter().flatten().map(|r| (*r, r.source.as_str())));
-            }
-            for (r, other) in steps {
-                let e = elements[other];
+            for Neighbour { relationship, other, .. } in at.neighbours(id, q.direction, followed) {
+                let Some(e) = at.element(other) else { continue };
                 if !allowed(e) {
                     continue;
                 }
@@ -259,7 +240,7 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
                 if !shown && !q.pass_through {
                     continue;
                 }
-                edge_ids.insert(&r.common.id);
+                passed.insert(relationship);
                 if seen.insert(other) {
                     if shown {
                         nodes.push(node(e, d + 1));
@@ -271,11 +252,26 @@ fn build_graph(model: &Model, q: &VisualQuery) -> Graph {
         }
     }
     let shown: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-    let edges = rels
-        .iter()
-        .filter(|r| edge_ids.contains(r.common.id.as_str()) && shown.contains(r.source.as_str()) && shown.contains(r.target.as_str()))
-        .map(|r| VisualEdge { id: r.common.id.clone(), kind: r.kind.clone(), source: r.source.clone(), target: r.target.clone() })
-        .collect();
+    let edge = |id: &str, kind: &str, source: &str, target: &str| {
+        (shown.contains(source) && shown.contains(target)).then(|| VisualEdge {
+            id: id.into(),
+            kind: kind.into(),
+            source: source.into(),
+            target: target.into(),
+        })
+    };
+    let edges = if q.start.is_empty() {
+        let relationships = at.concepts_of(followed).into_iter();
+        relationships
+            .filter_map(|item| match item {
+                Item::Relationship(r) => edge(&r.common.id, &r.kind, &r.source, &r.target),
+                _ => None,
+            })
+            .collect()
+    } else {
+        let relationships = at.in_model_order(passed.into_iter()).into_iter();
+        relationships.filter_map(|id| at.relationship_ends(id).and_then(|(kind, source, target)| edge(id, kind, source, target))).collect()
+    };
     Graph { nodes, edges, parent }
 }
 
@@ -712,7 +708,7 @@ fn place(g: &mut Graph, q: &VisualQuery) -> Vec<(i32, i32)> {
 
 /// The graph as a diagram: one object per node, connections in the order Archi's Generate View
 /// adds them (per object, its element's source relationships in model order).
-fn diagram(model: &Model, g: &Graph, at: &[(i32, i32)], id: &str, name: &str, viewpoint: &str, mut next_id: impl FnMut(&str) -> String) -> Diagram {
+fn diagram(g: &Graph, at: &[(i32, i32)], id: &str, name: &str, viewpoint: &str, mut next_id: impl FnMut(&str) -> String) -> Diagram {
     let mut children: Vec<DiagramObject> = g
         .nodes
         .iter()
@@ -729,22 +725,19 @@ fn diagram(model: &Model, g: &Graph, at: &[(i32, i32)], id: &str, name: &str, vi
         })
         .collect();
     let object_of: HashMap<String, usize> = g.nodes.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect();
-    let edges: HashMap<&str, &VisualEdge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
-    let by_source: HashMap<&str, Vec<&Relationship>> =
-        model.relationships().filter(|r| edges.contains_key(r.common.id.as_str())).fold(HashMap::new(), |mut m, r| {
-            m.entry(r.source.as_str()).or_default().push(r);
-            m
-        });
+    let mut by_source: HashMap<&str, Vec<&VisualEdge>> = HashMap::new();
+    for e in &g.edges {
+        by_source.entry(&e.source).or_default().push(e);
+    }
     for i in 0..children.len() {
-        let element = g.nodes[i].id.clone();
-        for r in by_source.get(element.as_str()).into_iter().flatten() {
+        for r in by_source.get(g.nodes[i].id.as_str()).into_iter().flatten() {
             let t = object_of[&r.target];
             let c = Connection {
-                common: Common { id: next_id(&r.common.id), ..Default::default() },
+                common: Common { id: next_id(&r.id), ..Default::default() },
                 kind: "Connection".into(),
                 source: children[i].common.id.clone(),
                 target: children[t].common.id.clone(),
-                archimate_relationship: Some(r.common.id.clone()),
+                archimate_relationship: Some(r.id.clone()),
                 ..Default::default()
             };
             children[t].target_connections.push(c.common.id.clone());
@@ -758,25 +751,35 @@ fn diagram(model: &Model, g: &Graph, at: &[(i32, i32)], id: &str, name: &str, vi
     }
 }
 
-/// The graph for a query, laid out and drawn.
+/// As [`visualise_indexed`] for a model without an index: builds one.
 pub fn visualise(model: &Model, q: &VisualQuery) -> Visual {
-    let mut g = build_graph(model, q);
+    with_index(model, |at| visualise_indexed(at, q))
+}
+
+/// The graph for a query, laid out and drawn.
+pub fn visualise_indexed(at: Indexed, q: &VisualQuery) -> Visual {
+    let draw = |d: &Diagram| render_view_indexed(at, d, &HashMap::new());
+    let mut g = build_graph(at, q);
     if let Some(size) = over_limit(&g, q) {
-        let view = render_view(model, &Diagram { common: Common { id: "visualiser".into(), ..Default::default() }, viewpoint: None, children: Vec::new() });
+        let view = draw(&Diagram { common: Common { id: "visualiser".into(), ..Default::default() }, viewpoint: None, children: Vec::new() });
         return Visual { nodes: Vec::new(), edges: Vec::new(), view, too_large: Some(size) };
     }
-    let at = place(&mut g, q);
-    let d = diagram(model, &g, &at, "visualiser", "Visualiser", &q.viewpoint, |id| id.to_string());
-    let view = render_view(model, &d);
+    let places = place(&mut g, q);
+    let view = draw(&diagram(&g, &places, "visualiser", "Visualiser", &q.viewpoint, |id| id.to_string()));
     Visual { nodes: g.nodes, edges: g.edges, view, too_large: None }
+}
+
+/// As [`generate_diagram_indexed`] for a model without an index: builds one.
+pub fn generate_diagram(model: &Model, q: &VisualQuery, id: &str, name: &str, viewpoint: &str, next_id: impl FnMut(&str) -> String) -> Diagram {
+    with_index(model, |at| generate_diagram_indexed(at, q, id, name, viewpoint, next_id))
 }
 
 /// A new view showing what the visualiser shows (Archi's Generate View, with the visualiser's
 /// layout); ids from `next_id`.
-pub fn generate_diagram(model: &Model, q: &VisualQuery, id: &str, name: &str, viewpoint: &str, next_id: impl FnMut(&str) -> String) -> Diagram {
-    let mut g = build_graph(model, q);
-    let at = place(&mut g, q);
-    diagram(model, &g, &at, id, name, viewpoint, next_id)
+pub fn generate_diagram_indexed(at: Indexed, q: &VisualQuery, id: &str, name: &str, viewpoint: &str, next_id: impl FnMut(&str) -> String) -> Diagram {
+    let mut g = build_graph(at, q);
+    let places = place(&mut g, q);
+    diagram(&g, &places, id, name, viewpoint, next_id)
 }
 
 /// Names of the model's specializations (Archi `profile`s), for the filter.

@@ -2,7 +2,8 @@
 //!
 //! Builds the "large model" one command at a time through the editor, as imports, scripts, the
 //! API and MCP will: 50,000 elements, 50,000 relationships, 500 views with 30,000 diagram objects
-//! and their connections. Then edits, deletes with cascade, undo, redo, save, load and validation.
+//! and their connections. Then edits, deletes with cascade, undo, redo, questions to the graph index
+//! (neighbours, Visualiser, search, validator), save, load and validation.
 //! Prints each phase and checks PERF-1 (a command < 1 ms on average and at the 99th percentile)
 //! and PERF-2 (50k + 50k created in < 2 s). Exits with 1 if a budget is missed.
 //! `BEAM_BUDGET_FACTOR` scales the budgets for slower machines (CI uses 3 on shared runners).
@@ -14,9 +15,13 @@
 
 use std::time::{Duration, Instant};
 
+use archimate_core::analysis::{neighbourhood_indexed, Direction, NeighbourQuery};
 use archimate_core::archive;
 use archimate_core::edit::{empty_model, Command, Editor, IdGen};
+use archimate_core::query::{search_indexed, SearchQuery};
 use archimate_core::sync::{Authority, ServerMsg, SyncClient};
+use archimate_core::validator::validate_indexed;
+use archimate_core::visualiser::{visualise_indexed, VisualQuery};
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Property};
 
 const ELEMENT_TYPES: [&str; 6] = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
@@ -156,6 +161,18 @@ fn main() {
     once(&mut phases, "replace with a changed copy (diff)", || ed.replace_with("Script", changed));
     let issues = once(&mut phases, "validate (rules, whole model)", || archimate_core::rules::validate_with(&ed.rules()).len());
     assert_eq!(issues, 0);
+
+    // The graph index (84): what the analysis, the Visualiser, the search and the validator ask.
+    let at = ed.indexed();
+    let start = vec![elements[next_live(n / 2, n)].clone()];
+    let near = NeighbourQuery { start: start.clone(), depth: 3, direction: Direction::Both, ..Default::default() };
+    once(&mut phases, "neighbourhood, 3 hops", || neighbourhood_indexed(at, &near));
+    once(&mut phases, "visualiser, 3 hops", || visualise_indexed(at, &VisualQuery { start, depth: 3, ..Default::default() }));
+    once(&mut phases, "visualiser, whole model counted", || visualise_indexed(at, &VisualQuery { max_nodes: 1, ..Default::default() }));
+    let in_layer = SearchQuery { text: "Element 1".into(), in_name: true, scope: "motivation".into(), ..Default::default() };
+    once(&mut phases, "search in one layer", || search_indexed(at, &in_layer));
+    once(&mut phases, "validator (all checks)", || validate_indexed(at));
+
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));
     let bytes = once(&mut phases, "save file", || archive::save(ed.model()));
     let model = once(&mut phases, "read XML", || from_archimate_xml(&xml).unwrap());

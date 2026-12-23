@@ -170,12 +170,9 @@ impl<'a> Rows<'a> {
         let (at, parent) = (self.at, self.at.parent(id)?);
         match at.kind(id)? {
             Kind::Folder => {
-                let mut top = id;
-                while let Some(p) = at.parent(top).filter(|p| at.kind(p) == Some(Kind::Folder)) {
-                    top = p;
-                }
+                let path = at.folder_path(id);
                 let parent = (at.kind(parent) == Some(Kind::Folder)).then_some(parent);
-                Some(self.folder(at.folder(id)?, at.folder(top)?.kind.as_deref(), parent, at.position(id)?))
+                Some(self.folder(path.last()?, path.first()?.kind.as_deref(), parent, at.position(id)?))
             }
             Kind::Element | Kind::Relationship | Kind::Diagram => self.item(at.item(id)?, parent, at.position(id)?),
             _ => None,
