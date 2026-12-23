@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 142) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 149) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -200,20 +200,20 @@ accepted 2026-10-16).
 | 90 | Archi parity: the remaining editor actions | E1 | F | P1 | [~] |
 | 91 | Bug: every refresh measured tree icons row by row | E7 | Bug | P1 | [x] |
 | 92 | Releases: process, notes and a release workflow | E12 | NF | P1 | [x] |
-| 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [ ] |
-| 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [ ] |
-| 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [ ] |
-| 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [ ] |
-| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [ ] |
+| 93 | Delete in the model tree acts on the open view, not the model | E2 | Bug | P1 | [x] |
+| 94 | In-place name editing on the canvas and in the tree | E1 | F | P1 | [x] |
+| 95 | Relationship and junction attributes in the inspector | E1 | F | P1 | [x] |
+| 96 | An Or junction is drawn as an And junction | E1 | Bug | P1 | [x] |
+| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | E1 | F | P1 | [x] |
 | 98 | Drop from the model tree like Archi: connections, several items, relationships, views | E1 | F | P1 | [ ] |
 | 99 | Reuse an existing relationship when connecting | E1 | F | P1 | [ ] |
-| 100 | Legend: render, create, options | E1 | F | P1 | [ ] |
-| 101 | Note and group border types | E1 | F | P1 | [ ] |
-| 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [ ] |
-| 103 | Model tree order and labels like Archi | E2 | F | P1 | [ ] |
+| 100 | Legend: render, create, options | E1 | F | P1 | [x] |
+| 101 | Note and group border types | E1 | F | P1 | [x] |
+| 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [x] |
+| 103 | Model tree order and labels like Archi | E2 | F | P1 | [x] |
 | 104 | Line curves and line jumps on connections | E1 | F | P2 | [ ] |
 | 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [ ] |
-| 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [ ] |
+| 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [x] |
 | 107 | Icons and images on figures: icon colour, visibility, custom image, image object | E1 | F | P2 | [ ] |
 | 108 | View references: draw, open and rename like Archi | E1 | F | P2 | [ ] |
 | 109 | Relationship tools in the palette | E1 | F | P2 | [ ] |
@@ -232,7 +232,7 @@ accepted 2026-10-16).
 | 122 | jArchi dialogs (`window.*`) and `require()` | E4 | F | P2 | [ ] |
 | 123 | Warn when a reconnection changes other views | E1 | F | P3 | [ ] |
 | 124 | Drawing gestures: size on create, Shift constraints, resize several | E1 | F | P3 | [ ] |
-| 125 | A junction can be resized | E1 | Bug | P1 | [ ] |
+| 125 | A junction can be resized | E1 | Bug | P1 | [x] |
 | 126 | Canvas selection and keys: Select All with connections, marquee modes, Viewpoint ▸, Ctrl+/, Alt+Enter | E1 | F | P3 | [ ] |
 | 127 | Tooltips on figures | E1 | F | P3 | [ ] |
 | 128 | Model tree extras: drop a file to open, Visible Folders, Go Into, Link to View | E2 | F | P3 | [ ] |
@@ -249,3 +249,10 @@ accepted 2026-10-16).
 | 139 | Invite links for a model | E8 | F | P1 | [ ] |
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
+| 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
+| 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
+| 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
+| 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
+| 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
+| 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
+| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |

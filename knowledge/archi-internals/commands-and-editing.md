@@ -282,6 +282,31 @@ tree's display sort (`T/TreeModelViewer.java:124-163`): folders first, top-level
 else by its label with a `Collator` (or the alphanumeric comparator when that preference is on); the model and the
 file keep their order. Beam follows Archi: no Sort action (backlog 90d); the display sort is story 103.
 
+### 4.7 Set Concept Type (story 97; oracle 2026-12-22)
+
+`ED/model/commands/SetConceptTypeCommandFactory`, menu `ED/actions/SetConceptTypeExtensionContributionFactory`; oracle
+`tests/build-fixture-change-type.ajs` (jArchi `concept.type = …` gives the same model).
+
+- **A new concept with a new id**, appended to its folder. Copied: name, documentation, properties, features. Not copied:
+  the specialization and the type's own attributes (access type, strength, …). The folder is kept if it lies in the new
+  type's top-level folder, else that folder is used.
+- Relationship ends, figures and connections point to the new concept; figures keep their id, place and colours but get
+  the default figure type (`type` goes).
+- **Elements** (junctions are left out): every type is offered. After all elements are changed, each relationship whose
+  type the matrix does not allow (types only, `isValidTypeForElement`) becomes an Association, itself a new
+  relationship. The menu asks first, without naming them. `ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE` (default off) puts
+  "(Changed from Assignment relation)" and an empty line before their documentation.
+- **Relationships**: a type is offered when it passes the full rules between the same ends
+  (`isValidTypeForRelationship`). The relationship itself counts among those on a junction, so **a relationship on a
+  junction can never change its type**, and an invalid one there does not become an Association but stays invalid.
+- The order of several converted relationships in their folder is not fixed in Archi (`HashSet`); Beam uses the order
+  outgoing, then incoming, per element.
+- jArchi's `concept.type` refuses a type that leaves an invalid relationship instead of converting it.
+- Undo labels: "Set Element Type", "Set Relation Type".
+- **Beam** (`edit/change_type.rs`): the same in one transaction; the question names the relationships, and the command
+  carries the ones the user agreed to (`convert`). It checks the rules on the model as it is when it runs and refuses with
+  `not-allowed` or `changed`, without a change, if someone else changed a type meanwhile.
+
 ## 5. Undo/redo semantics worth copying (and not)
 
 - `CommandStack.execute(cmd)` only runs if `canExecute()`; it then pushes and clears redo.
@@ -394,5 +419,5 @@ Implemented as recommended in §7, in `crates/archimate-core/src/edit.rs`:
 - Bendpoints from an absolute point P: `start = P - a1`, `end = P - a2` with integer centres
   (diagram-model.md §6); the renderer uses the same integer centres, so a bendpoint lands where it
   was dropped (unit test, not oracle-checked against Archi's GUI policy).
-- Appearance: element figures get no line colour in the UI (Archi's default preference derives
-  element line colours from the fill and ignores the attribute).
+- Appearance: the line colour of figures has Archi's "Derive from fill colour" (feature
+  `deriveElementLineColor`, on by default: the stored `lineColor` is then ignored; rendering.md §3.2).

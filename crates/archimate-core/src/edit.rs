@@ -13,7 +13,7 @@
 //! - [`Editor::delete_from_view`] = `DiagramCommandFactory.createDeleteDiagramObjectCommand`: the
 //!   diagram objects with their children and all attached connections; the model is untouched.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,7 @@ use crate::index::{Indexed, Kind, ModelIndex, Spot};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
 
+mod change_type;
 mod clipboard;
 mod collab;
 mod command;
@@ -36,7 +37,9 @@ pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
 pub use diff::{diff, patch};
 pub use history::{Field, FieldChange, HistoryEntry};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
+mod attributes;
 mod layout;
+mod legend;
 mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
 mod magic;
@@ -200,6 +203,12 @@ pub enum Op {
         id: String,
         source: String,
         target: String,
+    },
+    /// Make a figure show another element, or a connection another relationship (a concept that got
+    /// another type is a new concept, story 97).
+    SetConcept {
+        id: String,
+        concept: String,
     },
     /// Move one end of a connection to another diagram object (`index`: position in the new
     /// object's source/target list, `None` = append, as Archi's `connect`).
@@ -395,6 +404,43 @@ fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(S
     }
 }
 
+/// Bring a figure's flat connection list into the order the file gives it (`io::read_connections`):
+/// each connection that starts on a connection right after that one, the others where they are. The
+/// positions in ops count in this order, so it must be the same in a model edited live and in one
+/// loaded from its file (a restarted server, a client that joined with a snapshot).
+fn nest_connections(list: &mut Vec<Connection>) {
+    let mut starting_on: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut top = Vec::new();
+    {
+        // Almost always no connection starts on another one: every source is the figure itself.
+        let Some(first) = list.first() else { return };
+        if list.iter().all(|c| c.source == first.source) {
+            return;
+        }
+        let ids: HashSet<&str> = list.iter().map(|c| c.common.id.as_str()).collect();
+        for (i, c) in list.iter().enumerate() {
+            if ids.contains(c.source.as_str()) {
+                starting_on.entry(c.source.clone()).or_default().push(i);
+            } else {
+                top.push(i);
+            }
+        }
+    }
+    let mut order = Vec::with_capacity(list.len());
+    let mut todo: Vec<usize> = top.into_iter().rev().collect();
+    while let Some(i) = todo.pop() {
+        order.push(i);
+        todo.extend(starting_on.remove(&list[i].common.id).into_iter().flatten().rev());
+    }
+    // Connections that start on each other in a circle hang on none: they stay behind, in order.
+    order.extend(starting_on.into_values().flatten().collect::<BTreeSet<_>>());
+    if order.is_sorted() {
+        return;
+    }
+    let mut taken: Vec<Option<Connection>> = std::mem::take(list).into_iter().map(Some).collect();
+    list.extend(order.into_iter().filter_map(|i| taken[i].take()));
+}
+
 fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
     let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
     // An insert never adds an id the model has (two collaborators' ids colliding, or a command
@@ -463,6 +509,8 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let o = object_mut(model, ix, &owner).ok_or_else(|| not_found(&owner))?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
             o.source_connections.insert(at, *connection);
+            nest_connections(&mut o.source_connections);
+            let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
             ix.add_connection(&o.source_connections[at], &owner, at);
             // A dangling target has no list; the writer only lists connections that exist anyway.
             if let Some(list) = target_list_mut(model, ix, &target) {
@@ -543,6 +591,19 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             ix.set_ends(&id, &source, &target);
             Ok(Op::SetEnds { id, source: old_source, target: old_target })
         }
+        Op::SetConcept { id, concept } => {
+            let wanted = ix.kind(&concept);
+            let slot = match ix.spot_mut(model, &id) {
+                Some(Spot::Object(o)) if wanted == Some(Kind::Element) => &mut o.archimate_element,
+                Some(Spot::Connection(c)) if wanted == Some(Kind::Relationship) => &mut c.archimate_relationship,
+                Some(Spot::Object(_) | Spot::Connection(_)) => return Err(not_found(&concept)),
+                _ => return Err(not_found(&id)),
+            };
+            // Notes, groups and plain connections show no concept.
+            let old = slot.as_mut().map(|s| std::mem::replace(s, concept.clone())).ok_or_else(|| not_found(&id))?;
+            ix.set_shown(&id, &old, &concept);
+            Ok(Op::SetConcept { id, concept: old })
+        }
         Op::MoveConnectionEnd { id, source_end, object, index } => {
             if source_end {
                 // The new source is a figure or a connection; either way the connection goes into the
@@ -563,6 +624,8 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
                 let o = object_mut(model, ix, &new_owner).ok_or_else(|| not_found(&new_owner))?;
                 let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
                 o.source_connections.splice(at..at, std::iter::once(c).chain(nested));
+                nest_connections(&mut o.source_connections);
+                let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
                 for (k, m) in moved.iter().enumerate() {
                     ix.moved(m, &new_owner, at + k);
                 }
@@ -1391,6 +1454,13 @@ impl Editor {
     /// Ops for deleting concepts with Archi's cascade (relationships recursively, every view
     /// reference), without committing.
     fn model_deletion_ops(&self, ids: &[String]) -> Result<Vec<Op>, EditError> {
+        self.deletion_ops(ids, &[])
+    }
+
+    /// Ops for deleting concepts with Archi's cascade and views with the view references to them
+    /// (`DeleteCommandHandler`), without committing. Each figure or connection is removed once,
+    /// also when it shows a deleted concept and is attached to a deleted view reference.
+    fn deletion_ops(&self, ids: &[String], deleted_views: &[String]) -> Result<Vec<Op>, EditError> {
         let at = self.indexed();
         let mut concepts: HashSet<&str> = HashSet::new();
         let mut todo: Vec<&str> = Vec::new();
@@ -1410,15 +1480,33 @@ impl Editor {
             }
         }
 
-        // The views showing any of them, in model order.
+        let deleted: HashSet<&str> = deleted_views.iter().map(String::as_str).collect();
+        for v in &deleted {
+            if at.diagram(v).is_none() {
+                return Err(EditError::NotFound { id: v.to_string() });
+            }
+        }
+        let refers =
+            |o: &DiagramObject| o.kind == "DiagramModelReference" && o.common.extra_attrs.iter().any(|(k, v)| k == "model" && deleted.contains(v.as_str()));
+
+        // The views showing any of them or referring to a deleted view, in model order.
         let mut views: Vec<_> = concepts.iter().flat_map(|c| at.shown_by(c)).filter_map(|o| at.diagram_of(o)).map(|d| (at.route(&d.common.id), d)).collect();
+        if !deleted.is_empty() {
+            for d in self.model.diagrams() {
+                let mut found = false;
+                walk_objects(&d.children, &mut |o| found |= refers(o));
+                if found {
+                    views.push((at.route(&d.common.id), d));
+                }
+            }
+        }
         views.sort_by(|a, b| a.0.cmp(&b.0));
         views.dedup_by(|a, b| a.1.common.id == b.1.common.id);
         let mut ops = Vec::new();
         for (_, d) in views {
             ops.extend(view_removal_ops(
                 d,
-                |o| o.archimate_element.as_deref().is_some_and(|e| concepts.contains(e)),
+                |o| o.archimate_element.as_deref().is_some_and(|e| concepts.contains(e)) || refers(o),
                 |c| c.archimate_relationship.as_deref().is_some_and(|r| concepts.contains(r)),
             ));
         }
@@ -1426,6 +1514,10 @@ impl Editor {
         let mut removals: Vec<_> = concepts.iter().map(|id| (at.kind(id) == Some(Kind::Element), at.route(id), *id)).collect();
         removals.sort();
         ops.extend(removals.into_iter().map(|(_, _, id)| Op::RemoveItem { id: id.to_string() }));
+        // Then the views, in model order.
+        let mut views: Vec<_> = deleted.iter().map(|id| (at.route(id), *id)).collect();
+        views.sort();
+        ops.extend(views.into_iter().map(|(_, id)| Op::RemoveItem { id: id.to_string() }));
         Ok(ops)
     }
 }
@@ -1455,6 +1547,7 @@ fn appearance(key: &str) -> Option<Look> {
         "textPosition" => attr(Some("0"), "Text Position"),
         "type" => attr(Some("0"), "Figure"),
         "borderColor" => attr(None, "Change Border Colour"),
+        "deriveElementLineColor" => feature(Some("true"), "Derive line colour"),
         "lineAlpha" => feature(Some("255"), "Change Opacity"),
         "gradient" => feature(Some("-1"), "Gradient"),
         "lineStyle" => feature(None, "Change Line Style"),

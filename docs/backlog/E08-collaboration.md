@@ -64,6 +64,21 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
   (e.g. a `/m/<id>` address, a configured server URL, or a marker the server injects into
   `index.html`); no console error on the static build (Playwright checks the console).
 
+### 142 · Bug: a server restarted from a snapshot orders connections differently · Bug · P1 · [x] 2026-12-23
+- Found while building the MVP (2026-12-23). Part of the MVP (0.3.0).
+- **Why:** the property test `every_client_converges_to_the_server` (`tests/sync_props.rs`) found that after saving and loading a snapshot a connection has another index in its figure's list than in the running server (undo of a plain connection, Delete from View). An undo after a restart could put it elsewhere than the clients do.
+- **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test..
+
+### 143 · Bug: undo of a property change overwrites another user's change to another property · Bug · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** an undo sets back the object's whole property list (found in 19.6), so in a shared model it can drop a concurrent change to a different key. Accepted for 0.3.0.
+- **Acceptance:** undo touches only the properties its transaction changed; named test with two clients.
+
+### 144 · Imports, merges and script runs in a shared model · F · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** they replace the model as a whole and are refused in shared models in 0.3.0.
+- **Acceptance:** each runs as one transaction through the sync protocol (with 50), with per-user undo; two-client test.
+
 ## Done
 
 Nothing yet; see E7 for the foundations.

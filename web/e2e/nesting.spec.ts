@@ -143,6 +143,8 @@ test("a new element placed inside an element gets the chosen relationship", asyn
   await dialog(page).getByRole("button", { name: "OK" }).click();
   expect(await counts(page)).toEqual({ elements: 14, relationships: 10 });
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo New System Software (Ctrl+Z)");
+  await expect(page.locator(".inline-edit")).toBeFocused();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Control+z");
   expect(await counts(page)).toEqual({ elements: 13, relationships: 9 });
 });

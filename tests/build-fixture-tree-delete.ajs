@@ -1,0 +1,73 @@
+/*
+ * Oracle for the model tree's Delete (Archi's DeleteCommandHandler, story 93): concepts, views
+ * and user folders deleted together, each with what it takes along.
+ *
+ * jArchi's delete() does what the tree's Delete does for each object (sources/jarchi
+ * .../dom/model/ArchimateConceptProxy.java delete: relationships recursively and every
+ * referencing diagram component; DiagramModelProxy.delete: view references to the view first;
+ * FolderProxy.delete: user folders only, children first), and deleting is order-independent,
+ * so deleting the objects one after the other gives the state of one tree Delete.
+ *
+ * Set-up on basic.archimate (saved as tree-delete-before.archimate):
+ *   - Business/Doomed (user folder) with "Temp Actor", on Main View, with an assignment
+ *     Temp Actor -> Buyer drawn there; a sub-folder Doomed/Inner with "Inner Role".
+ *   - Views/Doomed Views (user folder) with view "Detail"; Main View has a view reference to
+ *     Detail, and a plain connection from Temp Actor's figure to that reference.
+ *   - Views/Lonely (view) with a view reference to it on Second View.
+ * Then deleted (saved as tree-delete.archimate): Order (business object on Main View, with
+ * relationships), Lonely, Doomed, Doomed Views.
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-tree-delete.ajs
+ * Input:  tests/fixtures/basic.archimate (read-only)
+ * Output: tests/fixtures/expected/tree-delete-before.archimate, tree-delete.archimate
+ */
+console.log("=== build-fixture-tree-delete ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var m = $.model.load(dir + "/fixtures/basic.archimate");
+
+function topFolder(name) {
+  return $(m).find("folder").filter(function (f) { return f.name === name; }).first();
+}
+function named(sel, name) {
+  return $(m).find(sel).filter(function (o) { return o.name === name; }).first();
+}
+
+var mainView = named("view", "Main View");
+var secondView = named("view", "Second View");
+var buyer = named("business-role", "Buyer");
+var buyerDmo = $(mainView).find("business-role").filter(function (o) { return o.concept.id === buyer.id; }).first();
+
+// Business/Doomed with Temp Actor (on Main View, assigned to Buyer) and Doomed/Inner/Inner Role
+var doomed = topFolder("Business").createFolder("Doomed");
+var tempActor = m.createElement("business-actor", "Temp Actor", doomed);
+var inner = doomed.createFolder("Inner");
+m.createElement("business-role", "Inner Role", inner);
+var tempDmo = mainView.add(tempActor, 600, 20, -1, -1);
+var assign = m.createRelationship("assignment-relationship", "", tempActor, buyer);
+mainView.add(assign, tempDmo, buyerDmo);
+
+// Views/Doomed Views/Detail, referenced from Main View, with a plain connection to the reference
+var doomedViews = topFolder("Views").createFolder("Doomed Views");
+var detail = m.createArchimateView("Detail", doomedViews);
+var detailRef = mainView.createViewReference(detail, 600, 200, -1, -1);
+mainView.createConnection(tempDmo, detailRef);
+
+// Views/Lonely, referenced from Second View
+var lonely = m.createArchimateView("Lonely");
+secondView.createViewReference(lonely, 400, 300, -1, -1);
+
+m.save(dir + "/fixtures/expected/tree-delete-before.archimate");
+
+named("business-object", "Order").delete();
+lonely.delete();
+doomed.delete();
+doomedViews.delete();
+
+console.log("OUT|elements=" + m.find("element").size() + " relationships=" + m.find("relationship").size() +
+  " views=" + m.find("view").size() +
+  " references=" + $(mainView).find("diagram-model-reference").size() + "+" + $(secondView).find("diagram-model-reference").size());
+
+m.save(dir + "/fixtures/expected/tree-delete.archimate");
+console.log("=== done ===");

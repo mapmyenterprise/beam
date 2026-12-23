@@ -25,8 +25,11 @@ const PHRASES: Record<string, [string, string]> = {
   AssociationRelationship: [t("Associated to"), t("Associated from")],
 };
 
+/** The relationship types in Archi's menu order. */
+export const RELATIONSHIP_TYPES = Object.keys(PHRASES);
+
 /** The tool's group texts (`MagicConnectionCreationTool_0…9`). */
-const GROUP_TEXT: Record<string, string> = {
+export const GROUP_TEXT: Record<string, string> = {
   Strategy: t("Strategy"),
   Business: t("Business"),
   Application: t("Application"),
@@ -43,7 +46,7 @@ export function relationshipPhrase(kind: string, reverse: boolean): string {
 }
 
 /** An element type's palette icon for a menu entry (cropped like the palette's, once in the page). */
-function menuIcon(kind: string): Element {
+export function menuIcon(kind: string): Element {
   const holder = document.createElement("span");
   const svg = elementIcon(kind);
   holder.append(svg);

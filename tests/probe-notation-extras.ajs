@@ -1,0 +1,34 @@
+/*
+ * Archi reads back what Beam wrote for the notation details (backlog 95, 100, 101, 106): run it on
+ * a model Beam saved, e.g. the one `NOTATION_DUMP=tests/models cargo test -p archimate-core --test
+ * notation_extras` writes:
+ *   tools/run-jarchi.ps1 -Script tests/probe-notation-extras.ajs -Model tests/models/notation-attributes.archimate
+ * Prints one OUT| line per relationship, junction and note/group/legend figure.
+ */
+console.log("=== probe-notation-extras ===");
+
+$("relationship").each(function (r) {
+  var v = "";
+  if (r.type === "access-relationship") { v = "accessType=" + r.accessType; }
+  else if (r.type === "influence-relationship") { v = "strength=" + r.influenceStrength; }
+  else if (r.type === "association-relationship") { v = "directed=" + r.associationDirected; }
+  else { return; }
+  console.log("OUT|" + r.name + "|" + v);
+});
+$("junction").each(function (j) {
+  console.log("OUT|" + j.name + "|junctionType=" + j.junctionType);
+});
+$("view").each(function (view) {
+  $(view).find().each(function (o) {
+    var t = o.type;
+    var label = view.name + "/" + (o.name || o.text || t);
+    if (t === "diagram-model-legend") {
+      console.log("OUT|" + label + "|legend|" + o.options);
+    } else if (t === "diagram-model-note" || t === "diagram-model-group") {
+      console.log("OUT|" + label + "|" + t + "|borderType=" + o.borderType + "|deriveLineColor=" + o.deriveLineColor + "|lineColor=" + o.lineColor);
+    } else if (o.deriveLineColor === false) {
+      console.log("OUT|" + label + "|" + t + "|deriveLineColor=false|lineColor=" + o.lineColor);
+    }
+  });
+});
+console.log("=== done ===");

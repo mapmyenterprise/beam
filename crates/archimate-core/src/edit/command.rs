@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::legend::LegendOptions;
 use crate::visualiser::VisualQuery;
 
 /// New bounds of one diagram object, relative to its parent (`-1` width/height = default size).
@@ -176,6 +177,20 @@ pub enum Command {
         height: i32,
         text: String,
     },
+    /// Archi's palette "Legend": a note named "Legend" with the feature `legend` (crate::legend);
+    /// `-1` width/height = 210 x 320.
+    CreateLegend {
+        parent: String,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
+    /// The options of legends, all of them replaced on each (Archi's `LegendSection`), one step.
+    SetLegendOptions {
+        ids: Vec<String>,
+        options: LegendOptions,
+    },
     SetNoteText {
         id: String,
         text: String,
@@ -249,6 +264,29 @@ pub enum Command {
     DeleteFolder {
         id: String,
     },
+    /// Archi's model tree Delete: concepts, views and user folders in one step, each with what it
+    /// takes along (relationships, figures, view references, folder contents).
+    DeleteModelObjects {
+        ids: Vec<String>,
+    },
+    /// Archi's model tree drag and drop, and Cut then Paste: concepts, views and user folders into
+    /// `folder` in one step (objects that can't go there are skipped).
+    MoveItemsToFolder {
+        ids: Vec<String>,
+        folder: String,
+    },
+    /// Archi's "Set Concept Type": the elements (or, for a relationship type, the relationships)
+    /// among `ids` become new concepts of type `kind`, in one step. Relationships that become
+    /// invalid turn into Associations; `convert` lists those the user agreed to, and the command is
+    /// refused if by now others would be affected. `note` adds "(Changed from …)" to their documentation.
+    ChangeType {
+        ids: Vec<String>,
+        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        convert: Option<Vec<String>>,
+        #[serde(default)]
+        note: bool,
+    },
 
     // ── fields of any object ──
     Rename {
@@ -315,6 +353,14 @@ pub enum Command {
     SetFeature {
         ids: Vec<String>,
         name: String,
+        value: Option<String>,
+    },
+    /// One of Archi's fixed attributes on several objects of one type, one step (`None` = the
+    /// default): `accessType`, `strength`, `directed`, junction `type`, `borderType`
+    /// (edit/attributes.rs).
+    SetAttributes {
+        ids: Vec<String>,
+        key: String,
         value: Option<String>,
     },
     /// A restore from the history (24c): `command` sets back the change of version `reverts`
@@ -480,6 +526,8 @@ impl Editor {
             C::DeleteDiagramComponent { id } => self.cmd_delete_diagram_component(&id).map(|_| O::Done)?,
             C::CreateGroup { parent, x, y, width, height } => O::Id(self.cmd_create_group(&parent, x, y, width, height)?),
             C::CreateNote { parent, x, y, width, height, text } => O::Id(self.cmd_create_note(&parent, x, y, width, height, &text)?),
+            C::CreateLegend { parent, x, y, width, height } => O::Id(self.cmd_create_legend(&parent, x, y, width, height)?),
+            C::SetLegendOptions { ids, options } => self.cmd_set_legend_options(&ids, options).map(|_| O::Done)?,
             C::SetNoteText { id, text } => self.cmd_set_note_text(&id, &text).map(|_| O::Done)?,
             C::CreatePlainConnection { source, target } => O::Id(self.cmd_create_plain_connection(&source, &target)?),
             C::CreateElementAndConnection { parent, kind, x, y, source, relationship } => {
@@ -500,6 +548,9 @@ impl Editor {
             C::DeleteFromModel { ids } => self.cmd_delete_from_model(&ids).map(|_| O::Done)?,
             C::DeleteView { id } => self.cmd_delete_view(&id).map(|_| O::Done)?,
             C::DeleteFolder { id } => self.cmd_delete_folder(&id).map(|_| O::Done)?,
+            C::DeleteModelObjects { ids } => self.cmd_delete_model_objects(&ids).map(|_| O::Done)?,
+            C::ChangeType { ids, kind, convert, note } => O::Ids(self.cmd_change_type(&ids, &kind, convert.as_deref(), note)?),
+            C::MoveItemsToFolder { ids, folder } => self.cmd_move_items_to_folder(&ids, &folder).map(|_| O::Done)?,
             C::Rename { id, name } => self.cmd_rename(&id, &name).map(|_| O::Done)?,
             C::SetDocumentation { id, text } => self.cmd_set_documentation(&id, &text).map(|_| O::Done)?,
             C::SetPurpose { text } => self.cmd_set_purpose(&text).map(|_| O::Done)?,
@@ -512,6 +563,7 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
             C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })
     }
@@ -741,6 +793,21 @@ impl Editor {
         self.execute(Command::DeleteFolder { id: id.into() }).map(Outcome::done)
     }
 
+    /// Delete concepts, views and user folders as Archi's model tree does, in one step.
+    pub fn delete_model_objects(&mut self, ids: &[String]) -> Result<(), EditError> {
+        self.execute(Command::DeleteModelObjects { ids: owned(ids) }).map(Outcome::done)
+    }
+
+    /// Move concepts, views and user folders into `folder` as Archi's model tree does, in one step.
+    pub fn move_items_to_folder(&mut self, ids: &[String], folder: &str) -> Result<(), EditError> {
+        self.execute(Command::MoveItemsToFolder { ids: owned(ids), folder: folder.into() }).map(Outcome::done)
+    }
+
+    /// Change the type of elements or relationships, see [`Command::ChangeType`]. Returns the ids of the new concepts.
+    pub fn change_type(&mut self, ids: &[String], kind: &str, convert: Option<&[String]>, note: bool) -> Result<Vec<String>, EditError> {
+        self.execute(Command::ChangeType { ids: owned(ids), kind: kind.into(), convert: convert.map(owned), note }).map(Outcome::ids)
+    }
+
     /// Delete one diagram object or connection from its view (with attached connections).
     pub fn delete_diagram_component(&mut self, id: &str) -> Result<(), EditError> {
         self.execute(Command::DeleteDiagramComponent { id: id.into() }).map(Outcome::done)
@@ -761,6 +828,12 @@ impl Editor {
         self.execute(Command::SetFeature { ids: vec![id.into()], name: name.into(), value: value.map(str::to_string) }).map(Outcome::done)
     }
 
+    /// Access type, influence strength, directed association, junction type or border type on
+    /// several objects of one type, one undo step (`None` = the default; edit/attributes.rs).
+    pub fn set_attributes(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
+        self.execute(Command::SetAttributes { ids: owned(ids), key: key.into(), value: value.map(str::to_string) }).map(Outcome::done)
+    }
+
     /// New Group on a view or in a container.
     pub fn create_group(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
         self.execute(Command::CreateGroup { parent: parent.into(), x, y, width, height }).map(Outcome::id)
@@ -769,6 +842,16 @@ impl Editor {
     /// New Note.
     pub fn create_note(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32, text: &str) -> Result<String, EditError> {
         self.execute(Command::CreateNote { parent: parent.into(), x, y, width, height, text: text.into() }).map(Outcome::id)
+    }
+
+    /// New legend of the view.
+    pub fn create_legend(&mut self, parent: &str, x: i32, y: i32, width: i32, height: i32) -> Result<String, EditError> {
+        self.execute(Command::CreateLegend { parent: parent.into(), x, y, width, height }).map(Outcome::id)
+    }
+
+    /// The options of one or more legends.
+    pub fn set_legend_options(&mut self, ids: &[String], options: LegendOptions) -> Result<(), EditError> {
+        self.execute(Command::SetLegendOptions { ids: owned(ids), options }).map(Outcome::done)
     }
 
     /// A note's text.

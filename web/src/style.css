@@ -72,7 +72,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #sidebar .item .name { overflow: hidden; text-overflow: ellipsis; }
 #sidebar .item:hover, #sidebar summary:hover { background: var(--accent-soft); }
 #sidebar .selected { background: var(--accent-soft); outline: 1px solid var(--accent); }
+#tree:focus, #results:focus { outline: none; }
+/* Several selected rows: the one the keyboard is on (story 102). */
+#sidebar .selected.lead { outline-width: 2px; }
 #sidebar .item.view { color: var(--accent); }
+/* Concepts on no view (Archi: HIGHLIGHT_UNUSED_ELEMENTS_IN_MODEL_TREE, story 103). */
+#sidebar .item.unused .name { font-style: italic; }
+/* Rows cut with Ctrl+X, waiting for a Paste onto a folder (story 102). */
+#sidebar .cut { opacity: 0.5; }
 #sidebar .item.view.active { font-weight: 600; }
 #sidebar .item.model { margin-left: 0; font-weight: 600; }
 #sidebar .item.invalid { color: #dc2626; }
@@ -83,6 +90,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #sidebar .problem { margin: 2px 0 6px 22px; font-size: 12px; color: var(--text); cursor: pointer; }
 #sidebar .problem small { display: block; color: var(--muted); }
 svg.icon { flex: none; }
+
+/* ── in-place text editor (story 94) ── */
+.inline-edit {
+  position: fixed; z-index: 40; box-sizing: border-box; margin: 0; padding: 0 3px; resize: none; overflow: hidden;
+  background: #fff; color: #000; border: 1px solid var(--accent); border-radius: 2px; box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+.inline-edit:focus { outline: none; }
+.inline-edit.tree-edit { font: inherit; }
 
 /* ── palette ── */
 .palette-title { font-weight: 600; margin: 2px 4px 6px; }
@@ -103,6 +118,7 @@ svg .conn-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointe
 svg .node { cursor: default; }
 svg .connect-outline { fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
 svg .conn .label-bg { pointer-events: none; }
+svg .conn-label { fill: transparent; cursor: pointer; }
 svg .selection { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; pointer-events: none; }
 svg .handle { fill: var(--accent); stroke: #fff; cursor: nwse-resize; }
 svg .bend { fill: var(--accent); stroke: #fff; cursor: move; }
@@ -138,6 +154,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 }
 .insp-col textarea { flex: 1; min-height: 60px; resize: none; }
 .insp-ends { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.insp-col label.attr-check { flex-direction: row; align-items: center; gap: 6px; }
 table.props { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.props th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 4px 2px; }
 table.props td { padding: 1px 2px; }
@@ -188,6 +205,7 @@ button.ref:hover { text-decoration: underline; }
 .app-dialog h3 { margin: 0 0 8px; font-size: 15px; }
 .app-dialog p { margin: 0 0 10px; color: var(--muted); }
 .app-dialog p.error { color: #dc2626; white-space: pre-wrap; }
+.delete-dialog ul.delete-views { margin: 0 0 10px; padding-left: 20px; max-height: 12em; overflow: auto; }
 .app-dialog label.opt { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 .app-dialog label.opt.row { justify-content: space-between; }
 .app-dialog label.opt.row > span { color: var(--muted); }
