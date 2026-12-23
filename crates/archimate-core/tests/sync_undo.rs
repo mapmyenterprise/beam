@@ -241,3 +241,67 @@ fn a_pending_undo_made_impossible_by_someone_else_is_discarded() {
     let history = net.clients[ANNA].sync.history(&net.clients[ANNA].ed);
     assert_eq!((history.undo, history.redo), (None, None));
 }
+
+/// Bug 143: a property command logs the whole list; an undo takes back only its own part of it.
+#[test]
+fn undo_of_a_property_change_keeps_what_others_did_to_the_other_properties() {
+    let mut net = net();
+    let customer = net.element(ANNA, "Customer");
+    let id = || customer.clone();
+    let add = |key: &str, value: &str| Command::AddProperty { id: id(), index: None, key: key.into(), value: value.into() };
+    let set = |index, value: &str| Command::SetPropertyValue { id: id(), index, value: value.into(), expected: None };
+    let shown = |net: &Net| -> String {
+        let common = net.clients[ANNA].ed.indexed().common(&customer).unwrap();
+        common.properties.iter().map(|p| format!("{}={}", p.key.as_deref().unwrap_or(""), p.value.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ")
+    };
+    let base = shown(&net);
+    let at = net.clients[ANNA].ed.properties(&customer).unwrap().len();
+    let with = |rest: &str| [base.as_str(), rest].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
+    net.exec(ANNA, add("Owner", "Anna")).unwrap();
+    net.exec(ANNA, add("Phase", "1")).unwrap();
+    net.settle();
+
+    net.exec(ANNA, set(at, "Sales")).unwrap();
+    net.settle();
+    net.exec(BOB, set(at + 1, "2")).unwrap();
+    net.exec(BOB, add("Note", "by Bob")).unwrap();
+    net.settle();
+    assert_eq!(shown(&net), with("Owner=Sales Phase=2 Note=by Bob"));
+
+    net.undo(ANNA).unwrap();
+    net.settle();
+    net.assert_converged();
+    assert_eq!(shown(&net), with("Owner=Anna Phase=2 Note=by Bob"));
+    net.redo(ANNA).unwrap();
+    net.settle();
+    net.assert_converged();
+    assert_eq!(shown(&net), with("Owner=Sales Phase=2 Note=by Bob"));
+
+    // Bob undoes his two, then Anna everything she did.
+    net.undo(BOB).unwrap();
+    net.undo(BOB).unwrap();
+    net.settle();
+    assert_eq!(shown(&net), with("Owner=Sales Phase=1"));
+    for _ in 0..3 {
+        net.undo(ANNA).unwrap();
+    }
+    net.settle();
+    net.assert_converged();
+    assert_eq!(shown(&net), base);
+}
+
+/// Both at once: Bob's change is not confirmed yet when Anna undoes hers.
+#[test]
+fn undo_and_a_concurrent_property_change_converge() {
+    let mut net = net();
+    let customer = net.element(ANNA, "Customer");
+    let at = net.clients[ANNA].ed.properties(&customer).unwrap().len();
+    net.exec(ANNA, Command::AddProperty { id: customer.clone(), index: None, key: "Owner".into(), value: "Anna".into() }).unwrap();
+    net.settle();
+    net.undo(ANNA).unwrap();
+    net.exec(BOB, Command::AddProperty { id: customer.clone(), index: None, key: "Note".into(), value: "Bob".into() }).unwrap();
+    net.settle();
+    net.assert_converged();
+    let properties = net.clients[ANNA].ed.properties(&customer).unwrap();
+    assert_eq!(properties[at..].iter().map(|p| p.key.as_deref().unwrap()).collect::<Vec<_>>(), ["Note"]);
+}

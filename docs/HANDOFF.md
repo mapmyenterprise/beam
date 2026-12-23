@@ -11,7 +11,7 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
 
 - **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They ship with 0.4.0.
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
-- **Next:** 143 and 144 for shared models, 148 the flaky crash test, 149 the old
+- **Next:** 144 for shared models, 148 the flaky crash test, 149 the old
   error-log entries.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

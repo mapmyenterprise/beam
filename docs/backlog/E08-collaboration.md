@@ -72,11 +72,6 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 - **Why:** the property test `every_client_converges_to_the_server` (`tests/sync_props.rs`) found that after saving and loading a snapshot a connection has another index in its figure's list than in the running server (undo of a plain connection, Delete from View). An undo after a restart could put it elsewhere than the clients do.
 - **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test.
 
-### 143 · Bug: undo of a property change overwrites another user's change to another property · Bug · P2 · [ ]
-- Found while building the MVP (2026-12-23).
-- **Why:** an undo sets back the object's whole property list (found in 19.6), so in a shared model it can drop a concurrent change to a different key. Accepted for 0.3.0.
-- **Acceptance:** undo touches only the properties its transaction changed; named test with two clients.
-
 ### 144 · Imports, merges and script runs in a shared model · F · P2 · [ ]
 - Found while building the MVP (2026-12-23).
 - **Why:** they replace the model as a whole and are refused in shared models in 0.3.0.
@@ -84,4 +79,8 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 
 ## Done
 
-Nothing yet; see E7 for the foundations.
+The foundations are in E7; the MVP's stories are ticked above.
+
+| # | Story | Checked by |
+|---|---|---|
+| 143 | Bug: undo of a property change overwrites another user's change to another property | 2026-12-23: a per-user undo takes the difference its transaction made out of the property list as it is now (added, removed, renamed, moved, another value; `edit/property_merge.rs`), on client and server alike. `sync_undo.rs` with two clients, unit tests of the merge |

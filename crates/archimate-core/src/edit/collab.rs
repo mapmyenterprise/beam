@@ -9,7 +9,7 @@
 //!   (their inverses), applies what the server committed, and runs its pending commands again.
 //! - **Revert** ([`Editor::revert`]): undo or redo of one transaction against the *current* model,
 //!   for per-user undo: field changes are set back even if someone changed the field since (as
-//!   Figma does); what the transaction created is deleted with Archi's cascade, so what others
+//!   Figma does), of an object's properties only those the transaction changed; what the transaction created is deleted with Archi's cascade, so what others
 //!   attached to it meanwhile goes too; what it deleted comes back only if everything it refers
 //!   to still exists. Otherwise the revert is refused with the id that is missing.
 
@@ -115,7 +115,8 @@ impl Editor {
     pub fn revert(&mut self, seq: u64, kind: TxKind) -> Result<(), EditError> {
         let t = self.logged(seq).ok_or(EditError::NotUndoable { seq })?;
         let label = t.label.clone();
-        let steps: Vec<Op> = t.inverse.iter().rev().cloned().collect();
+        // Each with the op it reverts.
+        let steps: Vec<(Op, Op)> = t.inverse.iter().cloned().zip(t.ops.iter().cloned()).rev().collect();
         let mut applied = Vec::new();
         let mut inverses = Vec::new();
         let mut result = self.revert_steps(steps, &mut applied, &mut inverses);
@@ -139,9 +140,9 @@ impl Editor {
     }
 
     /// Apply the steps of a revert one by one, each computed against the model as it is then.
-    fn revert_steps(&mut self, steps: Vec<Op>, applied: &mut Vec<Op>, inverses: &mut Vec<Op>) -> Result<(), EditError> {
-        for step in steps {
-            for op in self.revert_step(step)? {
+    fn revert_steps(&mut self, steps: Vec<(Op, Op)>, applied: &mut Vec<Op>, inverses: &mut Vec<Op>) -> Result<(), EditError> {
+        for (step, reverted) in steps {
+            for op in self.revert_step(step, &reverted)? {
                 let inverse = apply(&mut self.model, &mut self.index, op.clone())?;
                 applied.push(op);
                 inverses.push(inverse);
@@ -152,12 +153,24 @@ impl Editor {
 
     /// The ops for one step back: a removal of something the transaction created becomes the
     /// cascade Archi's delete would do now (nothing if it is gone already); an insert of something
-    /// that exists again is skipped; every other op is applied as it is (and fails if its object
-    /// is gone).
-    fn revert_step(&self, op: Op) -> Result<Vec<Op>, EditError> {
+    /// that exists again is skipped; of a property list only what `reverted` changed is set back; every
+    /// other op is applied as it is (and fails if its object is gone).
+    fn revert_step(&self, op: Op, reverted: &Op) -> Result<Vec<Op>, EditError> {
         let at = self.indexed();
         let exists = |id: &str| at.kind(id).is_some();
         Ok(match op {
+            Op::SetProperties { id, properties: before } => {
+                let now = &at.common(&id).ok_or_else(|| EditError::NotFound { id: id.clone() })?.properties;
+                let properties = match reverted {
+                    Op::SetProperties { properties: after, .. } => property_merge::revert_properties(&before, after, now),
+                    _ => before,
+                };
+                if properties == *now {
+                    Vec::new()
+                } else {
+                    vec![Op::SetProperties { id, properties }]
+                }
+            }
             Op::RemoveItem { ref id } => match at.kind(id) {
                 None => Vec::new(),
                 Some(Kind::Element | Kind::Relationship) => self.model_deletion_ops(std::slice::from_ref(id))?,

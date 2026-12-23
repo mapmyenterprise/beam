@@ -132,5 +132,5 @@ it. A server that keeps its log over a restart must also keep which transaction 
 
 - Imports, merges and script runs in a shared model (they need a command that carries ops).
 - The per-user undo history before a snapshot is gone (the log restarts at the snapshot).
-- Property lists, kept attributes and features are replaced as a whole by an undo; two users
-  editing different properties of one object can overwrite each other on undo (concept §3.6).
+- An undo takes only its own changes out of an object's property list (bug 143,
+  `edit/property_merge.rs`); lists of kept attributes and child nodes are still set back as a whole.

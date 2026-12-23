@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Shared models: **143** undo of property changes, **144** imports and scripts
+1. Shared models: **144** imports and scripts
 2. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
 
 ## Waiting for the user
@@ -218,7 +218,7 @@ label or milestone, the fields below as labels).
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [x] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [x] |
 | 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
-| 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
+| 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [x] |
 | 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
 | 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
 | 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
