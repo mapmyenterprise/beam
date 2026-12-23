@@ -146,6 +146,8 @@ jobs:
         run: npm ci
       - name: Build (WASM release, TypeScript, Vite)
         run: npm run build
+      - name: Beam server for the two-browser tests (backlog 19.3)
+        run: cargo build -p beam-server
       - name: Unit tests (Node, no browser)
         run: npm run test:unit
       - name: WASM benchmark (PERF-1 in WASM)

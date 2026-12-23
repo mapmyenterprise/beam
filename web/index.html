@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // A shared model's address, <app>/m/<id> (backlog 19.3), is one folder below the app: its
+      // relative asset URLs (base "./" in vite.config.ts) must resolve against the app's root.
+      (function () {
+        var m = /^(.*\/)m\/[^\/]+\/?$/.exec(location.pathname);
+        if (m) document.head.appendChild(Object.assign(document.createElement("base"), { href: m[1] }));
+      })();
+    </script>
     <title>Beam</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>

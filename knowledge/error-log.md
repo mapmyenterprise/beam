@@ -1752,6 +1752,44 @@
 - **Fix / rule:** create the junction with PowerShell instead:
   `New-Item -ItemType Junction -Path <worktree>\sources -Target C:\Users\peter\work\beam\sources`.
 - **Tags:** #setup #worktree #windows
+### 2026-12-22 — A shared model's address `/m/<id>` broke every asset URL of the release build
+- **Context:** web client sync (backlog 19.3): the app opens a shared model at `<app>/m/<id>`; `vite.config.ts` has
+  `base: "./"` so the release ZIP runs from any folder.
+- **Symptom:** under `/m/<id>` the built `index.html` asks for `./assets/index-….js` relative to `/m/`, i.e.
+  `/m/assets/…`; a server's single-page fallback answers with `index.html` (or 404), and the page stays empty.
+- **Fix / rule:** an inline script at the top of `<head>` in `web/index.html` adds `<base href="<app root>">` when the
+  path ends in `m/<id>`; Vite puts its module script and stylesheet after it, so they resolve against the root. Keep
+  any new deep client route under the same rule, and allow this script's hash when the Content Security Policy
+  arrives (story 75).
+- **Tags:** #web #routing #vite #collaboration
+
+### 2026-12-22 — Leaving a shared model crashed the UI: a session listener touched the model the session had just freed
+- **Context:** web client sync (19.3): opening a local model in a window that shows a shared one must leave the
+  shared model; collaboration listens to the session's `open` event for that.
+- **Symptom:** the header kept "Disconnected" and the avatars after the sample was opened; `leave()` stopped halfway.
+- **Cause:** `ModelSession.open` frees the old WASM model and then tells its listeners in the order they subscribed.
+  Collaboration subscribes before `main.ts`'s `onChange`, so in its listener `main.ts` still held the freed model, and
+  `host.updateButtons()` → `model.history()` threw. A throw in a listener also stops the listeners after it.
+- **Fix / rule:** a session listener that runs before `onChange` must not call back into the workbench (title, buttons,
+  canvas); it changes its own state only and lets `onChange` draw. `leave()` now only closes the link, clears presence
+  and the badge, and sets the address.
+- **Tags:** #web #session #wasm #collaboration
+
+### 2026-12-22 — `hidden` did not hide the sync badge: a `display` rule beats the `[hidden]` attribute
+- **Context:** the collaboration header pieces (`web/src/collab/collab.css`) set `display: inline-flex`.
+- **Symptom:** `toBeHidden()` failed for `#sync-status` although it had the `hidden` attribute.
+- **Fix / rule:** every class that sets `display` on an element that is shown and hidden with `hidden` needs its own
+  `.class[hidden] { display: none; }` (the user agent's `[hidden]` rule has lower priority than an author rule).
+- **Tags:** #web #css
+
+### 2026-12-22 — Lane worktrees: the guard refuses `cmd //c mklink`, `git -C ..` and `cd` before git
+- **Context:** setting up the web-sync lane in its own worktree (`.claude/worktrees/agent-…`).
+- **Symptom:** "this command runs cmd in a plain command … Refusing to run it" for the `sources` junction, and refusals
+  for `git -C ..`, for `cd ..; git …` and for git inside loops or long `&&` chains.
+- **Fix / rule:** make the junction with PowerShell (`New-Item -ItemType Junction -Path <worktree>\sources -Target
+  C:\Users\peter\work\beam\sources`); run git as plain single commands from the worktree root; write scratch files
+  with the Write tool instead of heredocs in long chains.
+- **Tags:** #tooling #git #worktree
 
 ### 2026-12-22 — Magic Connector oracle: Archi names a new Junction "Junction", writes "Course of Action", and a Grouping figure gets `textAlignment="1"`
 - **Context:** `tests/build-fixture-magic-connector.ajs` (headless, GraalJS, jArchi 1.12.0 / Archi 5.10.0) runs the Magic
@@ -1770,6 +1808,16 @@
   detached the target. Open such menus without a redraw before them (`setTool(next, false)` in `web/src/main.ts`).
 - **Linked to:** archi-internals/canvas.md §7b ✔
 - **Tags:** #oracle #magic-connector #defaults #ui
+
+### 2026-12-22 — A `<base>` set by a script comes too late for the browser's preload scanner
+- **Context:** `/m/<id>` pages (story 19.3): an inline script in `web/index.html` adds `<base href="…/">`, so that the
+  relative asset URLs resolve against the app's root.
+- **Symptom:** the app works, but the console logs a 404 for `/m/assets/index-….js`: Chromium's preload scanner reads
+  ahead and asks for the script before the inline script has run; then the script is loaded again from the right place.
+- **Fix / rule:** a base address must be in the HTML as sent. The server that answers `/m/<id>` with `index.html` writes
+  `<base href="../">` right after `<head>`, next to its `<meta name="beam-server">` marker (bug 140). The inline script
+  stays for web servers that only fall back to `index.html`.
+- **Tags:** #web #server #browser
 
 ### 2026-12-22 — Legend order: Java's collator ignores spaces, and Material counts as a technology element
 - **Context:** the rows of Archi's legend (`LegendGraphics#update`) in the core (`legend.rs`, backlog 100).
@@ -1832,3 +1880,11 @@
 - **Fix / rule:** a command that creates ids or ops from index lists sorts them by `Indexed::route` (model order) first.
   Every new command goes into `tests/common/mod.rs` `step`, so the random collaboration test covers it.
 - **Tags:** #collaboration #determinism #index #property-test
+
+### 2026-12-23 — A shared model joined twice after a reconnect, and the server closed the link for good
+- **Context:** `collab-server.spec.ts` "a session that ends elsewhere …", red only on CI ("Not connected", `bad-request`).
+- **Cause:** `Connection.healthy()` reports the state `open` again when it resets the backoff; `SharedSession` took that
+  for a new link and sent a second `join`. Only after a failed try, so the first connection never showed it. The
+  stand-in server of `collab.spec.ts` accepts two joins, so its reconnect test passed.
+- **Fix / rule:** act on the change of a state, not on each report of it. Reconnecting is tested against the real server too.
+- **Tags:** #collaboration #websocket #reconnect #test-double

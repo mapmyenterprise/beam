@@ -247,7 +247,7 @@ accepted 2026-10-16).
 | 137 | User management in the UI | E11 | F | P1 | [ ] |
 | 138 | Change your own password | E11 | F | P1 | [ ] |
 | 139 | Invite links for a model | E8 | F | P1 | [ ] |
-| 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
+| 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [x] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
 | 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
 | 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |

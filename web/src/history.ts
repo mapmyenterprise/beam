@@ -27,6 +27,8 @@ export interface HistoryHandlers {
   /** Inspect another object (a figure's concept, for instance). */
   open(id: string): void;
   saveLog(): void;
+  /** The name to show for an author (a user id in a shared model); `null` = not known. */
+  authorName(author: string): string | null;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) {
@@ -140,6 +142,8 @@ function versionLink(text: string, seq: number, ctx: Context, action: string): H
   return a;
 }
 
+const authorOf = (e: HistoryEntry, handlers: HistoryHandlers) => (e.author && handlers.authorName(e.author)) || t("(unknown)");
+
 /**
  * Ask before setting back an older change: the later changes to the same field it overwrites,
  * newest first (the core counts them in `later`; the list comes from the entries shown).
@@ -158,7 +162,7 @@ async function confirmOlder(c: FieldChange, entry: HistoryEntry, ctx: Context): 
         h(
           "li",
           {},
-          h("span", { className: "muted" }, `${t("version {n}", { n: e.seq })} · ${e.author || t("(unknown)")} · ${when(e.time)}: `),
+          h("span", { className: "muted" }, `${t("version {n}", { n: e.seq })} · ${authorOf(e, ctx.handlers)} · ${when(e.time)}: `),
           value(e.changes.find(same)!.after, "after"),
         ),
       ),
@@ -340,7 +344,7 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers, sele
     const meta = h("td", { colSpan: 3 });
     meta.append(
       h("strong", {}, kindLabel(e)),
-      h("span", { className: "muted" }, ` · ${e.author || t("(unknown)")} · ${when(e.time)} · ${t("version {n}", { n: e.seq })}`),
+      h("span", { className: "muted" }, ` · ${authorOf(e, handlers)} · ${when(e.time)} · ${t("version {n}", { n: e.seq })}`),
     );
     if (e.restores != null) {
       meta.append(h("span", { className: "muted" }, " · "), versionLink(t("restores version {n}", { n: e.restores }), e.restores, ctx, "restores"));

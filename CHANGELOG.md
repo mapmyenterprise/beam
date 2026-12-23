@@ -25,6 +25,16 @@ starts with one or two sentences saying what it is about.
   survives a reload with the working copy, and **Save History…** saves it next to the model as JSON (`beamFormat` 1).
   The list scrolls under its head and can be filtered by kind of change (structure, text, properties, layout), with or
   without undo steps, and searched by value.
+- Shared models in the browser (with a Beam server): sign in, then **Shared Models…** in the account menu lists the
+  models you may open, uploads an `.archimate` file or the open model as a new shared model, and downloads a model's
+  current file. A shared model opens at `/m/<id>`; everyone on it edits the same model at the same time. The header
+  shows the connection (**Synced**, **Syncing…**, **Offline** with the changes waiting, **Retry now**) and the window
+  title shows it instead of "unsaved"; a lost connection is made again by itself and the waiting changes are sent. When
+  one of your changes cannot be kept because of someone else's, a notice says so ("Your move of 'Order' was discarded:
+  deleted by Anna"). Without a server Beam works exactly as before and sends no request to one.
+- Presence on shared models: avatars of the people on the model in the header (a click goes to their view), coloured
+  outlines with their names on what they selected, a live preview of what they are dragging, their pointers on the same
+  view (your own can be hidden in the account menu), and a dot next to the views they have open in the model tree.
 - Model tree like Archi's: rows sorted as Archi sorts them (folders first, then alphabetically, with Java's
   collation rules), relationships shown as "name (source - target)" with the default name when unnamed, unnamed
   elements by their type, and concepts that no view shows in italics, updated as views change.
