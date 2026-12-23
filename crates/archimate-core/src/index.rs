@@ -1,6 +1,8 @@
-//! Id index of a model (backlog 45): every object with an id, by id, with its container and its
-//! position there; relationships by source and by target; diagram objects and connections by the
-//! concept they show.
+//! Index of a model (backlog 45, 84): every object with an id, by id, with its container and its
+//! position there; concepts by type; relationships by source and by target; diagram objects and
+//! connections by the concept they show. With it the model is a graph: [`Indexed::concepts_of`]
+//! gives the concepts of some types, [`Indexed::neighbours`] the relationships at a concept,
+//! [`Indexed::views_showing`] the views a concept is on, [`Indexed::folder_path`] its folders.
 //!
 //! The [`Editor`](crate::edit::Editor) keeps one index beside its model and updates it with every op,
 //! so finding an object costs a few hash lookups instead of a walk over all folders and views, and
@@ -10,12 +12,41 @@
 //! Positions are hints: an insert or a removal shifts the siblings behind it, and their entries are
 //! not rewritten. A lookup checks the hint first, else searches outward from it and remembers the
 //! position found, so a shifted list costs one short search per object.
+//!
+//! The lists in the index are in the order of the changes, not of the model. The four functions named
+//! above return **model order** (the order of [`Model::elements`]: a folder's own items, then its
+//! sub-folders), so a result does not depend on how the model came to be. In a broken file with an
+//! id twice, the index knows the first object only.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::hash_map::Entry as MapEntry;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::model::*;
+
+/// Which relationships of a concept to follow: those starting there, those ending there, or both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub enum Direction {
+    #[default]
+    Out,
+    In,
+    Both,
+}
+
+/// One relationship at a concept, seen from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Neighbour<'a> {
+    pub relationship: &'a str,
+    /// The relationship's type.
+    pub kind: &'a str,
+    /// The concept at its other end (the id as stored: in a broken file it may name nothing).
+    pub other: &'a str,
+}
 
 /// What an id names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,6 +82,8 @@ struct Entry {
     concept: Option<Arc<str>>,
     /// Relationships: source and target concept ids.
     ends: Option<(Arc<str>, Arc<str>)>,
+    /// Concepts: position in the list of their type.
+    slot: usize,
 }
 
 /// See the module documentation.
@@ -63,8 +96,8 @@ pub struct ModelIndex {
     incoming: HashMap<Arc<str>, Vec<Arc<str>>>,
     /// Diagram object and connection ids by the concept they show.
     shown_by: HashMap<Arc<str>, Vec<Arc<str>>>,
-    /// Concept type names, each stored once.
-    types: HashSet<Arc<str>>,
+    /// Concept ids by type, in no particular order. A type stays when its last concept goes.
+    by_type: HashMap<Arc<str>, Vec<Arc<str>>>,
 }
 
 impl Clone for Entry {
@@ -75,6 +108,7 @@ impl Clone for Entry {
             at: AtomicUsize::new(self.at.load(Relaxed)),
             concept: self.concept.clone(),
             ends: self.ends.clone(),
+            slot: self.slot,
         }
     }
 }
@@ -87,7 +121,7 @@ impl Clone for ModelIndex {
             outgoing: self.outgoing.clone(),
             incoming: self.incoming.clone(),
             shown_by: self.shown_by.clone(),
-            types: self.types.clone(),
+            by_type: self.by_type.clone(),
         }
     }
 }
@@ -200,19 +234,37 @@ impl ModelIndex {
     }
 
     fn type_name(&mut self, name: &str) -> Arc<str> {
-        if let Some(t) = self.types.get(name) {
+        if let Some((t, _)) = self.by_type.get_key_value(name) {
             return t.clone();
         }
         let t: Arc<str> = Arc::from(name);
-        self.types.insert(t.clone());
+        self.by_type.insert(t.clone(), Vec::new());
         t
     }
 
     fn add(&mut self, id: &str, kind: Kind, parent: &Arc<str>, at: usize, concept: Option<Arc<str>>, ends: Option<(Arc<str>, Arc<str>)>) -> Arc<str> {
         let key = self.key(id);
         // A duplicate id (a broken file) keeps its first place, as the old document-order search did.
-        self.entries.entry(key.clone()).or_insert(Entry { kind, parent: parent.clone(), at: AtomicUsize::new(at), concept, ends });
+        if let MapEntry::Vacant(place) = self.entries.entry(key.clone()) {
+            let list = concept.as_ref().and_then(|t| self.by_type.get_mut(t));
+            let slot = list.map_or(0, |list| {
+                list.push(key.clone());
+                list.len() - 1
+            });
+            place.insert(Entry { kind, parent: parent.clone(), at: AtomicUsize::new(at), concept, ends, slot });
+        }
         key
+    }
+
+    /// Forget an id. In the list of its type the last concept takes its place, so the cost does not
+    /// grow with the list.
+    fn forget(&mut self, id: &str) {
+        let Some(gone) = self.entries.remove(id) else { return };
+        let Some(list) = gone.concept.and_then(|t| self.by_type.get_mut(&t)) else { return };
+        list.swap_remove(gone.slot);
+        if let Some(e) = list.get(gone.slot).and_then(|id| self.entries.get_mut(id)) {
+            e.slot = gone.slot;
+        }
     }
 
     fn index_folder(&mut self, f: &Folder, parent: &Arc<str>, at: usize) {
@@ -296,7 +348,7 @@ impl ModelIndex {
     }
 
     pub(crate) fn remove_folder(&mut self, f: &Folder) {
-        self.entries.remove(f.common.id.as_str());
+        self.forget(&f.common.id);
         for s in &f.folders {
             self.remove_folder(s);
         }
@@ -308,29 +360,29 @@ impl ModelIndex {
     pub(crate) fn remove_item(&mut self, item: &Item) {
         match item {
             Item::Element(e) => {
-                self.entries.remove(e.common.id.as_str());
+                self.forget(&e.common.id);
             }
             Item::Relationship(r) => {
-                self.entries.remove(r.common.id.as_str());
+                self.forget(&r.common.id);
                 unlist(&mut self.outgoing, &r.source, &r.common.id);
                 unlist(&mut self.incoming, &r.target, &r.common.id);
             }
             Item::Diagram(d) => {
-                self.entries.remove(d.common.id.as_str());
+                self.forget(&d.common.id);
                 for o in &d.children {
                     self.remove_object(o);
                 }
             }
             Item::Other(n) => {
                 if let Some(id) = n.attr("id") {
-                    self.entries.remove(id);
+                    self.forget(id);
                 }
             }
         }
     }
 
     pub(crate) fn remove_object(&mut self, o: &DiagramObject) {
-        self.entries.remove(o.common.id.as_str());
+        self.forget(&o.common.id);
         if let Some(e) = &o.archimate_element {
             unlist(&mut self.shown_by, e, &o.common.id);
         }
@@ -343,7 +395,7 @@ impl ModelIndex {
     }
 
     pub(crate) fn remove_connection(&mut self, c: &Connection) {
-        self.entries.remove(c.common.id.as_str());
+        self.forget(&c.common.id);
         if let Some(r) = &c.archimate_relationship {
             unlist(&mut self.shown_by, r, &c.common.id);
         }
@@ -419,6 +471,7 @@ impl ModelIndex {
 
     /// Differences to `other` (used by tests to compare an index kept up to date with a fresh
     /// one): ids, kinds, containers, concept data and the lists; positions and list order aside.
+    /// Types without concepts count as absent.
     pub fn mismatches(&self, other: &ModelIndex) -> Vec<String> {
         let mut out = Vec::new();
         for (id, e) in &self.entries {
@@ -431,12 +484,21 @@ impl ModelIndex {
             }
         }
         out.extend(other.entries.keys().filter(|id| !self.entries.contains_key(*id)).map(|id| format!("{id}: missing")));
-        for (name, mine, theirs) in
-            [("outgoing", &self.outgoing, &other.outgoing), ("incoming", &self.incoming, &other.incoming), ("shown by", &self.shown_by, &other.shown_by)]
-        {
+        for (id, e) in &self.entries {
+            if e.concept.as_ref().is_some_and(|t| self.by_type.get(t).and_then(|list| list.get(e.slot)) != Some(id)) {
+                out.push(format!("{id}: not at its place in the list of its type"));
+            }
+        }
+        for (name, mine, theirs) in [
+            ("type", &self.by_type, &other.by_type),
+            ("outgoing", &self.outgoing, &other.outgoing),
+            ("incoming", &self.incoming, &other.incoming),
+            ("shown by", &self.shown_by, &other.shown_by),
+        ] {
             let sorted = |m: &HashMap<Arc<str>, Vec<Arc<str>>>| {
                 let mut v: Vec<(Arc<str>, Vec<Arc<str>>)> = m
                     .iter()
+                    .filter(|(_, l)| !l.is_empty())
                     .map(|(k, l)| {
                         (k.clone(), {
                             let mut l = l.clone();
@@ -471,7 +533,15 @@ pub(crate) struct Found<'m> {
     pub connection: Option<&'m Connection>,
 }
 
-/// A model with its index: lookups by id.
+/// [`Indexed::concepts_of`] walks the model if it asks for more than one concept in this many.
+const WALK_FROM: usize = 32;
+
+/// For callers without an index: builds one for a single question (linear in the model size).
+pub(crate) fn with_index<T>(model: &Model, ask: impl FnOnce(Indexed) -> T) -> T {
+    ask(Indexed { model, index: &ModelIndex::build(model) })
+}
+
+/// A model with its index: lookups by id, and the model as a graph.
 #[derive(Debug, Clone, Copy)]
 pub struct Indexed<'a> {
     pub model: &'a Model,
@@ -568,19 +638,90 @@ impl<'a> Indexed<'a> {
         Some((e.concept.as_deref()?, s, t))
     }
 
-    /// Ids of the relationships starting at `concept`, in Archi's order.
-    pub fn outgoing(&self, concept: &str) -> impl Iterator<Item = &'a str> {
-        self.index.outgoing.get(concept).into_iter().flatten().map(|id| &**id)
+    /// Ids of the relationships starting at `concept`, in Archi's order. `len()` costs one lookup.
+    pub fn outgoing(&self, concept: &str) -> impl ExactSizeIterator<Item = &'a str> {
+        self.index.outgoing.get(concept).map_or(&[][..], |list| list).iter().map(|id| &**id)
     }
 
-    /// Ids of the relationships ending at `concept`, in Archi's order.
-    pub fn incoming(&self, concept: &str) -> impl Iterator<Item = &'a str> {
-        self.index.incoming.get(concept).into_iter().flatten().map(|id| &**id)
+    /// Ids of the relationships ending at `concept`, in Archi's order. `len()` costs one lookup.
+    pub fn incoming(&self, concept: &str) -> impl ExactSizeIterator<Item = &'a str> {
+        self.index.incoming.get(concept).map_or(&[][..], |list| list).iter().map(|id| &**id)
+    }
+
+    /// The relationships at `concept` whose type `wanted` accepts, with the concept at the other
+    /// end: those starting there, then those ending there, each in model order. A relationship from
+    /// a concept to itself is in both.
+    pub fn neighbours(&self, concept: &str, direction: Direction, wanted: impl Fn(&str) -> bool) -> Vec<Neighbour<'a>> {
+        let mut out = Vec::new();
+        let mut take = |ids: &mut dyn Iterator<Item = &'a str>, outgoing: bool| {
+            let ids = ids.filter(|id| self.concept_type(id).is_some_and(&wanted));
+            out.extend(self.in_model_order(ids).into_iter().filter_map(|relationship| {
+                let (kind, source, target) = self.relationship_ends(relationship)?;
+                Some(Neighbour { relationship, kind, other: if outgoing { target } else { source } })
+            }));
+        };
+        if direction != Direction::In {
+            take(&mut self.outgoing(concept), true);
+        }
+        if direction != Direction::Out {
+            take(&mut self.incoming(concept), false);
+        }
+        out
+    }
+
+    /// How many concepts have a type that `wanted` accepts; costs one step per type.
+    pub fn count_of(&self, wanted: impl Fn(&str) -> bool) -> usize {
+        self.index.by_type.iter().filter(|(t, _)| wanted(t)).map(|(_, list)| list.len()).sum()
+    }
+
+    /// The concepts with a type that `wanted` accepts (asked once per type), in model order.
+    pub fn concepts_of(&self, wanted: impl Fn(&str) -> bool) -> Vec<&'a Item> {
+        let types: Vec<(&str, &Vec<Arc<str>>)> = self.index.by_type.iter().map(|(t, list)| (&**t, list)).filter(|(t, _)| wanted(t)).collect();
+        let count = types.iter().map(|(_, list)| list.len()).sum();
+        // Few of them are found by id and sorted; for more, one walk over the model is faster.
+        if count < self.count_of(|_| true) / WALK_FROM {
+            let ids = types.iter().flat_map(|(_, list)| list.iter()).map(|id| &**id);
+            return self.in_model_order(ids).into_iter().filter_map(|id| self.item(id)).collect();
+        }
+        let mut out = Vec::with_capacity(count);
+        for f in self.model.all_folders() {
+            out.extend(f.items.iter().filter(|item| {
+                let kind = match item {
+                    Item::Element(e) => &e.kind,
+                    Item::Relationship(r) => &r.kind,
+                    _ => return false,
+                };
+                types.iter().any(|(t, _)| t == kind)
+            }));
+        }
+        out
     }
 
     /// Ids of the diagram objects and connections showing `concept`.
-    pub fn shown_by(&self, concept: &str) -> impl Iterator<Item = &'a str> {
-        self.index.shown_by.get(concept).into_iter().flatten().map(|id| &**id)
+    pub fn shown_by(&self, concept: &str) -> impl ExactSizeIterator<Item = &'a str> {
+        self.index.shown_by.get(concept).map_or(&[][..], |list| list).iter().map(|id| &**id)
+    }
+
+    /// The views that show `concept`, each once, in model order.
+    pub fn views_showing(&self, concept: &str) -> Vec<&'a Diagram> {
+        let mut views: Vec<&Diagram> = self.shown_by(concept).filter_map(|id| self.diagram_of(id)).collect();
+        if views.len() > 1 {
+            views.sort_by_cached_key(|d| self.route(&d.common.id));
+            views.dedup_by(|a, b| a.common.id == b.common.id);
+        }
+        views
+    }
+
+    /// The folders `id` is in, from the top-level one down; a folder's own path ends with itself.
+    pub fn folder_path(&self, id: &str) -> Vec<&'a Folder> {
+        let Some(found) = self.find(id) else { return Vec::new() };
+        let mut list = &self.model.folders;
+        let step = |i: usize| {
+            let f = &list[i];
+            list = &f.folders;
+            f
+        };
+        found.route.folders.into_iter().map(step).collect()
     }
 
     /// `ids` as they stand in the model. The lists above keep the order of this session's changes,
@@ -588,7 +729,9 @@ impl<'a> Indexed<'a> {
     /// goes through this, so that it does the same everywhere.
     pub(crate) fn in_model_order(&self, ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
         let mut ids: Vec<&str> = ids.collect();
-        ids.sort_by_cached_key(|id| self.route(id));
+        if ids.len() > 1 {
+            ids.sort_by_cached_key(|id| self.route(id));
+        }
         ids
     }
 

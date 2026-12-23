@@ -40,6 +40,8 @@ starts with one or two sentences saying what it is about.
 - In the model tree, folders with more than 1,000 entries start closed when a model is opened. Small models look and
   work as before.
 - A search with very many hits no longer stops the page.
+- In large models the Navigator, the analysis by depth and small Visualiser graphs appear at once, and the validator takes
+  seconds instead of minutes.
 
 ### Fixed
 - Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the

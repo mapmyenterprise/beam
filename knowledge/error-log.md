@@ -1976,3 +1976,11 @@
 - **Fix / rule:** `xml.rs` does not write U+0000-0008, 000B, 000C, 000E-001F, FFFE and FFFF. Reading a file back with Beam's
   own reader does not prove that it is XML.
 - **Tags:** #xml #file-format #clipboard
+
+### 2026-12-23 — The rewritten nesting check reported an element nested in itself
+- **Context:** story 84, moving the validator to the graph index. All tests passed, the oracle test included.
+- **Cause:** "a relationship of the parent whose source or target is the child" was rewritten as "a neighbour of the parent is the
+  child". For an element nested in a figure of itself the two differ: there every relationship of the parent counts.
+- **Fix / rule:** the check covers that case, with a test. Before replacing how something is computed, compare old and new on many
+  random models (`tests/common/mod.rs` `step`): 3 of 360 models showed the difference, no fixture did.
+- **Tags:** #validator #index #refactoring #property-test

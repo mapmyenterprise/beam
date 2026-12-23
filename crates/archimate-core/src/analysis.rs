@@ -6,10 +6,12 @@
 //! language is chosen (backlog 23), these parameters become a generated query over the same
 //! traversal.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::index::Direction;
+use crate::index::{with_index, Indexed, Kind, Neighbour};
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
@@ -22,53 +24,48 @@ pub struct Node {
     pub has_children: bool,
 }
 
-fn node_of(model: &Model, id: &str, down: bool) -> Option<Node> {
-    let (name, kind) = if let Some(e) = model.element(id) {
-        (e.common.name.clone(), e.kind.clone())
-    } else {
-        let r = model.relationships().find(|r| r.common.id == id)?;
-        (r.common.name.clone(), r.kind.clone())
-    };
-    Some(Node { id: id.to_string(), name: name.unwrap_or_default(), kind, has_children: !navigator_children(model, id, down).is_empty() })
+fn node_of(at: Indexed, id: &str, down: bool) -> Option<Node> {
+    let kind = at.concept_type(id)?.to_string();
+    let name = at.common(id)?.name.clone().unwrap_or_default();
+    // A relationship always has the end it leads to below it.
+    let has_children = at.relationship_ends(id).is_some() || (if down { at.outgoing(id).len() } else { at.incoming(id).len() }) > 0;
+    Some(Node { id: id.to_string(), name, kind, has_children })
+}
+
+/// As [`navigator_children_indexed`] for a model without an index: builds one.
+pub fn navigator_children(model: &Model, id: &str, down: bool) -> Vec<String> {
+    with_index(model, |at| navigator_children_indexed(at, id, down))
 }
 
 /// Archi's Navigator (`NavigatorViewer.NavigatorViewerContentProvider.getChildren`): with "Down"
 /// (show target relations) an element's children are the relationships it is the source of; a
 /// relationship's children are the relationships whose source it is, then its target. "Up" is the
 /// mirror image. Lists in model order (EMF `getSourceRelationships` / `getTargetRelationships`).
-pub fn navigator_children(model: &Model, id: &str, down: bool) -> Vec<String> {
-    let rels = |as_source: bool| -> Vec<String> {
-        model.relationships().filter(|r| if as_source { r.source == id } else { r.target == id }).map(|r| r.common.id.clone()).collect()
-    };
-    if let Some(r) = model.relationships().find(|r| r.common.id == id) {
-        let mut out = rels(down);
-        out.push(if down { r.target.clone() } else { r.source.clone() });
-        return out;
+pub fn navigator_children_indexed(at: Indexed, id: &str, down: bool) -> Vec<String> {
+    if !at.is_concept(id) {
+        return Vec::new();
     }
-    if model.element(id).is_some() {
-        return rels(down);
+    let direction = if down { Direction::Out } else { Direction::In };
+    let mut out: Vec<String> = at.neighbours(id, direction, |_| true).iter().map(|n| n.relationship.to_string()).collect();
+    if let Some((_, source, target)) = at.relationship_ends(id) {
+        out.push(if down { target } else { source }.to_string());
     }
-    Vec::new()
+    out
+}
+
+/// As [`navigator_indexed`] for a model without an index: builds one.
+pub fn navigator(model: &Model, id: &str, down: bool) -> Vec<Node> {
+    with_index(model, |at| navigator_indexed(at, id, down))
 }
 
 /// The navigator's children as display nodes.
-pub fn navigator(model: &Model, id: &str, down: bool) -> Vec<Node> {
-    navigator_children(model, id, down).iter().filter_map(|c| node_of(model, c, down)).collect()
+pub fn navigator_indexed(at: Indexed, id: &str, down: bool) -> Vec<Node> {
+    navigator_children_indexed(at, id, down).iter().filter_map(|c| node_of(at, c, down)).collect()
 }
 
 /// The navigator's root (the selected concept).
-pub fn navigator_root(model: &Model, id: &str, down: bool) -> Option<Node> {
-    node_of(model, id, down)
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub enum Direction {
-    #[default]
-    Out,
-    In,
-    Both,
+pub fn navigator_root_indexed(at: Indexed, id: &str, down: bool) -> Option<Node> {
+    node_of(at, id, down)
 }
 
 /// What to follow from the start concepts.
@@ -105,25 +102,19 @@ pub struct Neighbourhood {
     pub relationships: Vec<String>,
 }
 
+/// As [`neighbourhood_indexed`] for a model without an index: builds one.
+pub fn neighbourhood(model: &Model, q: &NeighbourQuery) -> Neighbourhood {
+    with_index(model, |at| neighbourhood_indexed(at, q))
+}
+
 /// Breadth-first over relationships. A relationship can itself be an end of another relationship
 /// (ArchiMate allows relationships to relationships), so it is a concept that can be reached too.
 /// Each concept is visited once (cycles and self-loops end there).
-pub fn neighbourhood(model: &Model, q: &NeighbourQuery) -> Neighbourhood {
-    let rels: Vec<&Relationship> = model.relationships().filter(|r| q.relationship_kinds.is_empty() || q.relationship_kinds.contains(&r.kind)).collect();
-    let excluded = |id: &str| model.element(id).is_some_and(|e| q.exclude_element_kinds.contains(&e.kind));
-    let describe = |id: &str| -> Option<(String, String)> {
-        if let Some(e) = model.element(id) {
-            return Some((e.common.name.clone().unwrap_or_default(), e.kind.clone()));
-        }
-        model.relationships().find(|r| r.common.id == id).map(|r| (r.common.name.clone().unwrap_or_default(), r.kind.clone()))
-    };
-    // Adjacency in model order: concept -> [(relationship, other end)].
-    let mut out: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
-    let mut inc: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
-    for r in &rels {
-        out.entry(&r.source).or_default().push((&r.common.id, &r.target));
-        inc.entry(&r.target).or_default().push((&r.common.id, &r.source));
-    }
+pub fn neighbourhood_indexed(at: Indexed, q: &NeighbourQuery) -> Neighbourhood {
+    let one_of = |kinds: &[String], kind: &str| kinds.iter().any(|k| k == kind);
+    let wanted = |kind: &str| q.relationship_kinds.is_empty() || one_of(&q.relationship_kinds, kind);
+    let excluded = |id: &str| at.kind(id) == Some(Kind::Element) && at.concept_type(id).is_some_and(|kind| one_of(&q.exclude_element_kinds, kind));
+    let describe = |id: &str| -> Option<(String, String)> { Some((at.common(id)?.name.clone().unwrap_or_default(), at.concept_type(id)?.to_string())) };
 
     let mut seen: HashSet<String> = HashSet::new();
     let mut concepts = Vec::new();
@@ -143,14 +134,7 @@ pub fn neighbourhood(model: &Model, q: &NeighbourQuery) -> Neighbourhood {
         if d >= max {
             continue;
         }
-        let mut steps: Vec<(&str, &str)> = Vec::new();
-        if q.direction != Direction::In {
-            steps.extend(out.get(id.as_str()).into_iter().flatten().copied());
-        }
-        if q.direction != Direction::Out {
-            steps.extend(inc.get(id.as_str()).into_iter().flatten().copied());
-        }
-        for (rel, other) in steps {
+        for Neighbour { relationship: rel, other, .. } in at.neighbours(&id, q.direction, wanted) {
             if excluded(other) {
                 continue;
             }

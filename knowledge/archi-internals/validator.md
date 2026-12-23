@@ -129,6 +129,7 @@ Explanations (`getExplanation()`, HTML, one line, shown by the view's *Show Expl
    | association drawn + composition in the model (drawn elsewhere) | issue: a drawn non-nesting connection wins |
    | Junction nested in an element | ok (ignored) |
    | element nested in a Group | ok (groups are not checked) |
+   | element nested in a figure of the same element | ok if it has **any** relationship of a nesting type, to whatever element: the check asks only whether the child is an end of one of the parent's relationships (from the source, not run) |
    Description uses raw names (unnamed → `''`). Object = the **child diagram object**.
 6. **Possible duplicate:** every pair (i < j) in element order with equal `safeString(name)` and the same EClass,
    except Junction–Junction pairs. Both elements go into a `LinkedHashSet` in pair order, one issue each.

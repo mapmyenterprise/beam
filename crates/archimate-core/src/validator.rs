@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
+use crate::index::{with_index, Direction, Indexed};
 use crate::model::*;
+use crate::rules::{self, Rules};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -125,48 +127,28 @@ fn walk_objects<'a>(list: &'a [DiagramObject], f: &mut dyn FnMut(&'a DiagramObje
     }
 }
 
-fn shows(d: &Diagram, out: &mut HashSet<String>) {
-    walk_objects(&d.children, &mut |o| {
-        if let Some(e) = &o.archimate_element {
-            out.insert(e.clone());
-        }
-        for c in &o.source_connections {
-            if let Some(r) = &c.archimate_relationship {
-                out.insert(r.clone());
-            }
-        }
-    });
+/// As [`validate_indexed`] for a model without an index: builds one.
+pub fn validate(model: &Model) -> Vec<ValidationIssue> {
+    with_index(model, validate_indexed)
 }
 
 /// Archi's `Validator.validate()` with all checkers on (the default preferences).
-pub fn validate(model: &Model) -> Vec<ValidationIssue> {
-    let (elements, relationships, views) = contents(model);
-    let kind_of: HashMap<&str, &str> =
-        elements.iter().map(|e| (e.common.id.as_str(), e.kind.as_str())).chain(relationships.iter().map(|r| (r.common.id.as_str(), r.kind.as_str()))).collect();
+pub fn validate_indexed(at: Indexed) -> Vec<ValidationIssue> {
+    let (elements, relationships, views) = contents(at.model);
     let concept_label = |id: &str| -> String {
-        if let Some(e) = model.element(id) {
-            return label(&e.common.name, &e.kind);
+        match (at.concept_type(id), at.common(id)) {
+            (Some(kind), Some(c)) => label(&c.name, kind),
+            _ => String::new(),
         }
-        relationships.iter().find(|r| r.common.id == id).map(|r| label(&r.common.name, &r.kind)).unwrap_or_default()
     };
-    let mut used = HashSet::new();
-    for d in &views {
-        shows(d, &mut used);
-    }
+    let name_of = |element: &str| at.element(element).and_then(|e| e.common.name.as_deref()).unwrap_or("");
+    let used = |id: &str| at.shown_by(id).len() > 0;
     let object_label = |id: &str| -> String {
-        if let Some(d) = views.iter().find(|d| d.common.id == id) {
+        if let Some(d) = at.diagram(id) {
             return label(&d.common.name, "view");
         }
         // A diagram object is labelled with its element (Archi adapts it to the concept).
-        let mut element = None;
-        for d in &views {
-            walk_objects(&d.children, &mut |o| {
-                if o.common.id == id {
-                    element = o.archimate_element.clone();
-                }
-            });
-        }
-        concept_label(element.as_deref().unwrap_or(id))
+        concept_label(at.object(id).and_then(|(_, o)| o.archimate_element.as_deref()).unwrap_or(id))
     };
     let issue = |severity, name: &str, description: String, explanation: String, object: &str| ValidationIssue {
         severity,
@@ -179,12 +161,12 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
     let (mut errors, mut warnings, mut advice) = (Vec::new(), Vec::new(), Vec::new());
 
     // InvalidRelationsChecker (ArchimateModelUtils.isValidRelationship, junction rules included).
-    let invalid: HashSet<String> = crate::rules::validate(model).into_iter().map(|i| i.relationship_id).collect();
+    let invalid: HashSet<String> = rules::validate_with(&Rules::indexed(at)).into_iter().map(|i| i.relationship_id).collect();
     for r in &relationships {
         if invalid.contains(&r.common.id) {
             let class = default_name(&r.kind);
-            let sk = kind_of.get(r.source.as_str()).copied().unwrap_or("");
-            let tk = kind_of.get(r.target.as_str()).copied().unwrap_or("");
+            let sk = at.concept_type(&r.source).unwrap_or("");
+            let tk = at.concept_type(&r.target).unwrap_or("");
             errors.push(issue(
                 Severity::Error,
                 "Illegal relation",
@@ -196,13 +178,13 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
     }
     // UnusedElementsChecker, UnusedRelationsChecker.
     for e in &elements {
-        if !used.contains(&e.common.id) {
+        if !used(&e.common.id) {
             let n = label(&e.common.name, &e.kind);
             warnings.push(issue(Severity::Warning, "Unused Element", bind("''{0}'' is not used in a View", &[&n]), bind_html("<p>The element, ''<b>{0}</b>'', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>", &[&n]), &e.common.id));
         }
     }
     for r in &relationships {
-        if !used.contains(&r.common.id) {
+        if !used(&r.common.id) {
             let n = label(&r.common.name, &r.kind);
             warnings.push(issue(Severity::Warning, "Unused Relation", bind("''{0}'' is not used in a View", &[&n]), bind_html("<p>The relation, ''<b>{0}</b>'', is not used in a View.</p><p>It may be redundant in which case you should consider deleting it from the Models Tree.</p>", &[&n]), &r.common.id));
         }
@@ -219,9 +201,9 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         let vp_id = d.viewpoint.as_deref().unwrap_or("");
         let vp_name = crate::viewpoints::all().into_iter().find(|v| v.id == vp_id).map_or("None", |v| v.name);
         walk_objects(&d.children, &mut |o| {
-            let Some(kind) = o.archimate_element.as_deref().and_then(|e| kind_of.get(e)) else { return };
+            let Some((element, kind)) = o.archimate_element.as_deref().and_then(|e| Some((e, at.concept_type(e)?))) else { return };
             if !crate::viewpoints::is_allowed(vp_id, kind) {
-                let n = label(&model.element(o.archimate_element.as_deref().unwrap()).and_then(|e| e.common.name.clone()), kind);
+                let n = concept_label(element);
                 warnings.push(issue(
                     Severity::Warning,
                     "Concept in Viewpoint",
@@ -240,11 +222,11 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         for p in order.iter().filter(|o| o.archimate_element.is_some()) {
             for c in &p.children {
                 let (Some(pe), Some(ce)) = (p.archimate_element.as_deref(), c.archimate_element.as_deref()) else { continue };
-                if nested_without_valid_relation(model, d, p, c, pe, ce) {
+                if nested_without_valid_relation(at, d, p, c, pe, ce) {
                     advice.push(issue(
                     Severity::Advice,
                     "Visual Nesting",
-                    bind("''{0}'' is nested inside of ''{1}'' but there is a non-nesting relationship between them or no relationship.", &[model.element(ce).and_then(|e| e.common.name.as_deref()).unwrap_or(""), model.element(pe).and_then(|e| e.common.name.as_deref()).unwrap_or("")]),
+                    bind("''{0}'' is nested inside of ''{1}'' but there is a non-nesting relationship between them or no relationship.", &[name_of(ce), name_of(pe)]),
                     "<p>An element in a View is nested inside of another element. However, this is only visual as the two elements may not have a semantic relationship in the model or there may be no relationship present.</p><p>The relationship between the elements should be either Composition, Aggregation, Assignment, Access, Realization, or Specialization.</p>".into(),
                     &c.common.id,
                 ));
@@ -253,21 +235,13 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         }
     }
     // DuplicateElementChecker: same type and same name (blank names count), Junctions excepted.
-    let mut dupes: Vec<&Element> = Vec::new();
-    for (i, a) in elements.iter().enumerate() {
-        for b in &elements[i + 1..] {
-            if a.kind == "Junction" && b.kind == "Junction" {
-                continue;
-            }
-            if a.kind == b.kind && a.common.name.as_deref().unwrap_or("") == b.common.name.as_deref().unwrap_or("") {
-                for x in [*a, *b] {
-                    if !dupes.iter().any(|d| d.common.id == x.common.id) {
-                        dupes.push(x);
-                    }
-                }
-            }
-        }
+    // Archi compares each element with those behind it, so all duplicates follow the first one.
+    let key = |e: &'_ Element| (e.kind.clone(), e.common.name.clone().unwrap_or_default());
+    let mut alike: HashMap<(String, String), Vec<&Element>> = HashMap::new();
+    for e in elements.iter().filter(|e| e.kind != "Junction") {
+        alike.entry(key(e)).or_default().push(e);
     }
+    let dupes = elements.iter().filter_map(|e| alike.remove(&key(e))).filter(|same| same.len() > 1).flatten();
     for e in dupes {
         warnings.push(issue(Severity::Warning, "Possible duplicate", bind("The name ''{0}'' is used more than once for the type ''{1}''.", &[e.common.name.as_deref().unwrap_or(""), &default_name(&e.kind)]), "<p>Although duplicate names for the same type of element are permitted, this may indicate that an element is a duplicate. Provide a unique name for the element or delete the duplicate..</p>".into(), &e.common.id));
     }
@@ -276,7 +250,7 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
         if e.kind != "Junction" {
             continue;
         }
-        let kinds: Vec<&str> = relationships_for(model, &e.common.id).iter().map(|r| r.kind.as_str()).collect();
+        let kinds: Vec<&str> = at.neighbours(&e.common.id, Direction::Both, |_| true).iter().map(|n| n.kind).collect();
         if kinds.windows(2).any(|w| w[0] != w[1]) {
             let n = label(&e.common.name, &e.kind);
             errors.push(issue(
@@ -295,13 +269,6 @@ pub fn validate(model: &Model) -> Vec<ValidationIssue> {
     errors.into_iter().chain(warnings).chain(advice).collect()
 }
 
-/// `ArchimateModelUtils.getAllRelationshipsForConcept`: where it is the source, then the target.
-fn relationships_for<'a>(model: &'a Model, id: &str) -> Vec<&'a Relationship> {
-    let mut v: Vec<&Relationship> = model.relationships().filter(|r| r.source == id).collect();
-    v.extend(model.relationships().filter(|r| r.target == id));
-    v
-}
-
 const NESTING: &[&str] = &[
     "CompositionRelationship",
     "SpecializationRelationship",
@@ -312,11 +279,10 @@ const NESTING: &[&str] = &[
 ];
 
 /// `NestedElementsChecker.isNestedWithoutValidRelation`.
-fn nested_without_valid_relation(model: &Model, d: &Diagram, parent: &DiagramObject, child: &DiagramObject, pe: &str, ce: &str) -> bool {
-    if model.element(ce).is_some_and(|e| e.kind == "Junction") {
+fn nested_without_valid_relation(at: Indexed, d: &Diagram, parent: &DiagramObject, child: &DiagramObject, pe: &str, ce: &str) -> bool {
+    if at.concept_type(ce) == Some("Junction") {
         return false;
     }
-    let rel = |id: &str| model.relationships().find(|r| r.common.id == id);
     // Connections drawn between parent and child (parent's source and target connections).
     let mut drawn: Vec<&Connection> = parent.source_connections.iter().filter(|c| c.target == child.common.id).collect();
     walk_objects(&d.children, &mut |o| {
@@ -327,7 +293,7 @@ fn nested_without_valid_relation(model: &Model, d: &Diagram, parent: &DiagramObj
         }
     });
     for c in drawn {
-        let Some(r) = c.archimate_relationship.as_deref().and_then(rel) else { continue };
+        let Some(r) = c.archimate_relationship.as_deref().and_then(|id| at.relationship(id)) else { continue };
         if !NESTING.contains(&r.kind.as_str()) {
             return true;
         }
@@ -339,10 +305,7 @@ fn nested_without_valid_relation(model: &Model, d: &Diagram, parent: &DiagramObj
             return true;
         }
     }
-    for r in relationships_for(model, pe) {
-        if (r.target == ce || r.source == ce) && NESTING.contains(&r.kind.as_str()) {
-            return false;
-        }
-    }
-    true
+    // Archi asks whether the child is an end of one of the parent's relationships: for an element
+    // nested in a figure of itself it always is.
+    !at.neighbours(pe, Direction::Both, |kind| NESTING.contains(&kind)).iter().any(|n| n.other == ce || pe == ce)
 }

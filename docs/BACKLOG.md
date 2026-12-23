@@ -158,7 +158,7 @@ label or milestone, the fields below as labels).
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
 | 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
 | 83 | Accessibility | E2 | NF | P3 | [ ] |
-| 84 | Graph index and query engine foundation | E5 | NF | P2 | [ ] |
+| 84 | Graph index and query engine foundation | E5 | NF | P2 | [x] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |
 | 86 | Architecture documentation | E12 | NF | P2 | [ ] |
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |

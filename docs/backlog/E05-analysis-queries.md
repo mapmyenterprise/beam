@@ -12,15 +12,6 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 
 ## Open
 
-### 84 · Graph index and query engine foundation · NF · P2 · [ ]
-- **Why:** search, analysis, visualiser, validator, rules and the coming query language each walk
-  the folder tree on their own; the rules check builds a full index per command (45).
-- **Acceptance:** one `GraphIndex` in the core (id → object, elements by type, relationships in and
-  out per type, view membership, folder paths), derived from the model, rebuilt or updated from the
-  ops of each transaction (keyed by a model version counter); analysis, visualiser, rules and
-  search use it; deterministic iteration order (document order) so results stay stable for tests.
-- **Depends on:** 45 (shares the id index).
-
 ### 23 · Graph queries with a standard pattern language · F · P2 · [ ]
 - **Why:** decided 2026-10-14: later, but before online collaboration; the analysis clicks (27)
   should generate a query the user can see and edit.
@@ -72,3 +63,4 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 |---|---|---|
 | 20 | Model validation: Archi's eight checkers with Archi's texts, order and categories; Validator tab; "Validate Model" in every context menu | `validator.rs`, `tests/validator.rs` (identical to Archi's own Validator run headless, `tests/probe-validator.ajs`), `validator.spec.ts` |
 | 42 | Visualiser: graph around the selection or the whole model, any depth, filters, three layouts, drill down, hide/pin, presets, Generate View; size limit | `visualiser.rs`, `tests/visualiser.rs` (Archi loads a generated view with the same bounds), `visualiser.spec.ts`, `knowledge/archi-internals/visualiser.md`. Ideas: 42b |
+| 84 | Graph index and query engine foundation: the editor's `ModelIndex` (45) also keeps the concepts of each type and answers what a pattern matcher asks, in model order: `concepts_of` and `count_of` (types), `neighbours` (relationship types, direction), `outgoing(id).len()` / `incoming(id).len()`, `views_showing`, `folder_path`. Navigator, neighbourhood, Visualiser, Generate View, search, inspector, validator and rules use it. Design and what stays a walk: `docs/DECISIONS.md` (2026-12-23) | `index.rs`; `tests/index.rs` (after random edits, patches, undo and redo equal to a fresh index and to a walk over the model, order included); `examples/scale.rs`. Large model: 3 hops natively 85 ms → 0.01 ms; in WASM the validator 141 s → 0.9 s |
