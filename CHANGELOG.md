@@ -35,6 +35,8 @@ starts with one or two sentences saying what it is about.
 - A search with very many hits no longer stops the page.
 
 ### Fixed
+- In a shared model, undoing a change to a property no longer undoes what others changed in the same object's other
+  properties.
 - Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
   shows it. References to sketches and canvases show their names.

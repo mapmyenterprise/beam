@@ -45,6 +45,7 @@ mod structure;
 pub use layout::{default_figure_size, Align, Match, Order};
 mod format;
 mod magic;
+mod property_merge;
 pub use format::FormatSource;
 mod router;
 mod specializations;
