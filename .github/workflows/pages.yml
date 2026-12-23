@@ -1,0 +1,49 @@
+# The website, https://mapmyenterprise.github.io/beam/: the pages in site/ and, under app/, the web app
+# of the latest release (the ZIP the release's UI tests ran against, not the state of main).
+# Runs when site/ changes on main and after each release.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  # A release made with the workflow token starts no `release` event.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Add the web app of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir zip
+          gh release download --pattern 'beam-web-*' --dir zip
+          (cd zip && sha256sum -c ./*.sha256)
+          unzip -q zip/beam-web-*.zip -d zip
+          mv zip/beam-web-*/ site/app
+          test -f site/app/index.html
+      - uses: actions/configure-pages@v6.0.0
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5.0.1

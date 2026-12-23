@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beam: ArchiMate models, drawn together</title>
+<meta name="description" content="Beam is a free, open-source ArchiMate modeller for the browser. It works like Archi, uses the same files, and lets several people edit one model at the same time.">
+<meta property="og:title" content="Beam: ArchiMate models, drawn together">
+<meta property="og:description" content="Beam is a free, open-source ArchiMate modeller for the browser. It works like Archi, uses the same files, and lets several people edit one model at the same time.">
+<meta property="og:image" content="https://mapmyenterprise.github.io/beam/img/together-en.png">
+<link rel="alternate" hreflang="de" href="de/">
+<link rel="icon" href="img/beam.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body><div class="page">
+<header class="wrap top">
+<a class="brand" href="./"><img src="img/beam.svg" alt="" width="54" height="33">Beam</a>
+<a href="de/" lang="de" hreflang="de">Deutsch</a>
+<a href="https://github.com/mapmyenterprise/beam">GitHub</a>
+</header>
+<main class="wrap">
+<div class="hero">
+<h1>ArchiMate models, drawn together.</h1>
+<p>Beam is a free modeller for the browser. It works like Archi and uses the same files, and several people can edit one model at the same time.</p>
+<div class="go"><a class="button" href="app/">Try it in your browser</a><span class="small">No sign-up. Your models stay on your computer.</span></div>
+</div>
+<figure class="prism"><img src="img/together-en.png" width="2000" height="1200" alt="Beam with a small ArchiMate view. A second person, Anna Berg, has selected Order Service; her outline and pointer show on the canvas."><figcaption class="small">Two people in one model: Anna’s selection and pointer show up in Bob’s window.</figcaption></figure>
+<section id="start">
+<h2>What you need</h2>
+<div class="two">
+<div><h3>On your own: a browser</h3><p>Open the app and start. Load your <code>.archimate</code> file or the sample, save it when you are done. Beam also keeps a working copy in the browser, so a crash or reload loses nothing.</p><p>You can also <a href="https://github.com/mapmyenterprise/beam/releases/latest">download the app</a> and put it on any web server.</p></div>
+<div style="--c: var(--violet)"><h3>As a team: a small server</h3><p>One machine with Docker that everyone can reach. The database is built in. For access over the internet, add a host name; the setup for HTTPS is included.</p>
+<pre tabindex="0">git clone https://github.com/mapmyenterprise/beam.git
+cd beam
+mkdir -p -m 700 secrets
+printf '%s' 'a long password' &gt; secrets/beam_admin_password
+docker compose up -d --build</pre>
+<p>Then open <code>http://localhost:8080</code> on that machine and sign in as <code>admin</code>. The <a href="https://github.com/mapmyenterprise/beam/blob/main/docs/operations/server.md">server guide</a> covers HTTPS, accounts, backup and upgrades.</p></div>
+</div>
+</section>
+<section>
+<h2>Your first view</h2>
+<ol>
+<li><a href="app/">Open Beam</a> and choose <b>New</b>, or <b>Load sample</b> to look around.</li>
+<li>Right-click <b>Views</b> in the tree on the left and create a view.</li>
+<li>Click an element in the palette on the right, then click on the canvas. Type its name.</li>
+<li>Choose <b>Connect</b>, click the first element, then the second. Beam offers only the relationships ArchiMate allows.</li>
+<li>Choose <b>Save .archimate</b>. The file opens in Archi too.</li>
+</ol>
+<p>To work with others, sign in on your server and choose <b>Shared Models…</b> in the menu with your name. <b>Share…</b> creates an invitation link.</p>
+</section>
+<section>
+<h2>What Beam does</h2>
+<dl class="facts">
+<div><dt>Opens your Archi models</dt><dd>Beam reads and writes Archi’s own format. What it cannot show yet stays in the file.</dd></div>
+<div><dt>Works the way you know</dt><dd>Model tree, palette, Magic Connector, Format Painter, specializations, legends, validator. The rules and drawings are tested against files made by real Archi.</dd></div>
+<div><dt>Shows who is there</dt><dd>You see the others’ selections and pointers. Undo takes back only your own changes. If the connection drops, your changes wait and are sent later.</dd></div>
+<div><dt>Remembers who changed what</dt><dd>The history shows each change to an element with its old value. One click brings the old value back.</dd></div>
+<div><dt>Runs your scripts</dt><dd>jArchi scripts run in the browser. The most used parts of the API are there.</dd></div>
+<div><dt>Is open source</dt><dd>MIT licence. The interface comes in English and German.</dd></div>
+</dl>
+</section>
+<section>
+<h2>Beam and Archi</h2>
+<p>Archi is the reference for Beam, and still does more. You can switch between the two at any time, because both use the same file.</p>
+<div class="scroll" tabindex="0"><table>
+<thead><tr><td></td><th scope="col">Beam</th><th scope="col">Archi</th></tr></thead>
+<tbody>
+<tr><th scope="row">Runs on</th><td>Any computer with a current browser</td><td>Windows, macOS, Linux (installed)</td></tr>
+<tr><th scope="row">Working together</th><td>Live in one model, with your own server</td><td>Through Git, with the coArchi plug-in</td></tr>
+<tr><th scope="row">History</th><td>Per element, with restore</td><td>Undo; versions through coArchi</td></tr>
+<tr><th scope="row">Scripts</th><td>jArchi built in, most used parts</td><td>jArchi plug-in, complete</td></tr>
+<tr><th scope="row">Reports, Sketch and Canvas views</th><td>Not yet; the views stay in the file</td><td>Yes</td></tr>
+<tr><th scope="row">Line curves, connection label positions</th><td>Not yet; kept in the file</td><td>Yes</td></tr>
+<tr><th scope="row">Very large models</th><td>Comfortable up to a few thousand elements</td><td>Yes</td></tr>
+</tbody>
+</table></div>
+</section>
+</main>
+<footer><div class="wrap">
+<nav><a href="https://github.com/mapmyenterprise/beam">Source code</a> <a href="https://github.com/mapmyenterprise/beam/releases">What is new</a> <a href="https://github.com/mapmyenterprise/beam/issues">Report a problem</a> <a href="https://github.com/mapmyenterprise/beam/blob/main/docs/operations/server.md">Server guide</a></nav>
+<p class="small">ArchiMate is a registered trademark of The Open Group. Beam is an independent project and not affiliated with The Open Group or the Archi project.</p>
+<p class="small">This site sets no cookies and loads nothing from other sites. It is hosted on GitHub Pages.</p>
+</div></footer>
+</div></body>
+</html>

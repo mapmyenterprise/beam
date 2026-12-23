@@ -66,3 +66,8 @@ web/bench/out/
 web/playwright-report/
 # Local downloads (Archi, jArchi, exported files)
 /download/
+
+# Passwords of a server run from this checkout (docs/operations/server.md)
+/secrets/
+# The released web app, added by the website workflow
+/site/app/

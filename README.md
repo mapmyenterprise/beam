@@ -11,6 +11,8 @@ UI that draws views as SVG, and an optional server for working on one model toge
 and writes Archi's native `.archimate` format and uses [Archi](https://www.archimatetool.com/) as
 its reference implementation and test oracle.
 
+**Website and app to try: <https://mapmyenterprise.github.io/beam/>** (English and German)
+
 > Status: version 0.3.0, the first public release ([notes](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
@@ -56,9 +58,9 @@ folder from any static web server (for example `python -m http.server`).
 ```sh
 git clone https://github.com/mapmyenterprise/beam.git
 cd beam
-mkdir -p secrets
+mkdir -p -m 700 secrets
 printf '%s' 'a long password' > secrets/beam_admin_password
-chmod 600 secrets/beam_admin_password
+chmod 644 secrets/beam_admin_password   # the container's own user reads it
 docker compose up -d --build
 ```
 

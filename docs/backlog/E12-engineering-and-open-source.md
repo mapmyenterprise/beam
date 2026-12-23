@@ -130,6 +130,12 @@ change, measured performance, safe dependencies, clear releases, English documen
 - **Why:** English is the project's language; the older entries of `knowledge/error-log.md` are still German.
 - **Acceptance:** every entry in English, with its date, citations, code and links unchanged; links to its headings still work.
 
+### 151 · Website with the app to try · F · P1 · [x] 2026-12-23
+- Asked for by the user on 2026-12-23: only what matters, in English and German.
+- `site/` (plain HTML and CSS, no script, no request to other sites), published by `.github/workflows/pages.yml`
+  with the latest release's web app under `app/`. Change both languages together. Screenshots:
+  `node tools/site-shots.mjs` in `web/`. The user guide stays story 131.
+
 ## Done
 
 | # | Story | Proof |
