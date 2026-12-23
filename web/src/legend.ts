@@ -175,6 +175,17 @@ function relationIcon(kind: string, x: number, y: number): string {
 }
 
 /** `JunctionFigure` icon delegate. */
+/** The icon of a relationship type on its own (16 px), as the legend draws it. */
+export function relationshipIcon(kind: string): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.innerHTML = relationIcon(kind, 1, 1);
+  return svg;
+}
+
 function junctionIcon(x: number, y: number, bg: string | null): string {
   const c = bg ?? "#000000";
   const sq = (dx: number, dy: number) => `<rect x="${fmt(x + dx + 0.5)}" y="${fmt(y + dy + 0.5)}" width="2" height="2" fill="none" stroke="${c}"/>`;

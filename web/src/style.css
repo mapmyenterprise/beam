@@ -453,6 +453,37 @@ header #settings { padding: 2px 8px; }
 .view-then-dialog { max-width: 92vw; }
 .view-then { max-width: calc(92vw - 40px); max-height: 70vh; overflow: auto; border: 1px solid var(--border); background: var(--bg); }
 
+/* Find/Replace: modeless, at the top right, so the tree and the canvas stay visible */
+dialog.find-replace { position: fixed; inset: 60px 24px auto auto; margin: 0; z-index: 50; min-width: 500px; }
+.find-replace label.opt.row input { flex: 1; font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; }
+.find-replace label.opt.row > span { width: 90px; }
+.find-groups { display: flex; gap: 10px; }
+.find-groups fieldset { flex: 1; margin: 6px 0; }
+.app-dialog .find-status { min-height: 1.3em; margin: 4px 0 0; font-size: 12px; }
+.app-dialog .find-status.not-found { color: #dc2626; }
+.find-replace .buttons { margin-top: 8px; }
+
+/* Specializations Manager and the inspector's Specialization row */
+dialog.specializations { width: 720px; max-width: 95vw; }
+.spec-body { display: flex; gap: 12px; }
+.spec-scroll { flex: 1; height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
+.spec-table { width: 100%; border-collapse: collapse; }
+.spec-table th { position: sticky; top: 0; background: #fff; text-align: left; font-size: 12px; padding: 4px 6px; }
+.spec-table td { padding: 2px 6px; }
+.spec-table tr.selected td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.app-dialog .spec-table input, .app-dialog .spec-table select { font: inherit; width: 100%; min-width: 0; padding: 2px 4px;
+  border: 1px solid transparent; background: transparent; box-sizing: border-box; }
+.app-dialog .spec-table input:focus, .app-dialog .spec-table select:focus { border-color: var(--accent); }
+.spec-icon { width: 24px; }
+.spec-usage { width: 60px; }
+.spec-side { display: flex; flex-direction: column; gap: 6px; width: 130px; }
+.spec-preview { width: 100px; height: 100px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.spec-preview img, .spec-images img { max-width: 100%; max-height: 100%; }
+.spec-images { display: flex; flex-wrap: wrap; gap: 8px; max-height: 260px; overflow: auto; }
+.spec-images button { width: 84px; height: 84px; padding: 4px; }
+.spec-row { display: flex; gap: 4px; }
+.spec-row select { flex: 1; min-width: 0; font: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; background: var(--bg); color: var(--text); font-size: 13px; }
+
 /* ── full screen (story 90g): the editor alone, with the palette ── */
 body.full-screen > header, body.full-screen #sidebar, body.full-screen main > .splitter,
 body.full-screen #inspector-resize, body.full-screen #bottom-tabs, body.full-screen #bottom-tabs ~ section,

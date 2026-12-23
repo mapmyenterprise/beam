@@ -103,6 +103,15 @@ starts with one or two sentences saying what it is about.
   to its rows. Legends in Archi files are drawn too; they were empty notes before.
 - Border types as in Archi: a note as Dog Ear, Rectangle or None, a group as Tabbed or Rectangle, for one or several
   figures in the inspector. Files that use them are drawn correctly.
+- Find/Replace, as in Archi (Ctrl+H, or "Find/Replace…" in the menus; Ctrl+F stays the tree search): finds names in the
+  model tree forward, backward or all at once, with Case Sensitive, Whole Word, Include Folders and Include Relations;
+  Replace All is one undo step. Beyond Archi, documentation and property values can be searched too, and the number of
+  matches shows while typing.
+- Duplicate in the model tree (Ctrl+D), as in Archi: the selected elements and views are copied into the same folder as
+  "… (copy)", a view with everything on it; copied views open, and one undo takes all copies back.
+- Specializations Manager, as in Archi: create, rename, retype and delete specializations and give them images, applied
+  as one undo step. The Properties view has the Specialization of an element or relationship, for several selected ones
+  of one type too.
 - The line colour of elements, junctions, notes and groups in the inspector, with Archi's "Derive from fill colour".
   Junctions also get line width and opacity.
 

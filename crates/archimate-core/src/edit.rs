@@ -47,6 +47,10 @@ mod format;
 mod magic;
 pub use format::FormatSource;
 mod router;
+mod specializations;
+mod tree;
+pub use specializations::{concept_types, NewImage, Specialization, SpecializationInfo};
+pub use tree::{FindMatch, FindQuery};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "error", rename_all = "kebab-case")]
@@ -78,6 +82,10 @@ pub enum EditError {
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
     Changed { id: String },
+    /// A specialization's name is blank or used twice for one concept type, or the type of one in
+    /// use would change (Archi's Specializations Manager refuses these edits).
+    #[error("invalid specialization: {name}")]
+    InvalidSpecialization { name: String },
     /// The sender may not change this model (a viewer, concept §6); the collaboration server
     /// refuses the command before running it.
     #[error("not allowed to change this model")]

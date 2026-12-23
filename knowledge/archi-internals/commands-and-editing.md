@@ -307,6 +307,21 @@ file keep their order. Beam follows Archi: no Sort action (backlog 90d); the dis
   carries the ones the user agreed to (`convert`). It checks the rules on the model as it is when it runs and refuses with
   `not-allowed` or `changed`, without a change, if someone else changed a type meanwhile.
 
+### 4.8 Find/Replace in the model tree (read from the source, 2026-12-22)
+
+`ED/ui/findreplace/FindReplaceDialog` (modeless, Ctrl+F) works through `T/TreeModelViewerFindReplaceProvider`:
+- Searched: names of the model, elements and views; relationships and **user** folders only with their options.
+  Whatever `RenameCommandHandler.canRename` refuses (top-level folders) is never a match.
+- The pattern is the quoted text anywhere in the name, case-insensitive unless Case Sensitive; Whole Word adds `\b`.
+- Order: the tree as **displayed** (`getSortedChildren`). Find starts at the first selected object, whether it matches
+  or not, and does not wrap around ("Not Found").
+- Replace renames the first selected object if it matches; otherwise it is a Find. Replace All renames every match in one
+  "Rename" compound and selects them.
+- **Beam** (`edit/tree.rs` `find`, `Command::Replace`; `web/src/find-replace.ts`): the same, opened with Ctrl+H. The core
+  finds, the dialog puts the matches in the order of the tree on screen. Differences: documentation and property values
+  on request; the replacement is literal (Archi passes it to `replaceAll`); Whole Word limits the replacement
+  too; matches that would not change are skipped (one of them makes Archi's compound not executable).
+
 ## 5. Undo/redo semantics worth copying (and not)
 
 - `CommandStack.execute(cmd)` only runs if `canExecute()`; it then pushes and clears redo.

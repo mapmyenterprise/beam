@@ -109,7 +109,7 @@ accepted 2026-10-16).
 | 11 | Views, folders, notes, groups; move between folders | E1 | F | – | [x] |
 | 12 | Reconnect a connection end | E1 | F | – | [x] |
 | 13 | Copy / paste | E1 | F | – | [x] |
-| 14 | Specializations and images: editing | E6 | F | P1 | [~] |
+| 14 | Specializations and images: editing | E6 | F | P1 | [x] |
 | 14b | Property Workbench | E6 | F | P2 | [?] |
 | 15 | Viewpoints | E6 | F | – | [x] |
 | 16 | Zoom, pan, fit; grid and snap | E1 | F | – | [x] |

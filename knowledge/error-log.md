@@ -1609,6 +1609,7 @@
 - **Tags:** #collation #tree #oracle #i18n
 
 
+
 ### 2026-12-22 — Legend options set from jArchi were silently ignored: the property is `options`, not `legendOptions`
 - **jArchi:** 1.12.0 on Archi 5.10.0, Windows, headless (`tests/build-fixture-notation-extras.ajs`)
 - **Symptom:** `legend.legendOptions = { rows: 6, color: 0 }` ran without an error, but the saved file had the default
@@ -1633,6 +1634,7 @@
   type `junctionType` (`"and"`/`"or"`), `borderType` (0/1/2 on notes, 0/1 on groups), new legend
   `view.createObject("diagram-model-legend", x, y, w, h)`.
 - **Tags:** #lineColor #deriveElementLineColor #feature #api
+
 
 
 ### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
@@ -1831,6 +1833,7 @@
 - **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
 - **Tags:** #jarchi #selectors #oracle
 
+
 ### 2026-12-22 — A class added to the drawing printed as a black box in every export
 - **Context:** story 94 added `rect.conn-label` (the click area over a connection's name, `fill: transparent` in
   `style.css`) to `render.ts`. PNG, JPEG, SVG and PDF exports, copied and printed views are standalone SVG without that
@@ -1877,6 +1880,24 @@
   back on a reload, as it should.
 - **Fix / rule:** one model per test; a second fixture gets a test of its own.
 - **Tags:** #playwright #autosave
+
+### 2026-12-22 — jArchi: a proxy has no `.parent`; use `$(x).parent().first()`
+- **Context:** `tests/build-fixture-duplicate.ajs` looked up the folder of a concept with `x.parent`.
+- **Error:** `undefined`, without a message (an unknown property on a proxy).
+- **Fix / rule:** go through the collection: `$(x).parent().first()`.
+- **Tags:** #jarchi #proxy #silent-no-op
+
+### 2026-12-22 — Web UI: Enter does nothing in a form with two text fields and no submit button
+- **Context:** Find/Replace (`web/src/find-replace.ts`): all buttons had `type="button"`, and Enter in "Find" should search.
+- **Cause:** browsers submit a form on Enter without a submit button only if it has a single text field.
+- **Fix / rule:** give the default button `type="submit"` and put its action in the form's `submit` handler.
+- **Tags:** #dom #forms #playwright
+
+### 2026-12-22 — Web UI: redrawing a table row on `focusin` takes the focus away from the field just clicked
+- **Context:** Specializations Manager: selecting a row rebuilt the table, so the clicked name field was replaced and
+  needed a second click (found when reading the code, before a test).
+- **Fix / rule:** a selection change only toggles classes and buttons; rebuild rows only when their data changes.
+- **Tags:** #dom #focus
 
 
 ### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views

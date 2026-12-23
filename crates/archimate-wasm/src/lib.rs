@@ -1063,4 +1063,28 @@ impl ArchiModel {
     pub fn delete_from_model(&mut self, ids: Vec<String>) -> Result<(), JsError> {
         self.editor.delete_from_model(&ids).map_err(edit_err)
     }
+
+    // ── Find/Replace, specializations (backlog 90c, 14) ──
+
+    /// Find/Replace: `FindQuery` → `[FindMatch]` in the model tree's order.
+    pub fn find(&self, query: JsValue) -> Result<JsValue, JsError> {
+        to_js(&self.editor.find(&from_js(query)?))
+    }
+
+    /// The model's specializations with their usage (`[SpecializationInfo]`).
+    pub fn specializations(&self) -> Result<JsValue, JsError> {
+        to_js(&self.editor.specializations())
+    }
+
+    /// The specialization id of a concept (its first `profiles` entry), if any.
+    #[wasm_bindgen(js_name = specializationOf)]
+    pub fn specialization_of(&self, id: &str) -> Option<String> {
+        self.editor.specialization_of(id)
+    }
+
+    /// The concept types a specialization can be restricted to.
+    #[wasm_bindgen(js_name = specializationTypes)]
+    pub fn specialization_types() -> Vec<String> {
+        archimate_core::edit::concept_types().into_iter().map(str::to_string).collect()
+    }
 }

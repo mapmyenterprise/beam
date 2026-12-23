@@ -2,7 +2,7 @@
 //! and serialisable ops. Every other test exercises `Editor::execute` too: the typed methods build
 //! a command, and debug builds send each one through JSON and back.
 
-use archimate_core::edit::{Command, EditError, Editor, NestRelation, Op, Outcome};
+use archimate_core::edit::{Command, EditError, Editor, FindQuery, NestRelation, NewImage, Op, Outcome, Specialization};
 use archimate_core::{from_archimate_xml, Bounds, Common, Element, Item, Property};
 
 const BASIC: &str = include_str!("../../../tests/fixtures/basic.archimate");
@@ -176,6 +176,12 @@ fn every_command_type_survives_json() {
         Command::DeleteFromModel { ids: vec![s("e")] },
         Command::DeleteView { id: s("v") },
         Command::DeleteFolder { id: s("f") },
+        Command::Duplicate { ids: vec![s("e"), s("v")] },
+        Command::ChangeSpecializations {
+            specializations: vec![Specialization { id: None, name: s("VIP"), concept_type: s("BusinessActor"), image_path: Some(s("images/a.png")) }],
+            images: vec![NewImage { path: s("images/a.png"), bytes: vec![137, 80] }],
+            known: Some(vec![s("p")]),
+        },
         Command::DeleteModelObjects { ids: vec![s("e"), s("v"), s("f")] },
         Command::MoveItemsToFolder { ids: vec![s("e"), s("f")], folder: s("g") },
         Command::ChangeType { ids: vec![s("e")], kind: s("Goal"), convert: Some(vec![s("r")]), note: true },
@@ -191,6 +197,8 @@ fn every_command_type_survives_json() {
         Command::SetProperties { id: s("e"), properties: vec![Property { key: Some(s("k")), value: None }] },
         Command::SetAttribute { id: s("o"), key: s("accessType"), value: None },
         Command::SetFeature { ids: vec![s("a"), s("b")], name: s("nameVisible"), value: Some(s("false")) },
+        Command::Replace { query: FindQuery { text: s("a"), whole_word: true, ..Default::default() }, replacement: s("b"), ids: None },
+        Command::SetSpecialization { ids: vec![s("e")], specialization: Some(s("p")) },
         Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
         Command::Restore { reverts: 12, command: Box::new(Command::Rename { id: s("e"), name: s("n") }) },
     ];
@@ -244,6 +252,8 @@ fn every_command_type_survives_json() {
             | Command::DeleteFromModel { .. }
             | Command::DeleteView { .. }
             | Command::DeleteFolder { .. }
+            | Command::Duplicate { .. }
+            | Command::ChangeSpecializations { .. }
             | Command::DeleteModelObjects { .. }
             | Command::MoveItemsToFolder { .. }
             | Command::ChangeType { .. }
@@ -259,6 +269,8 @@ fn every_command_type_survives_json() {
             | Command::SetProperties { .. }
             | Command::SetAttribute { .. }
             | Command::SetFeature { .. }
+            | Command::Replace { .. }
+            | Command::SetSpecialization { .. }
             | Command::SetAttributes { .. }
             | Command::Restore { .. } => {}
         }

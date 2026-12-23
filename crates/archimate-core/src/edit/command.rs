@@ -295,6 +295,20 @@ pub enum Command {
     DeleteFolder {
         id: String,
     },
+    /// Archi's Duplicate in the model tree: copies of the elements and views among `ids`.
+    Duplicate {
+        ids: Vec<String>,
+    },
+    /// Archi's Specializations Manager on OK: the complete new list of specializations, and the
+    /// bytes of images it brings into the model. `known`: the ids the manager started from; only
+    /// those are deleted when they are not in the list, never one a collaborator added meanwhile
+    /// (`None`: every one that is not in the list).
+    ChangeSpecializations {
+        specializations: Vec<Specialization>,
+        images: Vec<NewImage>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        known: Option<Vec<String>>,
+    },
     /// Archi's model tree Delete: concepts, views and user folders in one step, each with what it
     /// takes along (relationships, figures, view references, folder contents).
     DeleteModelObjects {
@@ -385,6 +399,18 @@ pub enum Command {
         ids: Vec<String>,
         name: String,
         value: Option<String>,
+    },
+    /// Find/Replace: the found text replaced in every match of `query`, or only on the objects
+    /// in `ids` (Archi's Replace on the selected object).
+    Replace {
+        query: FindQuery,
+        replacement: String,
+        ids: Option<Vec<String>>,
+    },
+    /// Give the concepts a specialization (its id), or none.
+    SetSpecialization {
+        ids: Vec<String>,
+        specialization: Option<String>,
     },
     /// One of Archi's fixed attributes on several objects of one type, one step (`None` = the
     /// default): `accessType`, `strength`, `directed`, junction `type`, `borderType`
@@ -586,6 +612,10 @@ impl Editor {
             C::DeleteFromModel { ids } => self.cmd_delete_from_model(&ids).map(|_| O::Done)?,
             C::DeleteView { id } => self.cmd_delete_view(&id).map(|_| O::Done)?,
             C::DeleteFolder { id } => self.cmd_delete_folder(&id).map(|_| O::Done)?,
+            C::Duplicate { ids } => O::Ids(self.cmd_duplicate(&ids)?),
+            C::ChangeSpecializations { specializations, images, known } => {
+                O::Ids(self.cmd_change_specializations(&specializations, &images, known.as_deref())?)
+            }
             C::DeleteModelObjects { ids } => self.cmd_delete_model_objects(&ids).map(|_| O::Done)?,
             C::ChangeType { ids, kind, convert, note } => O::Ids(self.cmd_change_type(&ids, &kind, convert.as_deref(), note)?),
             C::MoveItemsToFolder { ids, folder } => self.cmd_move_items_to_folder(&ids, &folder).map(|_| O::Done)?,
@@ -601,6 +631,8 @@ impl Editor {
             C::SetProperties { id, properties } => self.cmd_set_properties(&id, properties).map(|_| O::Done)?,
             C::SetAttribute { id, key, value } => self.cmd_set_attribute(&id, &key, value.as_deref()).map(|_| O::Done)?,
             C::SetFeature { ids, name, value } => self.cmd_set_feature(&ids, &name, value.as_deref()).map(|_| O::Done)?,
+            C::Replace { query, replacement, ids } => O::Ids(self.cmd_replace(&query, &replacement, ids.as_deref())?),
+            C::SetSpecialization { ids, specialization } => self.cmd_set_specialization(&ids, specialization.as_deref()).map(|_| O::Done)?,
             C::SetAttributes { ids, key, value } => self.cmd_set_attributes(&ids, &key, value.as_deref()).map(|_| O::Done)?,
             C::Restore { reverts, command } => self.cmd_restore(reverts, *command)?,
         })

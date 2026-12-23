@@ -127,6 +127,8 @@ export interface InspectorHandlers {
   open: (ref: Ref) => void;
   /** Relationship and junction attributes (inspector-relations.ts). */
   attribute: SetAttribute;
+  /** Concepts: the Specialization row (specializations.ts). */
+  specialization: (info: Inspection) => HTMLElement;
 }
 
 const CATEGORY: Record<Inspection["category"], string> = {
@@ -472,6 +474,7 @@ export function renderInspector(
   }
   // Access type, strength, directed, junction type (inspector-relations.ts).
   main.append(...conceptAttributeRows(info, handlers.attribute));
+  if (info.category === "element" || info.category === "relationship") main.append(handlers.specialization(info));
   if (info.legend) {
     main.append(h("p", { className: "muted small" }, t("Lists the concept types and specializations shown in the view.")));
   } else if (info.kind === "Note") {

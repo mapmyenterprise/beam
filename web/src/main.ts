@@ -50,6 +50,10 @@ import { copyAsImage, copyAsImageEntry, fullScreenEntries, initViewActions, same
 import { confirmTreeDelete } from "./tree-delete";
 import { Collation, sortTree } from "./tree-model";
 import type { TreeNode } from "./generated/TreeNode";
+import { openFindReplace } from "./find-replace";
+import { openSpecializationsManager, specializationRow } from "./specializations";
+import type { FindMatch } from "./generated/FindMatch";
+import type { SpecializationInfo } from "./generated/SpecializationInfo";
 import { cutPasteEntries, draggedFor, dragStart, folderDropTarget, initTreeActions, markCut, treeKey } from "./tree-actions";
 import { dropTreeItems, wantsConnections, type TreeDropHost } from "./tree-drop";
 import { chooseRelationship } from "./reuse-relationship";
@@ -407,6 +411,7 @@ initTreeActions({
   showProperties: () => showTab("inspector"),
   rename: editInTree,
   delete: () => void deleteFromTree(),
+  duplicate: duplicateInTree,
   hint: (text) => (hint.textContent = text),
 });
 
@@ -450,6 +455,47 @@ function revealInTree(id: string) {
   for (let d = row.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
   row.scrollIntoView({ block: "nearest" });
   inspect(id);
+}
+
+/** Select objects in the model tree, open the folders above them and show the first in the inspector. */
+function selectInTree(ids: string[]) {
+  if (!ids.length) return;
+  for (const id of [...ids].reverse()) revealInTree(id);
+  treeSel.set(ids, ids[0]);
+}
+
+/** Archi's Find/Replace on the model tree (story 90c). */
+function findReplace() {
+  if (!model) return;
+  openFindReplace({
+    find: (query) => model!.find(query) as FindMatch[],
+    replace: (query, replacement, ids) => dispatch({ type: "replace", query, replacement, ids }) as string[] | undefined,
+    select: selectInTree,
+    order: () => [...treeEl.querySelectorAll<HTMLElement>(".item[data-id], summary[data-id]")].map((r) => r.dataset.id!),
+    current: () => treeSel.get()[0] ?? null,
+  });
+}
+
+/** Archi's Specializations Manager (story 14); `defaultType`: the type of a new specialization. */
+function manageSpecializations(defaultType?: string) {
+  if (!model) return;
+  // Only those the dialog showed are deleted when they are missing on OK, not one added meanwhile.
+  let known: string[] = [];
+  void openSpecializationsManager(
+    {
+      list: () => {
+        const list = model!.specializations() as SpecializationInfo[];
+        known = list.map((s) => s.id);
+        return list;
+      },
+      conceptTypes: () => ArchiModel.specializationTypes(),
+      imagePaths: () => model!.imagePaths(),
+      imageUrl: (path) => session.imageUrl(path),
+      apply: (specializations, images) => dispatchOk({ type: "changeSpecializations", specializations, images, known }),
+    },
+    (model.summary() as Summary).name,
+    defaultType,
+  );
 }
 
 /** Re-read everything from the model after a change (tree, problems, status, view, inspector). */
@@ -556,6 +602,14 @@ function showInspector() {
       moveProperty: (from, to) => dispatch({ type: "moveProperty", id: info!.id, from, to, expected: info!.properties[from] }),
       viewpoint: (id) => dispatch({ type: "setViewpoint", view: info!.id, viewpoint: id }),
       attribute: (key, value) => dispatch({ type: "setAttributes", ids: sameTypeConcepts(info!, view, selection), key, value }),
+      specialization: ({ id, kind }) =>
+        specializationRow(
+          kind,
+          model!.specializationOf(id) ?? null,
+          model!.specializations() as SpecializationInfo[],
+          (specialization) => dispatch({ type: "setSpecialization", ids: sameTypeConcepts(info!, view, selection), specialization }),
+          () => manageSpecializations(kind),
+        ),
       open: (ref: Ref) => {
         if (ref.kind === "view") openView(ref.id);
         else selectOnView(ref.id);
@@ -1981,6 +2035,8 @@ function commonEntries(): MenuEntry[] {
     { label: h?.redo ? t("Redo {action}", { action: t(h.redo) }) : t("Redo"), action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
     "-",
     { label: t("Find…"), action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
+    { label: t("Find/Replace…"), action: findReplace, disabled: !model, hint: "Ctrl+H" },
+    { label: t("Specializations Manager…"), action: () => manageSpecializations(), disabled: !model },
     { label: t("Validate Model"), action: validateModel, disabled: !model },
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
@@ -2255,6 +2311,7 @@ $("sidebar").addEventListener("contextmenu", (ev) => {
           },
         ]
       : []),
+    ...(duplicable().length ? [{ label: t("Duplicate"), action: duplicateInTree, hint: "Ctrl+D" }] : []),
     { label: t("Rename"), action: () => editInTree(id), disabled: many, hint: "F2" },
     ...(isConcept ? [changeTypeEntry(typeHost, treeSel.get())] : []),
     { label: t("Properties"), action: focusInspector },
@@ -2311,6 +2368,22 @@ function folderEntries(id: string, folderType: string, top: boolean): MenuEntry[
 /** The model tree's edit commands for its selection, as Archi's: Cut, Paste (102), Delete (93). */
 function treeEditEntries(): MenuEntry[] {
   return [...cutPasteEntries(), { label: t("Delete"), action: () => void deleteFromTree(), disabled: treeTargets().length === 0, hint: "Del" }];
+}
+
+/** The selected tree rows Archi can duplicate: elements and views (`DuplicateCommandHandler.canDuplicate`). */
+const duplicable = () =>
+  treeSel.get().filter((id) => {
+    const kind = treeSel.row(id)?.dataset.kind;
+    return !!kind && kind !== "folder" && !kind.endsWith("Relationship");
+  });
+
+/** Archi's Duplicate (story 90d): copied views open, the copies are selected. */
+function duplicateInTree() {
+  const ids = duplicable();
+  const copies = ids.length ? (dispatch({ type: "duplicate", ids }) as string[] | undefined) : undefined;
+  if (!copies?.length) return;
+  copies.filter((id) => viewNames.has(id)).forEach(openView);
+  selectInTree(copies);
 }
 
 /** "Change Type ▸" (story 97); afterwards the new concepts are selected in the tree, as the old ones were. */
@@ -2881,7 +2954,7 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   // The visualiser has its own keys; undo, redo, save and search work everywhere.
-  if (pane === "visualiser" && !(mod && "zysf".includes(ev.key.toLowerCase()))) {
+  if (pane === "visualiser" && !(mod && "zysfh".includes(ev.key.toLowerCase()))) {
     if (visualiserKey(ev)) ev.preventDefault();
     return;
   }
@@ -2935,6 +3008,9 @@ document.addEventListener("keydown", (ev) => {
   } else if (mod && ev.key.toLowerCase() === "f") {
     ev.preventDefault();
     searchEl.focus();
+  } else if (mod && ev.key.toLowerCase() === "h") {
+    ev.preventDefault();
+    findReplace();
   } else if (ev.key === "F2" && !mod && selection.size === 1) {
     ev.preventDefault();
     renameOnCanvas([...selection][0]);

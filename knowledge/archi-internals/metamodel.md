@@ -163,6 +163,16 @@ model, and `profile.conceptType == concept.eClass()`. Lookup helpers:
 `ArchimateModelUtils.getProfileByNameAndType`, `findProfileUsage`, `findProfilesUsage`.
 Note the name is unique per *(name, conceptType)*, not globally.
 
+**Editing** (backlog 14; oracle `tests/build-fixture-specializations-manager.ajs`):
+- `ED/tools/ProfilesManagerDialog` edits copies; OK applies all as one "Change Specializations" step. A blank name, or one
+  already used for the same type (ignoring case), is ignored silently. The type can change only while no concept uses
+  the profile. Images only for elements other than Junction. New ones are "Specialization n", of the selected concept's
+  type (else Business Actor), and are appended. Deleting takes the profile off its concepts first.
+- `ED/propertysections/SpecializationSection` lists "(none)" and the profiles of the first selected concept's type, by
+  name; `SetProfileCommand` replaces the concept's profile and skips concepts of another type or already set.
+- **Beam:** `edit/specializations.rs` (`ChangeSpecializations`, `SetSpecialization`), `web/src/specializations.ts`.
+  The core repeats the dialog's rules, so a script or a second client cannot break them.
+
 ## 4. IDs
 - `UUIDFactory.createID()` → `"id-" + UUID.randomUUID()` without dashes, e.g.
   `id-6e81dff300c040568bbd26cda81c535f` (`model/util/UUIDFactory.java`).

@@ -2,7 +2,7 @@
 //! model by kind, and one random editor command.
 #![allow(dead_code)]
 
-use archimate_core::edit::{Editor, Order};
+use archimate_core::edit::{Command, Editor, FindQuery, Order, Specialization};
 use archimate_core::index::Kind;
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, DiagramObject, Item, Model};
 
@@ -182,7 +182,7 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
         }
         27 => format!("undo {:?}", ed.undo()),
         28 => format!("redo {:?}", ed.redo()),
-        _ => match rng.below(17) {
+        _ => match rng.below(23) {
             0..=4 => {
                 let one = if source_end { rng.pick(&p.relationships) } else { rng.pick(&p.elements) };
                 let kind = if source_end { "AssociationRelationship" } else { kind };
@@ -208,8 +208,29 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
                 None => "copy_format".into(),
             },
             13 => format!("set_connection_router {:?}", ed.set_connection_router(&rng.pick(&p.views), source_end).err()),
+            14 => format!("duplicate {:?}", ed.execute(Command::Duplicate { ids: vec![rng.pick(&p.elements), rng.pick(&p.views)] }).err()),
+            15 => {
+                let query = FindQuery { text: "r".into(), ..Default::default() };
+                format!("replace {:?}", ed.execute(Command::Replace { query, replacement: "R".into(), ids: None }).err())
+            }
+            16 | 17 => {
+                // One more specialization, or the first one gone.
+                let now = ed.specializations();
+                let known = Some(now.iter().map(|s| s.id.clone()).collect());
+                let keep = now.iter().skip(usize::from(source_end));
+                let mut specializations: Vec<Specialization> = keep
+                    .map(|s| Specialization { id: Some(s.id.clone()), name: s.name.clone(), concept_type: s.concept_type.clone(), image_path: None })
+                    .collect();
+                specializations.push(Specialization { id: None, name: format!("s{x}"), concept_type: kind.into(), image_path: None });
+                format!("change_specializations {:?}", ed.execute(Command::ChangeSpecializations { specializations, images: vec![], known }).err())
+            }
+            18 | 19 => {
+                let all: Vec<String> = ed.specializations().into_iter().map(|s| s.id).collect();
+                let specialization = Some(rng.pick(&all)).filter(|s| !s.is_empty());
+                format!("set_specialization {:?}", ed.execute(Command::SetSpecialization { ids: p.elements.clone(), specialization }).err())
+            }
             undos => {
-                for _ in 13..undos {
+                for _ in 19..undos {
                     ed.undo();
                 }
                 "undo several".into()

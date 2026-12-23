@@ -28,6 +28,8 @@ export interface TreeHost {
   showProperties(): void;
   rename(id: string): void;
   delete(): void;
+  /** Archi's Duplicate (elements and views). */
+  duplicate(): void;
   hint(text: string): void;
 }
 
@@ -235,6 +237,9 @@ export function treeKey(ev: KeyboardEvent): boolean {
         return true;
       case "x":
         cutSelection();
+        return true;
+      case "d":
+        host.duplicate();
         return true;
       case "v":
         paste();
