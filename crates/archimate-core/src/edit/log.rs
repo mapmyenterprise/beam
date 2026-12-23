@@ -7,8 +7,14 @@
 //!   again on the same model with that state creates the same ids.
 //! - The core has no clock (WebAssembly has none): the editor's clock function gives the time,
 //!   `0` when none is set.
+//! - A restore from the history (24c) is an ordinary `do` transaction: its command is `restore`
+//!   (the version whose change it sets back and the command that does it), and `restores`
+//!   repeats the version for readers of the log.
 //!
-//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions").
+//! Exported as JSON with `beamFormat` (docs/DECISIONS.md, "Format versions"). Format 1 grows by
+//! optional fields and new command types: a reader skips fields it does not know and takes a
+//! missing one as unset. Added within format 1 in 0.3.0: the `restores` field and the `restore`
+//! command (no released Beam before 0.3.0 reads logs back).
 
 use std::sync::Arc;
 
@@ -17,11 +23,12 @@ use serde::{Deserialize, Serialize};
 use super::*;
 
 /// What a logged transaction did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum TxKind {
     /// A command.
+    #[default]
     Do,
     /// Undo of transaction `of`.
     Undo,
@@ -55,6 +62,11 @@ pub struct LoggedTransaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
     pub of: Option<u64>,
+    /// A restore from the history (24c): the `seq` of the transaction whose change it sets back,
+    /// as its `restore` command names it. Optional within `beamFormat` 1 (since 0.3.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | undefined"))]
+    pub restores: Option<u64>,
     /// The id generator's state before the transaction (above 2^53: JavaScript reads it rounded).
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub ids: u64,
@@ -107,6 +119,10 @@ impl Op {
             Op::InsertFolder { parent, folder, .. } => {
                 add(parent);
                 add(&folder.common.id);
+            }
+            Op::SetConcept { id, concept } => {
+                add(id);
+                add(concept);
             }
             Op::MoveConnectionEnd { id, object, .. } => {
                 add(id);
@@ -250,8 +266,7 @@ impl Editor {
             match tx.kind {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or(EditError::Empty)?;
-                    self.ids = IdGen::from_state(tx.ids);
-                    self.execute(*command)?;
+                    self.execute_with_ids(*command, tx.ids)?;
                 }
                 TxKind::Undo => {
                     self.undo().ok_or(EditError::Empty)?;
@@ -280,7 +295,21 @@ impl Editor {
     /// Transactions up to `base_version` are already in the base: they are kept in the log as
     /// history (24) without running again, as far as they reach back without a gap.
     pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64) -> Result<Editor, String> {
+        Self::restore_with(base, base_version, log, saved, seed, true)
+    }
+
+    /// [`Editor::restore`] for a collaboration server: no undo and redo stacks, not even while the
+    /// log runs again. A logged undo is one user's and need not step back the newest change, so its
+    /// ops are applied as they were logged.
+    pub(crate) fn restore_shared(base: Model, base_version: u64, log: &[LoggedTransaction], seed: u64) -> Result<Editor, String> {
+        Self::restore_with(base, base_version, log, None, seed, false)
+    }
+
+    fn restore_with(base: Model, base_version: u64, log: &[LoggedTransaction], saved: Option<u64>, seed: u64, local_undo: bool) -> Result<Editor, String> {
         let mut ed = Editor::new(base, seed);
+        if !local_undo {
+            ed.without_undo_stacks();
+        }
         ed.base_version = base_version;
         ed.save_point = (saved == Some(base_version)).then_some(0);
         let split = log.partition_point(|t| t.seq <= base_version);
@@ -303,8 +332,7 @@ impl Editor {
             match tx.kind {
                 TxKind::Do => {
                     let command = tx.command.clone().ok_or_else(|| fail(EditError::Empty))?;
-                    ed.ids = IdGen::from_state(tx.ids);
-                    ed.execute(*command).map_err(fail)?;
+                    ed.execute_with_ids(*command, tx.ids).map_err(fail)?;
                 }
                 TxKind::Undo if ed.undo.last().map(|t| t.seq) == tx.of => {
                     ed.undo();
@@ -315,8 +343,10 @@ impl Editor {
                 TxKind::Undo | TxKind::Redo => {
                     let inverse = Arc::new(run(&mut ed.model, &mut ed.index, tx.ops.clone()).map_err(fail)?);
                     let seq = ed.record(&tx.label, tx.kind, tx.of, tx.ops.clone(), inverse.clone());
-                    let stack = if tx.kind == TxKind::Undo { &mut ed.redo } else { &mut ed.undo };
-                    stack.push(Transaction { label: tx.label.clone(), ops: inverse, seq });
+                    if local_undo {
+                        let stack = if tx.kind == TxKind::Undo { &mut ed.redo } else { &mut ed.undo };
+                        stack.push(Transaction { label: tx.label.clone(), ops: inverse, seq });
+                    }
                     ed.save_point = None;
                 }
                 TxKind::Replace => ed.commit(&tx.label, tx.ops.clone()).map_err(fail)?,
@@ -348,6 +378,7 @@ impl Editor {
         };
         // A commit outside `execute` replaces the whole model (imports, merges, scripts).
         let kind = if kind == TxKind::Do && command.is_none() { TxKind::Replace } else { kind };
+        let restores = self.restoring.map(|(version, _)| version).filter(|_| kind == TxKind::Do);
         let tx = LoggedTransaction {
             seq,
             id: self.tx_ids.next_tx_id(),
@@ -357,6 +388,7 @@ impl Editor {
             kind,
             command,
             of,
+            restores,
             ids,
             ops,
             inverse,

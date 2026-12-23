@@ -152,6 +152,9 @@ fn every_command_type_survives_json() {
         Command::DeleteFromModel { ids: vec![s("e")] },
         Command::DeleteView { id: s("v") },
         Command::DeleteFolder { id: s("f") },
+        Command::DeleteModelObjects { ids: vec![s("e"), s("v"), s("f")] },
+        Command::MoveItemsToFolder { ids: vec![s("e"), s("f")], folder: s("g") },
+        Command::ChangeType { ids: vec![s("e")], kind: s("Goal"), convert: Some(vec![s("r")]), note: true },
         Command::Rename { id: s("e"), name: s("n") },
         Command::SetDocumentation { id: s("e"), text: s("t") },
         Command::SetPurpose { text: s("t") },
@@ -165,6 +168,7 @@ fn every_command_type_survives_json() {
         Command::SetAttribute { id: s("o"), key: s("accessType"), value: None },
         Command::SetFeature { ids: vec![s("a"), s("b")], name: s("nameVisible"), value: Some(s("false")) },
         Command::SetAttributes { ids: vec![s("r1"), s("r2")], key: s("accessType"), value: Some(s("1")) },
+        Command::Restore { reverts: 12, command: Box::new(Command::Rename { id: s("e"), name: s("n") }) },
     ];
     let mut types = std::collections::BTreeSet::new();
     for c in &samples {
@@ -212,6 +216,9 @@ fn every_command_type_survives_json() {
             | Command::DeleteFromModel { .. }
             | Command::DeleteView { .. }
             | Command::DeleteFolder { .. }
+            | Command::DeleteModelObjects { .. }
+            | Command::MoveItemsToFolder { .. }
+            | Command::ChangeType { .. }
             | Command::Rename { .. }
             | Command::SetDocumentation { .. }
             | Command::SetPurpose { .. }
@@ -224,7 +231,8 @@ fn every_command_type_survives_json() {
             | Command::SetProperties { .. }
             | Command::SetAttribute { .. }
             | Command::SetFeature { .. }
-            | Command::SetAttributes { .. } => {}
+            | Command::SetAttributes { .. }
+            | Command::Restore { .. } => {}
         }
     }
     assert_eq!(types.len(), samples.len(), "one sample per type");

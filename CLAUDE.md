@@ -46,6 +46,10 @@ jArchi is the **test oracle**.
   is never installed through cargo.
   - Windows: `stable-x86_64-pc-windows-gnu` (no Visual Studio; `cargo install wasm-pack` fails on GNU:
     no dlltool). Smart App Control is off on this machine; it blocks rustc otherwise.
+    **WinLibs GCC (MSVCRT runtime)** for C dependencies such as the bundled SQLite and for `raw-dylib`
+    crates (tokio, getrandom: they need its `dlltool` and `as`): winget id `BrechtSanders.WinLibs.POSIX.MSVCRT`.
+    `cargo test` builds the server, so its `mingw64/bin` must be on `PATH` (shells opened before the install:
+    `export PATH="/c/Users/peter/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.MSVCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin:$PATH"`).
   - Linux: rustup stable (`rustup-init -y --profile minimal -c clippy -c rustfmt -t wasm32-unknown-unknown`,
     in `~/.cargo`; a fresh shell has it on PATH). A fresh checkout also needs `cd web && npm ci`
     and `npx playwright install chromium`. TS typecheck, lint and unit tests need `npm run wasm` first
@@ -61,6 +65,7 @@ cargo clippy --all-targets -- -D warnings && cargo fmt --check        # Rust lin
 cd web && npm run typecheck && npm run lint && npm run format:check   # TS: src + e2e, ESLint, Prettier
 cd web && npm run test:unit           # unit tests in Node (no browser), e.g. the ModelSession
 cargo run --release --example scale   # scale benchmark: the large model against PERF-1/PERF-2
+cargo test -p beam-server --features sqlite   # the server with SQLite compiled in (docs/operations/server.md)
 cd web && npm run bench            # WASM + browser benchmark on the large model (PERF-1 in WASM, PERF-3/4)
 ```
 

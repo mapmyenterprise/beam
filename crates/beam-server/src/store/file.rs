@@ -1,0 +1,294 @@
+//! Plain files in one folder, for machines where SQLite cannot be compiled (no C compiler):
+//!
+//! ```text
+//! <data_dir>/store.json                       users, models, grants (rewritten whole, atomically)
+//! <data_dir>/models/<id>/log.jsonl            one transaction per line, appended and synced
+//! <data_dir>/models/<id>/snapshot-<v>.archimate
+//! ```
+//!
+//! `store.json` carries `beamFormat`: a newer one is refused, an older one is copied to
+//! `store.json.v<n>.bak` before it is migrated (forward-only). One server per folder.
+
+use std::collections::HashMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use archimate_core::edit::LoggedTransaction;
+use archimate_core::sync::Role;
+use serde::{Deserialize, Serialize};
+
+use super::*;
+
+/// Format of `store.json`.
+pub const FILE_FORMAT: u32 = 1;
+const KIND: &str = "beam-server-store";
+
+pub struct FileStore {
+    dir: PathBuf,
+    index: Mutex<Index>,
+    /// The last `seq` in each model's log (read once, then kept up to date by `append`).
+    last_seq: Mutex<HashMap<String, u64>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Index {
+    beam_format: u32,
+    kind: String,
+    users: Vec<User>,
+    models: Vec<ModelInfo>,
+    grants: Vec<Grant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Grant {
+    model: String,
+    user: String,
+    role: String,
+}
+
+impl FileStore {
+    /// Open the store in `dir`, creating it when it is new.
+    pub fn open(dir: &Path) -> Result<FileStore> {
+        fs::create_dir_all(dir.join("models")).map_err(backend)?;
+        let path = dir.join("store.json");
+        let index = if path.exists() {
+            let text = fs::read_to_string(&path).map_err(backend)?;
+            let index: Index = serde_json::from_str(&text).map_err(|e| StoreError::Backend(format!("{}: {e}", path.display())))?;
+            if index.kind != KIND {
+                return Err(StoreError::Backend(format!("{} is not a Beam server store", path.display())));
+            }
+            if index.beam_format > FILE_FORMAT {
+                return Err(StoreError::Backend(format!(
+                    "{} has format {}, newer than this server ({FILE_FORMAT}); restore the backup made before the upgrade or run the newer server",
+                    path.display(),
+                    index.beam_format
+                )));
+            }
+            if index.beam_format < FILE_FORMAT {
+                // Forward-only migrations start here; keep the old file first.
+                fs::copy(&path, dir.join(format!("store.json.v{}.bak", index.beam_format))).map_err(backend)?;
+            }
+            index
+        } else {
+            Index { beam_format: FILE_FORMAT, kind: KIND.into(), users: Vec::new(), models: Vec::new(), grants: Vec::new() }
+        };
+        let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()) };
+        store.save(&store.index())?;
+        Ok(store)
+    }
+
+    fn index(&self) -> std::sync::MutexGuard<'_, Index> {
+        self.index.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Write `store.json` through a temporary file, so a crash leaves the old or the new one.
+    fn save(&self, index: &Index) -> Result<()> {
+        let mut index = index.clone();
+        index.beam_format = FILE_FORMAT;
+        let tmp = self.dir.join("store.json.tmp");
+        let mut f = File::create(&tmp).map_err(backend)?;
+        f.write_all(serde_json::to_string_pretty(&index).map_err(backend)?.as_bytes()).map_err(backend)?;
+        f.sync_all().map_err(backend)?;
+        drop(f);
+        fs::rename(&tmp, self.dir.join("store.json")).map_err(backend)
+    }
+
+    fn model_dir(&self, model: &str) -> Result<PathBuf> {
+        if model.is_empty() || !model.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(StoreError::Backend(format!("bad model id '{model}'")));
+        }
+        Ok(self.dir.join("models").join(model))
+    }
+
+    fn snapshot_versions(dir: &Path) -> Result<Vec<u64>> {
+        let mut out = Vec::new();
+        let entries = match fs::read_dir(dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(backend(e)),
+        };
+        for entry in entries {
+            let name = entry.map_err(backend)?.file_name().to_string_lossy().to_string();
+            if let Some(v) = name.strip_prefix("snapshot-").and_then(|n| n.strip_suffix(".archimate")).and_then(|n| n.parse().ok()) {
+                out.push(v);
+            }
+        }
+        out.sort_unstable();
+        Ok(out)
+    }
+
+    fn snapshot_path(dir: &Path, version: u64) -> PathBuf {
+        dir.join(format!("snapshot-{version:020}.archimate"))
+    }
+
+    /// The whole log of `model` (the caller holds the index lock). A last line without its
+    /// newline is a write that a crash cut off (it was never acknowledged): it is removed from
+    /// the file.
+    fn read_log(&self, model: &str) -> Result<Vec<LoggedTransaction>> {
+        let path = self.model_dir(model)?.join("log.jsonl");
+        let bytes = match fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(backend(e)),
+        };
+        let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        if complete < bytes.len() {
+            tracing::warn!(model, dropped = bytes.len() - complete, "removing a cut-off last line from the transaction log");
+            OpenOptions::new().write(true).open(&path).and_then(|f| f.set_len(complete as u64)).map_err(backend)?;
+        }
+        let text = std::str::from_utf8(&bytes[..complete]).map_err(backend)?;
+        text.lines()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty())
+            .map(|(n, line)| serde_json::from_str(line).map_err(|e| StoreError::Backend(format!("{} line {}: {e}", path.display(), n + 1))))
+            .collect()
+    }
+}
+
+impl Store for FileStore {
+    fn ping(&self) -> Result<()> {
+        let _guard = self.index();
+        let probe = self.dir.join("ready.probe");
+        fs::write(&probe, b"ok").map_err(backend)?;
+        fs::remove_file(&probe).map_err(backend)
+    }
+
+    fn create_user(&self, user: &User) -> Result<()> {
+        let mut index = self.index();
+        if index.users.iter().any(|u| u.username == user.username || u.id == user.id) {
+            return Err(StoreError::Exists(user.username.clone()));
+        }
+        let mut next = index.clone();
+        next.users.push(user.clone());
+        self.save(&next)?;
+        *index = next;
+        Ok(())
+    }
+
+    fn user_by_name(&self, username: &str) -> Result<Option<User>> {
+        Ok(self.index().users.iter().find(|u| u.username == username).cloned())
+    }
+
+    fn user_by_id(&self, id: &str) -> Result<Option<User>> {
+        Ok(self.index().users.iter().find(|u| u.id == id).cloned())
+    }
+
+    fn users(&self) -> Result<Vec<User>> {
+        Ok(self.index().users.clone())
+    }
+
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
+        let mut index = self.index();
+        if index.models.iter().any(|m| m.id == model.id) {
+            return Err(StoreError::Exists(model.id.clone()));
+        }
+        let dir = self.model_dir(&model.id)?;
+        fs::create_dir_all(&dir).map_err(backend)?;
+        write_synced(&Self::snapshot_path(&dir, 0), file)?;
+        let mut next = index.clone();
+        next.models.push(model.clone());
+        next.grants.push(Grant { model: model.id.clone(), user: owner.to_string(), role: role_name(Role::Owner).into() });
+        self.save(&next)?;
+        *index = next;
+        Ok(())
+    }
+
+    fn model(&self, id: &str) -> Result<Option<ModelInfo>> {
+        Ok(self.index().models.iter().find(|m| m.id == id).cloned())
+    }
+
+    fn models(&self) -> Result<Vec<ModelInfo>> {
+        Ok(self.index().models.clone())
+    }
+
+    fn rename_model(&self, id: &str, name: &str) -> Result<()> {
+        let mut index = self.index();
+        let mut next = index.clone();
+        next.models.iter_mut().find(|m| m.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?.name = name.to_string();
+        self.save(&next)?;
+        *index = next;
+        Ok(())
+    }
+
+    fn grants(&self, model: &str) -> Result<Vec<(String, Role)>> {
+        self.index().grants.iter().filter(|g| g.model == model).map(|g| Ok((g.user.clone(), parse_role(&g.role)?))).collect()
+    }
+
+    fn grants_of(&self, user: &str) -> Result<Vec<(String, Role)>> {
+        self.index().grants.iter().filter(|g| g.user == user).map(|g| Ok((g.model.clone(), parse_role(&g.role)?))).collect()
+    }
+
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()> {
+        let mut index = self.index();
+        let mut next = index.clone();
+        next.grants.retain(|g| !(g.model == model && g.user == user));
+        if let Some(role) = role {
+            next.grants.push(Grant { model: model.into(), user: user.into(), role: role_name(role).into() });
+        }
+        self.save(&next)?;
+        *index = next;
+        Ok(())
+    }
+
+    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+        let _guard = self.index();
+        let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
+        let last = match last_seq.get(model) {
+            Some(seq) => Some(*seq),
+            None => self.read_log(model)?.last().map(|t| t.seq),
+        };
+        if let Some(last) = last {
+            if tx.seq != last + 1 {
+                return Err(StoreError::Backend(format!("transaction {} does not follow {last}", tx.seq)));
+            }
+        }
+        let dir = self.model_dir(model)?;
+        fs::create_dir_all(&dir).map_err(backend)?;
+        let mut line = serde_json::to_string(tx).map_err(backend)?;
+        line.push('\n');
+        let mut f = OpenOptions::new().create(true).append(true).open(dir.join("log.jsonl")).map_err(backend)?;
+        f.write_all(line.as_bytes()).map_err(backend)?;
+        f.sync_data().map_err(backend)?;
+        last_seq.insert(model.to_string(), tx.seq);
+        Ok(())
+    }
+
+    fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
+        let _guard = self.index();
+        let mut log = self.read_log(model)?;
+        log.retain(|t| t.seq > version);
+        Ok(log)
+    }
+
+    fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {
+        let _guard = self.index();
+        let dir = self.model_dir(model)?;
+        fs::create_dir_all(&dir).map_err(backend)?;
+        write_synced(&Self::snapshot_path(&dir, version), file)?;
+        for v in snapshots_to_drop(Self::snapshot_versions(&dir)?) {
+            fs::remove_file(Self::snapshot_path(&dir, v)).map_err(backend)?;
+        }
+        Ok(())
+    }
+
+    fn latest_snapshot(&self, model: &str) -> Result<Option<Snapshot>> {
+        let _guard = self.index();
+        let dir = self.model_dir(model)?;
+        let Some(version) = Self::snapshot_versions(&dir)?.pop() else { return Ok(None) };
+        let file = fs::read(Self::snapshot_path(&dir, version)).map_err(backend)?;
+        Ok(Some(Snapshot { version, file }))
+    }
+}
+
+/// Write a file completely before it gets its name: a crash never leaves half a snapshot.
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut f = File::create(&tmp).map_err(backend)?;
+    f.write_all(bytes).map_err(backend)?;
+    f.sync_all().map_err(backend)?;
+    drop(f);
+    fs::rename(&tmp, path).map_err(backend)
+}

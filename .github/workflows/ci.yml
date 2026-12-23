@@ -59,6 +59,69 @@ jobs:
           BEAM_BUDGET_FACTOR: "3"
         run: cargo run --release --example scale
 
+  server-sqlite:
+    # The server with its SQLite store (backlog 70; decision D7): SQLite is compiled in
+    # (`bundled`), which needs a C compiler; the Rust job above tests the server with the file
+    # and memory stores.
+    name: Server (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          key: server-sqlite
+      - name: Clippy
+        run: cargo clippy -p beam-server --features sqlite --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test -p beam-server --features sqlite
+
+  docker:
+    # The server image (backlog 73): builds, runs read-only and non-root, answers /healthz and
+    # /readyz, serves the web app, takes a model, reports healthy, keeps its data over a restart.
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build
+        run: docker build -t beam-server:ci .
+      - name: Run and check
+        run: |
+          set -eu
+          printf '%s' 'ci-admin-password' > "$RUNNER_TEMP/admin"
+          chmod 644 "$RUNNER_TEMP/admin"
+          docker run -d --name beam --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -p 127.0.0.1:8080:8080 -v beam-data:/data -v "$RUNNER_TEMP/admin:/run/secrets/admin:ro" \
+            -e BEAM_ADMIN_USER=admin -e BEAM_ADMIN_PASSWORD_FILE=/run/secrets/admin beam-server:ci
+          up() { for i in $(seq 1 60); do curl -fsS http://localhost:8080/healthz >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+          healthy() { for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' beam)" = healthy ] && return 0; sleep 2; done; return 1; }
+          up
+          test "$(curl -fsS http://localhost:8080/healthz)" = ok
+          test "$(curl -fsS http://localhost:8080/readyz)" = ready
+          curl -fsS http://localhost:8080/ | grep -qi '<!doctype html'
+          test "$(docker inspect -f '{{.Config.User}}' beam)" = "65532:65532"
+          curl -fsS -D headers.txt -o /dev/null -H 'content-type: application/json' \
+            -d '{"username":"admin","password":"ci-admin-password"}' http://localhost:8080/api/login
+          cookie="$(grep -i '^set-cookie:' headers.txt | sed 's/^[^:]*: *\([^;]*\);.*/\1/')"
+          case "$cookie" in __Host-beam=*) ;; *) echo "unexpected cookie: $cookie"; exit 1;; esac
+          curl -fsS -H "cookie: $cookie" --data-binary @tests/fixtures/basic.archimate 'http://localhost:8080/api/models?name=CI' | grep -q '"role":"owner"'
+          healthy
+          docker restart beam
+          up
+          curl -fsS -D headers.txt -o /dev/null -H 'content-type: application/json' \
+            -d '{"username":"admin","password":"ci-admin-password"}' http://localhost:8080/api/login
+          cookie="$(grep -i '^set-cookie:' headers.txt | sed 's/^[^:]*: *\([^;]*\);.*/\1/')"
+          curl -fsS -H "cookie: $cookie" http://localhost:8080/api/models | grep -q '"name":"CI"'
+          healthy
+      - name: Server log
+        if: always()
+        run: docker logs beam 2>&1 | tail -n 100 || true
+
   web:
     name: Web
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft

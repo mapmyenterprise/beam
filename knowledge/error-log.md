@@ -1622,6 +1622,107 @@
   `view.createObject("diagram-model-legend", x, y, w, h)`.
 - **Tags:** #lineColor #deriveElementLineColor #feature #api
 
+### 2026-12-22 — Java's Collator ignores spaces and dashes; `Intl.Collator` does not (model tree order)
+- **Context:** story 103, sorting the model tree like Archi (`TreeModelViewer`: `Collator.getInstance()`).
+- **Finding:** `tests/build-fixture-tree-order.ajs` sorted awkward names with Java's Collator inside Archi:
+  "  two spaces" landed between "Straße" and "x", "a-b" after "Äb". Java's default collation rules list white
+  space and dashes as ignorable at the first level, so "Order Service" sorts after "Orders"; ICU (the browser)
+  sorts "Order Service" first. A plain `Intl.Collator` would put many everyday names in a different place.
+- **Fix / rule:** compare without white space and dashes first (`web/src/tree-model.ts`, `Collation`), then
+  accents, ignored characters and case; check orders against Java with a jArchi script, never by assumption.
+  One pathological case stays different (documented in `knowledge/archi-internals/workbench.md` §5).
+- **Tags:** #collation #tree #oracle #i18n
+
+### 2026-12-22 — The server did not build on Windows GNU: `raw-dylib` needs `dlltool` and an assembler
+- **Context:** `crates/beam-server` (backlog 69) on `stable-x86_64-pc-windows-gnu`; tokio 1.55 (mio, socket2 →
+  `windows-sys` 0.61 / `windows-link`) and getrandom 0.3/0.4 (ProcessPrng from `bcryptprimitives.dll`).
+- **Error:**
+  ```
+  error: error calling dlltool 'dlltool.exe': program not found
+  ```
+  With the `dlltool.exe` rustup ships in `lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/` put on `PATH`:
+  ```
+  error: dlltool could not create import library with …\self-contained\dlltool.exe … : CreateProcess
+  ```
+- **Cause:** these crates link Windows functions with `raw-dylib` (no import library). On windows-gnu rustc builds
+  the import library with binutils' `dlltool` (found on `PATH`, or given with `-C dlltool=<path>`), and `dlltool`
+  runs the assembler `as`, which the self-contained toolchain lacks (its gcc is only a linker). The earlier fix for
+  ts-rs (pinning `winapi-util`, 2026-10-16) does not scale: tokio ≥ 1.48 itself needs `windows-link`, and the lock
+  file is shared with Linux and the Docker image, so pinning would hold the server on old tokio everywhere.
+- **Fix / rule:** a full MinGW toolchain on `PATH`: **WinLibs GCC, MSVCRT runtime**
+  (`winget install BrechtSanders.WinLibs.POSIX.MSVCRT`, installed 2026-12-22). It has `gcc`, `as` and `dlltool`, so
+  `raw-dylib` works and the bundled SQLite (`--features sqlite`) compiles too. Shells opened before the install need
+  `export PATH="/c/Users/peter/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.MSVCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin:$PATH"`.
+  Without it, a stand-in works for `raw-dylib` only: a small Rust program that writes the import library with
+  `ar_archive_writer::write_import_library(…, mingw = true, …)` (LLVM's writer, as rustc uses for MSVC), passed as
+  `RUSTFLAGS="-C dlltool=<path>"`; GNU ld links against it (checked with getrandom and tokio).
+- **Linked to:** CLAUDE.md (toolchain), `docs/operations/server.md` ("Run without Docker")
+- **Tags:** #toolchain #windows #dependencies #server
+
+### 2026-12-22 — A server test read the store right after an `ack` and raced with the snapshot
+- **Context:** `snapshots_are_taken_every_k_transactions` (`crates/beam-server/tests/store.rs`); passed on Windows,
+  failed in the Linux CI job "Server (SQLite)".
+- **Cause:** the model's actor sends the `ack` before it writes the snapshot that the transaction triggers (a
+  snapshot must not delay an ack), so a test checking the store just after the ack sees the old snapshot when the
+  write is slower.
+- **Fix / rule:** never sleep for the server; use the actor's order as the barrier. It handles one message at a
+  time, so any request through it (a download, `settled()` in `tests/common`) returns after the work before it.
+- **Tags:** #tests #server #timing
+
+### 2026-12-22 — `proptest` 1.7+ did not build on the GNU toolchain: `dlltool.exe` not found
+- **Context:** adding `proptest` as a dev-dependency for the collaboration property tests (backlog 19.1)
+- **Symptom:** `error calling dlltool 'dlltool.exe': program not found` while compiling `getrandom` 0.4.
+- **Cause:** `proptest` 1.12 → `rand` 0.10 → `getrandom` 0.4, which links with raw-dylib on Windows (the same cause as
+  the `ts-rs` entry of 2026-10-16).
+- **Fix / rule:** `proptest = { version = ">=1.5, <1.7", default-features = false, features = ["std"] }` in
+  `crates/archimate-core/Cargo.toml` (1.6 uses `rand` 0.8 / `getrandom` 0.2, which needs no dlltool). Lift the bound
+  only together with a toolchain that has dlltool.
+- **Tags:** #toolchain #windows #dependencies
+
+### 2026-12-22 — Two test clients got the same id streams: `IdGen::new` keeps the seed but for bit 0
+- **Context:** collaboration tests (19.1) with clients seeded 7000 and 7001
+- **Symptom:** Bob's first create was refused with `DuplicateId`: his id was Anna's (found by the new duplicate-id
+  guard in `apply`; before it, the index would silently have pointed at one of two objects with one id).
+- **Cause:** `IdGen::new(seed)` is `seed | 1`, so 7000 and 7001 are the same generator.
+- **Fix / rule:** collaboration mode mixes its seed with splitmix64 before use (`Editor::set_collaborative`). In
+  production the seeds are crypto-random anyway; never derive per-client seeds by adding small numbers without mixing.
+- **Tags:** #collaboration #ids
+
+### 2026-12-22 — Collaboration test harness: a client got `applied` before its `join` was answered
+- **Context:** the simulated network of `tests/sync_net` (19.1); the first property-test failure
+- **Symptom:** a reconnecting client went to `resync`: it received someone's `applied` for version 2 while it was at
+  version 0 and its `catchup` was still on the way.
+- **Cause:** the harness broadcast to every connected client, also one whose `join` the server had not processed yet.
+- **Fix / rule:** broadcast `applied` only to connections whose `join` the server has answered (`Joined` + catchup or
+  snapshot first). The server lane (19.2) must do the same; documented in `docs/architecture/collaboration-client.md`.
+- **Tags:** #collaboration #server #tests
+
+### 2026-12-22 — Scale benchmark: rebase time grew with the run, not with the model
+- **Context:** first collaboration phases in `examples/scale.rs` (19.1)
+- **Symptom:** "rebase of 3 pending" took 22 ms on 5,000 elements and 70 ms on 50,000, growing during the run.
+- **Cause:** the benchmark delivered all acks at the end, so pending transactions piled up to 750 and every rebase
+  rolled back and re-ran all of them. Also: a client that never joined ignores `applied` (it is offline).
+- **Fix / rule:** measure in rounds as in real use (a few pending, then their acks); join the client first. With that:
+  rebase of 3 pending ≈ 6 simple commands, independent of the model size.
+- **Tags:** #collaboration #benchmark
+
+### 2026-12-22 — UI test "a crashed tab loses nothing autosaved" times out when the machine is busy
+- **Context:** full e2e run of the collab-core lane while other lanes used the machine (`e2e/autosave.spec.ts`)
+- **Symptom:** `page.waitForEvent("crash")`: test timeout of 30 s; repeated with several workers it failed 2 of 8 times.
+- **Cause:** not proven. The trace shows `Page.crash` alone takes 2–4 s on this machine (Windows ends the renderer);
+  under load that wait seems to use up the test's 30 s. Alone it passed 6 of 6, and the next full run was green.
+- **Fix / rule:** run it alone (`--workers=1 --trace=on`) and look at the step times before looking for a bug in the
+  autosave. If it comes back, give this test `test.slow()`.
+- **Tags:** #playwright #flaky #windows
+
+### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on
+- **Context:** the collab-core lane (MVP 0.3.0) was told its worktree starts at `mvp-setup`'s head (the shared
+  foundation with `sync.rs`); `git log` showed `main`'s head instead.
+- **Fix / rule:** check `git log --oneline -3` against the expected base before branching; branch explicitly
+  (`git switch -c <lane> <base>`). Its pull request into `main` then also carries the base's commits until the base
+  is merged.
+- **Tags:** #tooling #git #lanes
+
 ### 2026-12-22 — Appearance (90e): three silent differences from Archi found by the oracle
 - **Context:** `tests/build-fixture-appearance.ajs` (every appearance setting through jArchi, saved and rendered by
   Archi) compared with Beam's render and inspector.
@@ -1689,3 +1790,45 @@
   back on a reload, as it should.
 - **Fix / rule:** one model per test; a second fixture gets a test of its own.
 - **Tags:** #playwright #autosave
+
+### 2026-12-22 — jArchi: `$(model).find("element")` also returns the figures on the views
+- **Context:** `tests/build-fixture-change-type.ajs` passed the Java objects behind `$(m).find("element")` to Archi's
+  `SetConceptTypeCommandFactory.isValidTypeForElement`.
+- **Error:** `UnsupportedOperationException: Unsupported operation identifier 'getSourceRelationships' and object
+  'DiagramModelArchimateObject…'`: the type selectors `element` and `relationship` match a figure or connection by its
+  concept, and `find()` on the model walks into the views (folders first, so `first()` gives the concept).
+- **Fix / rule:** go through `o.concept` and skip ids already seen when each concept must come once.
+- **Tags:** #jarchi #selectors #oracle
+
+### 2026-12-22 — Restore rules (24c): a unit test that never ran locally; a log field is not enough to travel
+- **Context:** story 24c (history restore rules), lane `lane-history`, PR #30.
+- **Finding 1:** after reworking `web/unit/session.test.mjs`, the test declared `const restore` twice. `tsc`,
+  ESLint and Prettier passed (the unit tests are plain `.mjs`, outside the type check), the Playwright suite passed,
+  and only CI's `npm run test:unit` failed with `SyntaxError: Identifier 'restore' has already been declared`.
+- **Finding 2:** marking a restore with an editor-side flag plus a log field (`restores`) worked locally, but the
+  collaboration protocol (`archimate_core::sync`) carries only `Command`s: the mark would have been lost on the
+  server. Whatever a transaction must remember has to be in its command (or derived from it), so it survives
+  `ClientMsg::Submit`, the journal replay and `Editor::replay` alike. Now `Command::Restore { reverts, command }`.
+- **Fix / rule:** run `npm run test:unit` after every change to `web/unit/`, not only the Playwright suite. New
+  per-transaction data goes into the command; a log field may repeat it for readers, never carry it alone.
+- **Tags:** #unit-tests #ci #collaboration #transaction-log
+
+### 2026-12-22 — Inspector: a property value typed quickly after its name was refused as "changed meanwhile"
+- **Context:** CI of PR #30, `workbench.spec.ts` "left click shows the element in the inspector"; it failed twice on
+  the slow runner, never locally. The bug is older (the `expected` entry of the property commands, backlog 46).
+- **Cause:** fields commit in a `setTimeout` after the blur. With name, Tab, value, Enter before the first timer runs,
+  both commits come from the same drawn inspector; the value's `expected` still held the old name, so the core
+  refused it and the value was lost.
+- **Fix / rule:** the entry the inspector showed follows its own applied edits (`followProperty` in `main.ts`); edits
+  from elsewhere are still refused. A UI test that fails only on a slow machine can be a real race: reproduce it by
+  doing the steps in one `page.evaluate` before calling it flaky.
+- **Tags:** #ui #race #inspector #e2e #ci
+
+### 2026-12-23 — Change Type made different ids on the server than on the client
+- **Context:** story 97 merged with the collaboration core; `tests/sync_props.rs` failed ("an ack carried other ops than
+  predicted") as soon as the random edits included Change Type.
+- **Cause:** the command walked `ModelIndex`'s lists (`outgoing`, `incoming`, `shown_by`). They keep the order of this
+  session's changes, which a rebase, a restart or a late joiner does not share, so new relationships got ids in another order.
+- **Fix / rule:** a command that creates ids or ops from index lists sorts them by `Indexed::route` (model order) first.
+  Every new command goes into `tests/common/mod.rs` `step`, so the random collaboration test covers it.
+- **Tags:** #collaboration #determinism #index #property-test

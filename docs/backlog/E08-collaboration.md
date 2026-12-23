@@ -24,13 +24,13 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 
 | # | Phase | Acceptance |
 |---|---|---|
-| 19.1 | P1 Rebase in the core: confirmed state + pending queue, `apply_remote`, rebase of pending commands, drop with reason | Property tests: N simulated clients, random commands and interleavings converge to the server's model (identical XML); the conflict table of concept §3.5 as named tests |
-| 19.2 | P2 Server MVP: WebSocket, one actor per model, join / snapshot / submit / ack / applied / reject (needs 69) | Rust integration test with two WebSocket clients |
+| 19.1 | P1 Rebase in the core: confirmed state + pending queue, `apply_remote`, rebase of pending commands, drop with reason. **[x] Done 2026-12-22** (PR #31): `sync::SyncClient`, WASM API in `docs/architecture/collaboration-client.md` | Property tests: N simulated clients, random commands and interleavings converge to the server's model (identical XML); the conflict table of concept §3.5 as named tests. Met: `tests/sync_props.rs` (3 clients, random edits, undo, delays, disconnects, snapshots; every ack as predicted), `tests/sync_conflicts.rs`, `tests/sync_restore.rs` (a restore from the history, 24c, keeps its mark and names the server's version), `web/unit/sync.test.mjs`, scale benchmark phases |
+| 19.2 | P2 Server MVP: WebSocket, one actor per model, join / snapshot / submit / ack / applied / reject (needs 69). **Done 2026-12-22 (PR #32):** `/api/models/{id}/ws` with catchup, presence (merged to 10/s), peerJoined/peerLeft, refusals, size and rate limits; undo and redo per user (19.6) | Rust integration test with two WebSocket clients: `crates/beam-server/tests/sync.rs` |
 | 19.3 | P3 Web client sync: collaboration mode via `/m/<id>`, status indicator (synced / syncing / offline), discard notices | Playwright with two browser contexts: create in A appears in B; concurrent move; delete-vs-edit shows the notice in B |
-| 19.4 | P4 Persistence: transaction committed to storage before `ack`, snapshots, reload after restart (needs 70) | Restart and replay equals the XML before the restart; oracle: Archi opens the export of a scripted multi-user session |
+| 19.4 | P4 Persistence: transaction committed to storage before `ack`, snapshots, reload after restart (needs 70). **Done 2026-12-22 (PR #32)** | Restart and replay equals the XML before the restart (`tests/store.rs`, file and SQLite stores); oracle: Archi opens the export of a scripted multi-user session (`tests/archi_session.rs`, probed with `tests/probe-release-check.ajs`) |
 | 19.5 | P5 Presence: avatars, others' selections, who is on which view, live drag preview | Playwright two-context: B sees A's selection outline |
-| 19.6 | P6 Per-user undo: undo only your own transactions, skip with a notice when impossible | Rust: undo after a concurrent delete is skipped, undo of a create cascades; Playwright: A's Ctrl+Z never touches B's change |
-| 19.7 | P7 Accounts and sharing: roles owner / editor / viewer per model, invite links (needs 71) | Viewer submits are rejected (server test) |
+| 19.6 | P6 Per-user undo: undo only your own transactions, skip with a notice when impossible. **[~] Core and server side done 2026-12-22** (PR #31: `Editor::revert`, `Authority::undo/redo`, `SyncClient::undo/redo`); the Playwright part comes with 19.3 | Rust: undo after a concurrent delete is skipped, undo of a create cascades (met: `tests/sync_undo.rs`); Playwright: A's Ctrl+Z never touches B's change |
+| 19.7 | P7 Accounts and sharing: roles owner / editor / viewer per model, invite links (needs 71). **Roles done 2026-12-22 (PR #32)**; invite links open | Viewer submits are rejected (server test, `tests/auth.rs`) |
 | 19.8 | P8 History UI: transaction list with author, "view at version", restore (with 24) | Playwright |
 
 ### 85 · Comments and threads on elements and views · F · P3 · [ ]
@@ -61,6 +61,21 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 - **Acceptance:** local-only mode makes no server request unless the page was opened from a server
   (e.g. a `/m/<id>` address, a configured server URL, or a marker the server injects into
   `index.html`); no console error on the static build (Playwright checks the console).
+
+### 142 · Bug: a server restarted from a snapshot orders connections differently · Bug · P1 · [x] 2026-12-23
+- Found while building the MVP (2026-12-23). Part of the MVP (0.3.0).
+- **Why:** the property test `every_client_converges_to_the_server` (`tests/sync_props.rs`) found that after saving and loading a snapshot a connection has another index in its figure's list than in the running server (undo of a plain connection, Delete from View). An undo after a restart could put it elsewhere than the clients do.
+- **Acceptance:** memory and file agree on the order; the test passes with 3,000 cases; a named regression test..
+
+### 143 · Bug: undo of a property change overwrites another user's change to another property · Bug · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** an undo sets back the object's whole property list (found in 19.6), so in a shared model it can drop a concurrent change to a different key. Accepted for 0.3.0.
+- **Acceptance:** undo touches only the properties its transaction changed; named test with two clients.
+
+### 144 · Imports, merges and script runs in a shared model · F · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** they replace the model as a whole and are refused in shared models in 0.3.0.
+- **Acceptance:** each runs as one transaction through the sync protocol (with 50), with per-user undo; two-client test.
 
 ## Done
 

@@ -40,48 +40,6 @@ source and are checked against real Archi (oracle).
 ### 40b · Distance labels to all neighbours while dragging · F · P3 · [ ]
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
-### 94 · In-place name editing on the canvas and in the tree · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:**
-  - Archi edits names on the figure: a click on a selected figure's label, a double-click on the
-    label, or F2 (`ED/diagram/editparts/ArchimateElementEditPart.performRequest`, `GroupEditPart`,
-    `DiagramConnectionEditPart`; F2 = RENAME in `AbstractDiagramEditor.createActions`).
-  - Notes edit multi-line (`directedit/MultiLineTextDirectEditManager`).
-  - New objects open in editing (`CreateDiagramObjectCommand.editNameOfNewObject`,
-    `EDIT_NAME_ON_NEW_OBJECT`, default on).
-  - The tree renames in place (`views/tree/actions/RenameAction`).
-  - Beam uses `prompt()` (`main.ts` `rename`, `renameConcept`), and new figures keep "Business Actor"
-    (`createAt`). Verified.
-- **Acceptance:**
-  - An edit box over the label opens on: a click on a selected label, a double-click on the label,
-    F2 (canvas and tree). Enter or a click outside commits one "Rename" step; Esc cancels.
-  - Notes edit multi-line in place (Ctrl+Enter commits). Connection names edit at their label.
-  - New elements, groups and notes (palette, drop, Quick Add 110) open in editing, with the default
-    name selected.
-  - A double-click off the text focuses the inspector.
-  - Rewrite the rename tests in `editing.spec.ts`.
-
-### 97 · Change the type of elements and relationships (Archi's "Set Concept Type") · F · P1 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
-- **Why:** Archi 5 has "Set Concept Type ▸ layer ▸ type" for elements and "Relations ▸ type" for
-  relationships (`ED/actions/SetConceptTypeExtensionContributionFactory`,
-  `ED/model/commands/SetConceptTypeCommandFactory`). Beam has neither the feature nor a story. Archi's
-  rules:
-  - It creates a new concept (new id). Name, documentation, properties and features are copied; the
-    specialization is not.
-  - The folder is kept if it lies in the new type's default folder; otherwise the concept moves to
-    that default folder (`getFolderForNewConcept`).
-  - Relationship ends are re-pointed. Every figure points to the new concept, with the default figure
-    type for it.
-  - Relationships that become invalid turn into Associations, after a confirm. Optionally
-    "(Changed from X)" is added to their documentation (`ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE`).
-  - A relationship type is offered only where it stays valid (`isValidTypeForRelationship`).
-  - One undo step.
-- **Acceptance:**
-  - "Change Type ▸" in the canvas and tree menus, for one or several concepts.
-  - A Rust test per rule.
-  - Oracle: the same change made with jArchi `concept.type = "…"` in real Archi gives the same XML
-    tree, apart from the new ids.
 
 ### 98 · Drop from the model tree like Archi: connections, several items, relationships, views · F · P1 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam). Part of the MVP (0.3.0).
@@ -183,6 +141,16 @@ source and are checked against real Archi (oracle).
 - **Why:** `ED/diagram/figures/AbstractDiagramModelObjectFigure.getToolTip` shows the name and "Type: X" (`VIEW_TOOLTIPS`, on). Beam has tooltips only on connections.
 - **Acceptance:** hovering shows name and type (type alone when unnamed); a Settings toggle.
 
+### 146 · Bug: a group's text position is stored but always drawn at the top · Bug · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** found while comparing with Archi's renderings (archi-notation lane).
+- **Acceptance:** centre and bottom drawn as Archi does; fixture and screenshot.
+
+### 147 · Bug: long names run out of very small figures · Bug · P3 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** Archi clips the text to the figure.
+- **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
+
 ## Done
 
 | # | Story | Proof |
@@ -207,3 +175,5 @@ source and are checked against real Archi (oracle).
 | 101 | Note borders Dog Ear / Rectangle / None and group borders Tabbed / Rectangle: drawn and chosen in the inspector, for several figures at once | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-borders.png` |
 | 106 | The line colour is derived from the fill unless the feature `deriveElementLineColor` is false; line colour and "Derive from fill colour" in the inspector for elements, junctions, notes and groups | `notation_extras.rs`, `notation-extras.spec.ts`; Archi's rendering `extras-line-colours.png` |
 | 125 | A junction is not resizable (no handles, Match Size skips it) and still moves | `layout.rs`, `notation-extras.spec.ts` |
+| 94 | In-place name editing on the canvas and in the tree | As GEF direct edit: a click on a selected label (after the double-click time), a double-click on it or F2; notes on several lines (Ctrl+Enter), connections at their label, new figures and tree objects open in editing (setting "Edit the name of a new object", `EDIT_NAME_ON_NEW_OBJECT`); a double-click off the text goes to the Properties. `web/src/inline-edit.ts`, `name-edit.ts`, `inline-edit.spec.ts`; `knowledge/archi-internals/canvas.md` §7c. View references: 108; a new Quick Add object: 110 |
+| 97 | Change the type of elements and relationships (Archi's "Set Concept Type") | "Change Type ▸" on the canvas and in the tree, for one or several concepts, one step (`Command::ChangeType`, `edit/change_type.rs`, op `SetConcept`). Invalid relationships become Associations after a question that names them; the rules are checked again when the command runs, and it is refused if other relationships than the agreed ones would change. `change_type_oracle.rs` (jArchi `concept.type`, Archi's `SetConceptTypeCommandFactory`, accepted types of every concept; `build-fixture-change-type.ajs`), `change-type.spec.ts`; `knowledge/archi-internals/commands-and-editing.md` §4.7. jArchi `concept.type = …` in Beam scripts: 136 |

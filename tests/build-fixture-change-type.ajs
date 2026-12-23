@@ -1,0 +1,132 @@
+/*
+ * Oracle for "Change Type" (story 97), Archi's "Set Concept Type".
+ *
+ * Two ways to the same change in Archi:
+ *   - jArchi `concept.type = "..."` (ArchimateElementProxy / ArchimateRelationshipProxy.setType). It
+ *     refuses a type that would leave an invalid relationship.
+ *   - The editor's SetConceptTypeCommandFactory (what the menu runs), which turns relationships that
+ *     become invalid into Associations, optionally with a note in their documentation.
+ *
+ * Set-up on basic.archimate (saved as change-type-before.archimate): folders, documentation,
+ * properties, a feature, a specialization and a figure type on the concepts to change; an
+ * association that starts on a relationship.
+ *
+ * Changes:
+ *   change-type.archimate          jArchi: Order -> Contract, App Server -> Device, Sales -> Resource,
+ *                                  Order Record -> Business Object (another top-level folder),
+ *                                  "performs" -> Association
+ *   change-type-convert.archimate  the menu's command: Customer and Buyer together -> Goal, with the
+ *                                  documentation note
+ *   change-type-rules.txt          isValidTypeForElement / isValidTypeForRelationship for every
+ *                                  concept and type
+ *
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-change-type.ajs
+ * Input:  tests/fixtures/basic.archimate (read-only)
+ * Output: tests/fixtures/expected/change-type*.{archimate,txt}
+ */
+console.log("=== build-fixture-change-type ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var out = dir + "/fixtures/expected/";
+
+function named(m, sel, name) {
+  return $(m).find(sel).filter(function (o) { return o.name === name; }).first();
+}
+function topFolder(m, name) { return named(m, "folder", name); }
+
+// jArchi keeps the Java object of a proxy behind a protected method.
+function eObject(proxy) {
+  var c = proxy.getClass();
+  while (c !== null) {
+    try {
+      var method = c.getDeclaredMethod("getEObject");
+      method.setAccessible(true);
+      return method.invoke(proxy);
+    } catch (e) {
+      c = c.getSuperclass();
+    }
+  }
+  throw new Error("no getEObject");
+}
+
+var m = $.model.load(dir + "/fixtures/basic.archimate");
+
+// ── set-up ──
+var docs = topFolder(m, "Business").createFolder("Documents");
+var order = named(m, "business-object", "Order");
+docs.add(order);
+order.documentation = "What was ordered";
+order.prop("owner", "Sales");
+order.prop("owner", "Support", true);
+eObject(order).getFeatures().putString("reviewed", "yes");
+m.createSpecialization("Paper", "business-object");
+order.specialization = "Paper";
+$(order).objectRefs().each(function (o) { o.figureType = 1; o.fillColor = "#ffeecc"; });
+var performs = named(m, "assignment-relationship", "performs");
+performs.documentation = "Who does it";
+performs.prop("since", "2020");
+m.createRelationship("association-relationship", "about", performs, named(m, "goal", "Grow Revenue"));
+m.save(out + "change-type-before.archimate");
+var beforePath = out + "change-type-before.archimate";
+
+// ── what the menu may offer ──
+var Factory = Java.type("com.archimatetool.editor.model.commands.SetConceptTypeCommandFactory");
+var Utils = Java.type("com.archimatetool.model.util.ArchimateModelUtils");
+var HashSet = Java.type("java.util.HashSet");
+var Pkg = Java.type("com.archimatetool.model.IArchimatePackage").eINSTANCE;
+
+var lines = [];
+function classes(list) {
+  var a = [];
+  for (var i = 0; i < list.length; i++) a.push(list[i]);
+  return a;
+}
+var elementTypes = classes(Utils.getAllArchimateClasses());
+var relationTypes = classes(Utils.getRelationsClasses());
+// find() on a model also returns the figures on its views: take each concept once.
+var seen = {};
+function once(o) { var first = !seen[o.concept.id]; seen[o.concept.id] = true; return first; }
+$(m).find("element").each(function (figure) {
+  var e = figure.concept;
+  if (!once(figure) || e.type === "junction") return;
+  var set = new HashSet();
+  set.add(eObject(e));
+  var ok = elementTypes.filter(function (t) { return Factory.isValidTypeForElement(t, eObject(e), set); }).map(function (t) { return String(t.getName()); });
+  lines.push("element " + e.id + " " + ok.join(","));
+});
+$(m).find("relationship").each(function (connection) {
+  var r = connection.concept;
+  if (!once(connection)) return;
+  var ok = relationTypes.filter(function (t) { return Factory.isValidTypeForRelationship(t, eObject(r)); }).map(function (t) { return String(t.getName()); });
+  lines.push("relationship " + r.id + " " + ok.join(","));
+});
+$.fs.writeFile(out + "change-type-rules.txt", lines.join("\n") + "\n");
+
+// ── jArchi: concept.type = ... ──
+function set(sel, name, type) {
+  var c = named(m, sel, name);
+  try {
+    c.type = type;
+    console.log("OUT|" + name + " -> " + c.type);
+  } catch (e) {
+    console.log("OUT|REFUSED " + name + " -> " + type + ": " + e);
+  }
+}
+set("business-object", "Order", "contract");
+set("node", "App Server", "device");
+set("capability", "Sales", "resource");
+set("data-object", "Order Record", "business-object");
+set("assignment-relationship", "performs", "association-relationship");
+m.save(out + "change-type.archimate");
+
+// ── the menu's command, with relationships that become Associations ──
+var c = $.model.load(beforePath);
+var both = new HashSet();
+both.add(eObject(named(c, "business-actor", "Customer")));
+both.add(eObject(named(c, "business-role", "Buyer")));
+var cmd = Factory.createSetElementTypeCommand(Pkg.getGoal(), both, true);
+cmd.execute();
+console.log("OUT|converted, label " + cmd.getLabel());
+c.save(out + "change-type-convert.archimate");
+console.log("=== done ===");
