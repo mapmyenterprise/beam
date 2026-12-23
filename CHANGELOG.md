@@ -14,6 +14,10 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
+  in exported images. Settings ▸ Canvas switches both off.
+
 ## [0.3.1] - 2026-12-23
 
 Fixes for the first public release: Beam is usable in narrow windows, and the documented server install works on

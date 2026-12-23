@@ -196,6 +196,10 @@ Base: `RoundedPolylineConnection extends PolylineConnection`. Prefs `USE_LINE_CU
   (`CURVE_MAX_RADIUS = 14`, `MAX_ITER = 6`).
 - Jumps: where this segment crosses another connection's segment (and is "steeper", `angle > con_angle`),
   it draws a half circle of radius 5 (`JUMP_MAX_RADIUS`). Not within 5 px of any end point.
+- All points are integers (arc points rounded, crossings cut), hence the slightly angular arcs. Crossings are looked
+  for against the other connections' *routed* points, not their arcs; a connection does not jump over itself.
+  Angles are taken modulo 180°, so the direction of a line does not matter. Labels, handles and anchors use the routed points.
+- Beam: `web/src/line-path.ts` (backlog 104), equal to Archi in all 129 lines of `tests/fixtures/expected/line-curves.txt`.
 - Decorations are child figures placed at the end point and rotated towards the adjacent point. The
   line is not shortened, so filled decorations simply cover it.
 
@@ -285,7 +289,7 @@ and fonts aren't embedded. The viewport is the diagram's minimum bounds + 10 px 
   `tests/fixtures/notation/*.png|svg` (150 % scale on this machine); `web/e2e/notation.spec.ts`
   screenshots Beam at the same scale. Compared side by side: shapes, icons, text placement match.
 - Known gaps: icons use stroke-width 1 (Archi's 150 % export draws 1-device-px hairlines, so ours look
-  slightly heavier at HiDPI); no line curves/jumps yet; figures that position themselves from the text
+  slightly heavier at HiDPI); figures that position themselves from the text
   assume CENTER/TOP; Grouping type 1 tab ignores label width.
 - 2026-12-22 (backlog 96, 125): Or junctions drawn as outlines (`web/src/notation/diagram.ts`), no resize
   handles on junctions. Backlog 101, 106: note and group border types, derived or stored line colour

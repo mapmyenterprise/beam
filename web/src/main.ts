@@ -32,6 +32,7 @@ import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } 
 import * as tabs from "./editor-tabs";
 import { VIEW_MIME } from "./editor-tabs";
 import { buildPalette, elementIcon, filterPalette, fitIcons, label, markPalette, PALETTE_MIME } from "./palette";
+import { lineStyle } from "./line-path";
 import { connectionEntries, newElementEntries } from "./magic-connector";
 import { formatHint, primed, setPrimed } from "./format-painter";
 import type { FormatSource } from "./generated/FormatSource";
@@ -1436,6 +1437,9 @@ interface CanvasSettings {
   editNewName: boolean;
   /** Note the old type of relationships that become Associations (Archi's ADD_DOCUMENTATION_NOTE_ON_RELATION_CHANGE). */
   changeTypeNote: boolean;
+  /** Arcs at bendpoints and half circles at crossings (Archi's USE_LINE_CURVES, USE_LINE_JUMPS). */
+  lineCurves: boolean;
+  lineJumps: boolean;
 }
 const CANVAS_KEY = "beam.canvas";
 /** Archi's defaults (PreferenceInitializer): grid 12, hidden, snap to grid and to guides on. */
@@ -1447,6 +1451,8 @@ const CANVAS_DEFAULTS: CanvasSettings = {
   spacing: true,
   editNewName: true,
   changeTypeNote: false,
+  lineCurves: true,
+  lineJumps: true,
 };
 let canvasSettings: CanvasSettings = { ...CANVAS_DEFAULTS };
 try {
@@ -1454,9 +1460,12 @@ try {
 } catch {
   // Unreadable or blocked storage: Archi's defaults.
 }
+const applyLineStyle = () => Object.assign(lineStyle, { curves: canvasSettings.lineCurves, jumps: canvasSettings.lineJumps });
+applyLineStyle();
 
 function setCanvasSettings(change: Partial<CanvasSettings>) {
   canvasSettings = { ...canvasSettings, ...change };
+  applyLineStyle();
   try {
     localStorage.setItem(CANVAS_KEY, JSON.stringify(canvasSettings));
   } catch {
@@ -2135,7 +2144,7 @@ function registerSettings() {
     id: "canvas",
     label: t("Canvas"),
     render: (root) => {
-      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "editNewName" | "changeTypeNote") => {
+      const box = (text: string, key: "gridVisible" | "snapToGrid" | "guides" | "spacing" | "lineCurves" | "lineJumps" | "editNewName" | "changeTypeNote") => {
         const l = document.createElement("label");
         l.className = "opt";
         const i = Object.assign(document.createElement("input"), { type: "checkbox", name: key, checked: canvasSettings[key] });
@@ -2156,6 +2165,8 @@ function registerSettings() {
         box(t("Snap to Alignment Guides"), "guides"),
         box(t("Snap to Equal Spacing"), "spacing"),
         row,
+        box(t("Use line curves"), "lineCurves"),
+        box(t("Use line jumps for intersecting connections"), "lineJumps"),
         box(t("Edit the name of a new object"), "editNewName"),
         box(t("Note the old type of relationships changed to Association"), "changeTypeNote"),
       );

@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. What a user coming from Archi notices first: **104** line curves and jumps, **105** connection label
+1. What a user coming from Archi notices first: **105** connection label
    position and plain-connection styles, **108** view references, **107** icons and images on figures
 2. **54** large models in the browser (PERF-3, PERF-4)
 3. Shared models: **143** undo of property changes, **144** imports and scripts
@@ -182,7 +182,7 @@ label or milestone, the fields below as labels).
 | 101 | Note and group border types | E1 | F | P1 | [x] |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | E2 | F | P1 | [x] |
 | 103 | Model tree order and labels like Archi | E2 | F | P1 | [x] |
-| 104 | Line curves and line jumps on connections | E1 | F | P2 | [ ] |
+| 104 | Line curves and line jumps on connections | E1 | F | P2 | [x] |
 | 105 | Connection label position; plain-connection line style and arrowheads | E1 | F | P2 | [ ] |
 | 106 | A stored line colour on elements overrides the derived colour; edit "derive" | E1 | Bug | P1 | [x] |
 | 107 | Icons and images on figures: icon colour, visibility, custom image, image object | E1 | F | P2 | [ ] |

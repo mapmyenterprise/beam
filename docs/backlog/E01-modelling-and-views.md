@@ -42,11 +42,6 @@ source and are checked against real Archi (oracle).
 - **Why:** the open part of 40 (Figma's Alt view); equal-spacing hints are done.
 
 
-### 104 · Line curves and line jumps on connections · F · P2 · [ ]
-- From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
-- **Why:** both are on by default in Archi (`ED/preferences/PreferenceInitializer` l.64–65; `figures/connections/RoundedPolylineConnection`). Beam has neither (`knowledge/archi-internals/rendering.md` l.272), so every view with bendpoints or crossings looks different.
-- **Acceptance:** Arcs r ≤ 14 at bendpoints and jumps r = 5 (`rendering.md` l.190–195); Both can be switched off in Settings; Screenshots and image export match Archi's export of a fixture.
-
 ### 105 · Connection label position; plain-connection line style and arrowheads · F · P2 · [ ]
 - From the parity audit of 2026-12-22 (Archi 5.10 against Beam).
 - **Why:** Archi places a connection's label at the source, middle or target (`textPosition`), plus an offset (`textRelativePosition`): `ED/propertysections/DiagramConnectionLabelPositionSection`, `…RelativePositionComposite`; Plain connections have dash styles and head/tail arrows as `type` bit flags (`DiagramConnectionLineStyleSection`, `figures/diagram/LineConnectionFigure`); Beam always puts the label in the middle and draws plain connections solid without arrows (`render.ts` `connectionStyle`).
@@ -149,3 +144,4 @@ source and are checked against real Archi (oracle).
 | 125 | A junction is not resizable (no handles, Match Size skips it) and still moves | `layout.rs`, `notation-extras.spec.ts` |
 | 90c | Find/Replace on the model tree (`FindReplaceDialog`, `TreeModelViewerFindReplaceProvider`): Ctrl+H (Ctrl+F stays the tree search), forward/backward from the selection in the tree's order without wrapping, Find All, Replace, Replace All as one "Rename" step, Archi's options. Beyond Archi: documentation and property values, a live match count, a literal replacement (`knowledge/archi-internals/commands-and-editing.md` §4.8) | `find_replace.rs` (the cases of Archi's own tests), `model-commands.spec.ts` |
 | 90d | Duplicate (Ctrl+D in the tree) for elements and views (`DuplicateCommandHandler`): one step, copied views open, the copies are selected. Sort folder dropped: Archi 5.10 has none in use | `duplicate_oracle.rs` (Archi's file, ids aside; `tests/build-fixture-duplicate.ajs`), `model-commands.spec.ts` |
+| 104 | Line curves and line jumps on connections | 2026-12-23: `web/src/line-path.ts` is a port of Archi's `RoundedPolylineConnection`, on by default, two options in Settings ▸ Canvas, also in exports and print (the Visualiser's lines stay straight). Oracle `build-fixture-line-curves.ajs`: Archi's drawn points for 43 connections, with both options and each alone, all equal (`web/unit/line-path.test.mjs`); `line-curves.spec.ts` |

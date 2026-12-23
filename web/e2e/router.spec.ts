@@ -11,9 +11,9 @@ async function loadSample(page: Page) {
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
 }
 
-/** The drawn points of every connection. */
+/** The routed points (the drawn line has curves and jumps, story 104) of every connection. */
 async function polylines(page: Page): Promise<number[][][]> {
-  return page.locator("svg g.conn > polyline:first-of-type").evaluateAll((lines) =>
+  return page.locator("svg .conn-hit").evaluateAll((lines) =>
     lines.map((l) =>
       (l.getAttribute("points") ?? "")
         .trim()

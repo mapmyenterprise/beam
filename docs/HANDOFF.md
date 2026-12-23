@@ -9,7 +9,7 @@ Goal of the user: **an MVP that works like Archi, plus live collaboration**. Rel
 real Archi opened the release models and the export of a three-user session on the Docker image without
 errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150) and the server guide.
 
-- **Next:** what a user coming from Archi notices: 104 line curves and jumps, 105
+- **Next:** what a user coming from Archi notices (150 and 104 are done): 105
   connection labels and plain-connection styles, 108 view references; then large models in the browser
   (54), 143 and 144 for shared models, 148 the flaky crash test, 149 the old error-log entries.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author

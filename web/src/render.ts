@@ -4,6 +4,7 @@
 import type { RenderConnection } from "./generated/RenderConnection";
 import type { RenderNode } from "./generated/RenderNode";
 import type { RenderView } from "./generated/RenderView";
+import { drawnLines, lineStyle, type Pt } from "./line-path";
 import { t } from "./i18n";
 import { cssFont, fontPx, isDefaultFont, lineHeight, parseFont, type FontSpec } from "./font";
 import { legendRows } from "./legend";
@@ -360,8 +361,6 @@ function drawNode(n: RenderNode, hasChildren: boolean, imageUrl?: (path: string)
 
 // ── connections ──
 
-type Pt = [number, number];
-
 /**
  * Draw2d decoration: `template` points (x ≤ 0 points back along the line) scaled by `scale`,
  * placed at `tip` and rotated to face away from `ref` (the neighbouring point).
@@ -479,15 +478,16 @@ export function connectionMiddle(pts: Pt[]): Pt {
   return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
 }
 
-function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolean, selected: boolean) {
+/** `drawn` = the points of the line with its curves and jumps; everything else sits on the routed points. */
+function drawConnection(svg: SVGSVGElement, c: RenderConnection, drawn: Pt[], invalid: boolean, selected: boolean) {
   const color = invalid ? "#dc2626" : selected ? "#2563eb" : c.ghost ? GHOST_TEXT : (c.line_color ?? "#000000");
   const style = connectionStyle(c);
   const pts = c.points as Pt[];
-  const points = pts.map((p) => p.map(fmt).join(",")).join(" ");
+  const list = (line: Pt[]) => line.map((p) => p.map(fmt).join(",")).join(" ");
   const g = el("g", { class: ["conn", invalid ? "invalid" : "", selected ? "selected" : "", c.ghost ? "ghost" : ""].filter(Boolean).join(" ") });
   // Line width 1..3 (Archi's Normal, Medium, Heavy); a selected or invalid line one wider.
   const width = Math.max(1, c.line_width) + (invalid || selected ? 1 : 0);
-  const line = el("polyline", { points, fill: "none", stroke: color, "stroke-width": width });
+  const line = el("polyline", { points: list(drawn), fill: "none", stroke: color, "stroke-width": width });
   if (style.dash) line.setAttribute("stroke-dasharray", style.dash);
   g.appendChild(line);
   let deco = "";
@@ -497,7 +497,7 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, invalid: boolea
   svg.appendChild(g);
 
   // Wide transparent twin for easier clicking.
-  const hit = el("polyline", { class: "conn-hit", points, "data-id": c.id });
+  const hit = el("polyline", { class: "conn-hit", points: list(pts), "data-id": c.id });
   const title = el("title", {});
   title.textContent = (invalid ? t("Invalid: ") : "") + (c.relationship_kind ?? c.kind).replace(/Relationship$/, "") + (c.name ? ` "${c.name}"` : "");
   hit.appendChild(title);
@@ -565,9 +565,12 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
   }
 
   // Archi paints all connections after all objects.
-  for (const c of view.connections) {
-    drawConnection(svg, c, c.relationship_id !== null && invalid.has(c.relationship_id), selected.has(c.id));
-  }
+  // The Visualiser's lines are straight, as Archi's (its edges are no diagram connections).
+  const routed = view.connections.map((c) => c.points as Pt[]);
+  const drawn = view.id === "visualiser" ? routed : drawnLines(routed, lineStyle);
+  view.connections.forEach((c, i) => {
+    drawConnection(svg, c, drawn[i], c.relationship_id !== null && invalid.has(c.relationship_id), selected.has(c.id));
+  });
 
   // GEF SnapFeedbackPolicy: a blue line across the view at each guide the figure snapped to.
   for (const g of opts.guides ?? []) {
