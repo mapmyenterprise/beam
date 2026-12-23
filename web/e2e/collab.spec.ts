@@ -225,3 +225,102 @@ test("without a server the local editor is as before: no request to a server, no
   expect(asked).toEqual([]);
   expect(ME.name).toBe("Peter Steinbacher");
 });
+
+/** Import CSV content into the open model through the menu. */
+async function importCsv(page: Page, elements: string) {
+  await page.click("#import-menu");
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.locator(".menu").getByRole("menuitem", { name: "CSV into this Model…" }).click(),
+  ]);
+  await chooser.setFiles([{ name: "elements.csv", mimeType: "text/csv", buffer: Buffer.from(elements) }]);
+}
+const CSV_HEAD = '"ID","Type","Name","Documentation","Specialization"\n';
+
+test("a script runs while others change the model: both changes are there, the script is one change (story 144)", async ({ page }) => {
+  const server = new MockServer(page);
+  await openShared(page, server);
+  await page.click('#bottom-tabs [data-tab="scripts"]');
+  // It keeps running until Anna's change has arrived.
+  await page.fill(
+    "#scripts [data-code]",
+    `console.log("started"); var end = Date.now() + 3000; while (Date.now() < end) {}
+     $(".Customer").first().name = "Scripted";`,
+  );
+  await page.click("#scripts [data-run]");
+  const output = page.locator("#scripts [data-output]");
+  await expect(output).toContainText("started");
+  server.send({
+    type: "applied",
+    applied: {
+      version: 4,
+      tx: "tx-anna",
+      author: ANNA.user,
+      time: Date.now(),
+      label: "Rename",
+      ops: [{ op: "setName", id: "id-b303bbbee93d49c5ba2003301b5d7325", name: "Order (Anna)" }],
+    },
+  });
+  // Her change shows at once, the script is still at work.
+  await expect(page.locator("#tree")).toContainText("Order (Anna)");
+  await expect(output).not.toContainText("Script finished");
+  await expect(output).toContainText("Script finished", { timeout: 15_000 });
+  await expect(output).not.toContainText("left out");
+  await expect(page.locator("#tree")).toContainText("Scripted");
+  await expect(page.locator("#tree")).toContainText("Order (Anna)");
+  await expect.poll(() => server.of("submit").length).toBe(1);
+  const [submit] = server.of("submit");
+  expect(submit.command).toMatchObject({ type: "applyPatch", label: "Script", patch: { ops: [{ op: "setName", id: CUSTOMER, name: "Scripted" }] } });
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Script (Ctrl+Z)");
+  await page.screenshot({ path: `${SCREENS}/collab-08-script.png` });
+});
+
+test("what a script changed is left out where someone deleted it meanwhile, and the user is told", async ({ page }) => {
+  const server = new MockServer(page);
+  await openShared(page, server);
+  // A concept without figures or relationships, which Anna can delete with one operation.
+  await importCsv(page, `${CSV_HEAD}"lonely","BusinessActor","Lonely","",""\n`);
+  await page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
+  await expect.poll(() => server.of("submit").length).toBe(1);
+  const [imported] = server.of("submit");
+  if (imported.command.type !== "applyPatch") throw new Error(imported.command.type);
+  const base = { author: ME.user, time: Date.now(), kind: "replace" as const };
+  server.send({ type: "ack", applied: { ...base, version: 4, tx: imported.tx, label: "Import CSV", ops: imported.command.patch.ops } });
+  await expect(syncStatus(page)).toHaveText(/Synced/);
+
+  await page.click('#bottom-tabs [data-tab="scripts"]');
+  await page.fill(
+    "#scripts [data-code]",
+    `console.log("started"); var end = Date.now() + 3000; while (Date.now() < end) {}
+     $(".Lonely").first().name = "L"; $(".Customer").first().name = "Scripted";`,
+  );
+  await page.click("#scripts [data-run]");
+  const output = page.locator("#scripts [data-output]");
+  await expect(output).toContainText("started");
+  server.send({
+    type: "applied",
+    applied: { version: 5, tx: "tx-anna", author: ANNA.user, time: Date.now(), label: "Delete", ops: [{ op: "removeItem", id: "lonely" }] },
+  });
+  await expect(output).toContainText("1 object was left out", { timeout: 15_000 });
+  await expect(page.locator("#tree")).toContainText("Scripted");
+  await expect.poll(() => server.of("submit").length).toBe(2);
+  const script = server.of("submit")[1];
+  // The server left out the same: told when it confirms.
+  await expect(page.locator("#notices .notice")).toHaveCount(0);
+  const ops = [{ op: "setName" as const, id: CUSTOMER, name: "Scripted" }];
+  server.send({ type: "ack", applied: { ...base, version: 6, tx: script.tx, label: "Script", ops } });
+  await expect(page.locator("#notices .notice")).toContainText("Your script left out 1 object: it, or what it needs, was deleted meanwhile.");
+  await page.screenshot({ path: `${SCREENS}/collab-09-left-out.png` });
+});
+
+test("an import larger than the server takes is refused before it changes anything", async ({ page }) => {
+  const server = new MockServer(page, { maxMessage: 100_000 });
+  await openShared(page, server);
+  await importCsv(page, `${CSV_HEAD}"big","BusinessActor","Big","${"x".repeat(200_000)}",""\n`);
+  await expect(page.locator("dialog.error-dialog")).toContainText("This change is too large for the server (0.2 MB, at most 0.1 MB).");
+  await page.screenshot({ path: `${SCREENS}/collab-10-too-large.png` });
+  await page.locator("dialog.error-dialog").getByRole("button", { name: "OK" }).click();
+  await expect(page.locator("#status")).toContainText("13 elements");
+  await expect(page.locator("#undo")).toBeDisabled();
+  expect(server.of("submit")).toEqual([]);
+});

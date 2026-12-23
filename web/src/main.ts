@@ -1184,6 +1184,8 @@ function clearSearch() {
 
 // ───────────────────────── editing helpers ─────────────────────────
 
+const megabytes = (bytes: number) => `${(bytes / 1e6).toLocaleString(lang, { maximumFractionDigits: 1 })} MB`;
+
 /** Why a command did not run, in words for the hint line. */
 function describeRefusal(r: Refusal): string {
   switch (r.error) {
@@ -1203,6 +1205,10 @@ function describeRefusal(r: Refusal): string {
       return t("This was changed meanwhile; your edit was not applied");
     case "invalid-restore":
       return t("This value cannot be restored from the history");
+    case "too-large":
+      return t("This change is too large for the server ({size}, at most {limit}).", { size: megabytes(r.size), limit: megabytes(r.limit) });
+    case "invalid-patch":
+      return t("The server cannot take this change: {reason}", { reason: r.reason });
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":
@@ -2138,6 +2144,7 @@ const tableHost: TableExportHost = {
   open: (m, name) => (mayReplace() ? openModel(m, name) : m.free()),
   change: (f) => session.change(f),
   download,
+  explain: describeError,
   fileName: () => session.fileName,
   scopes: tableScopes,
   openSettings,
@@ -3669,8 +3676,11 @@ async function main() {
   });
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
-    applyResult: (xml) => {
-      if (model) session.change((m) => m.replaceWithXml(xml, "Script"));
+    applyResult: (xml, base) => (model ? session.change((m) => m.replaceWithXml(xml, "Script", base)) : 0),
+    explain: (e) => {
+      // `changed`: the result belongs to a model that is not open any more.
+      const text = e instanceof Error ? e.message : String(e);
+      return text.startsWith('{"error":"changed"') ? t("another model was opened meanwhile") : describeError(e);
     },
     selection: () => (selection.size ? [...selection] : inspected ? [inspected] : []),
     saveAs: (name, xml) => download(name, xml, "application/xml"),

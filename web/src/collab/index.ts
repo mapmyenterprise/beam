@@ -30,6 +30,7 @@ import {
   actionPhrase,
   describeStatus,
   discardedNotice,
+  partialNotice,
   refusalText,
   rejectedNotice,
   sharedTitle,
@@ -226,8 +227,13 @@ export function initCollab(host: CollabHost): Collab {
       notices.show(t("{action} cannot be shared yet and was taken back.", { action: t(n.label) }));
       return;
     }
+    const action = actionPhrase(n.label, t(n.label), lang === "en");
+    if (n.kind === "partial") {
+      notices.show(partialNotice(action, n.leftOut, t));
+      return;
+    }
     const d: Dropped = {
-      action: actionPhrase(n.label, t(n.label), lang === "en"),
+      action,
       name: n.subject,
       error: n.error,
       by: n.by ? (collab.authorName(n.by) ?? t("someone else")) : null,

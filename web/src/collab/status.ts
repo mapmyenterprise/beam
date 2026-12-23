@@ -110,6 +110,8 @@ export function droppedReason(d: Dropped, t: Translate, explain: (e: EditError) 
       return d.by ? t("its place was changed by {name}", { name: d.by }) : t("its place was changed meanwhile");
     case "forbidden":
       return t("you can view this model but not change it");
+    case "empty":
+      return t("nothing was left to change");
     case "not-undoable":
       return t("it is no longer in the shared history");
     default:
@@ -131,6 +133,13 @@ export function rejectedNotice(d: Dropped, t: Translate, explain: (e: EditError)
   return d.name
     ? t("Your {action} of '{name}' was not accepted: {reason}", { action: d.action, name: d.name, reason })
     : t("Your {action} was not accepted: {reason}", { action: d.action, reason });
+}
+
+/** An import or a script run (or its undo or redo) that was shared without `n` objects (story 144). */
+export function partialNotice(action: string, n: number, t: Translate): string {
+  return n === 1
+    ? t("Your {action} left out 1 object: it, or what it needs, was deleted meanwhile.", { action })
+    : t("Your {action} left out {n} objects: they, or what they need, were deleted meanwhile.", { action, n });
 }
 
 /** An undo the server skipped (concept §3.6): "Can't undo move of 'Order': deleted by Bob". */

@@ -20,6 +20,8 @@ export interface ExchangeHost {
   /** Change the open model through the session (imports, merges), so every view of it refreshes. */
   change<T>(f: (model: ArchiModel) => T): T;
   download(name: string, content: BlobPart, type: string): void;
+  /** An error from the core in words. */
+  explain(error: unknown): string;
   fileName(): string;
 }
 
@@ -202,7 +204,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
         const status = host.change((m) => m.importCsv(set.elements, set.relations, set.properties));
         await showStatus("Import CSV", status);
       } catch (e) {
-        await showError("Import CSV", e);
+        await showError("Import CSV", host.explain(e));
       }
     },
   });
@@ -260,7 +262,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
         const status = host.change((m) => m.importModel(text, updateBox.checked, allBox.checked));
         await showStatus("Import Model", status);
       } catch (e) {
-        await showError("Import Model", e);
+        await showError("Import Model", host.explain(e));
       }
     },
   });

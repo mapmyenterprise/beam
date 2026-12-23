@@ -26,6 +26,8 @@ export interface MockOptions {
   /** Signed in from the start (else the first `api/me` says 401 until a login). */
   signedIn?: boolean;
   password?: string;
+  /** The largest message the server says it takes. */
+  maxMessage?: number;
 }
 
 export class MockServer {
@@ -46,7 +48,7 @@ export class MockServer {
 
   constructor(page: Page, options: MockOptions = {}) {
     this.page = page;
-    this.o = { model: "m-1", file: BASIC, version: 3, you: ME, peers: [], signedIn: true, password: "secret", ...options };
+    this.o = { model: "m-1", file: BASIC, version: 3, you: ME, peers: [], signedIn: true, password: "secret", maxMessage: 8 << 20, ...options };
     this.signedIn = this.o.signedIn;
   }
 
@@ -105,7 +107,7 @@ export class MockServer {
   /** `joined` with the peers, then the snapshot (or a catch-up for a reconnect at the current version). */
   answerJoin(ws: WebSocketRoute, msg: Extract<ClientMsg, { type: "join" }>) {
     if (msg.model !== this.o.model) return this.sendTo(ws, { type: "refused", reason: "not-found" });
-    this.sendTo(ws, { type: "joined", you: this.o.you, peers: [{ peer: this.o.you, presence: presence({}) }, ...this.o.peers] });
+    this.sendTo(ws, { type: "joined", you: this.o.you, peers: [{ peer: this.o.you, presence: presence({}) }, ...this.o.peers], maxMessage: this.o.maxMessage });
     if (msg.version === this.o.version) this.sendTo(ws, { type: "catchup", transactions: [] });
     else this.sendTo(ws, { type: "snapshot", version: this.o.version, file: this.o.file.toString("base64") });
   }

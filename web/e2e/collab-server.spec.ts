@@ -266,3 +266,58 @@ test("a lost connection is made again; what was changed meanwhile, here and ther
   await anna.context.close();
   await bobContext.close();
 });
+
+test("an import and a script run are shared, and each user takes back only their own (story 144)", async ({ browser }) => {
+  const id = await newSharedModel(admin, "Import and script");
+  const anna = await openAs(browser, ANNA, id);
+  const bob = await openAs(browser, BOB, id);
+
+  // Anna imports a CSV file: Bob sees what it brought.
+  await anna.page.click("#import-menu");
+  const [chooser] = await Promise.all([
+    anna.page.waitForEvent("filechooser"),
+    anna.page.locator(".menu").getByRole("menuitem", { name: "CSV into this Model…" }).click(),
+  ]);
+  const csv = '"ID","Type","Name","Documentation","Specialization"\n"csv-1","BusinessActor","Imported Actor","",""\n"","BusinessRole","Imported Role","",""\n';
+  await chooser.setFiles([{ name: "elements.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
+  await anna.page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
+  await expect(bob.page.locator("#status")).toContainText("15 elements");
+  await expect(bob.page.locator("#tree")).toContainText("Imported Role");
+
+  // Bob runs a script; while it works he and Anna go on.
+  await bob.page.click('#bottom-tabs [data-tab="scripts"]');
+  await bob.page.fill(
+    "#scripts [data-code]",
+    `console.log("started"); var end = Date.now() + 4000; while (Date.now() < end) {}
+     $(".Shop App").first().name = "Shop App (script)"; $(".Imported Actor").first().prop("seen", "yes");`,
+  );
+  await bob.page.click("#scripts [data-run]");
+  const output = bob.page.locator("#scripts [data-output]");
+  await expect(output).toContainText("started");
+  await rename(anna.page, "Customer", "Customer (Anna)");
+  await expect(node(bob.page, "Customer (Anna)")).toHaveCount(1);
+  await expect(output).toContainText("Script finished", { timeout: 20_000 });
+  for (const page of [anna.page, bob.page]) {
+    await expect(node(page, "Shop App (script)")).toHaveCount(1);
+    await expect(node(page, "Customer (Anna)")).toHaveCount(1);
+    await expect(page.locator("#sync-status")).toHaveText(/Synced/);
+  }
+  await anna.page.screenshot({ path: `${SCREENS}/collab-server-08-import-script-anna.png` });
+  await bob.page.screenshot({ path: `${SCREENS}/collab-server-08-import-script-bob.png` });
+
+  // Bob takes back his script, Anna her rename and her import.
+  await bob.page.click("#undo");
+  await expect(node(anna.page, "Shop App")).toHaveCount(1);
+  await expect(node(anna.page, "Customer (Anna)")).toHaveCount(1);
+  await anna.page.click("#undo");
+  await expect(anna.page.locator("#undo")).toHaveAttribute("title", "Undo Import CSV (Ctrl+Z)");
+  await anna.page.click("#undo");
+  await expect(bob.page.locator("#status")).toContainText("13 elements");
+  await expect(bob.page.locator("#tree")).not.toContainText("Imported");
+  await anna.page.click("#redo");
+  await expect(bob.page.locator("#status")).toContainText("15 elements");
+  await expect(bob.page.locator("#notices .notice")).toHaveCount(0);
+  await expect(anna.page.locator("#notices .notice")).toHaveCount(0);
+  await anna.context.close();
+  await bob.context.close();
+});
