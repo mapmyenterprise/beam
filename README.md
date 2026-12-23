@@ -7,18 +7,63 @@ Better enterprise architecture modeling
 </p>
 
 A web-based **ArchiMate modeller**: a Rust core compiled to WebAssembly, with a Vite + TypeScript
-UI that draws views as SVG. Beam reads and writes Archi's native `.archimate` format and uses
-[Archi](https://www.archimatetool.com/) as its reference implementation and test oracle.
+UI that draws views as SVG, and an optional server for working on one model together. Beam reads
+and writes Archi's native `.archimate` format and uses [Archi](https://www.archimatetool.com/) as
+its reference implementation and test oracle.
 
-> Status: early, version 0.2.0 ([release notes](docs/releases/0.2.0.md); everything it does is in
-> [`CHANGELOG.md`](CHANGELOG.md)). Reads and writes Archi's files without losing data, edits models
-> and views with Archi's rules (checked against real Archi), draws the ArchiMate notation as Archi
-> does, runs jArchi scripts in the browser, and brings Archi's analysis tools: the Visualiser, the
-> Navigator and the Validator. English and German user interface.
->
-> **Try it:** download `beam-web-X.Y.Z.zip` from the
-> [latest release](https://github.com/mapmyenterprise/beam/releases/latest), unzip it and serve the
-> folder from any static web server (for example `python -m http.server`); models stay in the browser.
+> Status: version 0.3.0 ([release notes](docs/releases/0.3.0.md); everything Beam does is in
+> [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
+> files (Beam's autosave in the browser is a safety net, not a store).
+
+## What works
+
+- **Archi's files, without loss.** Beam reads and writes `.archimate` files and keeps what it does
+  not model; real Archi opens what Beam writes.
+- **Editing as Archi does it.** Models, views, the ArchiMate notation, relationship rules, the model
+  tree, the Connect tool and Magic Connector, Format Painter, Specializations Manager, Legends,
+  appearance settings and Manhattan routing, each checked against real Archi.
+- **Analysis and scripting.** Visualiser, Navigator, Validator, Find/Replace, table export (CSV,
+  Excel), image and print output, and jArchi scripts that run in the browser.
+- **Nothing lost.** Autosave keeps the open model in the browser; a History tab shows who changed
+  what and restores old values.
+- **Live collaboration with the Beam server.** Several people edit one shared model at the same
+  time, see each other's selections and pointers, and work with roles (owner, editor, viewer). The
+  server runs as one Docker container and stores models in SQLite.
+- **English and German user interface.** Other languages can be added (see
+  [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+Not built yet: query language, SQL, command-line tool, branches. See the plan in
+[`docs/RELEASES.md`](docs/RELEASES.md) and the [backlog](docs/BACKLOG.md).
+
+## Quick start
+
+**The web app, without a server** (models stay in the browser; you need Rust, Node.js LTS and the
+`wasm32-unknown-unknown` target, see Prerequisites):
+
+```sh
+git clone https://github.com/mapmyenterprise/beam.git
+cd beam/web
+npm ci
+npm run dev        # builds the WASM package and starts Vite; open the address it prints
+```
+
+Or download `beam-web-X.Y.Z.zip` from the
+[latest release](https://github.com/mapmyenterprise/beam/releases/latest), unzip it and serve the
+folder from any static web server (for example `python -m http.server`).
+
+**The server, with Docker** (you need Docker with the compose plugin):
+
+```sh
+git clone https://github.com/mapmyenterprise/beam.git
+cd beam
+mkdir -p secrets
+printf '%s' 'a long password' > secrets/beam_admin_password
+chmod 600 secrets/beam_admin_password
+docker compose up -d --build
+```
+
+Open <http://localhost:8080> and sign in as `admin` with that password. For a team, HTTPS, backups
+and upgrades see [`docs/operations/server.md`](docs/operations/server.md).
 
 ## Versions
 
@@ -45,21 +90,24 @@ header and under "About Beam". Files Beam writes besides the `.archimate` file c
 - Rust (stable) with the `wasm32-unknown-unknown` target (wasm-pack comes via npm in `web/`)
   (on Windows the `x86_64-pc-windows-gnu` toolchain works without Visual Studio)
 - Node.js LTS
-- For oracle tests: Archi 5.10 with jArchi 1.12 (paths in `tools/archi-config.json`)
+- Only to create or regenerate test fixtures: Archi 5.10 with jArchi 1.12 (paths in
+  `tools/archi-config.json`). `cargo test` reads the committed fixtures and does not need Archi.
 
-## Run
+## Run and test
 
 ```sh
-cargo test                      # core tests, incl. round trip against Archi-written fixtures
-cd web && npm install
+cargo test                      # core and server tests, incl. round trip against Archi-written fixtures
+cd web && npm ci
 npm run dev                     # builds the WASM package (dev) and starts Vite
 npm run build                   # release build into web/dist
 npm run test:e2e                # release build + Playwright UI tests (headless Chromium)
 ```
 
+All checks are listed in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Archi as test oracle
 
-Real Archi, run headless, is the judge of correctness:
+Real Archi, run headless, is the judge of correctness. Its output is committed in `tests/fixtures/`:
 
 ```powershell
 # regenerate a fixture with real Archi
@@ -77,7 +125,16 @@ Close the Archi GUI first (workspace lock). Details: `knowledge/headless-cli.md`
 `powershell -File tools\clone-sources.ps1` (Linux: `tools/clone-sources.sh`) fetches the versions matching the oracle.
 Start with `knowledge/archi-internals/README.md`.
 
+## Contributing
+
+Issues and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to build,
+test, add a language and send a change; please read the [code of conduct](CODE_OF_CONDUCT.md).
+Report security problems privately, as described in [`SECURITY.md`](SECURITY.md).
+
 ## License
 
-MIT. Archi and jArchi are MIT-licensed as well; Beam's code is written fresh, using Archi as a
-reference rather than copying it.
+MIT, see [`LICENSE`](LICENSE). Archi and jArchi are MIT-licensed as well; Beam's code is written
+fresh, using Archi as a reference rather than copying it.
+
+ArchiMate is a registered trademark of The Open Group. Beam is an independent project: it is not
+affiliated with or endorsed by The Open Group or by the Archi project.
