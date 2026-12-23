@@ -59,14 +59,6 @@ languages.
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
-### 150 · Bug: the header is cut off in narrow windows · Bug · P1 · [ ]
-- Found while making the website's screenshots (2026-12-23), 0.3.0.
-- **Why:** the header is one line that does not wrap. In a shared model with the German UI, a window 1280 pixels
-  wide shows it up to the avatars: account menu, language and settings are outside the window. The status text goes
-  first at any width, and the view toolbar has the same problem.
-- **Acceptance:** at 1024 pixels, in both languages, with and without a server, every control of the header and the
-  toolbar can be reached (wrap, or a menu for what does not fit); Playwright checks it.
-
 ## Done
 
 | # | Story | Proof |
@@ -80,3 +72,4 @@ languages.
 | 93 | Delete in the model tree acts on the open view, not the model | Tree Delete = Archi's `DeleteCommandHandler`: concepts, views, user folders in one step (`DeleteModelObjects`), Archi's question naming the views (in-app dialog); canvas Delete stays "from view". `tree_oracle.rs` (jArchi oracle `build-fixture-tree-delete.ajs`), `tree.spec.ts` |
 | 103 | Model tree order and labels like Archi | Tree order and labels = Archi's `TreeModelViewer` (folders first, user folders and items by label with Java's collation, stable; "name (source - target)", default names; unused concepts italic, live). `archimate_core::tree`, `web/src/tree-model.ts`; oracle `build-fixture-tree-order.ajs` (Java's Collator) in `web/unit/tree-model.test.mjs`; `tree.spec.ts` |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | Several rows (Ctrl/Shift+click, Shift+arrows, Ctrl+A); drag onto a folder (all-or-nothing) and Cut/Paste (per object) in one step (`MoveItemsToFolder`, oracle `build-fixture-tree-move.ajs` in `tree_oracle.rs`); Delete takes the selection; arrows, Left/Right, Home/End, Enter opens views, F2. `web/src/tree-select.ts`, `web/src/tree-actions.ts`, `tree.spec.ts`. Drop of several rows on a view: story 98; Change Type: 97; Generate View: 116 |
+| 150 | Bug: the header is cut off in narrow windows | 2026-12-23: header and view toolbar wrap; the width of the status text no longer depends on its content, so a message adds no row; notices open below the header. `narrow-window.spec.ts` (1024 pixels, English and German, local and shared) |

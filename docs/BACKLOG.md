@@ -48,7 +48,6 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-0. **150** the header in narrow windows (account, language and settings cannot be reached)
 1. What a user coming from Archi notices first: **104** line curves and jumps, **105** connection label
    position and plain-connection styles, **108** view references, **107** icons and images on figures
 2. **54** large models in the browser (PERF-3, PERF-4)
@@ -229,5 +228,5 @@ label or milestone, the fields below as labels).
 | 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
 | 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |
 | 149 | Translate the old German entries of knowledge/error-log.md | E12 | NF | P3 | [ ] |
-| 150 | Bug: the header is cut off in narrow windows | E2 | Bug | P1 | [ ] |
+| 150 | Bug: the header is cut off in narrow windows | E2 | Bug | P1 | [x] |
 | 151 | Website with the app to try | E12 | F | P1 | [x] |

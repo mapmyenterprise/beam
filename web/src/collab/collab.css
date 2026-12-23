@@ -11,6 +11,8 @@
 .sync-status[data-tone="offline"] .dot { background: #f59e0b; }
 .sync-status[data-tone="error"] { color: #b3261e; font-weight: 600; }
 .sync-status[data-tone="error"] .dot { background: #dc2626; }
+/* Wide enough for "Synced" and "Syncing…", so an edit does not move the header's controls. */
+.sync-status .text { min-width: 8em; }
 .sync-status .retry { font-size: 12px; }
 .sync-status [hidden] { display: none; }
 @keyframes sync-pulse { from { opacity: 1; } to { opacity: 0.35; } }
