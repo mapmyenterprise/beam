@@ -10,6 +10,7 @@ use archimate_core::edit::{EditError, Editor};
 use archimate_core::rules;
 use std::collections::HashMap;
 
+use archimate_core::graph_query;
 use archimate_core::query;
 use archimate_core::snap;
 use archimate_core::sync::{ServerMsg, SyncClient};
@@ -1117,6 +1118,19 @@ impl ArchiModel {
     pub fn search(&self, query: JsValue) -> Result<String, JsError> {
         let q: query::SearchQuery = serde_wasm_bindgen::from_value(query)?;
         to_json(&query::search_indexed(self.editor.indexed(), &q))
+    }
+
+    /// Runs a graph query (docs/query-language.md). `options`: `GraphQueryOptions`, `undefined` for
+    /// the defaults. Returns a `GraphQueryResult` as JSON text; a query that does not run is an
+    /// `Error` whose message is a `GraphQueryError` as JSON text, with the place in the query in
+    /// UTF-16 code units.
+    #[wasm_bindgen(js_name = graphQuery)]
+    pub fn graph_query(&self, query: &str, options: JsValue) -> Result<String, JsError> {
+        let options: Option<graph_query::GraphQueryOptions> = from_js(options)?;
+        match graph_query::run_indexed(self.editor.indexed(), query, &options.unwrap_or_default()) {
+            Ok(result) => to_json(&result),
+            Err(e) => Err(JsError::new(&to_json(&e)?)),
+        }
     }
 
     #[wasm_bindgen(js_name = propertyKeys)]

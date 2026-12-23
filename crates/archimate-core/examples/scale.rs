@@ -4,8 +4,9 @@
 //! API and MCP will: 50,000 elements, 50,000 relationships, 500 views with 30,000 diagram objects
 //! and their connections. Then edits, deletes with cascade, undo, redo, questions to the graph index
 //! (neighbours, Visualiser, search, validator), save, load and validation.
-//! Prints each phase and checks PERF-1 (a command < 1 ms on average and at the 99th percentile)
-//! and PERF-2 (50k + 50k created in < 2 s). Exits with 1 if a budget is missed.
+//! Then graph queries over up to 3 hops.
+//! Prints each phase and checks PERF-1 (a command < 1 ms on average and at the 99th percentile),
+//! PERF-2 (50k + 50k created in < 2 s) and PERF-5 (a query < 500 ms; the budget is for the browser). Exits with 1 if a budget is missed.
 //! `BEAM_BUDGET_FACTOR` scales the budgets for slower machines (CI uses 3 on shared runners).
 //!
 //! ```sh
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 use archimate_core::analysis::{neighbourhood_indexed, Direction, NeighbourQuery};
 use archimate_core::archive;
 use archimate_core::edit::{empty_model, Command, Editor, IdGen};
+use archimate_core::graph_query::{run_indexed, GraphQueryOptions};
 use archimate_core::query::{search_indexed, SearchQuery};
 use archimate_core::sync::{Authority, ServerMsg, SyncClient};
 use archimate_core::validator::validate_indexed;
@@ -26,6 +28,18 @@ use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Property};
 
 const ELEMENT_TYPES: [&str; 6] = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
 const PER_VIEW: usize = 60;
+
+/// Graph queries (23) for PERF-5; the same as in web/bench/wasm.mjs.
+const QUERIES: [(&str, &str); 8] = [
+    ("query: 3 hops from a name", r#"MATCH (a {name: "Element 25"})-[*1..3]-(b) RETURN DISTINCT b"#),
+    ("query: 3 hops, two types", "MATCH (a:BusinessActor)-[*1..3]->(b:Requirement) RETURN a, b"),
+    ("query: 3 hops, all paths counted", "MATCH (a:Element)-[*1..3]-(b) RETURN count(*)"),
+    ("query: 3 steps, sorted", "MATCH (a)-->(b)-->(c)-->(d:Node) RETURN a.name, d.name ORDER BY d.name, a.name LIMIT 100"),
+    ("query: most neighbours", "MATCH (a:ApplicationComponent)-[]-(b) RETURN a, count(b) AS n ORDER BY n DESC LIMIT 20"),
+    ("query: nothing of a kind next to it", "MATCH (a:Node) WHERE NOT (a)--(:Requirement) RETURN count(a)"),
+    ("query: elements per view", "MATCH (v:View)<-[:IN_VIEW]-(e:Element) RETURN v, count(e)"),
+    ("query: farthest shortest path", r#"MATCH p = shortestPath((a {name: "Element 25"})-[*]-(b)) RETURN count(b), max(length(p))"#),
+];
 
 struct Phase {
     name: &'static str,
@@ -173,6 +187,17 @@ fn main() {
     once(&mut phases, "search in one layer", || search_indexed(at, &in_layer));
     once(&mut phases, "validator (all checks)", || validate_indexed(at));
 
+    let mut slowest = (Duration::ZERO, "");
+    for (name, query) in QUERIES {
+        let result = once(&mut phases, name, || run_indexed(at, query, &GraphQueryOptions::default()).unwrap());
+        assert!(!result.rows.is_empty(), "{name}");
+        println!("{name}: {} rows{}, {} steps", result.rows.len(), if result.truncated { " (cut)" } else { "" }, result.steps);
+        // The last one goes much farther than 3 hops.
+        if !name.contains("farthest") {
+            slowest = slowest.max((phases.last().unwrap().total, name));
+        }
+    }
+
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));
     let bytes = once(&mut phases, "save file", || archive::save(ed.model()));
     let model = once(&mut phases, "read XML", || from_archimate_xml(&xml).unwrap());
@@ -210,6 +235,17 @@ fn main() {
     let within = bulk < budget;
     ok &= within;
     println!("PERF-2: elements + relationships {:.2} s (budget {:.2} s){}", bulk.as_secs_f64(), budget.as_secs_f64(), if within { "" } else { "  ✗" });
+    // PERF-5: a query over up to 3 hops < 500 ms in the browser, so here at least.
+    let budget = Duration::from_secs_f64(0.5 * factor);
+    let within = slowest.0 < budget;
+    ok &= within;
+    println!(
+        "PERF-5: slowest {} {:.0} ms (budget {:.0} ms){}",
+        slowest.1,
+        slowest.0.as_secs_f64() * 1e3,
+        budget.as_secs_f64() * 1e3,
+        if within { "" } else { "  ✗" }
+    );
     if !ok {
         std::process::exit(1);
     }

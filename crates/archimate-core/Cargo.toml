@@ -9,6 +9,8 @@ license.workspace = true
 fancy-regex = "0.14"
 pulldown-cmark = { version = "0.12", default-features = false }
 quick-xml = "0.36"
+# Comes with fancy-regex anyway; `graph_query` uses it directly for `=~`, because it never backtracks.
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "meta", "unicode"] }
 serde = { workspace = true, features = ["rc"] }
 serde_json = "1"
 ts-rs = { version = "12.0.1", optional = true }
