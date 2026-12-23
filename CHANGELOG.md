@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+The MVP: Beam works like Archi for everyday modelling, and several people can edit one model at the same time
+with the new Beam server. The first public release.
+
 ### Added
 - Autosave: the open model is kept in the browser a second or two after each change. A reload, a language switch or a
   crashed tab brings it back with its open views, undo and redo; unsaved changes left in a closed tab are offered at
@@ -246,6 +251,7 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mapmyenterprise/beam/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mapmyenterprise/beam/releases/tag/v0.1.0

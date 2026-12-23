@@ -111,13 +111,28 @@ jobs:
           case "$cookie" in __Host-beam=*) ;; *) echo "unexpected cookie: $cookie"; exit 1;; esac
           curl -fsS -H "cookie: $cookie" --data-binary @tests/fixtures/basic.archimate 'http://localhost:8080/api/models?name=CI' | grep -q '"role":"owner"'
           healthy
+          # Three people on one model with every feature of the MVP (story 141); the export is kept
+          # below, to be opened in real Archi (tests/probe-release-check.ajs).
+          BEAM_SESSION_SERVER=127.0.0.1:8080 BEAM_SESSION_PASSWORD=ci-admin-password             BEAM_SESSION_OUT=tests/models/server-session.archimate cargo test -p beam-server --test archi_session
+          session() { curl -fsS -H "cookie: $cookie" "http://localhost:8080/api/models/$(curl -fsS -H "cookie: $cookie" http://localhost:8080/api/models | jq -r '.[] | select(.name == "Server session") | .id')/file"; }
+          session > "$RUNNER_TEMP/before.archimate"
           docker restart beam
           up
           curl -fsS -D headers.txt -o /dev/null -H 'content-type: application/json' \
             -d '{"username":"admin","password":"ci-admin-password"}' http://localhost:8080/api/login
           cookie="$(grep -i '^set-cookie:' headers.txt | sed 's/^[^:]*: *\([^;]*\);.*/\1/')"
           curl -fsS -H "cookie: $cookie" http://localhost:8080/api/models | grep -q '"name":"CI"'
+          session > "$RUNNER_TEMP/after.archimate"
+          for f in before after; do unzip -p "$RUNNER_TEMP/$f.archimate" model.xml > "$RUNNER_TEMP/$f.xml"; done
+          test -s "$RUNNER_TEMP/after.xml"
+          cmp "$RUNNER_TEMP/before.xml" "$RUNNER_TEMP/after.xml"
           healthy
+      - name: Keep the session's export for Archi
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: server-session
+          path: tests/models/server-session.archimate
+          retention-days: 14
       - name: Server log
         if: always()
         run: docker logs beam 2>&1 | tail -n 100 || true

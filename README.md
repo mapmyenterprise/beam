@@ -11,7 +11,7 @@ UI that draws views as SVG, and an optional server for working on one model toge
 and writes Archi's native `.archimate` format and uses [Archi](https://www.archimatetool.com/) as
 its reference implementation and test oracle.
 
-> Status: the next release is 0.3.0, the first public one ([notes](docs/releases/0.3.0.md); everything
+> Status: version 0.3.0, the first public release ([notes](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
 

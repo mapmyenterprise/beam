@@ -4,6 +4,18 @@ Read-only audit of branch `lane-archi-model` at `cf14773`. Archi's user-facing f
 its source. Each one was checked in `web/src`, `crates/`, `web/e2e` and `docs/backlog`. The claims that
 matter most were confirmed in the code (marked **verified**).
 
+> **Second look for the MVP acceptance (story 141), 2026-12-23, on `main` after the last lane.**
+> Every finding of priority 1 is closed: 93 to 103, and 106, 121 and 125, which were raised to P1. So is
+> all the work this audit left out as in progress: 82, 90a to 90g, 14, 24c, and collaboration with the
+> server (19.1 to 19.7, 137 to 139). Each was checked against files or geometry from real Archi where
+> Archi has the feature; the "Done" tables in `docs/backlog/` name the tests.
+>
+> **Consciously deferred (not in 0.3.0):** 104, 105, 107 to 120 and 122 (P2); 123, 124 and 126 to 136
+> (P3); 146 and 147, found while building. None of them loses data: what Beam does not show stays in the
+> file (`tests/roundtrip.rs`). What a user coming from Archi will notice first are line curves and jumps
+> (104), connection label positions and plain-connection styles (105), and view references (108): they
+> come first after the release. Section 2.5 now holds for those, and for images on figures (107), only.
+
 **Path abbreviations:**
 
 | Short | Full path |

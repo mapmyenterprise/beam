@@ -8,7 +8,7 @@ source and are checked against real Archi (oracle).
 
 ## Open
 
-### 90 · Archi parity: the remaining editor actions · F · P2 · [ ]
+### 90 · Archi parity: the remaining editor actions · F · P1 · [x] 2026-12-23
 - **Why:** compared on 2026-10-16 with Archi's action classes (`editor/diagram/actions`,
   `views/tree/actions`, `diagram/tools`); these exist in Archi and not yet in Beam.
 - **Acceptance (one commit each, oracle where the file changes):**

@@ -103,7 +103,7 @@ change, measured performance, safe dependencies, clear releases, English documen
   pull request, not only on the maintainer's machine. Archi and jArchi are MIT; check the jArchi
   distribution terms.
 
-### 141 · MVP acceptance against Archi · NF · P1 · [ ]
+### 141 · MVP acceptance against Archi · NF · P1 · [x] 2026-12-23
 - The last step of the MVP (0.3.0), after all lanes are merged (2026-12-22).
 - **Why:** the goal is "works like the original Archi, plus collaboration"; the end of the MVP must show
   it, not assume it.
@@ -112,6 +112,13 @@ change, measured performance, safe dependencies, clear releases, English documen
   Docker image whose export real Archi opens with 0 errors and the expected contents; all checks of
   CLAUDE.md green, including the benchmarks against the NFRs; the release checklist of
   `docs/RELEASES.md` for 0.3.0.
+- **Done 2026-12-23:** second look at the audit (every P1 finding closed, the rest deferred on purpose,
+  `docs/architecture/parity-audit-2026-12-22.md`). The three-user session runs on the Docker image in CI
+  (`crates/beam-server/tests/archi_session.rs`); real Archi 5.10 opened its export: 0 errors, 0 warnings,
+  ModelChecker OK, 16 elements, 10 relationships, 4 views, legend, specializations and images as sent.
+  The two release-check models match their Archi-written originals but for the added Goal. Benchmarks:
+  PERF-1 and PERF-2 met (0.55 s of 2 s on a throttled laptop), REL-2 met (0.17 s of 5 s); PERF-3 and PERF-4
+  stay open for models of 50,000 elements (54), as in 0.2.0.
 
 ### 148 · Flaky test: autosave after a crashed tab · NF · P2 · [ ]
 - Found while building the MVP (2026-12-23).
