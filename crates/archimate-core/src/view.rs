@@ -6,11 +6,12 @@
 //! for Junctions, a connection's midpoint for connections that end on connections).
 //! Verify details against `knowledge/archi-internals/diagram-model.md`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
 use crate::anchors::LabelSpot;
+use crate::index::Indexed;
 use crate::model::*;
 
 #[derive(Debug, Clone, Serialize)]
@@ -210,30 +211,57 @@ pub(crate) fn referenced_view(o: &DiagramObject) -> Option<&str> {
     model.filter(|_| o.kind == "DiagramModelReference")
 }
 
-/// Name and kind of every view, sketches and canvases (which Beam only keeps) included.
-fn views_by_id(model: &Model) -> HashMap<&str, (String, String)> {
-    fn walk<'a>(folders: &'a [Folder], out: &mut HashMap<&'a str, (String, String)>) {
-        for f in folders {
-            for item in &f.items {
-                match item {
-                    Item::Diagram(d) => {
-                        out.insert(&d.common.id, (d.common.name.clone().unwrap_or_default(), "ArchimateDiagramModel".into()));
-                    }
-                    Item::Other(n) => {
-                        let kind = n.attr("xsi:type").unwrap_or_default().rsplit(':').next().unwrap_or_default();
-                        if let Some(id) = n.attr("id") {
-                            out.insert(id, (n.attr("name").unwrap_or_default().to_string(), kind.to_string()));
-                        }
-                    }
-                    _ => {}
+/// The concepts a view shows, by id. Looked up in the index if there is one, else collected in one
+/// walk over the model: a view shows a few of them, a map of all would cost more than the drawing.
+pub(crate) struct Concepts<'m> {
+    pub elements: HashMap<&'m str, &'m Element>,
+    pub relationships: HashMap<&'m str, &'m Relationship>,
+}
+
+impl<'m> Concepts<'m> {
+    fn shown_on(model: &'m Model, diagram: &Diagram, at: Option<Indexed<'m>>) -> Self {
+        fn walk<'d>(list: &'d [DiagramObject], out: &mut HashSet<&'d str>) {
+            for o in list {
+                out.extend(o.archimate_element.as_deref());
+                out.extend(o.source_connections.iter().filter_map(|c| c.archimate_relationship.as_deref()));
+                walk(&o.children, out);
+            }
+        }
+        let mut ids = HashSet::new();
+        walk(&diagram.children, &mut ids);
+        let mut out = Concepts { elements: HashMap::new(), relationships: HashMap::new() };
+        let mut add = |item: &'m Item| match item {
+            Item::Element(e) => drop(out.elements.insert(&e.common.id, e)),
+            Item::Relationship(r) => drop(out.relationships.insert(&r.common.id, r)),
+            _ => {}
+        };
+        match at {
+            Some(at) => ids.into_iter().filter_map(|id| at.item(id)).for_each(add),
+            None if ids.is_empty() => {}
+            None => {
+                for f in model.all_folders() {
+                    f.items.iter().filter(|i| i.id().is_some_and(|id| ids.contains(id))).for_each(&mut add);
                 }
             }
-            walk(&f.folders, out);
         }
+        out
     }
-    let mut out = HashMap::new();
-    walk(&model.folders, &mut out);
-    out
+}
+
+/// Name and kind of the view `id`, sketches and canvases (which Beam only keeps) included.
+fn view_info(model: &Model, id: &str, at: Option<Indexed>) -> Option<(String, String)> {
+    let item = match at {
+        Some(at) => at.item(id),
+        None => model.all_folders().into_iter().flat_map(|f| &f.items).find(|i| i.id() == Some(id)),
+    };
+    match item? {
+        Item::Diagram(d) => Some((d.common.name.clone().unwrap_or_default(), "ArchimateDiagramModel".into())),
+        Item::Other(n) => {
+            let kind = n.attr("xsi:type").unwrap_or_default().rsplit(':').next().unwrap_or_default();
+            Some((n.attr("name").unwrap_or_default().to_string(), kind.to_string()))
+        }
+        _ => None,
+    }
 }
 
 /// `textPosition` of a connection; its default is the middle.
@@ -281,11 +309,15 @@ pub struct BendPreview {
 }
 
 pub fn render_view(model: &Model, diagram: &Diagram) -> RenderView {
-    render_view_preview(model, diagram, &HashMap::new())
+    render(model, diagram, &HashMap::new(), None)
 }
 
-/// As [`render_view`], with some objects moved/resized (live drag feedback: connections follow
-/// the dragged figures as in Archi, the model is not changed).
+/// As [`render_view_preview`], with the model's id index: costs what the view holds, not what the
+/// model holds.
+pub fn render_view_indexed(at: Indexed, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
+    render(at.model, diagram, preview, Some(at))
+}
+
 /// The order in which GEF makes a view's connection edit parts, which is the order Draw2d routes
 /// them in on a fresh viewer: each figure is refreshed after the figures nested in it
 /// (`AbstractEditPart.addNotify` → `refresh` → `refreshChildren` first), then makes its source
@@ -337,9 +369,15 @@ fn gef_connection_order(diagram: &Diagram) -> Vec<&str> {
     order.out
 }
 
+/// As [`render_view`], with some objects moved/resized (live drag feedback: connections follow
+/// the dragged figures as in Archi, the model is not changed).
 pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>) -> RenderView {
-    let element_kinds: HashMap<&str, &Element> = model.elements().map(|e| (e.common.id.as_str(), e)).collect();
-    let rel_kinds: HashMap<&str, &Relationship> = model.relationships().map(|r| (r.common.id.as_str(), r)).collect();
+    render(model, diagram, preview, None)
+}
+
+fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, at: Option<Indexed>) -> RenderView {
+    let concepts = Concepts::shown_on(model, diagram, at);
+    let (element_kinds, rel_kinds) = (&concepts.elements, &concepts.relationships);
 
     let mut nodes = Vec::new();
     let mut rects: HashMap<String, Rect> = HashMap::new();
@@ -443,7 +481,7 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     let profile_images: HashMap<&str, &str> =
         model.common.extra_children.iter().filter(|n| n.name == "profile").filter_map(|n| Some((n.attr("id")?, n.attr("imagePath")?))).collect();
     let images = |o: &DiagramObject, element: Option<&Element>| figure_image_with(o, element, |id| profile_images.get(id).map(|p| p.to_string()));
-    walk(&diagram.children, None, (0.0, 0.0), 0, &element_kinds, &images, preview, &mut nodes, &mut rects, &mut pending);
+    walk(&diagram.children, None, (0.0, 0.0), 0, element_kinds, &images, preview, &mut nodes, &mut rects, &mut pending);
 
     // Archi hides connections between an object and its direct parent (nesting already shows the
     // relationship; `DiagramModelUtils#shouldBeHiddenConnection`, all 11 types hidden by default),
@@ -664,19 +702,16 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
     }
     collect(&diagram.children, &mut objs, &mut conns);
     let expr = |c: &Common| crate::labels::feature(c, "labelExpression").is_some();
-    let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common))).then(|| crate::labels::Index::new(model));
-    let renderer = crate::labels::shared();
-    let mut views = None;
+    let ix = (objs.values().any(|o| expr(&o.common)) || conns.values().any(|c| expr(&c.common)))
+        .then(|| at.map_or_else(|| crate::labels::Index::new(model), crate::labels::Index::of));
     for n in &mut nodes {
         // A view reference has its view's name (`DiagramModelReference.getName`).
         if let Some(view) = objs.get(n.id.as_str()).and_then(|o| referenced_view(o)) {
-            let found = views.get_or_insert_with(|| views_by_id(model)).get(view);
-            n.name = found.map(|(name, _)| name.clone()).unwrap_or_default();
-            n.view_kind = found.map(|(_, kind)| kind.clone());
+            (n.name, n.view_kind) = view_info(model, view, at).map(|(name, kind)| (name, Some(kind))).unwrap_or_default();
             n.view_id = Some(view.to_string());
         }
         n.label = match (&ix, objs.get(n.id.as_str())) {
-            (Some(ix), Some(o)) => crate::labels::figure_label(renderer, ix, o, &n.name),
+            (Some(ix), Some(o)) => crate::labels::figure_label(crate::labels::shared(), ix, o, &n.name),
             _ => n.name.clone(),
         };
     }
@@ -685,12 +720,12 @@ pub fn render_view_preview(model: &Model, diagram: &Diagram, preview: &HashMap<S
         n.legend = objs
             .get(n.id.as_str())
             .and_then(|o| crate::legend::options_of(o))
-            .map(|options| crate::legend::RenderLegend { entries: crate::legend::entries(model, diagram, &options), options });
+            .map(|options| crate::legend::RenderLegend { entries: crate::legend::entries(model, diagram, &concepts, &options), options });
     }
     for c in connections.iter_mut() {
         c.label = match conns.get(c.id.as_str()) {
             Some(conn) => match &ix {
-                Some(ix) => crate::labels::connection_label(renderer, ix, conn, &c.name),
+                Some(ix) => crate::labels::connection_label(crate::labels::shared(), ix, conn, &c.name),
                 None if crate::labels::feature(&conn.common, "nameVisible") == Some("false") => String::new(),
                 None => c.name.trim().to_string(),
             },

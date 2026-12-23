@@ -6,10 +6,11 @@
 // measurements: the Event Timing API (input event to the next paint after its handlers, events of
 // 16 ms or more) and the Long Animation Frames API (frames of 50 ms or more, which also catches
 // work an event schedules for later, such as the inspector's commit on blur). "< 16" means no
-// event or frame reached the threshold.
+// event or frame reached the threshold. Pointer moves are in neither, and a long frame is one of
+// 50 ms: a drag's own frames are timed as well (their script and layout).
 //
-// A budget whose requirement is met is enforced; one still open (PERF-4, story 54) is reported,
-// not failed. Run: `npm run bench` (WASM benchmark, build, then this file).
+// A budget whose requirement is met with margin is enforced; one that is open, or met too narrowly
+// to hold on every run, is reported, not failed. Run: `npm run bench` (WASM benchmark, build, then this file).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,10 +74,23 @@ test("the large model in the browser", async ({ page }) => {
       await expect(page.locator("#undo")).toHaveAttribute("title", /Rename/, { timeout: 300_000 });
     }),
     budget: 100,
-    enforced: false,
+    enforced: true,
   });
 
   const box = (await figure.boundingBox())!;
+  // The drag draws in animation frames: time each callback with the layout it causes.
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: number[] };
+    w.__frames = [];
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      request((time) => {
+        const start = performance.now();
+        callback(time);
+        document.querySelector("#canvas svg")?.getBoundingClientRect();
+        w.__frames.push(performance.now() - start);
+      });
+  });
   checks.push({
     id: "PERF-4",
     what: "drag a figure (slowest frame)",
@@ -86,8 +100,12 @@ test("the large model in the browser", async ({ page }) => {
       for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + box.width / 2 + i * 5, box.y + box.height / 2 + i * 3);
     }),
     budget: 16,
-    enforced: false,
+    enforced: true,
   });
+  const frames = (await page.evaluate(() => (window as unknown as { __frames: number[] }).__frames)).sort((a, b) => a - b);
+  expect(frames.length, "the drag drew frames").toBeGreaterThan(5);
+  checks.push({ id: "PERF-4", what: "drag a figure (script and layout, median frame)", ms: frames[frames.length >> 1], budget: 16, enforced: true });
+  checks.push({ id: "PERF-4", what: "drag a figure (script and layout, slowest frame)", ms: frames[frames.length - 1], budget: 16, enforced: false });
   checks.push({
     id: "PERF-4",
     what: "edit: drop the dragged figure",
@@ -96,7 +114,7 @@ test("the large model in the browser", async ({ page }) => {
       await expect(page.locator("#undo")).toHaveAttribute("title", /Move/, { timeout: 300_000 });
     }),
     budget: 100,
-    enforced: false,
+    enforced: true,
   });
 
   // Autosave (backlog 52): the rename and the move (versions 1 and 2) are kept in the browser
@@ -108,7 +126,7 @@ test("the large model in the browser", async ({ page }) => {
   await page.reload();
   await expect(page.locator("#status")).toHaveText(/^Restored /, { timeout: 10 * 60_000 });
   await expect(page.locator("#canvas svg g.node").first()).toBeVisible({ timeout: 10 * 60_000 });
-  checks.push({ id: "PERF-3", what: "reload: the model opened again from autosave", ms: Date.now() - t1, budget: 3000, enforced: false });
+  checks.push({ id: "PERF-3", what: "reload: the model opened again from autosave", ms: Date.now() - t1, budget: 3000, enforced: true });
 
   const lines = checks.map((c) => {
     const limit = c.budget * factor;

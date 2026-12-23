@@ -44,7 +44,23 @@ export interface Change {
   label: string;
   /** Ids the change touched (also for imports and script runs, which commit their difference); empty for `open`. */
   touched: string[];
+  /**
+   * Whose model tree rows can look different (the core's `ChangeInfo::rows`); `null`: everything
+   * can be different (another model, a shared model loaded again).
+   */
+  rows: string[] | null;
+  /** The relationships have to be checked against Archi's rules again. */
+  rules: boolean;
+  /** The property keys in use may be others. */
+  keys: boolean;
+  /** Label expressions may give another text (anything but places and sizes changed). */
+  texts: boolean;
 }
+
+/** What a change without details stands for: read everything again. */
+const EVERYTHING = { touched: [], rows: null, rules: true, keys: true, texts: true };
+
+const changeOf = ({ seq, ...c }: ChangeInfo): Change => ({ ...c, version: seq });
 
 type Listener = (change: Change) => void;
 
@@ -109,7 +125,7 @@ export class ModelSession {
     this.#version = next.version();
     this.#imageKey = null;
     this.#loadImages();
-    this.#emit({ kind: "open", version: this.#version, label: fileName, touched: [] });
+    this.#emit({ kind: "open", version: this.#version, label: fileName, ...EVERYTHING });
   }
 
   /** Run a command (one undo step): its outcome, or why it did not run. */
@@ -215,7 +231,7 @@ export class ModelSession {
   #fail(message: string) {
     if (this.#broken !== null) return;
     this.#broken = message;
-    this.#emit({ kind: "broken", version: this.#version, label: message, touched: [] });
+    this.#emit({ kind: "broken", version: this.#version, label: message, ...EVERYTHING });
   }
 
   /** Tell the listeners what the core logged since the last known version. */
@@ -226,7 +242,7 @@ export class ModelSession {
     const changes = model.changesSince(this.#version) as ChangeInfo[];
     for (const c of changes) {
       this.#version = c.seq;
-      this.#emit({ kind: c.kind, version: c.seq, label: c.label, touched: c.touched });
+      this.#emit(changeOf(c));
     }
     // A shared model: the core queues the new local changes for the server (and takes back what
     // cannot be shared); the follower sends what it reports.
@@ -247,12 +263,12 @@ export class ModelSession {
     if (report.reload) {
       this.#loadImages();
       this.#version = model.version();
-      this.#emit({ kind: "replace", version: this.#version, label: "", touched: [] });
+      this.#emit({ kind: "replace", version: this.#version, label: "", ...EVERYTHING });
     } else if (report.change) {
       this.#loadImages();
       const c = report.change;
       this.#version = c.seq;
-      this.#emit({ kind: c.kind, version: c.seq, label: c.label, touched: c.touched });
+      this.#emit(changeOf(c));
     } else this.#version = model.version();
   }
 

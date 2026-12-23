@@ -27,6 +27,13 @@ starts with one or two sentences saying what it is about.
   object, its position, and whether an element shows its own image or that of its specialization (Properties ▸ Appearance).
 - **Show icon**: the type icon of an element shows if there is no image (as before), always or never.
 
+### Changed
+- Large models respond at once. With 50,000 elements and 50,000 relationships a model opens in about 2 seconds (before: 11),
+  and selecting, renaming and moving take less than a tenth of a second (before: 1 to 7 seconds).
+- In the model tree, folders with more than 1,000 entries start closed when a model is opened. Small models look and
+  work as before.
+- A search with very many hits no longer stops the page.
+
 ### Fixed
 - Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing

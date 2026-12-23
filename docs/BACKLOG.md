@@ -48,9 +48,8 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. **54** large models in the browser (PERF-3, PERF-4)
-2. Shared models: **143** undo of property changes, **144** imports and scripts
-3. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
+1. Shared models: **143** undo of property changes, **144** imports and scripts
+2. Release 0.4.0 (`docs/RELEASES.md`): query language **84**, compare **59**, import with conflict review **61**
 
 ## Waiting for the user
 
@@ -130,7 +129,7 @@ label or milestone, the fields below as labels).
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [x] |
 | 52 | Autosave and a local model library | E7 | F | P2 | [x] |
 | 53 | Several models open at once | E2 | F | P2 | [ ] |
-| 54 | Responsive at 50,000 objects | E7 | NF | P2 | [ ] |
+| 54 | Responsive at 50,000 objects | E7 | NF | P2 | [~] |
 | 55 | Split `main.ts` into modules | E7 | NF | P2 | [ ] |
 | 56 | Releases (baselines) | E9 | F | P2 | [ ] |
 | 57 | Branches and merge back | E9 | F | P3 | [ ] |
