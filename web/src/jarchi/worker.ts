@@ -1,6 +1,7 @@
 // Runs one jArchi script on a copy of the model, in its own WASM instance. The main thread
 // sends { xml, code, file, files, selection }; this posts console lines while the script runs and
-// finally the resulting model XML. One worker per run: scripts put globals on `globalThis`.
+// finally the resulting model XML and the files the script wrote. One worker per run: scripts put
+// globals on `globalThis`.
 
 import init, { ArchiModel } from "../pkg/archimate";
 import { runScript, setTypeInfo, setViewpointInfo } from "./runtime";
@@ -15,7 +16,16 @@ export interface RunRequest {
 
 export type WorkerMessage =
   | { type: "console"; kind: "log" | "error"; text: string }
-  | { type: "done"; ok: boolean; error?: string; xml: string | null; saves: { path: string; xml: string }[]; saved: boolean };
+  | {
+      type: "done";
+      ok: boolean;
+      error?: string;
+      xml: string | null;
+      saves: { path: string; xml: string }[];
+      saved: boolean;
+      /** Files written with `$.fs.writeFile` (backlog 121). */
+      files: { path: string; bytes: Uint8Array }[];
+    };
 
 self.onmessage = async (ev: MessageEvent<RunRequest>) => {
   const req = ev.data;
@@ -34,8 +44,16 @@ self.onmessage = async (ev: MessageEvent<RunRequest>) => {
     });
     // Edits made before an error stay, as in jArchi (no rollback).
     const changed = (model.history() as { undo: string | null }).undo !== null;
-    post({ type: "done", ok: result.ok, error: result.error, xml: changed ? model.toXml() : null, saves: result.saves, saved: result.saved });
+    post({
+      type: "done",
+      ok: result.ok,
+      error: result.error,
+      xml: changed ? model.toXml() : null,
+      saves: result.saves,
+      saved: result.saved,
+      files: result.files,
+    });
   } catch (e) {
-    post({ type: "done", ok: false, error: String(e), xml: null, saves: [], saved: false });
+    post({ type: "done", ok: false, error: String(e), xml: null, saves: [], saved: false, files: [] });
   }
 };

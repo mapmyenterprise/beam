@@ -720,6 +720,23 @@ impl ArchiModel {
         archimate_core::validator::default_name(kind)
     }
 
+    /// One ZIP (deflated) of several files, e.g. those a script wrote (backlog 121): file `i` is
+    /// named `names[i]` and holds the next `sizes[i]` bytes of `data`.
+    #[wasm_bindgen(js_name = zipFiles)]
+    pub fn zip_files(names: Vec<String>, sizes: Vec<u32>, data: &[u8]) -> Result<Vec<u8>, JsError> {
+        if names.len() != sizes.len() || sizes.iter().map(|s| *s as usize).sum::<usize>() != data.len() {
+            return Err(JsError::new("zipFiles: names, sizes and data do not match"));
+        }
+        let mut at = 0;
+        let mut files = Vec::with_capacity(names.len());
+        for (name, size) in names.into_iter().zip(sizes) {
+            let end = at + size as usize;
+            files.push((name, data[at..end].to_vec()));
+            at = end;
+        }
+        Ok(archimate_core::tables::zip_files(&files))
+    }
+
     /// The 61 element types with their default folder, for the palette.
     #[wasm_bindgen(js_name = elementTypes)]
     pub fn element_types() -> Result<JsValue, JsError> {

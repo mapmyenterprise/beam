@@ -134,6 +134,8 @@ starts with one or two sentences saying what it is about.
   it was filled like an And junction.
 - A line colour stored on a figure shows only when "Derive from fill colour" is off, as in Archi; Beam always drew it.
 - A junction can no longer be resized (no resize handles; Match Size leaves it alone), as in Archi. It still moves.
+- Files a script writes with `$.fs.writeFile` were lost. They are named on the console and offered as a download after
+  the run, several as one ZIP; the encoding `BASE64` writes binary files, as in jArchi.
 - A shared model with connections that start on another connection keeps their order when the server restarts or
   someone joins later; before, undo could put a connection in another place for them.
 
