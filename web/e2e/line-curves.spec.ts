@@ -20,6 +20,7 @@ const drawn = async (page: Page) => (await page.locator("#canvas svg g.conn > po
 
 test("connections are drawn with Archi's curves and jumps; Settings switches them off", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
   await page.setInputFiles("#file", {
     name: "line-curves.archimate",
     mimeType: "application/xml",

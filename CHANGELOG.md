@@ -17,6 +17,14 @@ starts with one or two sentences saying what it is about.
 ### Added
 - Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
   in exported images. Settings ▸ Canvas switches both off.
+- Connection labels can sit at the source, in the middle or at the target, and a middle label beside the line, as in Archi
+  (Properties ▸ Appearance). Files from Archi show them where Archi does; before, every label was in the middle.
+- Plain connections: solid, dashed or dotted lines and filled, hollow or open arrowheads at both ends, as in Archi.
+  Before, they were all drawn as solid lines without arrows.
+
+### Fixed
+- The label of a connection with bendpoints is in the middle of the middle segment, as in Archi, not halfway along the
+  line. A label of several lines is drawn on several lines.
 
 ## [0.3.1] - 2026-12-23
 

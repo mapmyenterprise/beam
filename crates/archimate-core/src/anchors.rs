@@ -225,18 +225,97 @@ pub fn decorations(kind: &str, points: &[(i32, i32)], access_type: u8, directed:
     }
 }
 
+/// End decorations of a plain connection: its `type` flags (`LineConnectionFigure`).
+pub fn plain_decorations(line_type: u32, points: &[(i32, i32)]) -> Vec<IRect> {
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    let n = points.len();
+    let end = |fill: u32, line: u32, hollow: u32, tip, toward| {
+        let (template, scale) = match line_type {
+            t if t & fill != 0 => (ARROW, (10.0, 6.0)),
+            t if t & line != 0 => (OPEN_ARROW, (8.0, 5.0)),
+            t if t & hollow != 0 => (ARROW, (10.0, 7.0)),
+            _ => return None,
+        };
+        Some(decoration_bounds(tip, toward, template, scale))
+    };
+    [end(8, 128, 32, points[0], points[1]), end(1, 64, 16, points[n - 1], points[n - 2])].into_iter().flatten().collect()
+}
+
+/// Where a connection's label goes, whatever its size: `x`/`y` is the left (`h` 1), centre (0) or
+/// right (-1) and the top (`v` 1), centre (0) or bottom (-1) of its box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LabelSpot {
+    pub x: i32,
+    pub y: i32,
+    pub h: i8,
+    pub v: i8,
+}
+
+impl LabelSpot {
+    pub fn bounds(&self, w: i32, h: i32) -> IRect {
+        let start = |at: i32, side: i8, size: i32| match side {
+            1 => at,
+            0 => at - size / 2,
+            _ => at - size,
+        };
+        IRect { x: start(self.x, self.h, w), y: start(self.y, self.v, h), w, h }
+    }
+}
+
+/// Archi's label locators (`AbstractDiagramConnectionFigure.setLabelLocator`). `position`
+/// (`textPosition`): 0 source, 2 target (Draw2d's `ConnectionEndpointLocator`, `owner` = the bounds
+/// of the figure or connection at that end), else the middle (`ConnectionLocator`) moved by
+/// `offset` (`textRelativePosition`, Draw2d's `PositionConstants` flags) with a gap of 5.
+pub fn label_spot(points: &[(i32, i32)], position: u8, offset: u8, owner: IRect) -> LabelSpot {
+    let n = points.len();
+    if n < 2 {
+        let (x, y) = points.first().copied().unwrap_or_default();
+        return LabelSpot { x, y, h: 0, v: 0 };
+    }
+    if position != 0 && position != 2 {
+        // The middle point, or the middle of the middle segment.
+        let (x, y) = if n.is_multiple_of(2) {
+            let (a, b) = (points[n / 2 - 1], points[n / 2]);
+            (a.0 + (b.0 - a.0) / 2, a.1 + (b.1 - a.1) / 2)
+        } else {
+            points[n / 2]
+        };
+        let side = |minus: u8, plus: u8| if offset & minus != 0 { -1 } else { (offset & plus != 0) as i8 };
+        let (h, v) = (side(8, 16), side(1, 4));
+        return LabelSpot { x: x + 5 * h as i32, y: y + 5 * v as i32, h, v };
+    }
+    let (start, next) = if position == 0 { (points[0], points[1]) } else { (points[n - 1], points[n - 2]) };
+    // Which side of the owner the line leaves from: its diagonal decides.
+    let centre = owner.center();
+    let slope = |p: (i32, i32)| ((p.1 - centre.1) as f64 / (p.0 - centre.0) as f64).abs();
+    let vertical = start.0 == centre.0 || slope(start) > slope((owner.x, owner.y));
+    let back = if vertical { start.1 < centre.1 } else { start.0 < centre.0 };
+    // Transposed for a vertical side, so that x runs away from the owner.
+    let turn = |p: (i32, i32)| if vertical { (p.1, p.0) } else { p };
+    let (s, e) = (turn(start), turn(next));
+    let tan = if e.0 == s.0 { 1.0 } else { ((e.1 - s.1) as f64 / (e.0 - s.0) as f64).clamp(-1.0, 1.0) };
+    let sign = if back { -1 } else { 1 };
+    let (x, y) = turn((s.0 + 14 * sign, (s.1 as f64 + (14 * sign) as f64 * tan + 4.0) as i32));
+    if vertical {
+        LabelSpot { x, y, h: 1, v: sign as i8 }
+    } else {
+        LabelSpot { x, y, h: sign as i8, v: 1 }
+    }
+}
+
 /// A connection figure's bounds (`RoundedPolylineConnection.getBounds`): points, decorations and
 /// a non-empty label, grown by 10 for line jumps. The label box is estimated (no font metrics in the
-/// core): 17 px high, about 6 px per character, centred on the midpoint.
-pub fn connection_bounds(points: &[(i32, i32)], decorations: &[IRect], label: &str) -> IRect {
+/// core): 17 px high, about 6 px per character.
+pub fn connection_bounds(points: &[(i32, i32)], decorations: &[IRect], label: &str, spot: LabelSpot) -> IRect {
     let mut b = IRect::of_points(points);
     for d in decorations {
         b = b.union(d);
     }
     if !label.is_empty() {
-        let (mx, my) = midpoint(points);
-        let w = 6 * label.chars().count() as i32;
-        b = b.union(&IRect { x: mx - w / 2, y: my - 8, w, h: 17 });
+        b = b.union(&spot.bounds(6 * label.chars().count() as i32, 17));
     }
     b.expanded(10)
 }
@@ -293,7 +372,7 @@ mod tests {
         // Access (403,403)(280,340)(160,400), write: open arrow at the target (159,393 11x9).
         assert_eq!(decorations("AccessRelationship", &[(403, 403), (280, 340), (160, 400)], 0, false), vec![R(159, 393, 11, 9)]);
         // Figure bounds and reference point of the assignment: (150,53 262x29), centre (281,67).
-        let b = connection_bounds(&[(160, 67), (400, 67)], &d, "");
+        let b = connection_bounds(&[(160, 67), (400, 67)], &d, "", LabelSpot { x: 0, y: 0, h: 0, v: 0 });
         assert_eq!(b, R(150, 53, 262, 29));
         assert_eq!(b.center(), (281, 67));
     }

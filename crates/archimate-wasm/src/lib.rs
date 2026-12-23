@@ -1048,7 +1048,7 @@ impl ArchiModel {
         self.editor.clear_bendpoints(connection).map_err(edit_err)
     }
 
-    /// `key`: fillColor, lineColor, fontColor, textAlignment, textPosition, type; `value` null =
+    /// `key`: an appearance attribute or feature by Archi's name (fillColor, textPosition, …); `value` null =
     /// default (attribute removed). One undo step for all `ids`.
     #[wasm_bindgen(js_name = setAppearance)]
     pub fn set_appearance(&mut self, ids: Vec<String>, key: &str, value: Option<String>) -> Result<(), JsError> {

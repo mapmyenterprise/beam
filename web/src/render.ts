@@ -399,21 +399,16 @@ interface ConnStyle {
   target?: (tip: Pt, ref: Pt, color: string) => string;
 }
 
-const filledArrow = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [7, 3]), color, color);
-const openArrow = (tip: Pt, ref: Pt, color: string) =>
-  polyline(
-    decoration(
-      tip,
-      ref,
-      [
-        [-1, 1],
-        [0, 0],
-        [-1, -1],
-      ],
-      [7, 3],
-    ),
-    color,
-  );
+const OPEN_ARROW: Pt[] = [
+  [-1, 1],
+  [0, 0],
+  [-1, -1],
+];
+
+const filled = (scale: Pt) => (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, scale), color, color);
+const open = (scale: Pt) => (tip: Pt, ref: Pt, color: string) => polyline(decoration(tip, ref, OPEN_ARROW, scale), color);
+const filledArrow = filled([7, 3]);
+const openArrow = open([7, 3]);
 const hollowTriangle = (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, ARROW, [10, 7]), "#ffffff", color);
 const diamond = (hollow: boolean) => (tip: Pt, ref: Pt, color: string) => polygon(decoration(tip, ref, DIAMOND, [5, 3]), hollow ? "#ffffff" : color, color);
 const ball = (tip: Pt, ref: Pt, color: string) => {
@@ -434,6 +429,13 @@ const halfArrow = (tip: Pt, ref: Pt, color: string) =>
     ),
     color,
   );
+
+/** A plain connection's `type` flags (IDiagramModelConnection), in the order Archi's LineConnectionFigure checks them. */
+function plainStyle(type: number): ConnStyle {
+  const head = (fill: number, line: number, hollow: number) =>
+    type & fill ? filled([10, 6]) : type & line ? open([8, 5]) : type & hollow ? hollowTriangle : undefined;
+  return { dash: type & 2 ? "4 4" : type & 4 ? "1 4" : undefined, source: head(8, 128, 32), target: head(1, 64, 16) };
+}
 
 function connectionStyle(c: RenderConnection): ConnStyle {
   switch (c.relationship_kind) {
@@ -464,18 +466,13 @@ function connectionStyle(c: RenderConnection): ConnStyle {
     case "AssociationRelationship":
       return { target: c.directed ? halfArrow : undefined };
     default:
-      return {};
+      return plainStyle(c.line_type);
   }
 }
 
-/** The middle of a connection's line, where its label sits (ConnectionLocator MIDDLE). */
-export function connectionMiddle(pts: Pt[]): Pt {
-  const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-  let half = lengths.reduce((a, b) => a + b, 0) / 2;
-  let i = 0;
-  while (i < lengths.length - 1 && half > lengths[i]) half -= lengths[i++];
-  const f = lengths[i] ? half / lengths[i] : 0;
-  return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+/** The box of a connection's label from its position (Archi's label locators, worked out in the core). */
+export function labelBox({ label_spot: at }: RenderConnection, width: number, height: number): Box {
+  return { x: at.x - (width * (1 - at.h)) / 2, y: at.y - (height * (1 - at.v)) / 2, width, height };
 }
 
 /** `drawn` = the points of the line with its curves and jumps; everything else sits on the routed points. */
@@ -503,22 +500,25 @@ function drawConnection(svg: SVGSVGElement, c: RenderConnection, drawn: Pt[], in
   hit.appendChild(title);
   svg.appendChild(hit);
 
-  // Label at the middle of the polyline (ConnectionLocator MIDDLE), as the core composed it.
-  const text = c.label;
-  if (text) {
-    const [mx, my] = connectionMiddle(pts);
-    // CLIPPED label strategy: the line is cut where the label sits.
+  // The label as the core composed it, at the source, the middle or the target.
+  if (c.label) {
     const font = parseFont(c.font);
     const lh = lineHeight(font);
-    const w = textWidth(text, font) + 2;
-    const box = { x: fmt(mx - w / 2), y: fmt(my - lh / 2), width: fmt(w), height: lh };
+    const lines = c.label.split(/\r?\n/);
+    const at = labelBox(c, Math.max(...lines.map((l) => textWidth(l, font))), lh * lines.length);
+    // CLIPPED label strategy: the line is cut where the label sits, 1 px wider on both sides.
+    const box = { x: fmt(at.x - 1), y: fmt(at.y), width: fmt(at.width + 2), height: at.height };
     g.appendChild(el("rect", { ...box, fill: "#ffffff", class: "label-bg" }));
     // The label is a click area too, as in Archi: it selects the connection, or edits its name (story 94).
-    svg.appendChild(el("rect", { ...box, class: "conn-label", "data-id": c.id, "data-text": `${box.x} ${box.y} ${box.width} ${lh}` }));
-    const t = el("text", { x: fmt(mx), y: fmt(my + lh / 4), "text-anchor": "middle", fill: c.ghost ? GHOST_TEXT : (c.font_color ?? "#000000") });
-    styleFont(t, font);
-    t.textContent = text;
-    g.appendChild(t);
+    svg.appendChild(el("rect", { ...box, class: "conn-label", "data-id": c.id, "data-text": `${box.x} ${box.y} ${box.width} ${box.height}` }));
+    const [x, anchor] =
+      c.text_alignment === ALIGN_LEFT ? [at.x, "start"] : c.text_alignment === ALIGN_RIGHT ? [at.x + at.width, "end"] : [at.x + at.width / 2, "middle"];
+    lines.forEach((line, i) => {
+      const text = el("text", { x: fmt(x), y: fmt(at.y + lh * (i + 0.75)), "text-anchor": anchor, fill: c.ghost ? GHOST_TEXT : (c.font_color ?? "#000000") });
+      styleFont(text, font);
+      text.textContent = line;
+      g.appendChild(text);
+    });
   }
 }
 

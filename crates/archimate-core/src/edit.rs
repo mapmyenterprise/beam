@@ -1423,6 +1423,12 @@ impl Editor {
     /// default value = back to the default, which Archi does not write.
     pub(crate) fn cmd_set_appearance(&mut self, ids: &[String], key: &str, value: Option<&str>) -> Result<(), EditError> {
         let look = appearance(key).ok_or_else(|| EditError::UnknownType { kind: key.to_string() })?;
+        let connections = ids.iter().all(|id| self.indexed().kind(id) == Some(Kind::Connection));
+        let label = match key {
+            "textPosition" if connections => "Connection Text Position",
+            "type" if connections => "Connection Line Type",
+            _ => look.label,
+        };
         let mut ops = Vec::new();
         for id in ids {
             let at = self.indexed();
@@ -1446,7 +1452,7 @@ impl Editor {
                 Op::SetAttr { id: id.clone(), key: key.to_string(), value }
             });
         }
-        self.commit(look.label, ops)
+        self.commit(label, ops)
     }
 
     /// Delete diagram objects and/or connections from a view; the model is untouched.
@@ -1557,6 +1563,7 @@ fn appearance(key: &str) -> Option<Look> {
         "fontColor" => attr(None, "Font Colour"),
         "textAlignment" => attr(Some("2"), "Text Alignment"),
         "textPosition" => attr(Some("0"), "Text Position"),
+        "textRelativePosition" => feature(Some("2"), "Connection Text Anchor"),
         "type" => attr(Some("0"), "Figure"),
         "borderColor" => attr(None, "Change Border Colour"),
         "deriveElementLineColor" => feature(Some("true"), "Derive line colour"),

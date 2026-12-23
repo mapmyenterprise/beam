@@ -176,6 +176,12 @@ public int getIconOffset() { return type == 0 ? 20 : 0; }   // text inset for th
   `relativePosition`, gap 5. Pref `CONNECTION_LABEL_STRATEGY` defaults to **CLIPPED**: the line is clipped
   around the label rectangle expanded by 1 px horizontally (`clipTextLabel`), so the label looks
   "cut into" the line. Influence appends `strength` (`InfluenceConnectionFigure#setText`).
+  - *Middle:* the middle point for an odd number of points, else the middle of the **middle segment** (not of the line's
+    length). An offset moves the label out by half its size + 5; it has no effect at the source or target.
+  - *Source/target:* 14 px along the line from its end and 4 px to the right of or below it. The side of the figure the
+    line leaves from decides the direction, split by the figure's diagonals; the slope of the end segment is
+    limited to ±45° and counts as 1 for a segment across that direction. On a connection the owner's box is that connection's bounds.
+  - The label does not wrap. Measured: `tests/fixtures/expected/connection-labels.txt`; Beam: `anchors.rs` `label_spot` (backlog 105).
 
 ### Default font (`ED/ui/FontFactory.java#getDefaultViewOSFontData`)
 
@@ -231,6 +237,8 @@ Assignment, Access, Flow, Influence, Realization, Serving and Triggering drop th
 
 Plain connections (`FIG/diagram/LineConnectionFigure.java`, `type` bit flags): filled arrow scale `(10,6)`,
 hollow `(10,7)` with a white background, line arrow `(8,5)`. Dashed `{4}`, dotted `{1,4}`.
+When several flags of one group are set, filled wins over line over hollow, and dashed over dotted. Dash lengths are
+pixels: they do not grow with the line width, and arrowheads do not either.
 
 ## 7. Junction, Group, Note
 
