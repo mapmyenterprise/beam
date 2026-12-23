@@ -105,6 +105,11 @@ change, measured performance, safe dependencies, clear releases, English documen
   CLAUDE.md green, including the benchmarks against the NFRs; the release checklist of
   `docs/RELEASES.md` for 0.3.0.
 
+### 148 · Flaky test: autosave after a crashed tab · NF · P2 · [ ]
+- Found while building the MVP (2026-12-23).
+- **Why:** `autosave.spec.ts:38` waits for Chromium's crash event and times out on a loaded machine (seen in several lanes); alone it passes.
+- **Acceptance:** 20 repeats with parallel workers pass; the crash is simulated without depending on the event's timing.
+
 ## Done
 
 | # | Story | Proof |

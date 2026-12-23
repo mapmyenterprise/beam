@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 142) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 149) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -249,3 +249,10 @@ accepted 2026-10-16).
 | 139 | Invite links for a model | E8 | F | P1 | [ ] |
 | 140 | Bug: without a server, every page load logs a 404 for api/me | E8 | Bug | P1 | [ ] |
 | 141 | MVP acceptance against Archi | E12 | NF | P1 | [ ] |
+| 142 | Bug: a server restarted from a snapshot orders connections differently | E8 | Bug | P1 | [x] |
+| 143 | Bug: undo of a property change overwrites another user's change to another property | E8 | Bug | P2 | [ ] |
+| 144 | Imports, merges and script runs in a shared model | E8 | F | P2 | [ ] |
+| 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
+| 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
+| 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
+| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |

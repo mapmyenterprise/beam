@@ -130,8 +130,13 @@ fn run(fixture: usize, seed: u64, steps: &[Step]) -> Seen {
     seen
 }
 
+/// 96 sessions; `PROPTEST_CASES=3000 cargo test --release` looks harder.
+fn cases() -> u32 {
+    std::env::var("PROPTEST_CASES").ok().and_then(|n| n.parse().ok()).unwrap_or(96)
+}
+
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 96, max_shrink_iters: 2_000, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(), max_shrink_iters: 2_000, ..ProptestConfig::default() })]
 
     #[test]
     fn every_client_converges_to_the_server(fixture in 0..FIXTURES.len(), seed in any::<u64>(), steps in prop::collection::vec(step(), 1..90)) {
@@ -175,4 +180,13 @@ fn a_long_busy_session_converges() {
     }
     assert!(total.remote_changes > 100 && total.undone > 10 && total.reloads > 0, "{total:?}");
     assert!(total.restored > 10 && total.restored_pending > 0, "{total:?}");
+}
+
+/// Found by the property test on CI (2026-12-22): a connection starting on another connection stood
+/// at the end of its figure's list on the running server, but after its source connection once the
+/// snapshot was loaded, so the restarted server logged another position for the undo.
+#[test]
+fn a_connection_on_a_connection_keeps_its_place_over_a_restart() {
+    use Step::{Edit, Undo, Up};
+    run(0, 1546602447191202652, &[Edit(1), Undo(1), Edit(0), Edit(0), Up(1), Edit(0), Edit(0), Edit(0), Edit(0), Edit(0)]);
 }

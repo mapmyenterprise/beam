@@ -84,3 +84,39 @@ fn undo_and_restored_marks_survive_a_restart_from_any_snapshot() {
         assert_eq!(element(&b, "Purchase"), order);
     }
 }
+
+/// A figure's connections stand in the same order on the running server and in its snapshot, also
+/// those that start on another connection (the file nests them in it, as Archi does): positions in
+/// later ops then mean the same place on a restarted server and on a client that joined late.
+#[test]
+fn connections_starting_on_a_connection_stand_as_in_the_file() {
+    let mut a = Authority::new(from_archimate_xml(BASIC).unwrap(), 0, 11);
+    let view = a.model().diagrams().next().unwrap();
+    let owner = view.children.iter().find(|o| !o.source_connections.is_empty()).expect("a figure with a connection");
+    let (figure, first) = (owner.common.id.clone(), owner.source_connections[0].common.id.clone());
+    let others: Vec<String> = view.children.iter().map(|o| o.common.id.clone()).filter(|id| *id != figure).take(2).collect();
+    let order = |a: &Authority| -> Vec<String> {
+        let (_, o) = a.editor().indexed().object(&figure).unwrap();
+        o.source_connections.iter().map(|c| c.common.id.clone()).collect()
+    };
+    let reload = |a: &Authority| Authority::restore(from_archimate_xml(&to_archimate_xml(a.model())).unwrap(), a.version(), a.editor().log(), 99).unwrap();
+
+    // One from the figure, then two from its first connection: those go before it.
+    let connect = |source: &str, target: &str| Command::CreatePlainConnection { source: source.into(), target: target.into() };
+    a.submit("anna", "tx-1", connect(&figure, &others[0])).unwrap();
+    a.submit("bob", "tx-2", connect(&first, &others[0])).unwrap();
+    a.submit("bob", "tx-3", connect(&first, &others[1])).unwrap();
+    let mut b = reload(&a);
+    assert_eq!(order(&a), order(&b));
+    assert_eq!(order(&a)[0], first);
+
+    // Undo and redo on both: the same ops, positions included, and the same model.
+    for s in [&mut a, &mut b] {
+        s.undo("bob", "tx-4", 2).unwrap();
+        s.redo("bob", "tx-5", 4).unwrap();
+    }
+    let ops = |s: &Authority| s.editor().log().iter().map(|t| (t.ops.clone(), t.inverse.clone())).collect::<Vec<_>>();
+    assert_eq!(ops(&a), ops(&b));
+    assert_eq!(order(&a), order(&reload(&a)));
+    assert_eq!(to_archimate_xml(a.model()), to_archimate_xml(b.model()));
+}
