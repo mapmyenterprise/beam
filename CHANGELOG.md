@@ -58,6 +58,8 @@ starts with one or two sentences saying what it is about.
 - A property's value typed and confirmed quickly after its name is no longer lost.
 - Setting a Group's or Note's text back to left-aligned removed the setting, so Archi showed the text centred. Groups,
   notes and view references show their own images.
+- A shared model with connections that start on another connection keeps their order when the server restarts or
+  someone joins later; before, undo could put a connection in another place for them.
 
 ## [0.2.0] - 2026-10-19
 

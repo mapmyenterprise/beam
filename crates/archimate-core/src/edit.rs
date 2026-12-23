@@ -13,7 +13,7 @@
 //! - [`Editor::delete_from_view`] = `DiagramCommandFactory.createDeleteDiagramObjectCommand`: the
 //!   diagram objects with their children and all attached connections; the model is untouched.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -395,6 +395,43 @@ fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(S
     }
 }
 
+/// Bring a figure's flat connection list into the order the file gives it (`io::read_connections`):
+/// each connection that starts on a connection right after that one, the others where they are. The
+/// positions in ops count in this order, so it must be the same in a model edited live and in one
+/// loaded from its file (a restarted server, a client that joined with a snapshot).
+fn nest_connections(list: &mut Vec<Connection>) {
+    let mut starting_on: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut top = Vec::new();
+    {
+        // Almost always no connection starts on another one: every source is the figure itself.
+        let Some(first) = list.first() else { return };
+        if list.iter().all(|c| c.source == first.source) {
+            return;
+        }
+        let ids: HashSet<&str> = list.iter().map(|c| c.common.id.as_str()).collect();
+        for (i, c) in list.iter().enumerate() {
+            if ids.contains(c.source.as_str()) {
+                starting_on.entry(c.source.clone()).or_default().push(i);
+            } else {
+                top.push(i);
+            }
+        }
+    }
+    let mut order = Vec::with_capacity(list.len());
+    let mut todo: Vec<usize> = top.into_iter().rev().collect();
+    while let Some(i) = todo.pop() {
+        order.push(i);
+        todo.extend(starting_on.remove(&list[i].common.id).into_iter().flatten().rev());
+    }
+    // Connections that start on each other in a circle hang on none: they stay behind, in order.
+    order.extend(starting_on.into_values().flatten().collect::<BTreeSet<_>>());
+    if order.is_sorted() {
+        return;
+    }
+    let mut taken: Vec<Option<Connection>> = std::mem::take(list).into_iter().map(Some).collect();
+    list.extend(order.into_iter().filter_map(|i| taken[i].take()));
+}
+
 fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
     let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
     // An insert never adds an id the model has (two collaborators' ids colliding, or a command
@@ -463,6 +500,8 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let o = object_mut(model, ix, &owner).ok_or_else(|| not_found(&owner))?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
             o.source_connections.insert(at, *connection);
+            nest_connections(&mut o.source_connections);
+            let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
             ix.add_connection(&o.source_connections[at], &owner, at);
             // A dangling target has no list; the writer only lists connections that exist anyway.
             if let Some(list) = target_list_mut(model, ix, &target) {
@@ -563,6 +602,8 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
                 let o = object_mut(model, ix, &new_owner).ok_or_else(|| not_found(&new_owner))?;
                 let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
                 o.source_connections.splice(at..at, std::iter::once(c).chain(nested));
+                nest_connections(&mut o.source_connections);
+                let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
                 for (k, m) in moved.iter().enumerate() {
                     ix.moved(m, &new_owner, at + k);
                 }
