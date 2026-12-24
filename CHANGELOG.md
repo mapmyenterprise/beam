@@ -32,6 +32,10 @@ starts with one or two sentences saying what it is about.
   happens to it. **Import as Archi Does** imports at once, as before.
 - If the model changed while an import was looked at, for example by others in a shared model, Beam plans it again,
   keeps the decisions and asks again where the change is another one now.
+- **Releases**, a new tab: keep the model as it is now under a name and version, for example "Target 2027 1.0", with a
+  status (draft, approved, retired) and notes, and go on working. A release can be looked at, compared with now, exported as an
+  `.archimate` file, and restored in one step that Undo takes back. Its content never changes, and every status keeps its date.
+  Releases are kept in this browser only: export the ones that matter. Shared models do not have releases yet.
 - **Edit as Query** in the Analysis tab writes the analysis by depth as a query, to change it.
 - Scripts can ask the same questions: `beam.query("…")`, which is Beam's own and not part of jArchi.
 - Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
