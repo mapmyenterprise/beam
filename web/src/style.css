@@ -424,6 +424,110 @@ header #settings { padding: 2px 8px; }
 .vis-too-large p { color: var(--muted); }
 .vis-too-large p strong { color: var(--text); }
 
+/* Compare tab (story 59): the changes on the left, the fields of the selected one on the right; one
+   above the other when narrow. A sign says what a colour says, too. */
+#compare { --added: #15803d; --removed: #b91c1c; --changed: #b45309; --moved: #6d28d9; }
+#compare, #compare-views { --added-soft: #dcfce7; --removed-soft: #fee2e2; }
+#compare { height: var(--inspector-height); flex: none; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
+#compare[hidden], #compare [hidden] { display: none; }
+.cmp-head, .cmp-sides, .cmp-summary, .cmp-filter { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; flex: none; font-size: 13px; }
+.cmp-head button, .cmp-sides button { padding: 3px 8px; font-size: 13px; }
+.cmp-head > .q-actions { margin-left: auto; }
+.cmp-info { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; flex: none; }
+.cmp-info > * { flex: 0 1 auto; min-width: 0; }
+.cmp-side { min-width: 0; overflow-wrap: anywhere; }
+.cmp-equal { padding: 8px 2px; font-weight: 600; }
+.cmp-kind { display: inline-flex; gap: 5px; padding: 0 8px; border-left: 2px solid var(--border); }
+.cmp-count, .cmp-sign { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cmp-count.added, .cmp-sign.added { color: var(--added); }
+.cmp-count.removed, .cmp-sign.removed { color: var(--removed); }
+.cmp-count.changed, .cmp-sign.changed { color: var(--changed); }
+.cmp-count.moved, .cmp-sign.moved { color: var(--moved); }
+.cmp-filter button { padding: 1px 8px; border-radius: 10px; font-size: 12px; }
+.cmp-filter button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; background: none; }
+.cmp-filter button .n { color: var(--muted); margin-left: 2px; font-variant-numeric: tabular-nums; }
+.cmp-filter select { padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-size: 12px; }
+.cmp-filter label { font-size: 12px; white-space: nowrap; }
+.cmp-filter input[type=search] { flex: 1; min-width: 110px; max-width: 220px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; }
+.cmp-body { flex: 1 0 80px; min-height: 80px; display: flex; gap: 8px; }
+.cmp-list, .cmp-detail { min-width: 0; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font-size: 13px; }
+.cmp-list { flex: 2; }
+.cmp-detail { flex: 3; padding: 4px 8px; }
+.cmp-list:focus-visible, .cmp-detail:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cmp-row { display: flex; align-items: center; gap: 5px; height: 23px; padding-right: 6px; cursor: pointer; white-space: nowrap; user-select: none; }
+.cmp-row:hover { background: var(--accent-soft); }
+.cmp-row.selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.cmp-row .icon { flex: none; }
+.cmp-toggle { width: 12px; flex: none; color: var(--muted); text-align: center; }
+.cmp-sign { width: 14px; flex: none; display: inline-block; text-align: center; }
+.cmp-name { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 40px; }
+.cmp-name.folder { font-weight: 600; }
+.cmp-name.view { color: var(--accent); }
+.cmp-row[data-change=removed] .cmp-name { text-decoration: line-through; text-decoration-color: var(--muted); }
+.cmp-n { font-size: 11px; color: var(--muted); background: var(--panel); border-radius: 8px; padding: 0 6px; flex: none; }
+.cmp-what { overflow: hidden; text-overflow: ellipsis; font-size: 12px; flex: 0 2 auto; min-width: 0; }
+.cmp-none { padding: 8px; margin: 0; color: var(--muted); }
+.cmp-title { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; overflow-wrap: anywhere; }
+.cmp-place { font-size: 12px; }
+.cmp-detail .q-actions { margin: 4px 0; }
+.cmp-detail .q-actions button { padding: 2px 8px; font-size: 12px; }
+.cmp-detail p { margin: 4px 0; }
+.cmp-fields { width: 100%; border-collapse: collapse; margin-top: 4px; table-layout: fixed; }
+.cmp-fields th, .cmp-fields td { text-align: left; vertical-align: top; padding: 2px 6px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cmp-fields thead th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; }
+.cmp-fields th:first-child { width: 26%; font-weight: 500; }
+.cmp-fields .none { color: var(--muted); font-style: italic; }
+.cmp-value { white-space: pre-wrap; }
+.cmp-aspect { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 0 5px; margin-left: 6px; }
+.cmp-lines > * { display: block; white-space: pre-wrap; text-decoration: none; padding-left: 16px; text-indent: -16px; }
+.cmp-lines ins { background: var(--added-soft); }
+.cmp-lines del { background: var(--removed-soft); }
+.cmp-lines .cmp-mark { display: inline-block; width: 16px; text-indent: 0; font-weight: 700; user-select: none; }
+.cmp-intro { color: var(--muted); max-width: 80ch; }
+@container (max-width: 640px) {
+  /* Not enough height for everything: the tab scrolls, and both parts keep a height to work with. */
+  #compare .cmp-body { flex: none; flex-direction: column; }
+  .cmp-list { flex: none; height: 150px; }
+  .cmp-detail { flex: none; max-height: 300px; }
+  .cmp-row .cmp-what { display: none; }
+}
+
+/* The views of a comparison side by side: a tab of the editor area. */
+#compare-views { --added: #15803d; --removed: #b91c1c; --changed: #d97706; --moved: #6d28d9; flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+#compare-views[hidden] { display: none; }
+.cmpv-bar { flex: none; font-size: 13px; }
+.cmpv-bar select { max-width: 240px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.cmpv-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; margin-left: 8px; }
+.cmpv-concept { display: inline-block; width: 14px; height: 10px; border: 2px dashed var(--changed); vertical-align: -1px; }
+.cmpv-note { font-size: 12px; color: #b45309; }
+.cmpv-panes { flex: 1; min-height: 0; display: flex; }
+.cmpv-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.cmpv-pane + .cmpv-pane { border-left: 3px solid var(--border); }
+.cmpv-caption { flex: none; padding: 3px 10px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmpv-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
+.cmpv-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cmpv-scroll svg { display: block; }
+.cmp-marks .cmp-frame { fill: none; stroke-width: 3; pointer-events: stroke; cursor: pointer; }
+.cmp-marks .cmp-line { fill: none; stroke-width: 7; stroke-opacity: 0.35; cursor: pointer; pointer-events: stroke; }
+.cmp-marks .added { stroke: var(--added); }
+.cmp-marks .removed { stroke: var(--removed); }
+.cmp-marks .changed { stroke: var(--changed); }
+.cmp-marks .moved { stroke: var(--moved); }
+.cmp-marks .concept { stroke: var(--changed); stroke-width: 2; stroke-dasharray: 5 4; }
+.cmp-marks .cmp-frame.focus { stroke-width: 5; }
+.cmp-marks .cmp-line.focus { stroke-opacity: 0.7; }
+.cmp-tag { cursor: pointer; }
+.cmp-marks .cmp-tag { stroke: none; }
+.cmp-tag.added rect { fill: var(--added); }
+.cmp-tag.removed rect { fill: var(--removed); }
+.cmp-tag.changed rect { fill: var(--changed); }
+.cmp-tag.moved rect { fill: var(--moved); }
+.cmp-marks .cmp-tag text { fill: #fff; font: 700 14px "Segoe UI", system-ui, sans-serif; text-anchor: middle; }
+@container (max-width: 560px) {
+  .cmpv-panes { flex-direction: column; }
+  .cmpv-pane + .cmpv-pane { border-left: 0; border-top: 3px solid var(--border); }
+}
+
 /* History tab (backlog 24): head and filter stay put while the changes scroll. */
 /* Query tab (story 23.2): the query on the left, its result on the right; one above the other when narrow. */
 #query { height: var(--inspector-height); flex: none; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; gap: 12px; }

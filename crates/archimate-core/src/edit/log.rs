@@ -339,6 +339,17 @@ impl Editor {
         self.log.last().map_or(self.base_version, |t| t.seq)
     }
 
+    /// The oldest version [`Editor::model_at`] can give: where the log starts.
+    pub fn first_version(&self) -> u64 {
+        self.log.first().map_or(self.version(), |t| t.seq - 1)
+    }
+
+    /// The version last saved to a file (the version opened counts as saved); `None` when it is not
+    /// known, or when the log does not reach back to it.
+    pub fn saved_version(&self) -> Option<u64> {
+        self.saved_version.filter(|v| (self.first_version()..=self.version()).contains(v))
+    }
+
     /// What changed after `version`, oldest first.
     pub fn changes_since(&self, version: u64) -> Vec<ChangeInfo> {
         self.log.iter().filter(|t| t.seq > version).map(|t| t.change(&self.model.common.id)).collect()
@@ -414,6 +425,7 @@ impl Editor {
         }
         ed.base_version = base_version;
         ed.save_point = (saved == Some(base_version)).then_some(0);
+        ed.saved_version = saved;
         let split = log.partition_point(|t| t.seq <= base_version);
         let (earlier, log) = log.split_at(split);
         let mut seq = base_version;

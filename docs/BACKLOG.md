@@ -134,7 +134,9 @@ label or milestone, the fields below as labels).
 | 56 | Releases (baselines) | E9 | F | P2 | [ ] |
 | 57 | Branches and merge back | E9 | F | P3 | [ ] |
 | 58 | Scoped branches (versioning per folder) | E9 | F | P3 | [ ] |
-| 59 | Compare two states | E9 | F | P2 | [ ] |
+| 59 | Compare two states | E9 | F | P2 | [x] |
+| 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
+| 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
 | 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
 | 61 | Import with conflict review | E3 | F | P2 | [ ] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [ ] |

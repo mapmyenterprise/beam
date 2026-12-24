@@ -20,6 +20,11 @@ starts with one or two sentences saying what it is about.
   others use. The result is a table whose concepts can be clicked, selected on the view, shown in the Visualiser, copied and
   exported as CSV; mistakes are shown in their place; queries can be saved under a name in the browser. The language, with
   examples: `docs/query-language.md`.
+- **Compare**, a new tab: what is different between the open model and a file (**Compare with File…**, also under Import), or
+  since the model was opened or last saved; **Compare with Now** in the History tab does it for any version. The changes are
+  listed by folder and view as added, removed, changed or moved, with every field before and after; changes of the layout can be
+  hidden, and the list can be exported as CSV. **Views Side by Side** shows a changed view before and now with the differences
+  marked. Comparing never changes the model.
 - **Edit as Query** in the Analysis tab writes the analysis by depth as a query, to change it.
 - Scripts can ask the same questions: `beam.query("…")`, which is Beam's own and not part of jArchi.
 - Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
@@ -51,6 +56,10 @@ starts with one or two sentences saying what it is about.
   seconds instead of minutes.
 
 ### Fixed
+- A crafted file could run code in the page through a colour that is none. Only colours are taken as colours now; anything
+  else is drawn in the default colour, as in Archi.
+- Files with endless nesting, or archives that unpack to more than 1 GB, are refused with a message.
+- **Show View as It Was** cut off the images of figures that were elsewhere then.
 - Space presses the focused button everywhere, also while a model is open; Enter in a dialog's text field confirms the dialog
   instead of cancelling it.
 - Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the

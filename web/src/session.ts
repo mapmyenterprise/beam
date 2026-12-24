@@ -70,6 +70,18 @@ const IMAGE_TYPES: [RegExp, string][] = [
   [/\.svg$/i, "image/svg+xml"],
 ];
 
+/** Blob URLs of all images a model holds, by archive path; the caller revokes them. */
+export function imageUrls(model: Pick<ArchiModel, "imagePaths" | "image">): Map<string, string> {
+  const urls = new Map<string, string>();
+  for (const path of model.imagePaths()) {
+    const bytes = model.image(path);
+    if (!bytes) continue;
+    const type = IMAGE_TYPES.find(([re]) => re.test(path))?.[1] ?? "image/png";
+    urls.set(path, URL.createObjectURL(new Blob([bytes], { type })));
+  }
+  return urls;
+}
+
 export class ModelSession {
   #model: ArchiModel | null = null;
   #fileName = "model.archimate";
@@ -184,6 +196,20 @@ export class ModelSession {
     }
   }
 
+  /**
+   * A long look at the open model that changes nothing (comparing it with another one). A failure
+   * inside the core stops editing, as for a change; every error reaches the caller.
+   */
+  read<T>(f: (model: ArchiModel) => T): T {
+    if (this.#broken !== null) throw new Error(this.#broken);
+    try {
+      return f(this.#need());
+    } catch (e) {
+      if (e instanceof WebAssembly.RuntimeError) this.#fail(e.message);
+      throw e;
+    }
+  }
+
   /** The file was saved: the model is no longer dirty. */
   markSaved() {
     this.#model?.markSaved();
@@ -283,12 +309,6 @@ export class ModelSession {
     if (key === this.#imageKey) return;
     this.#imageKey = key;
     for (const url of this.#images.values()) URL.revokeObjectURL(url);
-    this.#images = new Map();
-    for (const path of paths) {
-      const bytes = model?.image(path);
-      if (!bytes) continue;
-      const type = IMAGE_TYPES.find(([re]) => re.test(path))?.[1] ?? "image/png";
-      this.#images.set(path, URL.createObjectURL(new Blob([bytes], { type })));
-    }
+    this.#images = model ? imageUrls(model) : new Map<string, string>();
   }
 }

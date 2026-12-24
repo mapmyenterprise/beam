@@ -878,6 +878,8 @@ pub struct Editor {
     redo: Vec<Transaction>,
     /// `undo.len()` at the last save (`CommandStack.markSaveLocation`); `None` = unreachable.
     save_point: Option<usize>,
+    /// The version last saved (opened counts as saved); `None` when it is not known.
+    saved_version: Option<u64>,
     ids: IdGen,
     /// Every committed change in order (`edit/log.rs`, backlog 47).
     log: Vec<LoggedTransaction>,
@@ -919,6 +921,7 @@ impl Editor {
             undo: Vec::new(),
             redo: Vec::new(),
             save_point: Some(0),
+            saved_version: Some(0),
             ids: IdGen::new(seed),
             log: Vec::new(),
             base_version: 0,
@@ -965,6 +968,7 @@ impl Editor {
 
     pub fn mark_saved(&mut self) {
         self.save_point = Some(self.undo.len());
+        self.saved_version = Some(self.version());
     }
 
     fn commit(&mut self, label: &str, ops: Vec<Op>) -> Result<(), EditError> {

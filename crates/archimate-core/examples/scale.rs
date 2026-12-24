@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use archimate_core::analysis::{neighbourhood_indexed, Direction, NeighbourQuery};
 use archimate_core::archive;
+use archimate_core::compare::compare;
 use archimate_core::edit::{empty_model, Command, Editor, IdGen};
 use archimate_core::graph_query::{run_indexed, GraphQueryOptions};
 use archimate_core::query::{search_indexed, SearchQuery};
@@ -197,6 +198,22 @@ fn main() {
             slowest = slowest.max((phases.last().unwrap().total, name));
         }
     }
+
+    // Comparing two states (59): with a small change, with every element changed, all of it new.
+    let before = once(&mut phases, "model 1,000 versions ago", || ed.model_at(ed.version() - 1000).unwrap());
+    let small = once(&mut phases, "compare: a small change", || compare(&before, ed.model(), false));
+    assert!(!small.changes.is_empty() && small.changes.len() < 10_000, "{}", small.changes.len());
+    let mut other = ed.model().clone();
+    other.folders.iter_mut().flat_map(|f| f.items.iter_mut()).for_each(|i| {
+        if let archimate_core::Item::Element(e) = i {
+            e.common.documentation = Some("Another text".into());
+        }
+    });
+    let all = once(&mut phases, "compare: every element changed", || compare(&other, ed.model(), false));
+    assert!(all.changes.len() >= n - 100);
+    let nothing = archimate_core::Model { common: archimate_core::Common { id: other.common.id.clone(), ..Default::default() }, ..Default::default() };
+    once(&mut phases, "compare: the whole model is new", || compare(&nothing, ed.model(), false));
+    drop((before, other, small, all));
 
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));
     let bytes = once(&mut phases, "save file", || archive::save(ed.model()));

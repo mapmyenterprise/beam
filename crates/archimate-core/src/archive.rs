@@ -9,6 +9,10 @@ use crate::{from_archimate_xml, to_archimate_xml, Error};
 
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 
+/// What the files of an archive may take together when unpacked. A small ZIP can hold much more than
+/// the memory a browser has.
+const MAX_UNPACKED: u64 = 1 << 30;
+
 /// Is `bytes` an archive-format file?
 pub fn is_archive(bytes: &[u8]) -> bool {
     bytes.starts_with(ZIP_MAGIC)
@@ -16,6 +20,10 @@ pub fn is_archive(bytes: &[u8]) -> bool {
 
 /// Load a `.archimate` file: plain XML, or a ZIP with `model.xml` and `images/*`.
 pub fn load(bytes: &[u8]) -> Result<Model, Error> {
+    load_within(bytes, MAX_UNPACKED)
+}
+
+fn load_within(bytes: &[u8], max_unpacked: u64) -> Result<Model, Error> {
     if !is_archive(bytes) {
         let text = std::str::from_utf8(bytes).map_err(|e| Error::Format(format!("not UTF-8: {e}")))?;
         return from_archimate_xml(text);
@@ -23,11 +31,14 @@ pub fn load(bytes: &[u8]) -> Result<Model, Error> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| Error::Format(format!("bad archive: {e}")))?;
     let mut xml = None;
     let mut images = std::collections::BTreeMap::new();
+    let mut left = max_unpacked;
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|e| Error::Format(format!("bad archive entry: {e}")))?;
+        let entry = zip.by_index(i).map_err(|e| Error::Format(format!("bad archive entry: {e}")))?;
         let name = entry.name().to_string();
         let mut data = Vec::new();
-        entry.read_to_end(&mut data).map_err(|e| Error::Format(format!("{name}: {e}")))?;
+        // The size an entry states can be wrong: count what comes out.
+        entry.take(left + 1).read_to_end(&mut data).map_err(|e| Error::Format(format!("{name}: {e}")))?;
+        left = left.checked_sub(data.len() as u64).ok_or_else(|| Error::Format("the archive is too large when unpacked".into()))?;
         if name == "model.xml" {
             xml = Some(String::from_utf8(data).map_err(|e| Error::Format(format!("model.xml: {e}")))?);
         } else if name.starts_with("images/") {
@@ -88,4 +99,20 @@ pub fn save(model: &Model) -> Vec<u8> {
         zip.write_all(bytes).expect("zip in memory");
     }
     zip.finish().expect("zip in memory").into_inner()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_archive_that_unpacks_to_too_much_is_refused() {
+        let mut model = from_archimate_xml(r#"<archimate:model xmlns:archimate="http://www.archimatetool.com/archimate" name="m" id="m"/>"#).unwrap();
+        // Nothing but zeros: much smaller packed than unpacked.
+        model.images.insert("images/a.png".into(), vec![0; 100_000]);
+        let bytes = save_with_all_images(&model);
+        assert!(bytes.len() < 2_000);
+        assert_eq!(load_within(&bytes, 200_000).unwrap().images["images/a.png"].len(), 100_000);
+        assert!(load_within(&bytes, 90_000).unwrap_err().to_string().contains("too large when unpacked"));
+    }
 }

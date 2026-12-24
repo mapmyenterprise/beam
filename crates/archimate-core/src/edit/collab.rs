@@ -107,6 +107,7 @@ impl Editor {
         self.undo.clear();
         self.redo.clear();
         self.save_point = Some(0);
+        self.saved_version = Some(version);
     }
 
     /// Undo (`kind` = [`TxKind::Undo`]) or redo ([`TxKind::Redo`]) logged transaction `seq`

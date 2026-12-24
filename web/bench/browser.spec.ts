@@ -161,6 +161,21 @@ test("the large model in the browser", async ({ page }) => {
     enforced: false,
   });
 
+  // Comparing with the state when the model was opened (story 59): the state from the log, the comparison
+  // and the drawn list. The rename and the move are the differences.
+  await page.click('#bottom-tabs [data-tab="compare"]');
+  const comparing = await page.evaluate(async () => {
+    const panel = document.querySelector("#compare")!;
+    const start = performance.now();
+    panel.querySelector<HTMLButtonElement>('[data-action="compare-opened"]')!.click();
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    do await frame();
+    while (panel.hasAttribute("aria-busy"));
+    return performance.now() - start;
+  });
+  await expect(page.locator("#compare .q-status")).toContainText("2 differences");
+  checks.push({ id: "PERF-9", what: "compare with the state as opened, listed", ms: comparing, budget: 1000, enforced: true });
+
   const lines = checks.map((c) => {
     const limit = c.budget * factor;
     const value = c.ms === null ? "< 16 ms" : `${Math.round(c.ms)} ms`;

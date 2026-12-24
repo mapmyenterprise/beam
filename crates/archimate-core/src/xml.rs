@@ -59,6 +59,10 @@ fn read_start(e: &BytesStart) -> Result<Node, Error> {
     Ok(node)
 }
 
+/// Elements inside each other a file may have. Reading, comparing and drawing walk the tree with one
+/// call per level: a crafted file must end in a message, not at the end of the stack.
+const MAX_DEPTH: usize = 256;
+
 /// Parse a document and return its root element.
 pub fn parse(input: &str) -> Result<Node, Error> {
     let mut reader = Reader::from_str(input);
@@ -67,6 +71,7 @@ pub fn parse(input: &str) -> Result<Node, Error> {
 
     loop {
         match reader.read_event().map_err(|e| Error::Xml(e.to_string()))? {
+            Event::Start(_) if stack.len() >= MAX_DEPTH => return Err(Error::Xml(format!("more than {MAX_DEPTH} elements inside each other"))),
             Event::Start(e) => stack.push(read_start(&e)?),
             Event::Empty(e) => {
                 let node = read_start(&e)?;
@@ -164,6 +169,14 @@ fn write_node(node: &Node, depth: usize, out: &mut String) {
     out.push_str(">\n");
 }
 
+/// One element as text, for showing it.
+pub(crate) fn fragment(node: &Node) -> String {
+    let mut out = String::new();
+    write_node(node, 0, &mut out);
+    out.truncate(out.trim_end().len());
+    out
+}
+
 /// Serialise with an XML declaration and two-space indentation, the way Archi writes files.
 pub fn write(root: &Node) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -182,6 +195,13 @@ mod tests {
         n.text = "<doc> & more".into();
         let back = parse(&write(&n)).unwrap();
         assert_eq!(back, n);
+    }
+
+    #[test]
+    fn a_file_nested_without_end_is_refused() {
+        let nested = |n: usize| format!("{}{}", "<a>".repeat(n), "</a>".repeat(n));
+        assert!(parse(&nested(MAX_DEPTH)).is_ok());
+        assert!(parse(&nested(1_000_000)).unwrap_err().to_string().contains("inside each other"));
     }
 
     #[test]

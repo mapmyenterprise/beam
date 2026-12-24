@@ -42,6 +42,11 @@ export interface RenderOptions {
   guides?: { vertical: boolean; at: number }[];
   /** Equal gaps the dragged figure snapped to (beyond Archi): drawn as measured markers. */
   gaps?: { horizontal: boolean; from: number; to: number; at: number }[];
+  /**
+   * Put before the ids inside the drawing (clip paths, gradients). They come from the figures' ids:
+   * without it two drawings of one view in the page share them, and one is clipped as the other.
+   */
+  ids?: string;
   /** The view routes with Archi's Manhattan router: no bendpoint handles (Archi removes that policy). */
   noBendpoints?: boolean;
 }
@@ -703,5 +708,14 @@ export function renderSvg(view: RenderView, opts: RenderOptions = {}): SVGSVGEle
       svg.appendChild(el("circle", { class: "conn-end", cx: fmt(p[0]), cy: fmt(p[1]), r: fmt(5 / scale), "data-end": end, "data-conn": c.id }));
     }
   }
+  if (opts.ids) ownIds(svg, opts.ids);
   return svg;
+}
+
+/** See `RenderOptions.ids`. */
+function ownIds(svg: SVGSVGElement, prefix: string) {
+  for (const e of svg.querySelectorAll("[id]")) e.id = prefix + e.id;
+  for (const name of ["fill", "clip-path"]) {
+    for (const e of svg.querySelectorAll(`[${name}^="url(#"]`)) e.setAttribute(name, e.getAttribute(name)!.replace("url(#", `url(#${prefix}`));
+  }
 }

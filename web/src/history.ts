@@ -24,6 +24,8 @@ export interface HistoryHandlers {
   restore(command: Command): void;
   /** Show the view as it was after `seq`, with `object` picked out. */
   showView(seq: number, object: string | null): void;
+  /** Compare the model now with its state after `seq` (story 59). */
+  compare(seq: number): void;
   /** Inspect another object (a figure's concept, for instance). */
   open(id: string): void;
   saveLog(): void;
@@ -357,6 +359,11 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers, sele
       b.addEventListener("click", () => handlers.showView(e.seq, object));
       meta.append(" ", b);
     }
+    const compare = h("button", { className: "icon-btn", textContent: t("Compare with Now") });
+    compare.dataset.action = "compare";
+    compare.title = t("What changed in the whole model since this version");
+    compare.addEventListener("click", () => handlers.compare(e.seq));
+    meta.append(" ", compare);
     const head = h("tr", { className: "hist-entry" }, meta);
     head.dataset.seq = String(e.seq);
     const body = h("tbody", {}, head, ...e.changes.map((c) => changeRow(c, e, ctx)));

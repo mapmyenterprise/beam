@@ -4,6 +4,7 @@ import { renderSvg, type RenderConnection, type RenderNode, type RenderView } fr
 import { renderAnalysis } from "./analysis";
 import { renderHistory } from "./history";
 import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
+import { initComparePanel, type ComparePanel } from "./compare-panel";
 import { initQueryPanel, type QueryPanel } from "./query-panel";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
@@ -11,7 +12,7 @@ import { defaultSizeCommands, legendIds } from "./inspector-legend";
 import { chooseImage } from "./image-chooser";
 import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
-import { dialog, para, registerExchange, type FileCommand } from "./exchange";
+import { dialog, para, pickFiles, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
@@ -693,20 +694,23 @@ function showInspector() {
 // pane is a static picture of the view that becomes the live canvas on the first click.
 
 /** What has the focus in the canvas area. */
-let pane: "view" | "visualiser" | "none" = "none";
+let pane: tabs.Tab["kind"] | "none" = "none";
 /** The tab the live canvas shows. */
 let liveKey: number | null = null;
 /** The first model opens with the visualiser tab; later models keep the user's choice. */
 let tabsStarted = false;
 const visualiserEl = $("visualiser");
+const compareViewsEl = $("compare-views");
 const editorHolder = $("editor-holder");
 
 const tabsHost: tabs.TabsHost = {
-  label: (tab) => (tab.kind === "visualiser" ? t("Visualiser") : viewNames.get(tab.id) || t("(unnamed view)")),
+  label: (tab) => (tab.kind === "visualiser" ? t("Visualiser") : tab.kind === "compare" ? t("Compared Views") : viewNames.get(tab.id) || t("(unnamed view)")),
   tooltip: (tab) =>
     tab.kind === "visualiser"
       ? t("The model as a graph around the selection, with any depth and filters")
-      : t("View: {name}", { name: viewNames.get(tab.id) || t("(unnamed view)") }),
+      : tab.kind === "compare"
+        ? t("The views that differ, before and now side by side")
+        : t("View: {name}", { name: viewNames.get(tab.id) || t("(unnamed view)") }),
   leave: (tab) => {
     if (tab.kind !== "view" || tab.key !== liveKey) return;
     tab.zoom = zoom;
@@ -730,6 +734,7 @@ function showTabs() {
   let live: tabs.ViewTab | null = null;
   let moved = false;
   let visBody: HTMLElement | null = null;
+  let compareBody: HTMLElement | null = null;
   for (const s of tabs.shown()) {
     if (!s.tab) {
       const p = document.createElement("p");
@@ -737,6 +742,7 @@ function showTabs() {
       p.textContent = model ? t("Open a view from the model tree. The ▾ menu opens the Visualiser.") : t("Open an Archi model to start.");
       s.body.replaceChildren(p);
     } else if (s.tab.kind === "visualiser") visBody = s.body;
+    else if (s.tab.kind === "compare") compareBody = s.body;
     else if (s.active) {
       live = s.tab;
       if (canvas.parentElement !== s.body) {
@@ -754,6 +760,15 @@ function showTabs() {
   } else {
     visualiserEl.hidden = true;
     if (visualiserEl.parentElement !== editorHolder) editorHolder.append(visualiserEl);
+  }
+  if (compareBody) {
+    const shownBefore = !compareViewsEl.hidden && compareViewsEl.parentElement === compareBody;
+    if (compareViewsEl.parentElement !== compareBody) compareBody.replaceChildren(compareViewsEl);
+    compareViewsEl.hidden = false;
+    if (!shownBefore) comparePanel?.views.refresh();
+  } else {
+    compareViewsEl.hidden = true;
+    if (compareViewsEl.parentElement !== editorHolder) editorHolder.append(compareViewsEl);
   }
   pane = tabs.activeTab()?.kind ?? "none";
   if (live) {
@@ -864,6 +879,7 @@ function showTab(tab: string) {
   }
   if (tab === "analysis") showAnalysis();
   if (tab === "history") showHistory();
+  if (tab === "compare") comparePanel?.shown();
   if (tab === "validator") showValidator();
 }
 
@@ -931,8 +947,53 @@ function openQueryPanel() {
       const how = copy ? { delimiter: "\t", encoding: "UTF-8" } : lastCsvOptions();
       return ArchiModel.rowsToCsv(headers, JSON.stringify(rows), { ...how, excel_compatible: true });
     },
-    download: (suffix, content, type) => download(`${session.fileName.replace(/\.[^.]*$/, "") || "model"}-${suffix}`, content, type),
+    download: downloadBeside,
   });
+}
+
+/** The Compare tab (story 59). */
+let comparePanel: ComparePanel | null = null;
+
+function openComparePanel() {
+  const viewpoints = new Map((ArchiModel.viewpoints() as Viewpoint[]).map((v) => [v.id, v.name]));
+  comparePanel = initComparePanel($("compare"), compareViewsEl, {
+    read: (f) => session.read(f),
+    model: () => model,
+    fileName: () => session.fileName,
+    shared: () => collab.shared,
+    imageUrl: (path) => session.imageUrl(path),
+    open: (change) => {
+      const { id, object } = change;
+      if (object !== "model" && nameNow(id) === null) return false;
+      if (object === "figure" || object === "connection") {
+        // Only on the view that is open: a click in the list does not change the view.
+        if (view && [...view.nodes, ...view.connections].some((o) => o.id === id)) select([id]);
+        else inspect(id);
+        return true;
+      }
+      selectOnView(id);
+      inspect(object === "model" ? modelId : id);
+      return true;
+    },
+    openView: (id) => {
+      if (!viewNames.has(id)) return false;
+      openView(id);
+      return true;
+    },
+    viewpointName: (id) => viewpoints.get(id) ?? id,
+    pickFile: async (accept) => (await pickFiles(accept))[0],
+    showTab: () => showTab("compare"),
+    showViews: tabs.openCompare,
+    closeViews: tabs.closeCompare,
+    viewsShown: () => !compareViewsEl.hidden,
+    csv: (headers, rows) => ArchiModel.rowsToCsv(headers, JSON.stringify(rows), { ...lastCsvOptions(), excel_compatible: true }),
+    download: downloadBeside,
+  });
+}
+
+/** Offer a file named after the model: `<model>-<suffix>`. */
+function downloadBeside(suffix: string, content: Uint8Array, type: string) {
+  download(`${session.fileName.replace(/\.[^.]*$/, "") || "model"}-${suffix}`, content, type);
 }
 
 /** An object's name in the model as it is now; `null`: it is not there (any more). */
@@ -986,6 +1047,7 @@ function showHistory() {
     },
     restore: (command) => dispatch(command),
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
+    compare: (seq) => void comparePanel?.compareWithVersion(seq),
     open: revealObject,
     authorName: (author) => (collab.shared ? collab.authorName(author) : author),
     saveLog: () => model && download(session.fileName.replace(/\.archimate$/i, "") + ".history.json", model.exportLog(), "application/json"),
@@ -1000,7 +1062,7 @@ async function showViewAsItWas(viewId: string, seq: number, object: string | nul
     hint.textContent = t("The view did not exist then");
     return;
   }
-  const svg = renderSvg(then, { imageUrl: (path) => session.imageUrl(path), selected: new Set(object ? [object] : []), invalid: new Set() });
+  const svg = renderSvg(then, { imageUrl: (path) => session.imageUrl(path), selected: new Set(object ? [object] : []), invalid: new Set(), ids: "then-" });
   const holder = document.createElement("div");
   holder.className = "view-then";
   holder.append(svg);
@@ -2162,6 +2224,7 @@ function commonEntries(): MenuEntry[] {
     { label: t("Find/Replace…"), action: findReplace, disabled: !model, hint: "Ctrl+H" },
     { label: t("Specializations Manager…"), action: () => manageSpecializations(), disabled: !model },
     { label: t("Validate Model"), action: validateModel, disabled: !model },
+    { label: t("Compare with File…"), action: () => void comparePanel?.compareWithFile(), disabled: !model },
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
     { label: t("Open…"), action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
@@ -3098,6 +3161,10 @@ document.addEventListener("keydown", (ev) => {
     if (visualiserKey(ev)) ev.preventDefault();
     return;
   }
+  if (pane === "compare" && comparePanel?.views.key(ev)) {
+    ev.preventDefault();
+    return;
+  }
   // Zoom keys (GEF: M1+= / M1++ in, M1+- out; Archi: M1+0 actual size); the browser's own zoom stays off.
   if (mod && (ev.key === "=" || ev.key === "+")) {
     ev.preventDefault();
@@ -3579,10 +3646,15 @@ let waiting: Affected | null = null;
 /** Every change to the open model refreshes the UI; another model resets it first. */
 function onChange(change: Change) {
   if (change.kind === "open") queryPanel?.reset();
-  else queryPanel?.modelChanged();
+  else {
+    queryPanel?.modelChanged();
+    comparePanel?.modelChanged();
+  }
   if (change.kind === "open") {
     waiting = null;
     showOpenedModel();
+    // Last: closing a comparison closes its editor tab, which needs the new model.
+    comparePanel?.reset();
   } else if (change.kind === "broken") void showBroken(change.label);
   else {
     const affected: Affected = waiting
@@ -3739,6 +3811,8 @@ async function main() {
     viewpoints: ArchiModel.viewpoints() as { id: string; name: string }[],
   });
   openQueryPanel();
+  openComparePanel();
+  importCommands.push({ label: t("Compare with File…"), needsModel: true, run: () => comparePanel?.compareWithFile() });
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml, base) => (model ? session.change((m) => m.replaceWithXml(xml, "Script", base)) : 0),

@@ -29,6 +29,8 @@ its reference implementation and test oracle.
   print output, and jArchi scripts that run in the browser.
 - **Nothing lost.** Autosave keeps the open model in the browser; a History tab shows who changed
   what and restores old values.
+- **Comparing.** What differs between the model and a file, or since it was opened or saved: a list
+  of the changes with every field before and after, and changed views side by side.
 - **Live collaboration with the Beam server.** Several people edit one shared model at the same
   time, see each other's selections and pointers, and work with roles (owner, editor, viewer). The
   server runs as one Docker container and stores models in SQLite.
