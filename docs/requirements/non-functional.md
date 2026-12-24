@@ -80,14 +80,14 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| MCP-1 | Every MCP write is a command on the same path as UI edits | contract test (API-7) | open | 66 |
-| MCP-2 | No tool result exceeds 20k tokens; lists use cursor pagination (default 25) | tests | open | 66 |
-| MCP-3 | Tool descriptions contain no model data; model text appears only in structured data fields (prompt-injection guard) | review + test | open | 66 |
-| MCP-4 | Writes are proposed first (no effect) and committed by handle; handles expire ≤ 60 min and are bound to the user | tests | open | 66 |
-| MCP-5 | Each agent transaction names the user and the client and can be undone from the UI | test | open | 66 |
+| MCP-1 | Every MCP write is a command on the same path as UI edits | contract test (API-7) | **met for files** (2026-12-24): `propose_changes` runs the core's `Command`s through `Editor::execute` (`crates/beam-cli/src/mcp/changes.rs`; a test runs every command on offer); the contract test comes with the server | 66 |
+| MCP-2 | No tool result exceeds 20k tokens; lists use cursor pagination (default 25) | tests | **met** (2026-12-24): at most 34 KB per result, checked on every call of the tests, also with 3,000 objects and a name of 200,000 characters (`crates/beam-cli/tests/mcp.rs`) | 66 |
+| MCP-3 | Tool descriptions contain no model data; model text appears only in structured data fields (prompt-injection guard) | review + test | **met** (2026-12-24): `a_hostile_model_stays_data` in `tests/mcp.rs` | 66 |
+| MCP-4 | Writes are proposed first (no effect) and committed by handle; handles expire ≤ 60 min and are bound to the user | tests | **met for files** (2026-12-24): 60 minutes, 128 random bits; one process serves one user | 66 |
+| MCP-5 | Each agent transaction names the user and the client and can be undone from the UI | test | **partly** (2026-12-24): a label and the client's name in the log, `undo_my_transaction` in the session; a `.archimate` file holds no history, so the UI part comes with the server | 66 |
 | MCP-6 | Remote MCP rejects tokens issued for another audience and publishes protected-resource metadata | test | later | 66 |
-| MCP-7 | Limits: ≤ 60 write calls per minute per token, ≤ 500 objects per transaction (configurable) | test | later | 66 |
-| MCP-8 | Works with clients on the current and the previous MCP specification | CI smoke test (MCP Inspector, Claude Code) | open | 66 |
+| MCP-7 | Limits: ≤ 60 write calls per minute per token, ≤ 500 objects per transaction (configurable) | test | **met for files** (2026-12-24): `--max-objects`, 60 proposals, commits and undos per minute (`tests/mcp.rs`) | 66 |
+| MCP-8 | Works with clients on the current and the previous MCP specification | CI smoke test (MCP Inspector, Claude Code) | **met** (2026-12-24): both revisions on the wire in `tests/mcp.rs`; MCP Inspector by hand, see story 66 | 66 |
 
 ## SEC · Security
 

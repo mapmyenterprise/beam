@@ -40,7 +40,7 @@ label or milestone, the fields below as labels).
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
 | [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c, 56, 59 done; 24b, 24d–24g, 56b, 56c open |
-| [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | **new**; open |
+| [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API, `/mcp` open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
 
@@ -48,11 +48,12 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): SQL **28**, MCP server **66** with the command-line tool **67**,
+1. Release 0.4.0 (`docs/RELEASES.md`): SQL **28**, the damaged-file bug **159**,
    script results as commands **50**
 
 ## Waiting for the user
 
+- **160** attach the programs of `beam` to each GitHub Release? Proposed: yes (`docs/DECISIONS.md`, "Proposed").
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
@@ -146,8 +147,8 @@ label or milestone, the fields below as labels).
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
 | 65 | Public REST API | E10 | F | P2 | [ ] |
-| 66 | MCP server for language models | E10 | F | P2 | [ ] |
-| 67 | Command-line tool `beam` | E10 | F | P2 | [ ] |
+| 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
+| 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
 | 69 | Server foundation | E11 | NF | P1 | [x] |
 | 70 | Storage and migrations | E11 | NF | P1 | [~] |
@@ -240,3 +241,5 @@ label or milestone, the fields below as labels).
 | 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |
 | 158 | Take releases along in one file | E9 | F | P3 | [ ] |
 | 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [ ] |
+| 160 | Programs of `beam` with a release | E10 | F | P2 | [?] |
+| 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |

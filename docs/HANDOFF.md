@@ -28,7 +28,10 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Releases (56):** the Releases tab (`web/src/releases-panel.ts`, rules in `releases.ts`, viewer in `release-viewer.ts`),
   kept in the browser by the model's id. Left for later: on the server (56b), limited to folders (56c), all in one file (158).
   A damaged file with an id twice can still stop editing (159).
-- **Next:** the rest of the 0.4.0 block (28, 66, 67, 50; "Next up"); 148 the flaky
+- **Command line and MCP (67, 66 step 1):** the program `beam` in `crates/beam-cli` (`docs/cli.md`, `docs/mcp.md`). Files are
+  written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). Left: `/mcp` in
+  the server (66 step 2), programs with a release (160, the user decides), pictures of views (161).
+- **Next:** the rest of the 0.4.0 block (28, 159, 50; "Next up"); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

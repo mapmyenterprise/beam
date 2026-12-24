@@ -2092,3 +2092,12 @@
 - **Fix / rule:** `Editor::restore_state` refuses models whose ids are missing or there twice (`diff::ambiguous_id`). Script runs
   (`replaceWithXml`) and imports do not check this yet: story 159.
 - **Tags:** #diff #robustness
+
+### 2026-12-24 — `beam mcp` read a request and never answered
+- **Context:** story 66, `rmcp` 3.13 with `transport::stdio()`.
+- **Symptom:** the server starts, reads `initialize`, and nothing comes back; no error.
+- **Cause:** `main` had locked standard output (`stdout().lock()`) for the commands of `beam`. Tokio writes to standard
+  output from a thread of its own, which waited for that lock for ever.
+- **Rule:** never hold `stdout().lock()` around code that may write through Tokio. A test that talks to the real program finds it at
+  once, a test of the handler alone does not. Nothing else may print to standard output there, either: it carries the protocol.
+- **Tags:** #mcp #stdio #tokio
