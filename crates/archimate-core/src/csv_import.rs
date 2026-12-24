@@ -9,7 +9,7 @@ use crate::compare::{ComparedField, ComparedKind};
 use crate::csv::{ACCESS_TYPES, ELEMENT_HEADER, PROPERTY_HEADER, RELATION_HEADER};
 use crate::edit::IdGen;
 use crate::import_review::matching::{candidates, match_up, Candidate};
-use crate::import_review::{ConflictKind, ConflictOutcome, ImportConflict, Prepared, ReviewError, ReviewOptions};
+use crate::import_review::{ConflictKind, ConflictOutcome, ImportConflict, ObjectName, Prepared, ReviewError, ReviewOptions};
 use crate::importer::{import_model, item_common_mut, item_kind, ImportError, ImportOptions, Status};
 use crate::model::*;
 
@@ -307,7 +307,8 @@ impl<'a> CsvImport<'a> {
     fn repeated(&mut self, met: &mut HashSet<String>, object: ComparedKind, r: &[String]) {
         if let Some(lenient) = self.lenient.as_mut().filter(|_| !met.insert(r[0].clone())) {
             let conflict = row_conflict(ConflictKind::DuplicateMatch, object, &r[0], &r[1], &r[2]);
-            lenient.conflicts.push(ImportConflict { outcome: ConflictOutcome::LaterWins, existing: Some(r[0].clone()), ..conflict });
+            let ends = if object == ComparedKind::Relationship { r[4..6].iter().map(|end| ObjectName::unnamed(end)).collect() } else { Vec::new() };
+            lenient.conflicts.push(ImportConflict { outcome: ConflictOutcome::LaterWins, existing: Some(r[0].clone()), ends, ..conflict });
         }
     }
 
@@ -414,15 +415,16 @@ impl<'a> CsvImport<'a> {
                 return Err(CsvError(format!("Duplicate relation declared with Id: {id}")));
             }
             self.repeated(&mut met, ComparedKind::Relationship, r);
+            let ends = || vec![ObjectName::unnamed(src), ObjectName::unnamed(tgt)];
             if self.class_of(&id).is_some_and(|k| k != *kind) {
                 let conflict = row_conflict(ConflictKind::DifferentType, ComparedKind::Relationship, &id, kind, name);
                 let error = format!("Found concept with same id but different class: {id}");
-                self.leave(ImportConflict { existing: Some(id), ..conflict }, error)?;
+                self.leave(ImportConflict { existing: Some(id), ends: ends(), ..conflict }, error)?;
                 continue;
             }
             if let Some(end) = [src, tgt].into_iter().find(|end| self.is_blocked(end)) {
                 let conflict = row_conflict(ConflictKind::DanglingReference, ComparedKind::Relationship, &id, kind, name).needing(end, None);
-                self.leave(conflict, String::new())?;
+                self.leave(ImportConflict { ends: ends(), ..conflict }, String::new())?;
                 continue;
             }
             let same_ends = matches!(self.concept(&id), Some(Item::Relationship(now)) if now.source == *src && now.target == *tgt);

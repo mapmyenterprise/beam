@@ -33,7 +33,7 @@ label or milestone, the fields below as labels).
 |---|---|---|
 | [E1 Modelling and views](backlog/E01-modelling-and-views.md) | Archi parity on the canvas, plus modern drawing aids | done for everyday modelling; Archi's remaining actions open (90) |
 | [E2 Workbench](backlog/E02-workbench.md) | Archi's workbench in the browser | done for one model; several models, accessibility open |
-| [E3 Files, import and export](backlog/E03-files-import-export.md) | every Archi format, byte-identical; import with review | formats done; import with conflict review open |
+| [E3 Files, import and export](backlog/E03-files-import-export.md) | every Archi format, byte-identical; import with review | formats and import with review done |
 | [E4 Scripting](backlog/E04-scripting.md) | jArchi scripts with Archi's results; plugins | done for the supported API |
 | [E5 Analysis, queries, validation](backlog/E05-analysis-queries.md) | graph pattern queries, SQL, navigator, Visualiser | validator, navigator, Visualiser, graph queries done; SQL open |
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
@@ -48,7 +48,8 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): import with conflict review **61**
+1. Release 0.4.0 (`docs/RELEASES.md`): releases (baselines) of a model
+   **56**, SQL **28**, MCP server **66** with the command-line tool **67**, script results as commands **50**
 
 ## Waiting for the user
 
@@ -138,7 +139,7 @@ label or milestone, the fields below as labels).
 | 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
 | 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
 | 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
-| 61 | Import with conflict review (61.1 core: done; 61.2 UI: open) | E3 | F | P2 | [~] |
+| 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |

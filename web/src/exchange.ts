@@ -1,9 +1,11 @@
 // Import and export: CSV import (Archi's format; CSV and Excel export: table-export.ts),
 // Open Exchange Format, merging another model ("Import Model…"), and new models. The formats
 // themselves live in the Rust core and are checked against real Archi; this module only adds the
-// dialogs and file handling.
+// dialogs and file handling. What goes into the open model is reviewed first (import-review.ts).
 
+import { isOpenExchange, readBytes } from "./change-texts";
 import { t } from "./i18n";
+import type { ImportFile } from "./import-review";
 import { ArchiModel } from "./pkg/archimate";
 
 export interface FileCommand {
@@ -23,6 +25,8 @@ export interface ExchangeHost {
   /** An error from the core in words. */
   explain(error: unknown): string;
   fileName(): string;
+  /** Show what an import into the open model would change, and let the user decide. */
+  review(file: ImportFile): Promise<void>;
 }
 
 /** Pick files with a temporary file input. Resolves to [] on cancel. */
@@ -114,19 +118,6 @@ export function field(label: string, control: HTMLElement): HTMLLabelElement {
   return l;
 }
 
-/** Status messages of an import (Archi's model importer status dialog). */
-async function showStatus(title: string, messages: string[]) {
-  const list = document.createElement("ul");
-  list.className = "status-list";
-  for (const m of messages.length ? messages : [t("Nothing updated.")]) {
-    const li = document.createElement("li");
-    li.textContent = m;
-    if (m.startsWith("[Warn]")) li.className = "warn";
-    list.appendChild(li);
-  }
-  await dialog(title, [list], [{ label: t("OK"), value: "ok", primary: true }], "status-dialog");
-}
-
 export async function showError(title: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   await dialog(title, [para(msg, "error")], [{ label: t("OK"), value: "ok", primary: true }], "error-dialog");
@@ -139,14 +130,22 @@ function csvKind(name: string): "elements" | "relations" | "properties" | null {
   return null;
 }
 
-async function readCsvSet(): Promise<{ elements?: string; relations?: string; properties?: string } | null> {
+/** Archi's CSV files by what is in them, and their names. */
+interface CsvSet {
+  name: string;
+  elements?: string;
+  relations?: string;
+  properties?: string;
+}
+
+async function readCsvSet(): Promise<CsvSet | null> {
   const files = await pickFiles(".csv,text/csv", true);
   if (!files.length) return null;
-  const set: { elements?: string; relations?: string; properties?: string } = {};
+  const set: CsvSet = { name: files.map((f) => f.name).join(", ") };
   for (const f of files) {
     const kind = csvKind(f.name);
     if (!kind) throw new Error("File should contain element, relations, or properties information");
-    set[kind] = await f.text();
+    set[kind] = new TextDecoder().decode(await readBytes(f));
   }
   return set;
 }
@@ -191,7 +190,7 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
         const model = ArchiModel.fromOef(await file.text(), seed());
         host.open(model, file.name.replace(/\.xml$/i, "") + ".archimate");
       } catch (e) {
-        await showError("Import Open Exchange File", e);
+        await showError(t("Import Open Exchange File"), e);
       }
     },
   });
@@ -201,15 +200,12 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
     label: t("CSV into this Model…"),
     needsModel: true,
     run: async () => {
-      const model = host.model();
-      if (!model) return;
+      if (!host.model()) return;
       try {
         const set = await readCsvSet();
-        if (!set) return;
-        const status = host.change((m) => m.importCsv(set.elements, set.relations, set.properties));
-        await showStatus("Import CSV", status);
+        if (set) await host.review({ kind: "csv", ...set });
       } catch (e) {
-        await showError("Import CSV", host.explain(e));
+        await showError(t("Import CSV"), e);
       }
     },
   });
@@ -229,46 +225,29 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
         model.markSaved();
         host.open(model, "imported.archimate");
       } catch (e) {
-        await showError("Import CSV", e);
+        await showError(t("Import CSV"), e);
       }
     },
   });
 
   // ── merge another model ──
-  imports.push({
-    label: t("Model into this Model (merge)…"),
-    needsModel: true,
-    run: async () => {
-      const model = host.model();
-      if (!model) return;
-      const [file] = await pickFiles(".archimate,.xml");
-      if (!file) return;
-      const update = check(t("Update existing objects and folders"), "update");
-      const updateAll = check(t("Update model information and top-level folders"), "updateAll");
-      const updateBox = update.querySelector("input")!;
-      const allBox = updateAll.querySelector("input")!;
-      allBox.disabled = true;
-      updateBox.addEventListener("change", () => {
-        allBox.disabled = !updateBox.checked;
-        if (!updateBox.checked) allBox.checked = false;
-      });
-      const ok = await dialog(
-        "Import Model",
-        [para(t("Import '{file}' into this model. Objects are matched by id; nothing is deleted.", { file: file.name })), update, updateAll],
-        [
-          { label: t("Cancel"), value: "" },
-          { label: t("Import"), value: "ok", primary: true },
-        ],
-        "merge-dialog",
-      );
-      if (ok !== "ok") return;
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const status = host.change((m) => m.importModel(bytes, updateBox.checked, allBox.checked));
-        await showStatus("Import Model", status);
-      } catch (e) {
-        await showError("Import Model", host.explain(e));
-      }
-    },
-  });
+  const intoThis = (accept: string) => async () => {
+    if (!host.model()) return;
+    const [file] = await pickFiles(accept);
+    if (!file) return;
+    const { name } = file;
+    let oef = !accept.includes(".archimate");
+    try {
+      const bytes = await readBytes(file);
+      // An Open Exchange file is one whichever entry it was picked with.
+      oef ||= isOpenExchange(bytes);
+      await host.review(oef ? { kind: "oef", name, xml: new TextDecoder().decode(bytes) } : { kind: "model", name, bytes });
+    } catch (e) {
+      await showError(oef ? t("Import Open Exchange File") : t("Import Model"), e);
+    }
+  };
+  imports.push(
+    { label: t("Model into this Model (merge)…"), needsModel: true, run: intoThis(".archimate,.xml") },
+    { label: t("Open Exchange File into this Model…"), needsModel: true, run: intoThis(".xml,application/xml,text/xml") },
+  );
 }

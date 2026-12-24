@@ -26,9 +26,19 @@ export const lang = initial();
 
 /** The text in the current language; `{key}` placeholders are filled from `params`. */
 export function t(text: string, params?: Record<string, string | number>): string {
-  let s = TABLES[lang]?.[text] ?? text;
-  if (params) s = s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
+  const table = TABLES[lang];
+  let s = table && Object.hasOwn(table, text) ? table[text] : text;
+  if (params) s = s.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(params, k) ? String(params[k]) : m));
   return s;
+}
+
+/** The undo label of an import with the name of its file, as the core makes it (`import_review.rs`). */
+const IMPORT_LABEL = /^(Import Model|Import Open Exchange File|Import CSV): /;
+
+/** An undo label in the current language. Of an import the part up to the colon: then comes the name of the file. */
+export function actionLabel(label: string): string {
+  const what = IMPORT_LABEL.exec(label)?.[1];
+  return what ? t(what) + label.slice(what.length) : t(label);
 }
 
 /** Switch language: remembered, then the page reloads so every part is drawn again. */

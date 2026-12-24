@@ -51,10 +51,13 @@ function passes(c: ObjectChange, f: CompareFilter): boolean {
   return [c.before, c.after].some((s) => s && [s.name, s.kind, ...(s.ends ?? [])].some((v) => v?.toLowerCase().includes(needle)));
 }
 
-/** A line of the tree. `count`: changes below a folder or view. */
+/**
+ * A line of the tree. `count`: changes below a folder or view; with its own change they are
+ * `shown[from]` to `shown[to - 1]` of the `Rows`, also while it is closed.
+ */
 export type Row = { key: string; level: number } & (
-  | { type: "folder"; folder: ComparedFolder; change: ObjectChange | null; count: number; open: boolean }
-  | { type: "view"; view: ComparedView; change: ObjectChange | null; count: number; open: boolean }
+  | { type: "folder"; folder: ComparedFolder; change: ObjectChange | null; count: number; open: boolean; from: number; to: number }
+  | { type: "view"; view: ComparedView; change: ObjectChange | null; count: number; open: boolean; from: number; to: number }
   | { type: "object"; change: ObjectChange }
 );
 
@@ -113,7 +116,8 @@ export function buildRows(c: Comparison, filter: CompareFilter, closed: Readonly
     const change = own.get(key) ?? null;
     const figures = onView.get(view.id) ?? [];
     const open = !closed.has(key);
-    out.push({ type: "view", key, level, view, change, count: figures.length, open });
+    const from = shown.length;
+    out.push({ type: "view", key, level, view, change, count: figures.length, open, from, to: from + figures.length + (change ? 1 : 0) });
     if (change) shown.push(change);
     const below: Row[] = [];
     for (const f of figures) object(f, level + 1, below);
@@ -140,7 +144,7 @@ export function buildRows(c: Comparison, filter: CompareFilter, closed: Readonly
       return 0;
     }
     const open = !closed.has(key);
-    out.push({ type: "folder", key, level, folder, change, count, open });
+    out.push({ type: "folder", key, level, folder, change, count, open, from: at, to: shown.length });
     if (open) append(out, below);
     return count + (change ? 1 : 0);
   };

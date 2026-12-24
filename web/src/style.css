@@ -426,8 +426,8 @@ header #settings { padding: 2px 8px; }
 
 /* Compare tab (story 59): the changes on the left, the fields of the selected one on the right; one
    above the other when narrow. A sign says what a colour says, too. */
-#compare { --added: #15803d; --removed: #b91c1c; --changed: #b45309; --moved: #6d28d9; }
-#compare, #compare-views { --added-soft: #dcfce7; --removed-soft: #fee2e2; }
+#compare, .import-review { --added: #15803d; --removed: #b91c1c; --changed: #b45309; --moved: #6d28d9; }
+#compare, .import-review, #compare-views { --added-soft: #dcfce7; --removed-soft: #fee2e2; }
 #compare { height: var(--inspector-height); flex: none; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
 #compare[hidden], #compare [hidden] { display: none; }
 .cmp-head, .cmp-sides, .cmp-summary, .cmp-filter { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; flex: none; font-size: 13px; }
@@ -486,10 +486,66 @@ header #settings { padding: 2px 8px; }
 .cmp-intro { color: var(--muted); max-width: 80ch; }
 @container (max-width: 640px) {
   /* Not enough height for everything: the tab scrolls, and both parts keep a height to work with. */
-  #compare .cmp-body { flex: none; flex-direction: column; }
+  #compare .cmp-body, .import-review .cmp-body { flex: none; flex-direction: column; }
   .cmp-list { flex: none; height: 150px; }
   .cmp-detail { flex: none; max-height: 300px; }
   .cmp-row .cmp-what { display: none; }
+}
+
+/* Import with a review (story 61): the list of the Compare tab with checkboxes, in a dialog. Only the
+   middle scrolls, so that Apply is always in sight. */
+.import-review { box-sizing: border-box; width: min(1100px, calc(100vw - 32px)); max-width: none; min-width: 0; height: min(820px, calc(100dvh - 32px)); max-height: none; padding: 12px 16px; background: var(--panel); color: var(--text); }
+.import-review[open] { display: flex; flex-direction: column; gap: 8px; }
+.import-review [hidden] { display: none; }
+.imp-head { flex: none; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.imp-head h3 { margin: 0; overflow-wrap: anywhere; }
+.imp-main { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; container-type: inline-size; font-size: 13px; }
+.imp-main > * { flex: none; }
+.app-dialog .imp-options { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0; padding: 2px 10px 6px; min-width: 0; background: var(--bg); }
+.imp-options label { overflow-wrap: anywhere; }
+.imp-options select { min-width: 0 !important; max-width: 200px; background: var(--bg); }
+.imp-update { display: flex; flex-wrap: wrap; gap: 4px 16px; border-left: 2px solid var(--border); padding-left: 14px; }
+.imp-hint { font-size: 12px; padding: 0 2px; }
+.imp-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+.imp-tabs button { border-radius: 4px 4px 0 0; border-bottom: 0; padding: 3px 12px; font-size: 13px; background: var(--panel); }
+.imp-tabs button.active { background: var(--bg); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+.imp-tabs .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.imp-main > .imp-panel { flex: 1 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.imp-lead { min-width: 3.2em; font-size: 13px; font-weight: 600; }
+.import-review input[type=checkbox] { vertical-align: -2px; margin: 0 1px 0 0; }
+.imp-kinds { flex: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.imp-kinds .cmp-kind { flex-wrap: wrap; gap: 0 10px; }
+.imp-lead + .cmp-kind { border-left: 0; padding-left: 0; }
+.imp-kinds label { white-space: nowrap; }
+.import-review .cmp-body { min-height: 160px; }
+.import-review .cmp-list { flex: 1; }
+.import-review .cmp-detail { flex: 1; }
+.cmp-box { margin: 0; flex: none; }
+.cmp-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--accent); border: 1px solid currentcolor; border-radius: 8px; padding: 0 5px; }
+.cmp-row.not-taken > :not(.cmp-toggle, .cmp-box) { opacity: 0.6; }
+/* The value that is here stays: only the one of the file is struck out. */
+.cmp-fields tr.not-taken td:last-child { opacity: 0.6; text-decoration: line-through; }
+.app-dialog.import-review p { margin: 4px 0; }
+.import-review .q-note, .import-review .imp-text, .import-review .imp-nothing { overflow-wrap: anywhere; }
+.import-review .q-note p, .imp-why, .imp-part { color: var(--text) !important; }
+.imp-text h4 { margin: 10px 0 2px; font-size: 13px; }
+.imp-text button, .imp-why button, .imp-asked button { padding: 0 8px; font-size: 12px; }
+.imp-text .q-actions { display: inline-flex; margin-left: 6px; }
+.imp-entries { margin: 0; padding: 0; list-style: none; }
+.imp-entries > li { padding: 4px 8px; background: var(--bg); border: 1px solid var(--border); border-bottom-width: 0; }
+.imp-entries > li:last-child { border-bottom-width: 1px; }
+.imp-entries + button { margin-top: 4px; }
+.status-list > li { padding: 2px 0; border: 0; }
+.imp-asked { padding: 1px 0; }
+.q-note .imp-entries { max-height: 110px; overflow: auto; }
+.q-note button.imp-link { border: 0; background: none; padding: 0 2px; color: var(--accent); text-decoration: underline; text-align: left; overflow-wrap: anywhere; }
+.imp-left-out { background: #fffbeb; border-left: 3px solid #b45309; padding: 3px 8px; }
+.imp-left-out summary { cursor: pointer; font-weight: 600; }
+.imp-left-out .imp-entries { max-height: 130px; overflow: auto; margin-top: 4px; }
+.imp-foot { flex: none; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; border-top: 1px solid var(--border); padding-top: 8px; }
+.imp-sum { flex: 1; text-align: right; font-size: 13px; color: var(--muted); }
+@media (max-width: 640px) {
+  .import-review { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding: 8px 10px; }
 }
 
 /* The views of a comparison side by side: a tab of the editor area. */

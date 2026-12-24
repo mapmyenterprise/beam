@@ -5,6 +5,7 @@
 // touches Bob's change. The rebase itself is tested in Rust (crates/archimate-core/tests/sync_*.rs),
 // the server in crates/beam-server/tests; this checks that the browser drives them.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { importNow, text } from "./import-helpers";
 import { ADMIN, ANNA, BOB, SERVER, ensureUsers, newSharedModel, openAs, signIn } from "./server";
 
 const SCREENS = "test-results/screens";
@@ -273,14 +274,8 @@ test("an import and a script run are shared, and each user takes back only their
   const bob = await openAs(browser, BOB, id);
 
   // Anna imports a CSV file: Bob sees what it brought.
-  await anna.page.click("#import-menu");
-  const [chooser] = await Promise.all([
-    anna.page.waitForEvent("filechooser"),
-    anna.page.locator(".menu").getByRole("menuitem", { name: "CSV into this Model…" }).click(),
-  ]);
   const csv = '"ID","Type","Name","Documentation","Specialization"\n"csv-1","BusinessActor","Imported Actor","",""\n"","BusinessRole","Imported Role","",""\n';
-  await chooser.setFiles([{ name: "elements.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
-  await anna.page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
+  await importNow(anna.page, "CSV into this Model…", text("elements.csv", csv));
   await expect(bob.page.locator("#status")).toContainText("15 elements");
   await expect(bob.page.locator("#tree")).toContainText("Imported Role");
 
@@ -310,7 +305,7 @@ test("an import and a script run are shared, and each user takes back only their
   await expect(node(anna.page, "Shop App")).toHaveCount(1);
   await expect(node(anna.page, "Customer (Anna)")).toHaveCount(1);
   await anna.page.click("#undo");
-  await expect(anna.page.locator("#undo")).toHaveAttribute("title", "Undo Import CSV (Ctrl+Z)");
+  await expect(anna.page.locator("#undo")).toHaveAttribute("title", "Undo Import CSV: elements.csv (Ctrl+Z)");
   await anna.page.click("#undo");
   await expect(bob.page.locator("#status")).toContainText("13 elements");
   await expect(bob.page.locator("#tree")).not.toContainText("Imported");

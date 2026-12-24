@@ -25,6 +25,13 @@ starts with one or two sentences saying what it is about.
   listed by folder and view as added, removed, changed or moved, with every field before and after; changes of the layout can be
   hidden, and the list can be exported as CSV. **Views Side by Side** shows a changed view before and now with the differences
   marked. Comparing never changes the model.
+- **Import with a review**: CSV files, another model and, new, an **Open Exchange File into this Model** show first what they
+  would change, field by field, and nothing changes until **Apply**. Changes can be left out one by one, by field, by
+  folder or by kind; what cannot come in without them is named. Objects can also be matched by type and name or by a
+  property such as the id in another tool, and similar names are suggested. What does not fit is listed with what
+  happens to it. **Import as Archi Does** imports at once, as before.
+- If the model changed while an import was looked at, for example by others in a shared model, Beam plans it again,
+  keeps the decisions and asks again where the change is another one now.
 - **Edit as Query** in the Analysis tab writes the analysis by depth as a query, to change it.
 - Scripts can ask the same questions: `beam.query("…")`, which is Beam's own and not part of jArchi.
 - Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and
@@ -44,6 +51,9 @@ starts with one or two sentences saying what it is about.
   import larger than the server takes is refused before it changes anything.
 
 ### Changed
+- An import leaves out relationships that ArchiMate does not allow and what refers to something missing, and says so,
+  instead of importing them or ending with an error; **Import as Archi Does** works as before.
+- The undo step and the history name the imported file ("Import CSV: rows.csv").
 - A script no longer overwrites what was edited while it ran: only its own changes go into the model.
 - Beam server: `max_message_bytes` is 8 MB by default (before: 1 MB), so that imports fit; a large message counts as
   several commands of `submits_per_second`.

@@ -4,6 +4,7 @@
 // real server: collab-server.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
 import { ANNA, ME, MockServer, presence } from "./collab-mock";
+import { action, CSV_HEAD, importNow, pickImport, planned, review, text } from "./import-helpers";
 
 const SCREENS = "test-results/screens";
 const MAIN_VIEW = "id-6d5cd2f2424a4f7c931760487575e115";
@@ -226,17 +227,6 @@ test("without a server the local editor is as before: no request to a server, no
   expect(ME.name).toBe("Peter Steinbacher");
 });
 
-/** Import CSV content into the open model through the menu. */
-async function importCsv(page: Page, elements: string) {
-  await page.click("#import-menu");
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.locator(".menu").getByRole("menuitem", { name: "CSV into this Model…" }).click(),
-  ]);
-  await chooser.setFiles([{ name: "elements.csv", mimeType: "text/csv", buffer: Buffer.from(elements) }]);
-}
-const CSV_HEAD = '"ID","Type","Name","Documentation","Specialization"\n';
-
 test("a script runs while others change the model: both changes are there, the script is one change (story 144)", async ({ page }) => {
   const server = new MockServer(page);
   await openShared(page, server);
@@ -279,8 +269,7 @@ test("what a script changed is left out where someone deleted it meanwhile, and 
   const server = new MockServer(page);
   await openShared(page, server);
   // A concept without figures or relationships, which Anna can delete with one operation.
-  await importCsv(page, `${CSV_HEAD}"lonely","BusinessActor","Lonely","",""\n`);
-  await page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
+  await importNow(page, "CSV into this Model…", text("elements.csv", `${CSV_HEAD}"lonely","BusinessActor","Lonely","",""\n`));
   await expect.poll(() => server.of("submit").length).toBe(1);
   const [imported] = server.of("submit");
   if (imported.command.type !== "applyPatch") throw new Error(imported.command.type);
@@ -316,10 +305,12 @@ test("what a script changed is left out where someone deleted it meanwhile, and 
 test("an import larger than the server takes is refused before it changes anything", async ({ page }) => {
   const server = new MockServer(page, { maxMessage: 100_000 });
   await openShared(page, server);
-  await importCsv(page, `${CSV_HEAD}"big","BusinessActor","Big","${"x".repeat(200_000)}",""\n`);
-  await expect(page.locator("dialog.error-dialog")).toContainText("This change is too large for the server (0.2 MB, at most 0.1 MB).");
+  await pickImport(page, "CSV into this Model…", text("elements.csv", `${CSV_HEAD}"big","BusinessActor","Big","${"x".repeat(200_000)}",""\n`));
+  await planned(page);
+  await action(page, "apply").click();
+  await expect(review(page).getByRole("alert")).toContainText("This change is too large for the server (0.2 MB, at most 0.1 MB).");
   await page.screenshot({ path: `${SCREENS}/collab-10-too-large.png` });
-  await page.locator("dialog.error-dialog").getByRole("button", { name: "OK" }).click();
+  await action(page, "cancel").click();
   await expect(page.locator("#status")).toContainText("13 elements");
   await expect(page.locator("#undo")).toBeDisabled();
   expect(server.of("submit")).toEqual([]);

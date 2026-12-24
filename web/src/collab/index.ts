@@ -9,7 +9,7 @@
 // main.ts calls `initCollab` once with read access to what the workbench shows (`CollabHost`) and
 // asks `Collab` for the window title, before replacing the model and at the start.
 
-import { lang, t } from "../i18n";
+import { actionLabel, lang, t } from "../i18n";
 import { showMenuBelow, type MenuEntry } from "../menu";
 import { ArchiModel } from "../pkg/archimate";
 import type { EditError } from "../generated/EditError";
@@ -224,10 +224,10 @@ export function initCollab(host: CollabHost): Collab {
 
   function tell(n: Notice) {
     if (n.kind === "unsupported") {
-      notices.show(t("{action} cannot be shared yet and was taken back.", { action: t(n.label) }));
+      notices.show(t("{action} cannot be shared yet and was taken back.", { action: actionLabel(n.label) }));
       return;
     }
-    const action = actionPhrase(n.label, t(n.label), lang === "en");
+    const action = actionPhrase(n.label, actionLabel(n.label), lang === "en");
     if (n.kind === "partial") {
       notices.show(partialNotice(action, n.leftOut, t));
       return;

@@ -3,7 +3,7 @@ import sampleXml from "../../tests/fixtures/basic.archimate?raw";
 import { renderSvg, type RenderConnection, type RenderNode, type RenderView } from "./render";
 import { renderAnalysis } from "./analysis";
 import { renderHistory } from "./history";
-import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
+import { actionLabel, lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { initComparePanel, type ComparePanel } from "./compare-panel";
 import { initQueryPanel, type QueryPanel } from "./query-panel";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
@@ -12,6 +12,8 @@ import { defaultSizeCommands, legendIds } from "./inspector-legend";
 import { chooseImage } from "./image-chooser";
 import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
+import { RULE_TEXT } from "./rule-texts";
+import { initImportReviews } from "./import-review";
 import { dialog, para, pickFiles, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
@@ -42,6 +44,7 @@ import { formatHint, primed, setPrimed } from "./format-painter";
 import type { FormatSource } from "./generated/FormatSource";
 import type { MagicGroup } from "./generated/MagicGroup";
 import type { MagicRelation } from "./generated/MagicRelation";
+import type { Violation } from "./generated/Violation";
 import type { Command, Created, Outcome } from "./commands";
 import type { Clip } from "./generated/Clip";
 import type { Property } from "./generated/Property";
@@ -79,7 +82,7 @@ interface Issue {
   relationship_kind: string;
   source_name: string;
   target_name: string;
-  reason: string;
+  reason: Violation["reason"];
 }
 
 interface History {
@@ -205,15 +208,6 @@ let inspected: string | null = null;
 let tool: Tool = { mode: "select" };
 let drag: Drag | null = null;
 
-const REASON_TEXT: Record<string, string> = {
-  "not-allowed": t("not allowed between these types"),
-  "dangling-reference": t("points to a missing concept"),
-  "unknown-type": t("unknown type"),
-  "own-endpoint": t("attached to its own endpoint"),
-  "junction-indirect": t("invalid through the junction"),
-  "junction-mixed-types": t("mixed relationship types on a junction"),
-};
-
 const isElementKind = (kind: string) => kind !== "folder" && kind !== "view" && !kind.endsWith("Relationship");
 
 // ───────────────────────── rendering ─────────────────────────
@@ -309,8 +303,8 @@ function updateButtons() {
   const h = model ? (model.history() as History) : null;
   undoBtn.disabled = !h?.undo;
   redoBtn.disabled = !h?.redo;
-  undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: t(h.undo) }) : t("Undo (Ctrl+Z)");
-  redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: t(h.redo) }) : t("Redo (Ctrl+Y)");
+  undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: actionLabel(h.undo) }) : t("Undo (Ctrl+Z)");
+  redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: actionLabel(h.redo) }) : t("Redo (Ctrl+Y)");
   document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
@@ -334,7 +328,7 @@ function problemList(): HTMLElement[] {
     div.dataset.id = i.relationship_id;
     div.addEventListener("click", () => inspect(i.relationship_id));
     const why = document.createElement("small");
-    why.textContent = REASON_TEXT[i.reason] ?? i.reason;
+    why.textContent = RULE_TEXT[i.reason];
     div.appendChild(why);
     d.appendChild(div);
   }
@@ -951,11 +945,16 @@ function openQueryPanel() {
   });
 }
 
+let viewpointNames: Map<string, string> | null = null;
+function viewpointName(id: string): string {
+  viewpointNames ??= new Map((ArchiModel.viewpoints() as Viewpoint[]).map((v) => [v.id, v.name]));
+  return viewpointNames.get(id) ?? id;
+}
+
 /** The Compare tab (story 59). */
 let comparePanel: ComparePanel | null = null;
 
 function openComparePanel() {
-  const viewpoints = new Map((ArchiModel.viewpoints() as Viewpoint[]).map((v) => [v.id, v.name]));
   comparePanel = initComparePanel($("compare"), compareViewsEl, {
     read: (f) => session.read(f),
     model: () => model,
@@ -980,7 +979,7 @@ function openComparePanel() {
       openView(id);
       return true;
     },
-    viewpointName: (id) => viewpoints.get(id) ?? id,
+    viewpointName,
     pickFile: async (accept) => (await pickFiles(accept))[0],
     showTab: () => showTab("compare"),
     showViews: tabs.openCompare,
@@ -996,14 +995,16 @@ function downloadBeside(suffix: string, content: Uint8Array, type: string) {
   download(`${session.fileName.replace(/\.[^.]*$/, "") || "model"}-${suffix}`, content, type);
 }
 
-/** An object's name in the model as it is now; `null`: it is not there (any more). */
-function nameNow(id: string): string | null {
+/** An object of the model as it is now; `null`: it is not there (any more). */
+function inspectNow(id: string): Inspection | null {
   try {
-    return (model?.inspect(id) as Inspection | undefined)?.name ?? null;
+    return (model?.inspect(id) as Inspection | undefined) ?? null;
   } catch {
     return null;
   }
 }
+
+const nameNow = (id: string) => inspectNow(id)?.name ?? null;
 
 /**
  * After an edit of property `i` from the inspector showing `info`: if the model now holds `edited`, `info`
@@ -1303,7 +1304,7 @@ const megabytes = (bytes: number) => `${(bytes / 1e6).toLocaleString(lang, { max
 function describeRefusal(r: Refusal): string {
   switch (r.error) {
     case "not-allowed":
-      return t("Archi doesn't allow that: {reason}", { reason: REASON_TEXT[r.violation.reason] ?? r.violation.reason });
+      return t("Archi doesn't allow that: {reason}", { reason: RULE_TEXT[r.violation.reason] });
     case "not-found":
       return t("Not found: {id}", { id: r.id });
     case "missing-folder":
@@ -2217,8 +2218,8 @@ const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
 function commonEntries(): MenuEntry[] {
   const h = model ? (model.history() as History) : null;
   return [
-    { label: h?.undo ? t("Undo {action}", { action: t(h.undo) }) : t("Undo"), action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
-    { label: h?.redo ? t("Redo {action}", { action: t(h.redo) }) : t("Redo"), action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
+    { label: h?.undo ? t("Undo {action}", { action: actionLabel(h.undo) }) : t("Undo"), action: undo, disabled: !h?.undo, hint: "Ctrl+Z" },
+    { label: h?.redo ? t("Redo {action}", { action: actionLabel(h.redo) }) : t("Redo"), action: redo, disabled: !h?.redo, hint: "Ctrl+Y" },
     "-",
     { label: t("Find…"), action: () => searchEl.focus(), disabled: !model, hint: "Ctrl+F" },
     { label: t("Find/Replace…"), action: findReplace, disabled: !model, hint: "Ctrl+H" },
@@ -2257,6 +2258,17 @@ function showAbout() {
   );
 }
 
+/** Imports into the open model are looked at first (story 61). */
+const importReviews = initImportReviews({
+  model: () => model,
+  fileName: () => session.fileName,
+  read: (f) => session.read(f),
+  change: (f) => session.change(f),
+  explain: describeError,
+  inspect: inspectNow,
+  viewpointName,
+});
+
 // ── table export (CSV, Excel) and Settings ──
 
 const tableHost: TableExportHost = {
@@ -2266,6 +2278,7 @@ const tableHost: TableExportHost = {
   download,
   explain: describeError,
   fileName: () => session.fileName,
+  review: (file) => importReviews.open(file),
   scopes: tableScopes,
   openSettings,
   status: (text) => (status.textContent = text),
@@ -3269,12 +3282,12 @@ window.addEventListener("blur", closeMenu);
 
 function undo() {
   const labelDone = session.undo();
-  if (labelDone) hint.textContent = t("Undid {action}", { action: t(labelDone) });
+  if (labelDone) hint.textContent = t("Undid {action}", { action: actionLabel(labelDone) });
 }
 
 function redo() {
   const labelDone = session.redo();
-  if (labelDone) hint.textContent = t("Redid {action}", { action: t(labelDone) });
+  if (labelDone) hint.textContent = t("Redid {action}", { action: actionLabel(labelDone) });
 }
 
 // ───────────────────────── layout ─────────────────────────
@@ -3652,6 +3665,7 @@ function onChange(change: Change) {
   }
   if (change.kind === "open") {
     waiting = null;
+    importReviews.reset();
     showOpenedModel();
     // Last: closing a comparison closes its editor tab, which needs the new model.
     comparePanel?.reset();
