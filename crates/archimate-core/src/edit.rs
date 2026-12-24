@@ -31,6 +31,7 @@ mod command;
 mod diff;
 mod drop;
 mod history;
+mod incoming;
 mod log;
 mod reconnect;
 pub use clipboard::Clip;
@@ -105,6 +106,9 @@ pub enum EditError {
     /// another restore (24c).
     #[error("cannot restore: {reason}")]
     InvalidRestore { reason: String },
+    /// A command that no Beam makes: refused before it changes anything (`edit/incoming.rs`, story 154).
+    #[error("invalid change: {reason}")]
+    InvalidChange { reason: String },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent

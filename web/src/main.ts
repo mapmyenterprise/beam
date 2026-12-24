@@ -1158,6 +1158,8 @@ function describeRefusal(r: Refusal): string {
       return t("This was changed meanwhile; your edit was not applied");
     case "invalid-restore":
       return t("This value cannot be restored from the history");
+    case "invalid-change":
+      return r.reason;
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":

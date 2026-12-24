@@ -311,11 +311,16 @@ impl Authority {
         if let Some(applied) = self.resent(tx) {
             return Ok(applied);
         }
+        self.editor.check_command(&command)?;
         self.editor.set_author(author);
         match ids {
             Some(ids) => self.editor.execute_with_ids(command, ids)?,
             None => self.editor.execute(command)?,
         };
+        if self.editor.last_nests_too_deep() {
+            self.editor.rollback_last()?;
+            return Err(Editor::too_deep());
+        }
         Ok(self.committed_as(tx))
     }
 

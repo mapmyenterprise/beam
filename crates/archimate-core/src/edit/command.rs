@@ -502,6 +502,7 @@ fn json_round_trip(command: &Command) {
 impl Editor {
     /// Check `command` against the current model and commit it as one transaction.
     pub fn execute(&mut self, command: Command) -> Result<Outcome, EditError> {
+        self.check_command(&command)?;
         // Collaboration: every command starts its own id stream (`edit/collab.rs`).
         if let Some(fresh) = &mut self.fresh_ids {
             self.ids = IdGen::from_state(fresh.fresh_state());
