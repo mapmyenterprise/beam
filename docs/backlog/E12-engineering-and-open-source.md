@@ -120,11 +120,6 @@ change, measured performance, safe dependencies, clear releases, English documen
   PERF-1 and PERF-2 met (0.55 s of 2 s on a throttled laptop), REL-2 met (0.17 s of 5 s); PERF-3 and PERF-4
   stay open for models of 50,000 elements (54), as in 0.2.0.
 
-### 148 · Flaky test: autosave after a crashed tab · NF · P2 · [ ]
-- Found while building the MVP (2026-12-23).
-- **Why:** `autosave.spec.ts:38` waits for Chromium's crash event and times out on a loaded machine (seen in several lanes); alone it passes.
-- **Acceptance:** 20 repeats with parallel workers pass; the crash is simulated without depending on the event's timing.
-
 ### 149 · Translate the old German entries of knowledge/error-log.md · NF · P3 · [ ]
 - Found while doing story 30 (2026-12-23); not part of the MVP.
 - **Why:** English is the project's language; the older entries of `knowledge/error-log.md` are still German.
@@ -136,11 +131,20 @@ change, measured performance, safe dependencies, clear releases, English documen
   with the latest release's web app under `app/`. Change both languages together. Screenshots:
   `node tools/site-shots.mjs` in `web/`. The user guide stays story 131.
 
+### 179 · Three UI tests are close to their time limit · NF · P3 · [ ]
+- Found while doing 148 (2026-12-24): on a busy machine they went over 30 s in one full run and passed in the next.
+- `scripts.spec.ts` "script errors are reported": `runAndWait` waits 20 s for a second information line, which a script that
+  stops with an error never writes; the end of the script ("finished" or "stopped") is what it should wait for.
+- `accounts.spec.ts` "an owner shares by invite link" and `collab-server.spec.ts` "a change in one window appears in the
+  other" take 22 to 29 s then, and stood still while the last browser context closed. The cause of that is not known.
+- **Acceptance:** each takes less than half its limit with two workers beside other work, without a higher limit.
+
 ## Done
 
 | # | Story | Proof |
 |---|---|---|
 | 78 | Lint and formatting: `cargo clippy -D warnings` clean (host and WASM), rustfmt (`rustfmt.toml`, the project's long-line style); ESLint 10 + typescript-eslint with type information for the UI and the tests (`no-floating-promises` on; `no-unsafe-*` on since 51, except for the jArchi runtime's script values and the tests; reasoned exceptions in `web/eslint.config.js`); Prettier for TypeScript (CSS and HTML keep their compact layout); `npm run typecheck` also checks the UI tests | `cargo clippy`, `cargo fmt --check`, `npm run typecheck`, `npm run lint`, `npm run format:check`; all green, 105 UI tests unchanged (2026-10-16) |
+| 148 | Flaky test "a crashed tab loses nothing autosaved". The app was right. For a crash made with CDP's `Page.crash`, Windows writes an error report first and keeps the process until that is done, 13 to 30 s on a busy machine, and only for some of many crashes. The test ends the renderer process itself now, as abruptly, and Chromium knows it within 0.1 s | `autosave.spec.ts`: with `Page.crash` 3 of 20 runs failed with 4 workers, now 40 of 40 pass; `knowledge/error-log.md` 2026-12-22 |
 | 34 | Versioning of Beam: SemVer `0.MINOR.PATCH`, one version for crates and web app, `CHANGELOG.md`, version in the UI; `beamFormat` for everything Beam writes besides the Archi file | `crates/archimate-core/tests/version.rs`, `workbench.spec.ts`, rule in `docs/DECISIONS.md`. The first tag `v0.1.0` waits for the user |
 | – | Archi as test oracle: fixtures built by real Archi, Rust tests compare | `tests/build-fixture-*.ajs`, `tests/fixtures/`, `crates/archimate-core/tests/*_oracle.rs` |
 | – | UI tests with screenshots (Playwright, production build) | `web/e2e/*.spec.ts`, 104 tests |

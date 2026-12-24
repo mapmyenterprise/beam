@@ -229,7 +229,7 @@ label or milestone, the fields below as labels).
 | 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
 | 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
 | 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
-| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |
+| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [x] |
 | 149 | Translate the old German entries of knowledge/error-log.md | E12 | NF | P3 | [ ] |
 | 150 | Bug: the header is cut off in narrow windows | E2 | Bug | P1 | [x] |
 | 151 | Website with the app to try | E12 | F | P1 | [x] |
@@ -248,3 +248,4 @@ label or milestone, the fields below as labels).
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
+| 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
