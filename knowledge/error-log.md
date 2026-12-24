@@ -2103,6 +2103,15 @@
   once, a test of the handler alone does not. Nothing else may print to standard output there, either: it carries the protocol.
 - **Tags:** #mcp #stdio #tokio
 
+### 2026-12-24 — SQLite's JavaScript wrapper is slow for each cell, and its package looks for storage
+- **Context:** story 28, filling 32 MB of tables into `@sqlite.org/sqlite-wasm`.
+- **Cause:** `stmt.bind()` and the `capi` functions convert every argument and every text; 2 million cells took many times as
+  long as SQLite itself. When it starts in a worker, the package also starts a second worker for the browser's file storage.
+- **Fix / rule:** for work per cell, call `sqlite.wasm.exports` directly and bind texts by their address in the WASM memory
+  (`sql/engine.ts`); only some functions are exported (`sqlite3_bind_value` is not). Set `globalThis.sqlite3ApiConfig.disable.vfs`
+  before the start (`sql/sql-worker.ts`).
+- **Tags:** #wasm #performance
+
 ### 2026-12-24 — Undo of a reconnect stopped the core when the connection had ended at nothing
 - **Context:** story 159, random edits on files with ids taken out: a connection's `target` can then name nobody.
 - **Cause:** `Op::MoveConnectionEnd` moved such an end to a figure; its inverse had to move it back to an object that does not

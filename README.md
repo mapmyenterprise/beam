@@ -24,7 +24,7 @@ its reference implementation and test oracle.
 - **Editing as Archi does it.** Models, views, the ArchiMate notation, relationship rules, the model
   tree, the Connect tool and Magic Connector, Format Painter, Specializations Manager, Legends,
   appearance settings and Manhattan routing, each checked against real Archi.
-- **Analysis and scripting.** Graph queries ([a subset of openCypher](docs/query-language.md)),
+- **Analysis and scripting.** Graph queries ([a subset of openCypher](docs/query-language.md)), [SQL](docs/sql.md),
   Visualiser, Navigator, Validator, Find/Replace, table export (CSV, Excel), image and
   print output, and jArchi scripts that run in the browser.
 - **Nothing lost.** Autosave keeps the open model in the browser; a History tab shows who changed
