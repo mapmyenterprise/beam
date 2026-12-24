@@ -28,7 +28,12 @@ while (todo.length > 0) {
   const id = todo.pop();
   if (used.has(id)) continue;
   used.add(id);
-  todo.push(...nodes.get(id).deps.filter((d) => d.dep_kinds.some((k) => k.kind === null)).map((d) => d.pkg));
+  todo.push(
+    ...nodes
+      .get(id)
+      .deps.filter((d) => d.dep_kinds.some((k) => k.kind === null))
+      .map((d) => d.pkg),
+  );
 }
 
 /** Text → the packages that have it: many share one. */
@@ -37,7 +42,9 @@ const others = [...used].map((id) => packages.get(id)).filter((p) => p.source !=
 others.sort((a, b) => a.name.localeCompare(b.name, "en"));
 for (const p of others) {
   const folder = path.dirname(p.manifest_path);
-  const files = readdirSync(folder, { withFileTypes: true }).filter((f) => f.isFile() && /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(f.name));
+  const files = readdirSync(folder, { withFileTypes: true }).filter(
+    (f) => f.isFile() && /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(f.name),
+  );
   if (files.length === 0) throw new Error(`${p.name} ${p.version} (${p.license}) has no licence text`);
   for (const f of files) {
     const text = readFileSync(path.join(folder, f.name), "utf8").replaceAll("\r\n", "\n").trim();
