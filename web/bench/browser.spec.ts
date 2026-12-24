@@ -176,6 +176,21 @@ test("the large model in the browser", async ({ page }) => {
   await expect(page.locator("#compare .q-status")).toContainText("2 differences");
   checks.push({ id: "PERF-9", what: "compare with the state as opened, listed", ms: comparing, budget: 1000, enforced: true });
 
+  // A release of the large model (story 56): from Create to the list with it, then the list alone.
+  await page.click('#bottom-tabs [data-tab="releases"]');
+  await page.locator('#releases [data-action="new-release"]').click();
+  await page.locator('dialog.release-dialog [name="name"]').fill("Large");
+  const releasing = await page.evaluate(async () => {
+    const start = performance.now();
+    document.querySelector<HTMLButtonElement>("dialog.release-dialog button.primary")!.click();
+    while (!document.querySelector("#releases .rel-row")) await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    return performance.now() - start;
+  });
+  checks.push({ id: "PERF-6", what: "a release kept and listed", ms: releasing, budget: 2000, enforced: false });
+  await page.click('#bottom-tabs [data-tab="inspector"]');
+  const listing = await slowestEvent(page, () => page.click('#bottom-tabs [data-tab="releases"]'));
+  checks.push({ id: "PERF-6", what: "the list of releases shown", ms: listing, budget: 100, enforced: true });
+
   // The import review (story 61.2): the same file into the open model, which has two changes since, with
   // “Update existing objects”: planned, compared and listed; then a decision about a whole folder.
   await page.click("#import-menu");

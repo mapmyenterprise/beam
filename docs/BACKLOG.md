@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 158) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 166) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -39,7 +39,7 @@ label or milestone, the fields below as labels).
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
-| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c done; 24b, 24d–24g open |
+| [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c, 56, 59 done; 24b, 24d–24g, 56b, 56c open |
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API, `/mcp` open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
@@ -48,11 +48,12 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): releases (baselines) of a model
-   **56**, SQL **28**, MCP server **66** with the command-line tool **67**, script results as commands **50**
+1. Release 0.4.0 (`docs/RELEASES.md`): SQL **28**, the damaged-file bug **159**,
+   script results as commands **50**
 
 ## Waiting for the user
 
+- **160** attach the programs of `beam` to each GitHub Release? Proposed: yes (`docs/DECISIONS.md`, "Proposed").
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
@@ -132,7 +133,9 @@ label or milestone, the fields below as labels).
 | 53 | Several models open at once | E2 | F | P2 | [ ] |
 | 54 | Responsive at 50,000 objects | E7 | NF | P2 | [~] |
 | 55 | Split `main.ts` into modules | E7 | NF | P2 | [ ] |
-| 56 | Releases (baselines) | E9 | F | P2 | [ ] |
+| 56 | Releases (baselines) | E9 | F | P2 | [x] |
+| 56b | Releases of a shared model on the server | E9 | F | P2 | [ ] |
+| 56c | Releases limited to folders and views | E9 | F | P3 | [ ] |
 | 57 | Branches and merge back | E9 | F | P3 | [ ] |
 | 58 | Scoped branches (versioning per folder) | E9 | F | P3 | [ ] |
 | 59 | Compare two states | E9 | F | P2 | [x] |
@@ -236,5 +239,7 @@ label or milestone, the fields below as labels).
 | 155 | Large imports are slow | E3 | NF | P2 | [x] |
 | 156 | Bug: an import loses sketches and canvases, and leaves references to them | E3 | Bug | P3 | [ ] |
 | 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |
+| 158 | Take releases along in one file | E9 | F | P3 | [ ] |
+| 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [ ] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [?] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |

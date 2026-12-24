@@ -40,7 +40,7 @@ export interface CompareHost {
 }
 
 /** What the open model is compared with. */
-type Source = { file: File } | { version: number };
+type Source = { file: File } | { version: number } | { release: string; bytes: Uint8Array };
 
 interface Other {
   model: ArchiModel;
@@ -62,6 +62,8 @@ export interface ComparePanel {
   compareWithFile(): Promise<void>;
   /** Compare the open model with its state after version `n`. */
   compareWithVersion(n: number): Promise<void>;
+  /** Compare the open model with a release of it, given as its `.archimate` file (story 56). */
+  compareWithRelease(title: string, bytes: Uint8Array): Promise<void>;
   /** The model changed: the result may be out of date. */
   modelChanged(): void;
   /** Another model was opened: nothing of the old comparison is left. */
@@ -197,10 +199,15 @@ export function initComparePanel(root: HTMLElement, viewsRoot: HTMLElement, host
     host.showTab();
     const model = opened;
     let next: Other | null = null;
-    const name = "file" in source ? source.file.name : t("version {n}", { n: source.version });
+    const name = "file" in source ? source.file.name : "release" in source ? source.release : t("version {n}", { n: source.version });
     await busy(async () => {
       try {
-        const read = "file" in source ? await readModel(source.file) : host.read((m) => m.modelAt(source.version));
+        const read =
+          "file" in source
+            ? await readModel(source.file)
+            : "release" in source
+              ? ArchiModel.fromBytes(source.bytes, seed())
+              : host.read((m) => m.modelAt(source.version));
         if (model !== opened) return read?.free();
         if (!read)
           return showError(
@@ -208,7 +215,7 @@ export function initComparePanel(root: HTMLElement, viewsRoot: HTMLElement, host
               n: (source as { version: number }).version,
             }),
           );
-        next = { model: read, label: "file" in source ? name : versionLabel(source.version), images: null };
+        next = { model: read, label: "version" in source ? versionLabel(source.version) : name, images: null };
         const [before, wasFirst, wasAnyway] = [other, otherFirst, anyway];
         [other, otherFirst, anyway] = [next, true, false];
         try {
@@ -416,6 +423,7 @@ export function initComparePanel(root: HTMLElement, viewsRoot: HTMLElement, host
   return {
     compareWithFile,
     compareWithVersion: (version) => start({ version }),
+    compareWithRelease: (title, bytes) => start({ release: t("release {name}", { name: title }), bytes }),
     modelChanged() {
       if (!result) return;
       if (!outdated) {

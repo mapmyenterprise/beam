@@ -2077,6 +2077,22 @@
   (`import-decisions.ts`).
 - **Tags:** #import
 
+### 2026-12-24 — `playwright test releases` ran every test
+- **Context:** story 56, in the worktree `beam-releases`.
+- **Cause:** the filter is a pattern for the whole path of a test file, and the folder of the checkout matched it.
+- **Fix / rule:** name the file with its folder: `npx playwright test "e2e.releases.spec"`.
+- **Tags:** #testing #playwright
+
+### 2026-12-24 — A diff between two states stops the core when ids are there twice
+- **Context:** story 56: Restore commits the difference between the open model and the release.
+- **Cause:** `diff.rs` goes by id and panics when an op it made does not apply. The index knows only the first of two objects
+  with one id, so a damaged file can lead there, and a panic in WASM ends editing. Measured with the basic fixture, one id set to
+  another object's and 15 random edits: 117 of 270 differences panicked, 24 more did not give the state asked for; in 42 further
+  cases the edits alone panicked.
+- **Fix / rule:** `Editor::restore_state` refuses models whose ids are missing or there twice (`diff::ambiguous_id`). Script runs
+  (`replaceWithXml`) and imports do not check this yet: story 159.
+- **Tags:** #diff #robustness
+
 ### 2026-12-24 — `beam mcp` read a request and never answered
 - **Context:** story 66, `rmcp` 3.13 with `transport::stdio()`.
 - **Symptom:** the server starts, reads `initialize`, and nothing comes back; no error.
