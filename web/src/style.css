@@ -233,6 +233,8 @@ button.ref:hover { text-decoration: underline; }
 .script-body { flex: 1; display: flex; gap: 8px; min-height: 0; }
 .script-body textarea { flex: 1.2; resize: none; font: 13px/1.4 ui-monospace, Consolas, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 6px; background: var(--bg); color: var(--text); }
 .script-body pre { flex: 1; margin: 0; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #1e1e1e; color: #d4d4d4; border-radius: 4px; padding: 6px; }
+/* Beam's own messages wrap; what a script prints keeps its lines. */
+.script-body pre .line.info, .script-body pre .line.error { white-space: pre-wrap; overflow-wrap: anywhere; }
 .script-body pre .line.error { color: #f48771; }
 .script-body pre .line.info { color: #9cdcfe; }
 

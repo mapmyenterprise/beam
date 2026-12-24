@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): script results as commands **50**, the last story before it
+1. Release 0.4.0 (`docs/RELEASES.md`): all its stories are done; publishing it needs the user's yes
 
 ## Waiting for the user
 

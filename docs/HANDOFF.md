@@ -34,7 +34,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   the server (66 step 2), programs with a release (160, the user decides), pictures of views (161).
 - **SQL (28):** the second language of the Query tab, SQLite in a worker (`web/src/sql/`), loaded with the first query; the
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
-- **Next:** the rest of the 0.4.0 block (50; "Next up"); 148 the flaky
+- **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it
+  as one step on the model as it is (`Editor::apply_changes`).
+- **Next:** release 0.4.0, whose stories are all done (needs the user's yes); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

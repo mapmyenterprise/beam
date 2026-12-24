@@ -96,6 +96,8 @@ test("edits made while a script runs stay; what it changed on a deleted object i
   await expect(page.locator("#status")).toContainText("13 elements");
   await expect(page.locator("#tree")).toContainText("Wish");
   await expect(page.locator("#tree")).not.toContainText("Scripted");
+  // The message is not cut off at the side.
+  expect(await output(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${SCREENS}/30b-script-left-out.png` });
 
   // One undo step, and the user's own before it; then both again.

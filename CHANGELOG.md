@@ -83,6 +83,7 @@ starts with one or two sentences saying what it is about.
   seconds instead of minutes.
 
 ### Fixed
+- Long messages in the script console wrap instead of being cut off.
 - **Damaged files** in which two objects have the same id, or one has none, could stop editing ("Internal error"). Beam now
   gives these objects ids of their own when it reads the file and lists them, when a file is opened or imported, for
   uploads to a server, the command `beam` and MCP. Nothing is removed, and the file changes only when you save.
