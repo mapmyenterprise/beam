@@ -176,6 +176,28 @@ test("the large model in the browser", async ({ page }) => {
   await expect(page.locator("#compare .q-status")).toContainText("2 differences");
   checks.push({ id: "PERF-9", what: "compare with the state as opened, listed", ms: comparing, budget: 1000, enforced: true });
 
+  // The import review (story 61.2): the same file into the open model, which has two changes since, with
+  // “Update existing objects”: planned, compared and listed; then a decision about a whole folder.
+  await page.click("#import-menu");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("menuitem", { name: "Model into this Model (merge)…" }).click()]);
+  await chooser.setFiles(FILE);
+  const review = page.locator("dialog.import-review");
+  await expect(review).toBeVisible();
+  await expect(review).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
+  const reviewing = await page.evaluate(async () => {
+    const dialog = document.querySelector("dialog.import-review")!;
+    const start = performance.now();
+    dialog.querySelector<HTMLInputElement>('[data-field="update"]')!.click();
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    do await frame();
+    while (dialog.hasAttribute("aria-busy"));
+    return performance.now() - start;
+  });
+  await expect(review.locator(".imp-sum")).toHaveText("2 of 2 changes are taken");
+  checks.push({ id: "PERF-10", what: "import review: planned again and listed", ms: reviewing, budget: 2000, enforced: true });
+  const deciding = await slowestEvent(page, () => review.locator(".cmp-box").first().click());
+  checks.push({ id: "PERF-10", what: "import review: a decision and what follows from it", ms: deciding, budget: 1000, enforced: false });
+
   const lines = checks.map((c) => {
     const limit = c.budget * factor;
     const value = c.ms === null ? "< 16 ms" : `${Math.round(c.ms)} ms`;

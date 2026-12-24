@@ -10,27 +10,6 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 
 ## Open
 
-### 61 · Import with conflict review · F · P2 · [~]
-- **Why:** importing a model, CSV or Open Exchange file into an existing model today applies Archi's
-  rules in one step (update by id, add the rest). With several sources (other teams, CMDB exports,
-  Excel lists) people need to see what will change and decide per object before it happens.
-- **Steps:** **61.1** the core and its WASM API: done (see "Done"). **61.2** the review in the UI: open.
-- **Acceptance of 61.2:**
-  - "CSV into this Model…", "Model into this Model (merge)…" and a new entry for Open Exchange files
-    show the plan first: added, changed with before/after per field, removed from views; nothing
-    changes until "Apply". The panel of Compare (59) shows the same types.
-  - The matching options (by type and name, similar names, a property as key) can be set; each match
-    shows why it matched; a suggestion is confirmed or not by a click, which plans again.
-  - The conflicts are listed by kind, each with what the import does about it.
-  - Accept or reject per object, per field and per kind; what is left out because of it is shown
-    before "Apply" (`checkImport`). The error `outdated` plans again and keeps the decisions.
-  - "Import as Archi does" stays one click away.
-  - The labels in the history ("Import CSV: rows.csv") are translated up to the colon.
-- **Restriction:** "same field changed differently" and "deleted here but changed there" need the state
-  both sides started from. The core tells them if the caller knows the version of the open model the
-  file was made from (as far back as the log reaches). Finding that version, and a real three-way
-  merge, are story 60.
-
 ### 63 · Save back to the opened file · F · P3 · [ ]
 - Save writes a download today and marks the model saved without knowing whether the user kept it.
   Where the browser allows it (File System Access API, Chromium), Save writes back to the opened
@@ -83,5 +62,6 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 | – | Model templates (`.architemplate`): New Model from Template, Save As Template | see 35 in E6 |
 | 153 | Bug: a CSV file with missing columns stops editing (found while measuring story 54): the core read columns the header did not have. Now "Incorrect Header in Elements file" / "… Relations file"; only the Specialization is optional | `exchange_csv_import.rs` |
 | 61.1 | Import with a review, core and WASM API (2026-12-24): a plan of every import (model as XML or archive, Open Exchange, CSV) as a comparison, with matches and their reasons, suggestions, and conflicts by kind; decisions per object, field and kind; applied as one step, also in shared models. `import_review.rs` | `tests/import_review.rs`, `tests/import_review_random.rs` (random models, decisions and mangled files), `web/unit/import-review.test.mjs`; everything accepted is Archi's import for all fixtures |
+| 61, 61.2 | Import with a review, the UI (2026-12-24): a dialog with the changes of the list that Compare has, checkboxes for objects, fields, folders and kinds, matching options, suggestions, conflicts in words, what is left out because of a decision; "Import as Archi Does"; planned again when the model changed. Same field changed on both sides and deleted here but changed there: the core tells them if it knows the version the file was made from; finding that version, and three-way merging, are story 60 | `import-review.spec.ts` (also with the real server), `unit/import-decisions.test.mjs`, `exchange.spec.ts` |
 | 62 | Bug: a ZIP-format model could not be merged into the open one. Images come in with what shows them, under the paths Archi gives them, also in shared models | `exchange_merge.rs` against real Archi (`tests/build-fixture-merge-images.ajs`), `import_review.rs`, `exchange.spec.ts` |
 | 155 | Large imports are fast (2026-12-24): the importer finds objects by id instead of searching the model for each one. 50,000 elements and 50,000 relationships: model merge 0.7 s, with the change to the open model 2 s, CSV 1 s (before: over 10 minutes) | `examples/scale.rs`; the same results as before in the oracle tests and against the old importer on 2,160 random imports |

@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { apply, pickImport, planned, review } from "./import-helpers";
 import { unzip } from "./unzip";
 
 const SCREENS = "test-results/screens";
@@ -25,7 +26,7 @@ async function counts(page: Page) {
 
 async function menuCommand(page: Page, menu: "import" | "export", label: string) {
   await page.click(`#${menu}-menu`);
-  await page.locator(".menu").getByRole("menuitem", { name: label }).click();
+  await page.locator(".menu").getByRole("menuitem", { name: label, exact: true }).click();
 }
 
 /** Run a command that opens a file chooser, and answer it with `files`. */
@@ -37,19 +38,19 @@ async function withFiles(page: Page, files: string[], action: () => Promise<void
 test("import CSV into the open model: one undo step, status shown", async ({ page }) => {
   await loadSample(page);
   const dir = path.join(EXCHANGE, "csv-update");
-  await withFiles(
+  await pickImport(
     page,
+    "CSV into this Model…",
     ["elements.csv", "relations.csv", "properties.csv"].map((f) => path.join(dir, f)),
-    () => menuCommand(page, "import", "CSV into this Model…"),
   );
-  const status = page.locator("dialog.status-dialog");
-  await expect(status).toBeVisible();
+  await planned(page);
+  const status = await apply(page);
   await expect(status).toContainText("Element added: 'Billing App'");
   await page.screenshot({ path: `${SCREENS}/21-csv-import-status.png` });
   await status.getByRole("button", { name: "OK" }).click();
   expect(await counts(page)).toEqual({ elements: 14, relationships: 10, views: 2 });
   await expect(page.locator("#tree")).toContainText("Customer (updated)");
-  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Import CSV (Ctrl+Z)");
+  await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Import CSV: elements.csv, relations.csv, properties.csv (Ctrl+Z)");
   await page.keyboard.press("Control+z");
   expect(await counts(page)).toEqual({ elements: 13, relationships: 9, views: 2 });
 });
@@ -79,12 +80,11 @@ test("CSV as a new model", async ({ page }) => {
 test("merge another model: new objects added, existing kept, one undo step", async ({ page }) => {
   await loadSample(page);
   await withFiles(page, [path.join(EXCHANGE, "merge-source.archimate")], () => menuCommand(page, "import", "Model into this Model (merge)…"));
-  const opts = page.locator("dialog.merge-dialog");
-  await expect(opts).toBeVisible();
+  const opts = review(page);
+  await planned(page);
   await expect(opts.getByLabel("Update model information and top-level folders")).toBeDisabled();
   await page.screenshot({ path: `${SCREENS}/22-merge-dialog.png` });
-  await opts.getByRole("button", { name: "Import" }).click();
-  const status = page.locator("dialog.status-dialog");
+  const status = await apply(page);
   await expect(status).toContainText("[Info] Element added: 'Payment Gateway'");
   await expect(status).toContainText("[Info] Element not updated: 'Order API'");
   await status.getByRole("button", { name: "OK" }).click();
@@ -98,10 +98,10 @@ test("merge another model: new objects added, existing kept, one undo step", asy
 test("merge with update overwrites existing objects", async ({ page }) => {
   await loadSample(page);
   await withFiles(page, [path.join(EXCHANGE, "merge-source.archimate")], () => menuCommand(page, "import", "Model into this Model (merge)…"));
-  const opts = page.locator("dialog.merge-dialog");
+  const opts = review(page);
   await opts.getByLabel("Update existing objects and folders").check();
-  await opts.getByRole("button", { name: "Import" }).click();
-  await page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
+  await planned(page);
+  await (await apply(page)).getByRole("button", { name: "OK" }).click();
   await expect(page.locator("#tree")).toContainText("Order API");
 });
 
@@ -109,10 +109,10 @@ test("a model saved as an archive is merged with its images", async ({ page }) =
   await loadSample(page);
   const archive = path.join(EXCHANGE, "../expected/specializations.archimate");
   await withFiles(page, [archive], () => menuCommand(page, "import", "Model into this Model (merge)…"));
-  const opts = page.locator("dialog.merge-dialog");
+  const opts = review(page);
   await opts.getByLabel("Update existing objects and folders").check();
-  await opts.getByRole("button", { name: "Import" }).click();
-  const status = page.locator("dialog.status-dialog");
+  await planned(page);
+  const status = await apply(page);
   await expect(status).toContainText("[Info] Specialization added: 'Gateway'");
   await status.getByRole("button", { name: "OK" }).click();
   await expect(page.locator("#canvas image").first()).toBeVisible();
@@ -139,6 +139,7 @@ test("new empty model; import and export are in every context menu", async ({ pa
   const sub = page.locator('.menu[data-level="1"]');
   await expect(sub.getByRole("menuitem", { name: "CSV into this Model…" })).toBeVisible();
   await expect(sub.getByRole("menuitem", { name: "Model into this Model (merge)…" })).toBeVisible();
+  await expect(sub.getByRole("menuitem", { name: "Open Exchange File into this Model…" })).toBeVisible();
   await page.screenshot({ path: `${SCREENS}/23-import-submenu.png` });
 });
 

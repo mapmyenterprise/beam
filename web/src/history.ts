@@ -12,7 +12,7 @@ import type { Command } from "./generated/Command";
 import type { Field } from "./generated/Field";
 import type { FieldChange } from "./generated/FieldChange";
 import type { HistoryEntry } from "./generated/HistoryEntry";
-import { lang, t } from "./i18n";
+import { actionLabel, lang, t } from "./i18n";
 import { label } from "./palette";
 
 export type { HistoryEntry };
@@ -105,9 +105,9 @@ const GROUPS: [Group, string, string][] = [
 const filter = { off: new Set<Group>(), text: "", undo: true };
 
 function kindLabel(e: HistoryEntry): string {
-  if (e.kind === "undo") return t("Undo {label}", { label: t(e.label) });
-  if (e.kind === "redo") return t("Redo {label}", { label: t(e.label) });
-  return t(e.label);
+  if (e.kind === "undo") return t("Undo {label}", { label: actionLabel(e.label) });
+  if (e.kind === "redo") return t("Redo {label}", { label: actionLabel(e.label) });
+  return actionLabel(e.label);
 }
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString(lang) : t("(no time)"));

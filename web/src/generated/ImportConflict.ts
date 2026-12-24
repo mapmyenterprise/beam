@@ -23,6 +23,11 @@ imported: string | null, name: string | null,
  */
 objectType: string | null, 
 /**
+ * What a relationship connects in the file (nothing for the others). A name is empty if the object
+ * has none, `None` if it is not known.
+ */
+ends: Array<ObjectName>, 
+/**
  * The object of the open model it is about.
  */
 existing: string | null, needs: Array<ObjectName>, parts: number, field: ComparedField | null, key: string | null, violation: Violation | null, };

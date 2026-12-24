@@ -403,6 +403,9 @@ fn a_junction_keeps_one_type_and_a_changed_relationship_its_ends() {
     let fitting = read(&to_archimate_xml(other.model()).replace(r#"FlowRelationship" id="id-91d8"#, r#"TriggeringRelationship" id="id-91d8"#));
     let plan = review(&mut ed, &fitting, updating());
     assert_eq!(told(&plan.plan().conflicts), [(ConflictKind::InvalidRelationship, ConflictOutcome::LeftOut, Some("flow"), vec![])]);
+    // The relationship itself is not in the plan: the conflict names what it connects.
+    let ends: Vec<_> = plan.plan().conflicts[0].ends.iter().map(|e| (e.id.as_str(), e.name.as_deref())).collect();
+    assert_eq!(ends, [(junction.as_str(), Some("")), (process.as_str(), Some("Place Order"))]);
     assert!(matches!(&plan.plan().conflicts[0].violation, Some(Violation::JunctionMixedTypes { junction: j, .. }) if *j == junction));
     assert!(!plan.plan().comparison.changes.iter().any(|c| c.id == flow));
 
@@ -482,6 +485,8 @@ fn csv_rows_are_matched_and_their_conflicts_told() {
             (ConflictKind::InvalidRelationship, ConflictOutcome::LeftOut, None, vec![]),
         ]
     );
+    let ends = |i: usize| p.conflicts[i].ends.iter().map(|e| e.name.as_deref()).collect::<Vec<_>>();
+    assert_eq!((ends(0), ends(3), ends(4)), (vec![], vec![Some("Newer"), None], vec![Some("Newer"), Some("Customer")]));
     ed.apply_import(&plan, &ImportSelection::default()).unwrap();
     assert_eq!(name_of(ed.model(), "new").as_deref(), Some("Newer"));
     assert_eq!(ed.model().relationships().filter(|r| r.common.id.starts_with('r')).map(|r| r.common.id.as_str()).collect::<Vec<_>>(), ["r3"]);

@@ -206,6 +206,13 @@ pub struct ObjectName {
     pub name: Option<String>,
 }
 
+impl ObjectName {
+    /// An object whose name is looked up later ([`name_ends`]).
+    pub(crate) fn unnamed(id: &str) -> Self {
+        ObjectName { id: id.to_string(), name: None }
+    }
+}
+
 /// Something about an import the user should know.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,6 +228,9 @@ pub struct ImportConflict {
     pub name: Option<String>,
     /// The type of a concept.
     pub object_type: Option<String>,
+    /// What a relationship connects in the file (nothing for the others). A name is empty if the object
+    /// has none, `None` if it is not known.
+    pub ends: Vec<ObjectName>,
     /// The object of the open model it is about.
     pub existing: Option<String>,
     pub needs: Vec<ObjectName>,
@@ -240,6 +250,7 @@ impl ImportConflict {
             imported: None,
             name: None,
             object_type: None,
+            ends: Vec::new(),
             existing: None,
             needs: Vec::new(),
             parts: 0,
@@ -261,7 +272,11 @@ impl ImportConflict {
             item => item_common(item).and_then(|c| c.name.clone()),
         };
         let object_type = (object != ComparedKind::View).then(|| item_kind(item).to_string());
-        ImportConflict { name, object_type, ..Self::new(kind, outcome, object, item.id().unwrap_or_default()) }
+        let ends = match item {
+            Item::Relationship(r) => vec![ObjectName::unnamed(&r.source), ObjectName::unnamed(&r.target)],
+            _ => Vec::new(),
+        };
+        ImportConflict { name, object_type, ends, ..Self::new(kind, outcome, object, item.id().unwrap_or_default()) }
     }
 
     pub(crate) fn needing(mut self, id: &str, name: Option<String>) -> Self {
@@ -418,6 +433,25 @@ fn label(source: &ImportSource, name: &str) -> String {
     }
 }
 
+/// Give the ends of the relationships in `conflicts` their names: as the file has them, else as they are here.
+fn name_ends(conflicts: &mut [ImportConflict], target: &Model, imported: &Model) {
+    let wanted: HashSet<String> = conflicts.iter().flat_map(|c| &c.ends).map(|e| e.id.clone()).collect();
+    if wanted.is_empty() {
+        return;
+    }
+    let mut names: HashMap<&str, &str> = HashMap::new();
+    for model in [imported, target] {
+        for item in model.all_folders().into_iter().flat_map(|f| &f.items) {
+            if let Some(c) = item_common(item).filter(|c| wanted.contains(&c.id)) {
+                names.entry(&c.id).or_insert(c.name.as_deref().unwrap_or_default());
+            }
+        }
+    }
+    for end in conflicts.iter_mut().flat_map(|c| &mut c.ends) {
+        end.name = names.get(end.id.as_str()).map(|n| n.to_string());
+    }
+}
+
 /// Run the import until no relationship in it breaks Archi's rules.
 fn settle(target: &Model, imported: &Model, options: ImportOptions, mut choices: Choices) -> Result<Imported, ImportError> {
     let mut invalid: Vec<ImportConflict> = Vec::new();
@@ -425,6 +459,7 @@ fn settle(target: &Model, imported: &Model, options: ImportOptions, mut choices:
         let mut out = run_import(target, imported, options, &choices)?;
         if out.invalid.is_empty() {
             out.conflicts.extend(invalid);
+            name_ends(&mut out.conflicts, target, imported);
             return Ok(out);
         }
         let mut wrong: HashMap<&str, Option<&Violation>> = out.invalid.iter().map(|i| (i.relationship.as_str(), Some(&i.violation))).collect();
@@ -464,6 +499,7 @@ impl ImportReview {
         let out = settle(target, prepared.model(&source), prepared.options, prepared.choices())?;
         let comparison = compare(target, &out.model, true);
         let mut conflicts = std::mem::take(&mut prepared.conflicts);
+        name_ends(&mut conflicts, target, prepared.model(&source));
         conflicts.extend(prepared.told(out.conflicts));
         conflicts.extend(base.map(|base| against_base(base, target, &comparison)).unwrap_or_default());
         let plan = ImportPlan {

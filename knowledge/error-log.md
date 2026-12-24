@@ -2061,3 +2061,18 @@
 - **Cause:** Rust's `HashMap` has another order in every map. Which of two missing ends a conflict names depended on it.
 - **Fix / rule:** what reaches the user or is compared later is collected in the order of the file, never by walking a `HashMap`.
 - **Tags:** #rust #testing
+
+### 2026-12-24 — A button that is switched off between mouse down and mouse up loses the click
+- **Context:** story 61.2: after a decision the review checks by itself what else stays out. Apply did nothing if it was pressed
+  just then.
+- **Cause:** every long call switched the buttons off. A click needs a mouse down and a mouse up on the same enabled button.
+- **Fix / rule:** work that starts by itself never disables what the user can press; the button's own work waits for it.
+- **Tags:** #ui
+
+### 2026-12-24 — One rejection rule of the core covers more than its name says
+- **Context:** story 61.2, a checkbox for "changed views".
+- **Cause:** for `ImportSelection` the drawing of an existing view counts as a changed view. A rule for changed views therefore
+  also keeps the figures of views whose own fields are the same, or that were only moved to another folder.
+- **Fix / rule:** the UI has drawings as a kind of their own (rule `{ object: "figure" }`) and names the views it leaves out one by one
+  (`import-decisions.ts`).
+- **Tags:** #import
