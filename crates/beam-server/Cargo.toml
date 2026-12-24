@@ -21,7 +21,7 @@ sqlite-system = ["dep:rusqlite"]
 [dependencies]
 archimate-core = { workspace = true }
 argon2 = "0.6"
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws", "tracing"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws", "tracing"] }
 base64 = "0.23"
 # Hashes of invite tokens; argon2 brings it anyway.
 blake2 = "0.11"

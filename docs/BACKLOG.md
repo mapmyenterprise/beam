@@ -146,7 +146,7 @@ label or milestone, the fields below as labels).
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
-| 65 | Public REST API | E10 | F | P2 | [ ] |
+| 65 | Public REST API | E10 | F | P2 | [~] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
@@ -246,3 +246,4 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
+| 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |

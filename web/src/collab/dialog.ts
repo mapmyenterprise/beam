@@ -48,6 +48,36 @@ export function showError(line: HTMLElement, text: string | null) {
   line.textContent = text ?? "";
 }
 
+/** Copy `text`; the clipboard API needs a secure context, so a plain-HTTP server falls back. */
+async function copyText(text: string, source: HTMLInputElement): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    source.select();
+    if (!document.execCommand("copy")) throw new Error("copy failed");
+  }
+}
+
+/** A secret that is shown only now (a link, a token): the text, a field with it called `id`, "Copy". */
+export function copyBox(id: string, label: string, text: string, secret: string, manual: string): Node[] {
+  const out = input(id, { type: "text", readOnly: true, value: secret, autocomplete: "off" });
+  out.id = id;
+  out.setAttribute("aria-label", label);
+  const copied = el("span", "note");
+  copied.setAttribute("role", "status");
+  const copy = button(t("Copy"), () => {
+    copyText(secret, out).then(
+      () => (copied.textContent = t("Copied.")),
+      () => (copied.textContent = manual),
+    );
+  });
+  copy.id = `${id}-copy`;
+  const row = el("div", "copy-row");
+  row.append(out, copy);
+  return [el("p", "", text), row, copied];
+}
+
 export interface Modal {
   dlg: HTMLDialogElement;
   /** Close and remove it; `closed` resolves. */

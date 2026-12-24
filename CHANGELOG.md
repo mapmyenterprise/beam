@@ -14,6 +14,19 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- **A REST API for other programs** on the Beam server, `/api/v1`, for a nightly export, a report or a check in a pipeline. It
+  reads: the models, elements, relationships and views with search and filters, one object with everything about it, a view, what
+  changed since a version, and the whole model as an `.archimate`, Open Exchange or CSV file. The guide with examples is
+  `docs/api.md`; the server describes the API at `/api/v1/openapi.json`.
+- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, only
+  reads, and never sees more than you do.
+
+### Changed
+- A new password, also one set by an administrator, ends your access tokens along with your other sessions.
+- Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
+  backed up first, as always; an older server refuses the new one.
+
 ## [0.4.0] - 2026-12-24
 
 Beam answers questions about a model (graph queries and SQL), compares versions, checks imports with you before they go in, and

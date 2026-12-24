@@ -5,7 +5,7 @@
 import { t } from "../i18n";
 import type { Role } from "../generated/Role";
 import type { Grant, Invite, ServerApi, SharedModel } from "./api";
-import { button, el, errorLine, field, input, openModal, showError, when } from "./dialog";
+import { button, copyBox, el, errorLine, field, input, openModal, showError, when } from "./dialog";
 import { describeApiError } from "./errors";
 import { roleName } from "./ui";
 
@@ -15,17 +15,6 @@ function roleSelect(roles: Role[], value: Role): HTMLSelectElement {
   const s = el("select");
   for (const r of roles) s.append(Object.assign(el("option"), { value: r, textContent: roleName(r), selected: r === value }));
   return s;
-}
-
-/** Copy `text`; the clipboard API needs a secure context, so a plain-HTTP server falls back. */
-async function copyText(text: string, source: HTMLInputElement): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    source.select();
-    if (!document.execCommand("copy")) throw new Error("copy failed");
-  }
 }
 
 /** "Share...": people with a role on the model, and its invite links. */
@@ -207,27 +196,17 @@ export function shareDialog(api: ServerApi, model: SharedModel, me: string | nul
 
   /** The full link, only now: the server keeps just a hash of its token. */
   function showLink(href: string, role: Role, expires: number | null) {
-    const out = Object.assign(el("input"), { type: "text", readOnly: true, value: href });
-    out.id = "invite-link";
-    out.setAttribute("aria-label", t("The invite link"));
-    const copied = el("span", "note");
-    copied.setAttribute("role", "status");
-    const copy = button(t("Copy"), () => {
-      copyText(href, out).then(
-        () => (copied.textContent = t("Copied.")),
-        () => (copied.textContent = t("Select the link and copy it with Ctrl+C.")),
-      );
-    });
-    copy.id = "invite-copy";
-    const row = el("div", "copy-row");
-    row.append(out, copy);
     fresh.replaceChildren(
-      el("p", "", t("Link for {role}, valid until {time}. This is the only time it is shown: copy it now.", { role: roleName(role), time: when(expires) })),
-      row,
-      copied,
+      ...copyBox(
+        "invite-link",
+        t("The invite link"),
+        t("Link for {role}, valid until {time}. This is the only time it is shown: copy it now.", { role: roleName(role), time: when(expires) }),
+        href,
+        t("Select the link and copy it with Ctrl+C."),
+      ),
     );
     fresh.hidden = false;
-    out.select();
+    fresh.querySelector("input")?.select();
   }
 
   void loadPeople();
