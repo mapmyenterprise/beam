@@ -98,6 +98,8 @@ pub struct ModelIndex {
     shown_by: HashMap<Arc<str>, Vec<Arc<str>>>,
     /// Concept ids by type, in no particular order. A type stays when its last concept goes.
     by_type: HashMap<Arc<str>, Vec<Arc<str>>>,
+    /// An id was there twice or missing: not every object can be found.
+    ambiguous: bool,
 }
 
 impl Clone for Entry {
@@ -122,6 +124,7 @@ impl Clone for ModelIndex {
             incoming: self.incoming.clone(),
             shown_by: self.shown_by.clone(),
             by_type: self.by_type.clone(),
+            ambiguous: self.ambiguous,
         }
     }
 }
@@ -228,6 +231,11 @@ impl ModelIndex {
         ix
     }
 
+    /// Was an id missing or there twice?
+    pub(crate) fn is_ambiguous(&self) -> bool {
+        self.ambiguous
+    }
+
     /// The stored key for `id`, so ids are shared instead of copied.
     fn key(&self, id: &str) -> Arc<str> {
         self.entries.get_key_value(id).map_or_else(|| Arc::from(id), |(k, _)| k.clone())
@@ -244,7 +252,8 @@ impl ModelIndex {
 
     fn add(&mut self, id: &str, kind: Kind, parent: &Arc<str>, at: usize, concept: Option<Arc<str>>, ends: Option<(Arc<str>, Arc<str>)>) -> Arc<str> {
         let key = self.key(id);
-        // A duplicate id (a broken file) keeps its first place, as the old document-order search did.
+        // A duplicate id keeps its first place; an editor repairs such a model (`ids`).
+        self.ambiguous |= id.is_empty() || self.entries.contains_key(&key);
         if let MapEntry::Vacant(place) = self.entries.entry(key.clone()) {
             let list = concept.as_ref().and_then(|t| self.by_type.get_mut(t));
             let slot = list.map_or(0, |list| {

@@ -6,7 +6,7 @@ mod common;
 use std::time::Duration;
 
 use archimate_core::edit::Command;
-use archimate_core::sync::ServerMsg;
+use archimate_core::sync::{ClientMsg, ServerMsg};
 use beam_server::store::Store;
 use beam_server::Config;
 use common::*;
@@ -150,4 +150,36 @@ async fn the_binary_answers_its_healthcheck() {
     let url = format!("http://{addr}/healthz");
     let down = tokio::task::spawn_blocking(move || std::process::Command::new(exe).args(["healthcheck", &url]).output().unwrap()).await.unwrap();
     assert!(!down.status.success());
+}
+
+/// An id twice (story 159): an upload is repaired and says so; a model stored like that before is
+/// repaired when it is opened, and every client gets the whole model as the server has it.
+#[tokio::test]
+async fn ids_twice_are_repaired_on_the_server() {
+    use beam_server::store::{ModelInfo, Store};
+    let damaged = BASIC.replace(" id=\"id-0989a2ff30a24f36b98df5525dcd3111\"", " id=\"id-50a15649314e4be7a303cc1c540020ab\"");
+    let (server, store) = start().await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let headers = [("cookie", admin.as_str()), ("origin", &origin(addr))];
+    let answer = http(addr, "POST", "/api/models", &headers, damaged.clone()).await.json();
+    assert_eq!(answer["repaired"][0]["name"], "Customer", "{answer}");
+    let sound = http(addr, "POST", "/api/models", &headers, BASIC).await.json();
+    assert!(sound["repaired"].is_null());
+    let uploaded = snapshot_model(&joined(addr, answer["id"].as_str().unwrap(), &admin, None).await.2).1;
+    assert!(uploaded.repaired.0.is_empty());
+
+    store.create_model(&ModelInfo { id: "m-old".into(), name: "Old".into(), created: 0, created_by: "x".into() }, "x", damaged.as_bytes()).unwrap();
+    let (mut ws, _, state) = joined(addr, "m-old", &admin, None).await;
+    let (version, model) = snapshot_model(&state);
+    assert!(version == 0 && model.repaired.0.is_empty());
+    let rename = Command::Rename { id: element(&model, "Buyer"), name: "Purchaser".into() };
+    send(&mut ws, &ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: Box::new(rename) }).await;
+    assert!(matches!(recv(&mut ws).await, ServerMsg::Ack { .. }));
+    // Someone who has the ids of before does not catch up on them.
+    let (_, _, state) = joined(addr, "m-old", &admin, Some(1)).await;
+    let (version, model) = snapshot_model(&state);
+    assert_eq!((version, model.repaired.0.len()), (1, 0));
+    element(&model, "Purchaser");
+    element(&model, "Customer");
 }

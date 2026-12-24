@@ -12,6 +12,7 @@ pub mod csv;
 pub mod csv_import;
 pub mod edit;
 pub mod graph_query;
+pub mod ids;
 pub mod import_review;
 pub mod importer;
 pub mod index;

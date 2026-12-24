@@ -260,3 +260,26 @@ fn a_hostile_name_does_not_reach_the_terminal_as_it_is() {
         assert!(!r.out.contains(['\u{9b}', '\u{202e}']), "{}", r.out);
     }
 }
+
+/// A file with an id twice (story 159): every command says which objects get new ids, on standard
+/// error, and only one that saves changes the file.
+#[test]
+fn ids_repaired_in_a_damaged_file_are_told() {
+    let dir = Folder::new();
+    let (customer, buyer) = ("id-50a15649314e4be7a303cc1c540020ab", "id-0989a2ff30a24f36b98df5525dcd3111");
+    let damaged = fs::read_to_string(fixture("basic.archimate")).unwrap().replace(&format!(" id=\"{buyer}\""), &format!(" id=\"{customer}\""));
+    let file = dir.with("m.archimate", &damaged);
+    let r = beam(&[&"export", &file, &"--format", &"csv", &"-o", &dir.path("csv")]).expect(0);
+    assert!(
+        r.err.contains("1 object had no id, or that of another object") && r.err.contains(&format!("BusinessActor \"Customer\": {customer} -> id-")),
+        "{}",
+        r.err
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), damaged);
+
+    let r = beam(&[&"merge", &file, &fixture("exchange/csv-update"), &"--in-place", &"--allow-conflicts"]).expect(0);
+    assert!(r.err.contains("Customer"), "{}", r.err);
+    assert_eq!(fs::read_to_string(dir.path("m.archimate.bak")).unwrap(), damaged);
+    assert!(load(&file).repaired.0.is_empty());
+    assert!(!beam(&[&"validate", &file, &"--fail-on", &"never"]).expect(0).err.contains("no id"));
+}

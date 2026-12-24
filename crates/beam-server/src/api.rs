@@ -8,6 +8,7 @@ use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 
 use archimate_core::archive;
+use archimate_core::ids::RepairedId;
 use archimate_core::sync::Role;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, Request, State};
@@ -452,6 +453,9 @@ struct ModelView {
     name: String,
     created: i64,
     role: Role,
+    /// After an upload: the objects of the file that got a new id (story 159).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    repaired: Vec<RepairedId>,
 }
 
 fn now_ms() -> i64 {
@@ -469,14 +473,14 @@ fn role_on(app: &App, user: &User, id: &str) -> ApiResult<(ModelInfo, Role)> {
 async fn list_models(State(app): State<App>, Caller(user): Caller) -> ApiResult<Json<Vec<ModelView>>> {
     let models = app.store.models()?;
     let out = if user.admin {
-        models.into_iter().map(|m| ModelView { id: m.id, name: m.name, created: m.created, role: Role::Owner }).collect()
+        models.into_iter().map(|m| ModelView { id: m.id, name: m.name, created: m.created, role: Role::Owner, repaired: vec![] }).collect()
     } else {
         let grants = app.store.grants_of(&user.id)?;
         models
             .into_iter()
             .filter_map(|m| {
                 let role = grants.iter().find(|(id, _)| *id == m.id)?.1;
-                Some(ModelView { id: m.id, name: m.name, created: m.created, role })
+                Some(ModelView { id: m.id, name: m.name, created: m.created, role, repaired: vec![] })
             })
             .collect()
     };
@@ -489,27 +493,29 @@ struct UploadQuery {
 }
 
 /// `POST /api/models?name=…` with an `.archimate` file (plain XML or Archi's ZIP) as the body:
-/// a new shared model at version 0, the caller its owner → `201` and the model.
+/// a new shared model at version 0, the caller its owner → `201` and the model, with `repaired` if
+/// objects of the file got new ids.
 async fn upload_model(State(app): State<App>, Caller(user): Caller, Query(q): Query<UploadQuery>, body: Bytes) -> ApiResult<Response> {
     if body.is_empty() {
         return Err(ApiError::bad_request("The body must be an .archimate file"));
     }
-    let parsed = tokio::task::spawn_blocking(move || archive::load(&body).map(|m| (m.common.name.clone(), archive::save_with_all_images(&m))))
+    let parsed = tokio::task::spawn_blocking(move || archive::load(&body).map(|m| (m.common.name.clone(), archive::save_with_all_images(&m), m.repaired.0)))
         .await
         .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))?;
-    let (model_name, file) = parsed.map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid-model", format!("Not an Archi model: {e}")))?;
+    let (model_name, file, repaired) =
+        parsed.map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid-model", format!("Not an Archi model: {e}")))?;
     let name =
         q.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(model_name.filter(|n| !n.is_empty())).unwrap_or_else(|| "Untitled model".into());
     let info = ModelInfo { id: format!("m-{}", random_hex(16)), name, created: now_ms(), created_by: user.id.clone() };
     app.store.create_model(&info, &user.id, &file)?;
-    tracing::info!(user = %user.id, model = %info.id, bytes = file.len(), "model uploaded");
-    Ok((StatusCode::CREATED, Json(ModelView { id: info.id, name: info.name, created: info.created, role: Role::Owner })).into_response())
+    tracing::info!(user = %user.id, model = %info.id, bytes = file.len(), repaired = repaired.len(), "model uploaded");
+    Ok((StatusCode::CREATED, Json(ModelView { id: info.id, name: info.name, created: info.created, role: Role::Owner, repaired })).into_response())
 }
 
 /// `GET /api/models/{id}`.
 async fn model_info(State(app): State<App>, Caller(user): Caller, Path(id): Path<String>) -> ApiResult<Json<ModelView>> {
     let (m, role) = role_on(&app, &user, &id)?;
-    Ok(Json(ModelView { id: m.id, name: m.name, created: m.created, role }))
+    Ok(Json(ModelView { id: m.id, name: m.name, created: m.created, role, repaired: vec![] }))
 }
 
 /// `GET /api/models/{id}/file`: the current model as Archi saves it (`X-Beam-Version` names
@@ -747,7 +753,7 @@ async fn accept_invite(State(app): State<App>, Caller(user): Caller, Path(id): P
     let invite = app.store.invite_by_token(&token_hash(&body.token))?.filter(|i| i.model == id).ok_or_else(invalid)?;
     let model = app.store.model(&id)?.ok_or_else(invalid)?;
     inviter(&app, &invite)?.ok_or_else(invalid)?;
-    let view = |role: Role| Json(ModelView { id: model.id.clone(), name: model.name.clone(), created: model.created, role });
+    let view = |role: Role| Json(ModelView { id: model.id.clone(), name: model.name.clone(), created: model.created, role, repaired: vec![] });
     let rank = |role: Role| match role {
         Role::Owner => 2,
         Role::Editor => 1,

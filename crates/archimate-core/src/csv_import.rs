@@ -240,7 +240,7 @@ impl<'a> CsvImport<'a> {
             version: target.version.clone(),
             purpose: target.purpose.clone(),
             folders: target.folders.iter().map(|f| if is_views(f) { bare(f) } else { f.clone() }).collect(),
-            images: Default::default(),
+            ..Default::default()
         };
         CsvImport { places: Places::of(&model), model, ids, lenient, model_aliases: Vec::new() }
     }

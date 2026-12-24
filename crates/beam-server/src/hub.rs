@@ -283,7 +283,10 @@ fn seed() -> u64 {
 /// The model from its latest snapshot plus the stored transactions after it.
 fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), String> {
     let snapshot = store.latest_snapshot(id).map_err(|e| e.to_string())?.ok_or_else(|| format!("model {id} has no snapshot"))?;
-    let model = archive::load(&snapshot.file).map_err(|e| format!("snapshot {} of {id}: {e}", snapshot.version))?;
+    let model = archive::load_kept(&snapshot.file).map_err(|e| format!("snapshot {} of {id}: {e}", snapshot.version))?;
+    if !model.repaired.0.is_empty() {
+        tracing::warn!(model = %id, objects = model.repaired.0.len(), "stored with ids missing or there twice: these objects got new ids");
+    }
     let log: Vec<LoggedTransaction> = store.transactions_after(id, snapshot.version.saturating_sub(HISTORY)).map_err(|e| e.to_string())?;
     let mut authority = Authority::restore(model, snapshot.version, &log, seed()).map_err(|e| format!("replaying {id}: {e}"))?;
     // The replayed transactions must give the stored ops, or this server would hold another

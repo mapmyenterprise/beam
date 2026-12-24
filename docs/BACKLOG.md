@@ -240,6 +240,7 @@ label or milestone, the fields below as labels).
 | 156 | Bug: an import loses sketches and canvases, and leaves references to them | E3 | Bug | P3 | [ ] |
 | 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |
 | 158 | Take releases along in one file | E9 | F | P3 | [ ] |
-| 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [ ] |
+| 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [?] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
+| 166 | Lost ids that references still name | E3 | F | P3 | [ ] |

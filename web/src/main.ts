@@ -18,6 +18,8 @@ import { Releases } from "./releases";
 import { idbReleaseStore } from "./releases-browser";
 import { initReleasesPanel, type ReleasesPanel } from "./releases-panel";
 import { dialog, para, pickFiles, registerExchange, type FileCommand } from "./exchange";
+import type { RepairedId } from "./generated/RepairedId";
+import { tellRepairs } from "./repaired-ids";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
 import { hintFor, renderHint } from "./hints/hints";
@@ -3685,6 +3687,8 @@ let waiting: Affected | null = null;
 
 /** Every change to the open model refreshes the UI; another model resets it first. */
 function onChange(change: Change) {
+  // A damaged file was opened or came in (159): say what the core repaired.
+  if (change.kind !== "broken" && session.model) void tellRepairs(JSON.parse(session.model.takeRepairs()) as RepairedId[], change.kind === "open");
   if (change.kind === "open") queryPanel?.reset();
   else {
     queryPanel?.modelChanged();

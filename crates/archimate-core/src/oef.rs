@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use crate::catalog;
 use crate::edit::{empty_model, IdGen};
+use crate::ids::{self, Keep};
 use crate::model::*;
 use crate::xml::{self, Node};
 
@@ -1854,5 +1855,6 @@ pub fn import_oef(xml_text: &str, ids: &mut IdGen) -> Result<Model, OefError> {
         n.set_attr("conceptType", ctype.clone());
         model.common.extra_children.push(n);
     }
+    ids::repair(&mut model, Keep::Last);
     Ok(model)
 }

@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use crate::catalog;
 use crate::compare::{ComparedField, ComparedKind};
+use crate::ids::{self, Keep};
 use crate::import_review::{ConflictKind, ConflictOutcome, ImportConflict};
 use crate::model::*;
 use crate::xml::Node;
@@ -331,7 +332,9 @@ struct Importer<'a> {
 
 pub fn import_model(target: &Model, imported: &Model, opts: ImportOptions) -> Result<(Model, Vec<Status>), ImportError> {
     let imported = with_own_figure_ids(target, imported);
-    let out = run_import(target, &imported, opts, &Choices::default())?;
+    let mut out = run_import(target, &imported, opts, &Choices::default())?;
+    // Two sound models can use one id for different kinds of objects. What was there keeps it.
+    ids::repair(&mut out.model, Keep::First);
     Ok((out.model, out.status))
 }
 

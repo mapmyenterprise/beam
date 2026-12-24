@@ -278,6 +278,8 @@ pub struct Authority {
     editor: Editor,
     /// Transaction id → its version, for resends.
     committed: HashMap<String, u64>,
+    /// The stored model had ids that were missing or there twice (story 159), and got new ones here.
+    repaired: bool,
 }
 
 impl Authority {
@@ -286,7 +288,8 @@ impl Authority {
     pub fn new(model: Model, version: u64, seed: u64) -> Self {
         let mut editor = Editor::restore(model, version, &[], None, seed).expect("an empty log restores");
         editor.without_undo_stacks();
-        Authority { editor, committed: HashMap::new() }
+        let repaired = !editor.take_repairs().is_empty();
+        Authority { editor, committed: HashMap::new(), repaired }
     }
 
     pub fn version(&self) -> u64 {
@@ -398,7 +401,9 @@ impl Authority {
     /// The transactions after `version`, if the log still reaches back that far.
     pub fn since(&self, version: u64) -> Option<Vec<Applied>> {
         let log = self.editor.log();
-        if version > self.version() {
+        // A client from before the restart can still have the model with the ids as they were: it gets
+        // the whole model.
+        if self.repaired || version > self.version() {
             return None;
         }
         let first = log.first().map_or(self.version() + 1, |t| t.seq);
@@ -432,9 +437,10 @@ impl Authority {
     /// transaction id is remembered, so a resend after the restart gets the same answer. As before the
     /// restart there are no undo stacks: a logged undo or redo applies its logged ops.
     pub fn restore(base: Model, base_version: u64, log: &[LoggedTransaction], seed: u64) -> Result<Self, String> {
-        let editor = Editor::restore_shared(base, base_version, log, seed)?;
+        let mut editor = Editor::restore_shared(base, base_version, log, seed)?;
         let committed = editor.log().iter().map(|t| (t.id.clone(), t.seq)).collect();
-        Ok(Authority { editor, committed })
+        let repaired = !editor.take_repairs().is_empty();
+        Ok(Authority { editor, committed, repaired })
     }
 }
 

@@ -674,6 +674,13 @@ impl ArchiModel {
         to_json(&self.editor.apply_import(&review.0, &from_js(selection)?).map_err(review_err)?)
     }
 
+    /// The ids that were repaired in the file this model was opened from, or since then in what was
+    /// imported, restored or given back by a script: `RepairedId[]` as JSON text. Each is told once.
+    #[wasm_bindgen(js_name = takeRepairs)]
+    pub fn take_repairs(&mut self) -> Result<String, JsError> {
+        to_json(&self.editor.take_repairs())
+    }
+
     /// Load a `.archimate` file as bytes: plain XML or Archi's ZIP archive with images.
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(bytes: &[u8], seed: u64) -> Result<ArchiModel, JsError> {
@@ -734,7 +741,7 @@ impl ArchiModel {
     /// then `log`, a JSON array of the journal's transactions in order. `saved` is the version last
     /// saved, if any. Model, log, undo and redo come back as they were.
     pub fn restore(base: &[u8], base_version: f64, log: &str, saved: Option<f64>, seed: u64) -> Result<ArchiModel, JsError> {
-        let model = archimate_core::archive::load(base).map_err(|e| JsError::new(&e.to_string()))?;
+        let model = archimate_core::archive::load_kept(base).map_err(|e| JsError::new(&e.to_string()))?;
         let log: Vec<archimate_core::edit::LoggedTransaction> = serde_json::from_str(log).map_err(|e| JsError::new(&format!("journal: {e}")))?;
         let mut editor = Editor::restore(model, base_version as u64, &log, saved.map(|v| v as u64), seed).map_err(|e| JsError::new(&e))?;
         editor.set_clock(clock);

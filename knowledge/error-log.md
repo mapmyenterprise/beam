@@ -2090,7 +2090,8 @@
   another object's and 15 random edits: 117 of 270 differences panicked, 24 more did not give the state asked for; in 42 further
   cases the edits alone panicked.
 - **Fix / rule:** `Editor::restore_state` refuses models whose ids are missing or there twice (`diff::ambiguous_id`). Script runs
-  (`replaceWithXml`) and imports do not check this yet: story 159.
+  (`replaceWithXml`) and imports do not check this yet: story 159. **Since 159** models are repaired when they are read
+  (`ids.rs`), and `restore_state` refuses nothing any more.
 - **Tags:** #diff #robustness
 
 ### 2026-12-24 — `beam mcp` read a request and never answered
@@ -2101,3 +2102,11 @@
 - **Rule:** never hold `stdout().lock()` around code that may write through Tokio. A test that talks to the real program finds it at
   once, a test of the handler alone does not. Nothing else may print to standard output there, either: it carries the protocol.
 - **Tags:** #mcp #stdio #tokio
+
+### 2026-12-24 — Undo of a reconnect stopped the core when the connection had ended at nothing
+- **Context:** story 159, random edits on files with ids taken out: a connection's `target` can then name nobody.
+- **Cause:** `Op::MoveConnectionEnd` moved such an end to a figure; its inverse had to move it back to an object that does not
+  exist, and undo expects its ops to apply.
+- **Fix / rule:** the op is refused when the end it leaves does not exist; the connection can still be deleted. An op may only do
+  what its inverse can take back: check the state it leaves, not only the one it goes to.
+- **Tags:** #ops #undo #robustness

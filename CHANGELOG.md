@@ -76,6 +76,10 @@ starts with one or two sentences saying what it is about.
   seconds instead of minutes.
 
 ### Fixed
+- **Damaged files** in which two objects have the same id, or one has none, could stop editing ("Internal error"). Beam now
+  gives these objects ids of their own when it reads the file and lists them, when a file is opened or imported, for scripts,
+  uploads to a server, the command `beam` and MCP. Nothing is removed, and the file changes only when you save.
+- A release of such a model can be restored; it was refused before.
 - **Show View as It Was** cut off the images of figures that were elsewhere then.
 - Space presses the focused button everywhere, also while a model is open; Enter in a dialog's text field confirms the dialog
   instead of cancelling it.

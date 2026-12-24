@@ -4,8 +4,10 @@
 
 use std::io::{Cursor, Read, Write};
 
+use crate::ids::Keep;
+use crate::io::read_keeping;
 use crate::model::Model;
-use crate::{from_archimate_xml, to_archimate_xml, Error};
+use crate::{to_archimate_xml, Error};
 
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 
@@ -20,13 +22,20 @@ pub fn is_archive(bytes: &[u8]) -> bool {
 
 /// Load a `.archimate` file: plain XML, or a ZIP with `model.xml` and `images/*`.
 pub fn load(bytes: &[u8]) -> Result<Model, Error> {
-    load_within(bytes, MAX_UNPACKED)
+    load_within(bytes, MAX_UNPACKED, Keep::Last)
 }
 
-fn load_within(bytes: &[u8], max_unpacked: u64) -> Result<Model, Error> {
+/// Load a state Beam kept together with the changes made after it (a working copy, a model on the
+/// server). It can be older than story 159: an id that is there twice stays with the object those
+/// changes meant.
+pub fn load_kept(bytes: &[u8]) -> Result<Model, Error> {
+    load_within(bytes, MAX_UNPACKED, Keep::First)
+}
+
+fn load_within(bytes: &[u8], max_unpacked: u64, keep: Keep) -> Result<Model, Error> {
     if !is_archive(bytes) {
         let text = std::str::from_utf8(bytes).map_err(|e| Error::Format(format!("not UTF-8: {e}")))?;
-        return from_archimate_xml(text);
+        return read_keeping(text, keep);
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| Error::Format(format!("bad archive: {e}")))?;
     let mut xml = None;
@@ -45,7 +54,7 @@ fn load_within(bytes: &[u8], max_unpacked: u64) -> Result<Model, Error> {
             images.insert(name, data);
         }
     }
-    let mut model = from_archimate_xml(&xml.ok_or_else(|| Error::Format("archive has no model.xml".into()))?)?;
+    let mut model = read_keeping(&xml.ok_or_else(|| Error::Format("archive has no model.xml".into()))?, keep)?;
     model.images = images;
     Ok(model)
 }
@@ -107,12 +116,12 @@ mod tests {
 
     #[test]
     fn an_archive_that_unpacks_to_too_much_is_refused() {
-        let mut model = from_archimate_xml(r#"<archimate:model xmlns:archimate="http://www.archimatetool.com/archimate" name="m" id="m"/>"#).unwrap();
+        let mut model = crate::from_archimate_xml(r#"<archimate:model xmlns:archimate="http://www.archimatetool.com/archimate" name="m" id="m"/>"#).unwrap();
         // Nothing but zeros: much smaller packed than unpacked.
         model.images.insert("images/a.png".into(), vec![0; 100_000]);
         let bytes = save_with_all_images(&model);
         assert!(bytes.len() < 2_000);
-        assert_eq!(load_within(&bytes, 200_000).unwrap().images["images/a.png"].len(), 100_000);
-        assert!(load_within(&bytes, 90_000).unwrap_err().to_string().contains("too large when unpacked"));
+        assert_eq!(load_within(&bytes, 200_000, Keep::Last).unwrap().images["images/a.png"].len(), 100_000);
+        assert!(load_within(&bytes, 90_000, Keep::Last).unwrap_err().to_string().contains("too large when unpacked"));
     }
 }

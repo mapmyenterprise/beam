@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use archimate_core::edit::Editor;
+use archimate_core::ids::RepairedId;
 use archimate_core::{archive, Model};
 
 use super::changes::Proposal;
@@ -32,6 +33,8 @@ pub struct Session {
     /// The file name without its folder: that is nobody's business.
     pub name: String,
     pub editor: Editor,
+    /// The ids that were repaired in the file as it is on disk: the next change saves them, too.
+    pub repaired: Vec<RepairedId>,
     /// Goes up whenever the model is another one.
     pub version: u64,
     /// The file as it was when the server started.
@@ -59,12 +62,14 @@ impl Session {
     pub fn open(path: &Path, base: Option<&Path>, settings: Settings) -> Result<Session, FileError> {
         let (mut file, model) = ModelFile::open(path)?;
         let base = base.map(files::open_model).transpose()?;
+        let mut editor = edit(model);
         Ok(Session {
             settings,
+            repaired: editor.take_repairs(),
             name: file.hide_folder(),
             start: file.bytes().to_vec(),
             file,
-            editor: edit(model),
+            editor,
             version: 1,
             base,
             proposals: VecDeque::new(),
@@ -79,6 +84,7 @@ impl Session {
             Ok(None) => Ok(false),
             Ok(Some(model)) => {
                 self.editor = edit(model);
+                self.repaired = self.editor.take_repairs();
                 self.transactions.clear();
                 self.changed();
                 Ok(true)

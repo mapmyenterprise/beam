@@ -10,7 +10,7 @@
 //   POST api/login {username, password}  200 the user and the session cookie | 401 | 429 too many tries
 //   POST api/logout                 204
 //   GET  api/models                 200 [{ id, name, created, role }]
-//   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role }
+//   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role, repaired? }
 //   GET  api/models/<id>/authors    200 [{ id, name, former }]: who changed the model
 //   GET  api/models/<id>/file       the current file (Archi's format), its version in X-Beam-Version
 // Accounts (stories 137, 138; errors carry the server's `error` code in `ApiError.code`):
@@ -25,6 +25,7 @@
 //
 // No DOM: `fetch` is passed in (tested in Node: web/unit/collab-api.test.mjs).
 
+import type { RepairedId } from "../generated/RepairedId";
 import type { Role } from "../generated/Role";
 
 export interface Account {
@@ -77,6 +78,8 @@ export interface SharedModel {
   role: Role | null;
   /** When it was put on the server, ms since 1970. */
   created: number | null;
+  /** After an upload: the objects of a damaged file that got a new id. */
+  repaired?: RepairedId[];
 }
 
 /** Someone who changed a shared model; `former`: n of "Former user #n" when the account was deleted. */
@@ -264,7 +267,8 @@ export class ServerApi {
       headers: { "Content-Type": "application/octet-stream", Accept: "application/json" },
       body: bytes as BlobPart as BodyInit,
     });
-    return sharedModel(await response.json());
+    const data = (await response.json()) as { repaired?: RepairedId[] };
+    return { ...sharedModel(data), repaired: Array.isArray(data.repaired) ? data.repaired : [] };
   }
 
   async authors(id: string): Promise<Author[]> {
