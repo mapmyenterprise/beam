@@ -12,6 +12,9 @@ use super::*;
 /// Folders in folders and figures in figures: at most this deep. A stored transaction is JSON,
 /// whose reader stops at 128 levels, and walks over the model are recursive.
 pub(in crate::edit) const MAX_DEPTH: usize = 20;
+/// The same in a model that is not shared, where a file may nest deeper: as deep as the reader of
+/// the working copy's log (JSON, two levels each) can follow.
+pub(super) const MAX_DEPTH_ALONE: usize = 50;
 /// Connections on connections: longer chains are left out.
 const MAX_CHAIN: usize = 20;
 /// Passes over a patch until nothing it inserts refers to something missing (normally one or two).
@@ -35,8 +38,10 @@ pub(super) struct Merged {
 /// One pass over a patch.
 struct Merge<'e> {
     ed: &'e mut Editor,
-    /// It comes from a client: refuse what a diff would not do to this model.
+    /// It comes from a client or a script: refuse what a diff would not do to this model.
     checked: bool,
+    /// How deep a checked patch may nest folders and figures.
+    max_depth: usize,
     /// Objects not to insert (or relationships not to give other ends): they need something
     /// that is missing, as an earlier pass found.
     skip: &'e HashSet<String>,
@@ -84,11 +89,12 @@ fn on_itself(at: Indexed, id: &str) -> bool {
 }
 
 impl<'e> Merge<'e> {
-    fn new(ed: &'e mut Editor, checked: bool, skip: &'e HashSet<String>, again: &'e HashSet<String>) -> Self {
+    fn new(ed: &'e mut Editor, checked: Option<usize>, skip: &'e HashSet<String>, again: &'e HashSet<String>) -> Self {
         let profiles = profile_ids(&ed.model);
         Merge {
             ed,
-            checked,
+            checked: checked.is_some(),
+            max_depth: checked.unwrap_or(usize::MAX),
             skip,
             again,
             applied: Vec::new(),
@@ -168,8 +174,8 @@ impl<'e> Merge<'e> {
             depth += 1;
             cur = at.parent(c);
         }
-        if self.checked && depth > MAX_DEPTH {
-            return Err(invalid(format!("nested more than {MAX_DEPTH} levels deep")));
+        if depth > self.max_depth {
+            return Err(invalid(format!("nested more than {} levels deep", self.max_depth)));
         }
         Ok(())
     }
@@ -566,8 +572,9 @@ impl<'e> Merge<'e> {
 }
 
 impl Editor {
-    /// Run `steps` against the model as it is, all or nothing. Nothing is logged yet.
-    pub(super) fn merge(&mut self, steps: &[Step], checked: bool) -> Result<Merged, EditError> {
+    /// Run `steps` against the model as it is, all or nothing. Nothing is logged yet. `checked`: they
+    /// come from a client or a script, and may nest folders and figures at most this deep.
+    pub(super) fn merge(&mut self, steps: &[Step], checked: Option<usize>) -> Result<Merged, EditError> {
         let mut skip: HashSet<String> = HashSet::new();
         let again = steps.iter().filter(|s| s.before.is_some() && is_insert(&s.op)).filter_map(|s| subject(&s.op)).map(|(_, id)| id.to_string()).collect();
         let mut pass = 1;

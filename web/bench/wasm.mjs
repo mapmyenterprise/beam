@@ -116,6 +116,16 @@ const compared = once("compare: a small change", () => JSON.parse(ArchiModel.com
 if (!compared.changes.length) throw new Error("compare found nothing");
 before.free();
 const comparing = phases.at(-1).total;
+// A script run (50): the worker opens a copy and sends back what the script changed; only the first
+// and the last step hold up the page.
+const scriptXml = once("script: model for the worker", () => model.toXml());
+const copy = once("script: open the copy (worker)", () => ArchiModel.fromXml(scriptXml, 5n));
+for (let i = 0; i < 10_000; i++) copy.createConcept("Node", `By the script ${i}`);
+const scriptChanges = once("script: 10,000 new elements (worker)", () => copy.changes());
+copy.free();
+once("script: apply 10,000 new elements", () => model.applyChanges(scriptChanges, "Script", model.summary().id));
+console.log(`script: ${(scriptXml.length / 1e6).toFixed(1)} MB to the worker, ${(scriptChanges.length / 1e6).toFixed(1)} MB back`);
+model.undo();
 const empty = ArchiModel.newModel("Empty", 3n);
 const all = once("compare: the whole model is new", () => JSON.parse(ArchiModel.compare(empty, model, true)));
 console.log(`compare: ${compared.changes.length} changes; whole model ${all.changes.length} changes`);

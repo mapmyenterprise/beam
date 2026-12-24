@@ -129,7 +129,7 @@ impl Session {
     /// it cannot be saved, nothing changed.
     pub fn commit(&mut self, label: &str, author: &str, model: Model) -> Result<u64, ToolError> {
         self.editor.set_author(author);
-        self.editor.replace_since(label, None, model).map_err(|e| ToolError::new(e.to_string()))?;
+        self.editor.replace(label, model).map_err(|e| ToolError::new(e.to_string()))?;
         if let Err(e) = self.file.save(self.editor.model()) {
             self.editor.undo();
             return Err(ToolError::new(e.to_string()));

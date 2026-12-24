@@ -6,18 +6,18 @@
 
 import { t } from "../i18n";
 import { ArchiModel } from "../pkg/archimate";
-import type { RunRequest, WorkerMessage } from "./worker";
+import { isWorkerMessage, type RunRequest } from "./messages";
 
 export interface ScriptHost {
-  /** Current model as XML, or null if none is open. */
-  modelXml(): string | null;
+  /** The open model as XML and its id, or null if none is open. */
+  model(): { xml: string; id: string } | null;
   /**
-   * Take over what a script changed, as one undo step: `xml` is its result, `base` the model it
-   * started with. How many objects were left out because they (or what they need) are gone; throws when
-   * the changes cannot be taken over.
+   * Make what a script changed in its copy of the model `id`, as one undo step. How many objects
+   * were left out because they (or what they need) are gone; throws, with the model unchanged, when
+   * the changes cannot be made.
    */
-  applyResult(xml: string, base: string): number;
-  /** An error of `applyResult` in words. */
+  applyChanges(changes: string, id: string): number;
+  /** An error of `applyChanges` in words. */
   explain(error: unknown): string;
   /** Ids selected in the view / tree, for `selection`. */
   selection(): string[];
@@ -170,9 +170,9 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     print(t("The browser cannot write to disk: offered as the download {name}", { name }), "info");
   }
 
-  function applyResult(result: string, base: string) {
+  function applyChanges(changes: string, id: string) {
     try {
-      const left = host.applyResult(result, base);
+      const left = host.applyChanges(changes, id);
       if (left === 1) print(t("1 object was left out: it, or what it needs, was deleted while the script ran."), "info");
       else if (left > 1) print(t("{n} objects were left out: they, or what they need, were deleted while the script ran.", { n: left }), "info");
     } catch (e) {
@@ -181,8 +181,8 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
   }
 
   function run() {
-    const xml = host.modelXml();
-    if (!xml) {
+    const model = host.model();
+    if (!model) {
       print("Open a model first.", "error");
       return;
     }
@@ -192,33 +192,37 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
     stopBtn.disabled = false;
     print(t("Running {script}…", { script: current.replace(/^\/scripts\//, "") }), "info");
     const started = performance.now();
-    worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (ev: MessageEvent<WorkerMessage>) => {
+    const own = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    worker = own;
+    own.onmessage = (ev: MessageEvent<unknown>) => {
       const msg = ev.data;
+      // Stopped, or finished already.
+      if (worker !== own || !isWorkerMessage(msg)) return;
       if (msg.type === "console") {
         print(msg.text, msg.kind);
         return;
       }
       finish();
-      if (msg.xml) applyResult(msg.xml, xml);
+      if (msg.changes !== null) applyChanges(msg.changes, model.id);
       for (const s of msg.saves) host.saveAs(s.path.split(/[\\/]/).pop() || "model.archimate", s.xml);
       offerFiles(msg.files);
       const secs = ((performance.now() - started) / 1000).toFixed(2);
       print(
         msg.ok
-          ? msg.xml
+          ? msg.changes !== null
             ? t("Script finished ({s} s).", { s: secs })
             : t("Script finished ({s} s), model unchanged.", { s: secs })
           : t("Script stopped with an error ({s} s).", { s: secs }),
         msg.ok ? "info" : "error",
       );
     };
-    worker.onerror = (e) => {
+    own.onerror = (e) => {
+      if (worker !== own) return;
       finish();
       print(t("Script worker failed: {error}", { error: e.message }), "error");
     };
-    const req: RunRequest = { xml, code: code.value, file: current, files: { ...files }, selection: host.selection() };
-    worker.postMessage(req);
+    const req: RunRequest = { xml: model.xml, code: code.value, file: current, files: { ...files }, selection: host.selection() };
+    own.postMessage(req);
   }
 
   runBtn.addEventListener("click", run);

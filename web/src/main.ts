@@ -1353,7 +1353,7 @@ function describeRefusal(r: Refusal): string {
     case "too-large":
       return t("This change is too large for the server ({size}, at most {limit}).", { size: megabytes(r.size), limit: megabytes(r.limit) });
     case "invalid-patch":
-      return t("The server cannot take this change: {reason}", { reason: r.reason });
+      return t("Beam cannot take this change: {reason}", { reason: r.reason });
     case "broken":
       return t("Editing has stopped after an internal error");
     case "invalid-command":
@@ -3864,8 +3864,8 @@ async function main() {
   openReleasesPanel();
   importCommands.push({ label: t("Compare with File…"), needsModel: true, run: () => comparePanel?.compareWithFile() });
   const scripts = initScriptConsole($("scripts"), {
-    modelXml: () => model?.toXml() ?? null,
-    applyResult: (xml, base) => (model ? session.change((m) => m.replaceWithXml(xml, "Script", base)) : 0),
+    model: () => (model ? { xml: model.toXml(), id: (model.summary() as { id: string }).id } : null),
+    applyChanges: (changes, id) => (model ? session.change((m) => m.applyChanges(changes, "Script", id)) : 0),
     explain: (e) => {
       // `changed`: the result belongs to a model that is not open any more.
       const text = e instanceof Error ? e.message : String(e);

@@ -511,17 +511,21 @@ impl ArchiModel {
         self.editor.saved_version().map(|v| v as f64)
     }
 
-    /// Take over what a script run changed: `xml` is its result, `base` the model's XML when it
-    /// started (left out: the model has not changed since). The difference goes into the model as it
-    /// is now, one undo step labelled `label`, also in a shared model. Returns how many objects were left out because they, or what they need,
-    /// were deleted meanwhile. Errors are `EditError` JSON: `changed` when another model is open now,
-    /// `too-large` when a shared model's server does not take it.
-    #[wasm_bindgen(js_name = replaceWithXml)]
-    pub fn replace_with_xml(&mut self, xml: &str, label: &str, base: Option<String>) -> Result<usize, JsError> {
-        let read = |xml: &str| from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()));
-        let result = read(xml)?;
-        let base = base.filter(|b| to_archimate_xml(self.editor.model()) != *b).map(|b| read(&b)).transpose()?;
-        self.editor.replace_since(label, base.as_ref(), result).map_err(edit_err)
+    /// What was changed since this model was opened (a `Patch` as JSON text), `undefined` = nothing:
+    /// what a script did to the copy in its worker (story 50).
+    pub fn changes(&self) -> Result<Option<String>, JsError> {
+        self.editor.changes().map(|patch| to_json(&patch)).transpose()
+    }
+
+    /// Make the changes a script did to its copy of the model `model` (its id): `changes` of that copy,
+    /// which can be anything and is checked. They go into the model as it is now, one undo step
+    /// labelled `label`, also in a shared model. Returns how many objects were left out because they, or
+    /// what they need, were deleted meanwhile. Errors are `EditError` JSON: `changed` when another model
+    /// is open now, `invalid-patch`, `too-large` when a shared model's server does not take it.
+    #[wasm_bindgen(js_name = applyChanges)]
+    pub fn apply_changes(&mut self, changes: &str, label: &str, model: &str) -> Result<usize, JsError> {
+        let patch = archimate_core::edit::Patch::from_json(changes).map_err(edit_err)?;
+        self.editor.apply_changes(label, model, patch).map_err(edit_err)
     }
 
     /// Go back to a release (story 56): `bytes` is the `.archimate` file kept of this model. One undo

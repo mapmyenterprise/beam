@@ -767,7 +767,7 @@
   "{n} objects were left out: they, or what they need, were deleted while the script ran.": "{n} Objekte wurden ausgelassen: Sie selbst oder etwas, das sie brauchen, wurden während des Skriptlaufs gelöscht.",
   "The script's changes were not taken over: {reason}": "Die Änderungen des Skripts wurden nicht übernommen: {reason}",
   "This change is too large for the server ({size}, at most {limit}).": "Diese Änderung ist zu groß für den Server ({size}, höchstens {limit}).",
-  "The server cannot take this change: {reason}": "Der Server kann diese Änderung nicht annehmen: {reason}",
+  "Beam cannot take this change: {reason}": "Beam kann diese Änderung nicht annehmen: {reason}",
   "Access": "Zugriff",
   "Read": "Lesen",
   "Write": "Schreiben",

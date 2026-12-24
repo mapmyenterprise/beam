@@ -36,7 +36,7 @@ server's ops and runs the pending commands again.
   that is still pending follows that change by its transaction id through rebases and waits for its
   ack. If that change is dropped or refused, so is the restore (`discarded`, `invalid-restore`).
 - **Imports, merges and script runs** (story 144) are the command `applyPatch`; see "Patches" below.
-  They go through `replaceWithXml`, `importCsv`, `importModel` and `applyImport` (61) as in a local model. Anything
+  They go through `applyChanges` (scripts), `importCsv`, `importModel` and `applyImport` (61) as in a local model. Anything
   that is not a command (no edit does that) is taken back by `syncFlush` with an `unsupported` notice,
   and a command larger than the server takes with a `rejected` one (`too-large`).
 
@@ -122,11 +122,12 @@ function apply(r: SyncReport) {
 
 ## Patches: imports, merges and script runs (story 144)
 
-These compute a whole new model. The editor makes a `Patch` of it (`edit/patch.rs`): the ops of the
+Imports and merges compute a whole new model. The editor makes a `Patch` of it (`edit/patch.rs`): the ops of the
 difference to the model they started from (`gentle_diff`: contents of a dissolved folder or group are
 moved out before it goes), and in `before` the lists and ends the ops replace and the objects they take out
-and put in again. A script gets the model's XML at the start, and `replaceWithXml(xml, label, base)`
-compares its result with that XML, not with the model as it is when the script ends.
+and put in again. A script gets the model's XML at the start and works on a copy in its worker. The worker makes
+the patch itself, from the copy as it was to the copy as it is (`changes()`), and posts only that;
+`applyChanges(changes, label, modelId)` checks it and makes it on the model as it is when the script ends (story 50).
 
 On the model it was made from, a patch gives exactly the new model (`alone_…` in `tests/sync_patch.rs`).
 On a model that moved on (the end of a script, a rebase, the server):
@@ -147,7 +148,7 @@ On a model that moved on (the end of a script, a rebase, the server):
 | removes a specialization, or assigns one that is gone | | it is taken off the concepts |
 
 If nothing is left, the change is dropped (`discarded`). What was left out is counted in objects:
-`replaceWithXml` returns the number at once, and a `partial` notice tells it when the server has
+`applyChanges` returns the number at once, and a `partial` notice tells it when the server has
 confirmed the change. Until then it can still change.
 
 **Undo and redo** of a patch step its inverses through the same merge, so they leave out what is gone

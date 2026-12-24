@@ -24,7 +24,10 @@ test("every change reaches the listeners once, in order, with its kind, label an
   session.dispatch({ type: "rename", id: goal, name: "Grow more" });
   session.undo();
   session.redo();
-  session.change((m) => m.replaceWithXml(m.toXml().replace('name="Fixture Basic"', 'name="After a script"'), "Script"));
+  const { id } = session.model.summary();
+  const copy = ArchiModel.fromXml(session.model.toXml(), 2n);
+  copy.rename(id, "After a script");
+  session.change((m) => m.applyChanges(copy.changes(), "Script", id));
   assert.deepEqual(
     seen.map((c) => [c.kind, c.label, c.version]),
     [

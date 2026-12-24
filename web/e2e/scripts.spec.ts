@@ -73,6 +73,81 @@ test("script errors are reported; edits before the error stay (as in jArchi)", a
   await expect(page.locator("#status")).toContainText("14 elements");
 });
 
+/** Keeps the script at work long enough for an edit. */
+const BUSY = `console.log("started"); var end = Date.now() + 2500; while (Date.now() < end) {}`;
+
+test("edits made while a script runs stay; what it changed on a deleted object is left out (story 50)", async ({ page }) => {
+  await loadSample(page);
+  await page.fill(
+    "#scripts [data-code]",
+    `${BUSY}
+     $(".Customer").first().name = "Scripted";
+     model.createRelationship("association-relationship", "", $(".Scripted").first(), model.createElement("goal", "Wish"));
+     $(".Order").first().prop("seen", "yes");`,
+  );
+  await page.click("#scripts [data-run]");
+  await expect(output(page)).toContainText("started");
+  await page.locator('svg g.node[data-name="Customer"]').click();
+  page.once("dialog", (d) => void d.accept());
+  await page.click("#delete-model");
+  await expect(page.locator("#status")).toContainText("12 elements");
+  await expect(output(page)).not.toContainText("Script finished");
+  await expect(output(page)).toContainText("2 objects were left out", { timeout: 20_000 });
+  await expect(page.locator("#status")).toContainText("13 elements");
+  await expect(page.locator("#tree")).toContainText("Wish");
+  await expect(page.locator("#tree")).not.toContainText("Scripted");
+  await page.screenshot({ path: `${SCREENS}/30b-script-left-out.png` });
+
+  // One undo step, and the user's own before it; then both again.
+  await page.click("#undo");
+  await expect(page.locator("#status")).toContainText("12 elements");
+  await page.click("#undo");
+  await expect(page.locator("#status")).toContainText("13 elements, 9 relationships");
+  await expect(page.locator('svg g.node[data-name="Customer"]')).toHaveCount(1);
+  await page.click("#redo");
+  await expect(page.locator("#redo")).toHaveAttribute("title", "Redo Script (Ctrl+Y)");
+  await page.click("#redo");
+  await expect(page.locator("#tree")).toContainText("Wish");
+
+  // The history shows what the run changed, not just that it ran.
+  await page.locator("#tree .item", { hasText: /^Order$/ }).click();
+  await page.click('#bottom-tabs [data-tab="history"]');
+  await expect(page.locator("#history .hist-entry").first()).toContainText("Script");
+  await expect(page.locator("#history")).toContainText("seen");
+});
+
+test("a stopped script changes nothing, and what a script sends itself is checked (story 50)", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await loadSample(page);
+  await page.fill("#scripts [data-code]", `model.createElement("goal", "Never"); ${BUSY}`);
+  await page.click("#scripts [data-run]");
+  await expect(output(page)).toContainText("started");
+  await page.click("#scripts [data-stop]");
+  await expect(output(page)).toContainText("Script stopped; the model is unchanged.");
+  await expect(page.locator("#undo")).toBeDisabled();
+
+  // Messages that are none are passed over; changes no script can make are refused as a whole.
+  const forged = { type: "done", ok: true, saves: [], saved: false, files: [] };
+  const ops = [
+    { op: "setPurpose", purpose: "Never" },
+    { op: "setModelVersion", version: "0" },
+  ];
+  for (const changes of ["{", JSON.stringify({ ops, before: [] })]) {
+    await page.click("#scripts [data-clear]");
+    await page.fill(
+      "#scripts [data-code]",
+      `for (var m of [null, 7, "done", {}, { type: "done" }, { type: "console", kind: "x", text: {} }, { type: "done", ok: true, changes: 5, saves: 1 }]) self.postMessage(m);
+       self.postMessage(${JSON.stringify({ ...forged, changes })});`,
+    );
+    await page.click("#scripts [data-run]");
+    await expect(output(page)).toContainText("The script's changes were not taken over: Beam cannot take this change", { timeout: 20_000 });
+    await expect(page.locator("#undo")).toBeDisabled();
+  }
+  await expect(page.locator("#status")).toContainText("13 elements, 9 relationships, 2 views");
+  expect(errors).toEqual([]);
+});
+
 test("beam.query, Beam's own: rows with jArchi objects, errors with their place", async ({ page }) => {
   await loadSample(page);
   await page.fill(

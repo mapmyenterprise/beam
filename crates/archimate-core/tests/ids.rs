@@ -4,7 +4,7 @@
 mod common;
 
 use archimate_core::archive;
-use archimate_core::edit::{diff, patch, Editor};
+use archimate_core::edit::{diff, patch, Editor, Patch};
 use archimate_core::ids::is_damaged;
 use archimate_core::importer::ImportOptions;
 use archimate_core::sync::Authority;
@@ -218,11 +218,12 @@ fn a_damaged_file_never_stops_the_core() {
             assert_eq!(in_any_order(back.model()), in_any_order(&base), "{context}: undone");
             assert_whole(&back, &context);
 
-            // A script gives back a damaged model.
+            // Changes from a damaged copy, and a damaged state of this model.
             let run = damage(&to_archimate_xml(ed.model()), &mut rng);
             let result = from_archimate_xml(&run).unwrap();
             if result.common.id == ed.model().common.id {
-                ed.replace_since("Script", Some(&changed), result.clone()).unwrap();
+                // What a script's worker sends is taken if it is sound, and changes nothing if not.
+                let _ = ed.apply_changes("Script", &result.common.id, Patch::between(&changed, &result));
                 assert_whole(&ed, &context);
                 ed.restore_state("Restore", from_archimate_xml(&run).unwrap()).unwrap();
                 assert_eq!(to_archimate_xml(ed.model()), to_archimate_xml(&result), "{context}: restored");

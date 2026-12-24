@@ -126,7 +126,7 @@ label or milestone, the fields below as labels).
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [x] |
 | 48 | One change funnel with change events | E7 | NF | P1 | [x] |
 | 49 | Model diff and patch | E7 | NF | P1 | [x] |
-| 50 | Script results as commands | E7 | NF | P2 | [ ] |
+| 50 | Script results as changes, not as a whole model | E7 | NF | P2 | [x] |
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [x] |
 | 52 | Autosave and a local model library | E7 | F | P2 | [x] |
 | 53 | Several models open at once | E2 | F | P2 | [ ] |

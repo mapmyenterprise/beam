@@ -1456,7 +1456,7 @@ impl Editor {
     ) -> Result<Vec<crate::importer::Status>, crate::importer::ImportError> {
         let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
         let before = self.version();
-        self.replace_since("Import Model", None, merged)?;
+        self.replace("Import Model", merged)?;
         self.note_repairs(imported, before);
         Ok(status)
     }
@@ -1471,16 +1471,16 @@ impl Editor {
     pub fn import_csv(&mut self, files: &crate::csv_import::CsvFiles) -> Result<Vec<crate::importer::Status>, crate::csv_import::CsvError> {
         self.fresh_id_stream();
         let (merged, status) = crate::csv_import::import_csv(&self.model, files, &mut self.ids)?;
-        self.replace_since("Import CSV", None, merged)?;
+        self.replace("Import CSV", merged)?;
         Ok(status)
     }
 
-    /// Make the model equal to `model` in one undo step (imports, merges, script runs), committing
+    /// Make the model equal to `model` in one undo step (imports, merges), committing
     /// the ops of the difference (`diff`, backlog 49), so history and sync see what changed and
     /// undo keeps no copy of the whole model. No step if nothing changed, or if a shared model
-    /// refuses it ([`Editor::replace_since`] says why).
+    /// refuses it ([`Editor::replace`] says why).
     pub fn replace_with(&mut self, label: &str, model: Model) {
-        let _ = self.replace_since(label, None, model);
+        let _ = self.replace(label, model);
     }
 
     /// Go back to a kept state of this model (a release, story 56), images included, in one undo step.
@@ -1488,7 +1488,7 @@ impl Editor {
     /// model.
     pub fn restore_state(&mut self, label: &str, state: Model) -> Result<bool, EditError> {
         let before = self.version();
-        self.replace_since(label, None, state)?;
+        self.replace(label, state)?;
         Ok(self.version() != before)
     }
 
