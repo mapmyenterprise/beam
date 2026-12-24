@@ -110,8 +110,11 @@ struct Handle {
     generation: u64,
 }
 
+/// Where a client that joins again is: its last version and the mark of it (`Applied::mark`).
+pub type At = (u64, Option<String>);
+
 enum Msg {
-    Join { user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>> },
+    Join { user: User, role: Role, at: Option<At>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>> },
     Submit { conn: u64, tx: String, command: Box<Command>, ids: Option<u64> },
     Undo { conn: u64, tx: String, of: u64, redo: bool },
     Presence { conn: u64, presence: Presence },
@@ -230,9 +233,9 @@ impl Hub {
     }
 
     /// Join `model` as `user` with `role`. The connection gets `joined`, then `snapshot` or
-    /// `catchup` (when `version` is still in the log), then everything that happens, on `out`.
-    pub async fn join(&self, model: &str, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>) -> Result<Member, HubError> {
-        let ((conn, session), h) = self.ask(model, |reply| Msg::Join { user: user.clone(), role, version, out: out.clone(), reply }).await?;
+    /// `catchup` (when `at` is still in the log), then everything that happens, on `out`.
+    pub async fn join(&self, model: &str, user: User, role: Role, at: Option<At>, out: mpsc::Sender<ServerMsg>) -> Result<Member, HubError> {
+        let ((conn, session), h) = self.ask(model, |reply| Msg::Join { user: user.clone(), role, at: at.clone(), out: out.clone(), reply }).await?;
         Ok(Member { conn, session, tx: h.tx })
     }
 
@@ -421,7 +424,7 @@ async fn run(hub: Hub, id: String, generation: u64, mut rx: mpsc::Receiver<Msg>)
 impl Actor {
     async fn handle(&mut self, msg: Msg) -> Result<(), StoreError> {
         match msg {
-            Msg::Join { user, role, version, out, reply } => self.join(user, role, version, out, reply),
+            Msg::Join { user, role, at, out, reply } => self.join(user, role, at, out, reply),
             Msg::Submit { conn, tx, command, ids } => {
                 let Some(author) = self.writer(conn, &tx) else { return Ok(()) };
                 let result = self.authority.submit_with_ids(&author, &tx, *command, ids);
@@ -498,17 +501,18 @@ impl Actor {
         }
     }
 
-    fn join(&mut self, user: User, role: Role, version: Option<u64>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>>) {
+    fn join(&mut self, user: User, role: Role, at: Option<At>, out: mpsc::Sender<ServerMsg>, reply: oneshot::Sender<Result<(u64, String), String>>) {
         let conn = self.hub.next_id();
         let session = format!("s-{}", random_hex(8));
         let peer = Peer { session: session.clone(), user: user.id.clone(), name: user.name.clone(), color: color(&user.id), role };
         let peers = self.conns.values().map(|c| PeerState { peer: c.peer.clone(), presence: c.presence.clone() }).collect();
         let joined = ServerMsg::Joined { you: peer.clone(), peers, max_message: Some(self.hub.0.settings.max_message) };
-        let state = match version.and_then(|v| self.authority.since(v)) {
+        let state = match at.and_then(|(version, mark)| self.authority.missed(version, mark.as_deref())) {
             Some(transactions) => ServerMsg::Catchup { transactions },
             None => {
                 let file = self.file();
-                ServerMsg::Snapshot { version: self.authority.version(), file: base64::engine::general_purpose::STANDARD.encode(&*file) }
+                let version = self.authority.version();
+                ServerMsg::Snapshot { version, file: base64::engine::general_purpose::STANDARD.encode(&*file), mark: self.authority.mark(version) }
             }
         };
         if out.try_send(joined).is_err() || out.try_send(state).is_err() {

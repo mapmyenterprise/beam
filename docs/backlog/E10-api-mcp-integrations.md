@@ -56,7 +56,8 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   the model's actor like those of a connection. The origin rule stays unneeded as long as `/api/v1` takes no cookie.
 - **Step 3, events:** `GET /models/{id}/events` as server-sent events, `Last-Event-ID` is the version. The stream must end when
   the token, the account or the role does (`SessionWatch` does that for sessions).
-- **Also open:** the OpenAPI document attached to a release (API-1); `/mcp` is step 2 of 66 and takes the same tokens.
+- **Also open:** a program that reads `/transactions?since=N` cannot tell yet that a backup was restored and others took the model past N
+  again (the sync protocol can since 171, by the mark of a version); the OpenAPI document attached to a release (API-1); `/mcp` is step 2 of 66 and takes the same tokens.
 - **Depends on:** 46, 47, 69, 71.
 
 ### 173 · Access tokens for some models only, and administrators see them · F · P3 · [ ]

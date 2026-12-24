@@ -26,13 +26,20 @@ starts with one or two sentences saying what it is about.
   Every backup is read back and checked before older ones are deleted; 30 daily and 12 monthly ones are kept.
   `beam-server backup`, `backups`, `verify-backup` and `restore` do it by hand; a restore never overwrites a database that is in
   use, and moves an older one aside instead of deleting it. Restoring, encrypted copies elsewhere and continuous replication with
-  Litestream (optional): `docs/operations/server.md`, "Backup and restore".
+  Litestream (optional): `docs/operations/server.md`, "Backup and restore". Browser tabs that were open meanwhile show the
+  restored model by themselves.
 
 ### Changed
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
 - Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
+
+### Fixed
+- After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
+  that nobody else had, once others had made enough changes.
+- An undo made while offline was dropped without a word when the server no longer had the change in its history; now a
+  notice says so.
 
 ## [0.4.0] - 2026-12-24
 

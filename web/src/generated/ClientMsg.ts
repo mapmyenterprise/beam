@@ -5,7 +5,13 @@ import type { Presence } from "./Presence";
 /**
  * Client to server.
  */
-export type ClientMsg = { "type": "join", model: string, protocol: number, version: number | null, } | { "type": "submit", tx: string, base: number, command: Command, 
+export type ClientMsg = { "type": "join", model: string, protocol: number, version: number | null, 
+/**
+ * The mark of that version ([`Applied::mark`]): the server gives versions a second time
+ * when its database was put back to an earlier state. Without it a client past version 0
+ * gets the whole model. Added with story 171 (optional, so the format stays compatible).
+ */
+mark?: string, } | { "type": "submit", tx: string, base: number, command: Command, 
 /**
  * The id generator state the sender ran the command with (below 2^53), so the server
  * creates the same ids and the ids the sender already shows stay. Without it the server

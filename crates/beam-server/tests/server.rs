@@ -175,9 +175,9 @@ async fn ids_twice_are_repaired_on_the_server() {
     assert!(version == 0 && model.repaired.0.is_empty());
     let rename = Command::Rename { id: element(&model, "Buyer"), name: "Purchaser".into() };
     send(&mut ws, &ClientMsg::Submit { tx: "tx-1".into(), base: 0, ids: None, command: Box::new(rename) }).await;
-    assert!(matches!(recv(&mut ws).await, ServerMsg::Ack { .. }));
+    let ServerMsg::Ack { applied } = recv(&mut ws).await else { panic!() };
     // Someone who has the ids of before does not catch up on them.
-    let (_, _, state) = joined(addr, "m-old", &admin, Some(1)).await;
+    let (_, _, state) = joined_after(addr, "m-old", &admin, &applied).await;
     let (version, model) = snapshot_model(&state);
     assert_eq!((version, model.repaired.0.len()), (1, 0));
     element(&model, "Purchaser");

@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use archimate_core::sync::{ClientMsg, ServerMsg, PROTOCOL};
+use archimate_core::sync::{Applied, ClientMsg, ServerMsg, PROTOCOL};
 use beam_server::store::{MemoryStore, Store};
 use beam_server::{Config, Running, StoreKind};
 use futures_util::{SinkExt, StreamExt};
@@ -177,13 +177,23 @@ pub async fn closed(ws: &mut Ws) -> bool {
 }
 
 pub fn join(model: &str, version: Option<u64>) -> ClientMsg {
-    ClientMsg::Join { model: model.into(), protocol: PROTOCOL, version }
+    ClientMsg::Join { model: model.into(), protocol: PROTOCOL, version, mark: None }
 }
 
 /// Connect, join and read `joined` plus the snapshot or catchup.
 pub async fn joined(addr: SocketAddr, model: &str, cookie: &str, version: Option<u64>) -> (Ws, ServerMsg, ServerMsg) {
+    joined_with(addr, cookie, join(model, version)).await
+}
+
+/// As [`joined`], for a client whose last transaction was `last`.
+pub async fn joined_after(addr: SocketAddr, model: &str, cookie: &str, last: &Applied) -> (Ws, ServerMsg, ServerMsg) {
+    joined_with(addr, cookie, ClientMsg::Join { model: model.into(), protocol: PROTOCOL, version: Some(last.version), mark: Some(last.mark()) }).await
+}
+
+async fn joined_with(addr: SocketAddr, cookie: &str, join: ClientMsg) -> (Ws, ServerMsg, ServerMsg) {
+    let ClientMsg::Join { model, .. } = &join else { panic!("{join:?}") };
     let mut ws = connect(addr, model, Some(cookie), Some(&origin(addr))).await.expect("WebSocket opens");
-    send(&mut ws, &join(model, version)).await;
+    send(&mut ws, &join).await;
     let joined = recv(&mut ws).await;
     assert!(matches!(joined, ServerMsg::Joined { .. }), "{joined:?}");
     let state = recv(&mut ws).await;
@@ -194,7 +204,7 @@ pub async fn joined(addr: SocketAddr, model: &str, cookie: &str, version: Option
 pub fn snapshot_model(msg: &ServerMsg) -> (u64, archimate_core::Model) {
     use base64::Engine;
     match msg {
-        ServerMsg::Snapshot { version, file } => {
+        ServerMsg::Snapshot { version, file, .. } => {
             let bytes = base64::engine::general_purpose::STANDARD.decode(file).unwrap();
             (*version, archimate_core::archive::load(&bytes).unwrap())
         }
