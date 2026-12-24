@@ -1450,6 +1450,18 @@ impl Editor {
         let _ = self.replace_since(label, None, model);
     }
 
+    /// Go back to a kept state of this model (a release, story 56), images included, in one undo step.
+    /// `false`: the model is in that state already. Refused without a change when `state` is another
+    /// model, or when an id is missing or there twice on either side: the difference goes by id.
+    pub fn restore_state(&mut self, label: &str, state: Model) -> Result<bool, EditError> {
+        if let Some(id) = [&self.model, &state].into_iter().find_map(diff::ambiguous_id) {
+            return Err(EditError::DuplicateId { id });
+        }
+        let before = self.version();
+        self.replace_since(label, None, state)?;
+        Ok(self.version() != before)
+    }
+
     /// Appearance of diagram objects/connections (Archi's Appearance tab: fill colour, gradient,
     /// opacity, line colour / width / opacity / style, icon colour, text alignment and position,
     /// font and font colour, border colour; the figure type), one undo step. `None`, `""` or the

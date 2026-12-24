@@ -504,6 +504,14 @@ impl ArchiModel {
         self.editor.replace_since(label, base.as_ref(), result).map_err(edit_err)
     }
 
+    /// Go back to a release (story 56): `bytes` is the `.archimate` file kept of this model. One undo
+    /// step labelled `label`; `false`: the model is in that state already. Errors are `EditError` JSON.
+    #[wasm_bindgen(js_name = restoreState)]
+    pub fn restore_state(&mut self, bytes: &[u8], label: &str) -> Result<bool, JsError> {
+        let state = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
+        self.editor.restore_state(label, state).map_err(edit_err)
+    }
+
     // ── exchange formats ──
 
     /// Archi's Open Exchange Format export. `folders` = organizations; `lang` = xml:lang.

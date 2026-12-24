@@ -14,6 +14,9 @@ import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { RULE_TEXT } from "./rule-texts";
 import { initImportReviews } from "./import-review";
+import { Releases } from "./releases";
+import { idbReleaseStore } from "./releases-browser";
+import { initReleasesPanel, type ReleasesPanel } from "./releases-panel";
 import { dialog, para, pickFiles, registerExchange, type FileCommand } from "./exchange";
 import { exportView, thumbnailPng, type ImageFormat } from "./export-image";
 import { initScriptConsole } from "./jarchi/console";
@@ -158,6 +161,8 @@ const zoomLevelBtn = $<HTMLButtonElement>("zoom-level");
 const deleteViewBtn = $<HTMLButtonElement>("delete-view");
 const deleteModelBtn = $<HTMLButtonElement>("delete-model");
 
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 /** The open model and the one funnel for every change to it (backlog 48). */
 const session = new ModelSession();
 /** The open model kept in the browser as a working copy (backlog 52). */
@@ -166,7 +171,7 @@ const autosave = new Autosave(session, {
   locks: webLocks(),
   restore: (base, baseVersion, log, saved, seed) => ArchiModel.restore(base, baseVersion, log, saved ?? undefined, seed),
   seed: () => randomSeed(),
-  newId: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""),
+  newId: randomId,
   now: () => Date.now(),
   tabs: () => (model ? tabs.tabsState() : null),
   failed: (e) => void autosaveFailed(e),
@@ -874,6 +879,7 @@ function showTab(tab: string) {
   if (tab === "analysis") showAnalysis();
   if (tab === "history") showHistory();
   if (tab === "compare") comparePanel?.shown();
+  if (tab === "releases") releasesPanel?.shown();
   if (tab === "validator") showValidator();
 }
 
@@ -987,6 +993,24 @@ function openComparePanel() {
     viewsShown: () => !compareViewsEl.hidden,
     csv: (headers, rows) => ArchiModel.rowsToCsv(headers, JSON.stringify(rows), { ...lastCsvOptions(), excel_compatible: true }),
     download: downloadBeside,
+  });
+}
+
+/** The Releases tab (story 56). */
+let releasesPanel: ReleasesPanel | null = null;
+
+function openReleasesPanel() {
+  releasesPanel = initReleasesPanel($("releases"), {
+    releases: new Releases(idbReleaseStore(), { newId: randomId, now: () => Date.now() }),
+    model: () => model,
+    fileName: () => session.fileName,
+    shared: () => collab.shared,
+    read: (f) => session.read(f),
+    change: (f) => session.change(f),
+    explain: describeError,
+    compare: async (title, bytes) => comparePanel?.compareWithRelease(title, bytes),
+    download,
+    showTab: () => showTab("releases"),
   });
 }
 
@@ -1319,6 +1343,8 @@ function describeRefusal(r: Refusal): string {
       return t("This was changed meanwhile; your edit was not applied");
     case "invalid-restore":
       return t("This value cannot be restored from the history");
+    case "duplicate-id":
+      return t("The model is damaged: an id is missing or there twice ({id})", { id: r.id || "–" });
     case "too-large":
       return t("This change is too large for the server ({size}, at most {limit}).", { size: megabytes(r.size), limit: megabytes(r.limit) });
     case "invalid-patch":
@@ -2226,6 +2252,7 @@ function commonEntries(): MenuEntry[] {
     { label: t("Specializations Manager…"), action: () => manageSpecializations(), disabled: !model },
     { label: t("Validate Model"), action: validateModel, disabled: !model },
     { label: t("Compare with File…"), action: () => void comparePanel?.compareWithFile(), disabled: !model },
+    { label: t("New Release…"), action: () => void releasesPanel?.create(), disabled: !model },
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
     { label: t("Open…"), action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
@@ -3561,7 +3588,7 @@ async function autosaveFailed(e: AutosaveError) {
       para(t("Autosave has stopped: changes from now on are not kept in this browser.")),
       para(
         quota
-          ? t("Save the model as a file to keep them. Clearing the list under Recent ▾ frees space.")
+          ? t("Save the model as a file to keep them. Clearing the list under Recent ▾ or deleting releases frees space.")
           : t("Save the model as a file to keep them. Error: {error}", { error: e.message }),
       ),
     ],
@@ -3669,6 +3696,7 @@ function onChange(change: Change) {
     showOpenedModel();
     // Last: closing a comparison closes its editor tab, which needs the new model.
     comparePanel?.reset();
+    releasesPanel?.reset();
   } else if (change.kind === "broken") void showBroken(change.label);
   else {
     const affected: Affected = waiting
@@ -3826,6 +3854,7 @@ async function main() {
   });
   openQueryPanel();
   openComparePanel();
+  openReleasesPanel();
   importCommands.push({ label: t("Compare with File…"), needsModel: true, run: () => comparePanel?.compareWithFile() });
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,

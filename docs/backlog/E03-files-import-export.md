@@ -46,6 +46,14 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
   `io.rs`): 20,000 connections at one figure take many seconds. No real model has that, a crafted file can.
 - **Acceptance:** the time grows with the number of connections; the files stay byte-identical.
 
+### 159 · Bug: a file with an id twice can stop editing · Bug · P2 · [ ]
+- **Why:** found in 56. Beam opens a damaged file in which two objects have the same id. The index knows only the first of them, and
+  later an ordinary edit, a script run or an import can hit an assertion in the core; then editing stops ("Internal error").
+  Restoring a release refuses such models already (`Editor::restore_state`, error log 2026-12-24).
+- **Acceptance:** what Archi does with such a file is checked first; Beam then says on opening what is wrong and either repairs it
+  (new ids for the later objects, listed) or opens it to look at only; a random test with ids set twice or missing never
+  panics, for edits, imports, script runs and a restored working copy.
+
 ## Done
 
 | # | Story | Proof |
