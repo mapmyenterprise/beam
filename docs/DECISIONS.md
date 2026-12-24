@@ -142,6 +142,16 @@ dann pushen").
 | An import too large for the server (61.2) | The review stays open with the message: a part can be left out and imported later | The old error dialog left the user with a file and no way |
 | Images in imports (story 62) | An import brings the images of an archive; identical bytes are kept once, and a path another image has here gets a new name, as in Archi. A patch from a client may therefore **add** images (path checked, never replaced or removed); before, patches had none | The rule of story 144 was made because imports worked on the XML only |
 
+| Topic | Decision | Reason |
+|---|---|---|
+| One program for the command line and MCP (stories 66, 67) | **One crate, `crates/beam-cli`, with one program `beam`.** The MCP server is `beam mcp <file>`, not a second program `beam-mcp` | Both rest on the same file handling and core, and a client's configuration names arguments anyway. One program to build, sign, download and update |
+| Exit codes (67) | 0 all is well, **1 the answer is "no"** (errors in the model, differences, conflicts, rows with `--expect-none`), 2 it could not be done | As `diff` and `grep`. A pipeline must tell "the model has errors" from "the file is not there" |
+| Writing files (66, 67) | A temporary file in the same folder, then a rename; the state before as `<file>.bak`, as Archi. **The bytes that were read are compared with the file again just before the rename**; other bytes: refused. What is saved is first opened again and must be the same model. Outputs replace nothing without `--force`; `merge` shows a plan unless told where to write | Files lie in git folders and synchronised drives, where others change them. A time stamp or a hash says less than the bytes, which are needed for the backup in any case. There is no lock: between the last look and the rename lies a moment in which another program could write; Archi and editors would not honour a lock |
+| Merging on the command line (67) | The import with a review (61) with everything accepted. **A conflict means that nothing is written**, unless `--allow-conflicts` | Nobody sees a conflict that a pipeline steps over |
+| Archi's options (67) | Accepted as they are where Beam can do the same. **An option Beam cannot carry out is refused before anything runs**, and the first error ends the run | Archi goes on after an error, saves the unchanged model and exits with 0 (`knowledge/headless-cli.md`): a pipeline would not notice |
+| Texts from a model on a terminal (67) | Control characters and marks that turn the reading direction become spaces | A name in a file could otherwise recolour or retitle the terminal, or show another text than it holds |
+| `clap` as a dependency (67) | `clap` 4.6 (MIT or Apache-2.0) with few features | Six commands with about forty options: help, errors with a suggestion and conflicts between options would be several hundred lines of our own. Only in the new crate; neither the core nor the WASM build has it |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

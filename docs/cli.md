@@ -1,0 +1,155 @@
+# The command line: `beam`
+
+`beam` does with files what Beam does in the browser, with the same core: check a model, export and convert it, ask it
+questions, compare two versions and merge changes. It needs no browser, no server and no Archi, so it fits into a
+pipeline.
+
+```sh
+beam validate model.archimate
+beam query model.archimate 'MATCH (a:ApplicationComponent) WHERE NOT (a)--() RETURN a'
+beam diff before.archimate after.archimate
+```
+
+## Install
+
+There are no ready-made programs yet. With [Rust](https://rustup.rs) (1.88 or newer), from the repository:
+
+```sh
+cargo install --locked --git https://github.com/mapmyenterprise/beam beam-cli
+```
+
+or in a checkout `cargo build --release -p beam-cli`, which writes `target/release/beam`. On Windows without Visual
+Studio, Rust's GNU toolchain also needs a MinGW-w64 on the `PATH` (for `dlltool`), such as WinLibs.
+
+## What all commands share
+
+- **Input:** a `.archimate` file (plain or an archive with images), an Open Exchange file (`.xml`), or Archi's CSV files:
+  the folder with `elements.csv`, `relations.csv` and `properties.csv`, or one of the files if they have a prefix. Beam
+  looks at the content, not at the name.
+- **Results** go to standard output, messages to standard error, so `beam … > file` and `beam … | jq` work.
+- **`--json`** gives the whole result for programs. Texts are cut only in the readable form.
+- **Exit codes**, as `diff` and `grep` have them:
+
+  | Code | Meaning |
+  |---|---|
+  | 0 | All is well |
+  | 1 | The answer is "no": errors in the model, differences, conflicts, rows where there should be none |
+  | 2 | It could not be done: a wrong option, a file that cannot be read, a mistake in the query |
+
+- **Writing:** a file is written whole or not at all. One that exists is replaced only with `--force`. Only
+  `beam merge --in-place` changes the file it reads: it keeps the state before as `<file>.bak`, as Archi does, and
+  stops if somebody changed the file meanwhile.
+
+`beam help <command>` lists all options.
+
+## Commands
+
+### `beam validate <file>`
+
+Archi's Validator: the same checks with the same texts. The exit code is 1 if there are errors; `--fail-on warning`,
+`advice` or `never` moves the line.
+
+### `beam export <file> --format csv|xlsx|open-exchange --output <path>`
+
+- **`csv`** writes Archi's three files into a folder, byte for byte as Archi does. `--delimiter comma|semicolon|tab`,
+  `--encoding utf8|utf8-bom|windows1252`, `--prefix my-`, `--strip-newlines` and `--excel` are the options of Archi's
+  dialog.
+- **`xlsx`** writes one workbook with a sheet per table.
+- **`--tables`** picks Beam's tables with all their columns instead: `elements`, `relations`, `properties`, `views`,
+  `view_objects`, `view_connections`, `folders`.
+- **`open-exchange`** writes the Open Group's exchange format. `--no-folders` leaves out the folders, `--lang en`
+  names the language.
+
+### `beam convert <input> <output>`
+
+Makes a `.archimate` or an Open Exchange file (`.xml`) from anything Beam reads. Open Exchange files do not hold
+everything an Archi model has, for example images; what they lack is lost on the way there.
+
+### `beam query <file> <query>`
+
+Runs a [graph query](query-language.md). `-` instead of the query reads it from standard input, `--query-file` from a
+file. `--format table` (the default), `csv` or `json`; JSON has the ids and types of concepts, too. With `--expect-none`
+the exit code is 1 if there are rows, which turns a query into a rule:
+
+```sh
+beam query model.archimate --expect-none \
+  'MATCH (a:ApplicationComponent) WHERE a.prop["Owner"] IS NULL RETURN a'
+```
+
+### `beam diff <before> <after>`
+
+What was added (`+`), removed (`-`), changed (`~`) and moved (`>`), with every field before and after. The exit code
+is 1 if there are differences. `--ignore-layout` leaves out positions, sizes, colours and orders. Objects are matched by id,
+so compare versions of one model.
+
+### `beam merge <file> <source>`
+
+Brings another model, an Open Exchange file or CSV files into a model, as **Import** does in Beam. Without an output it
+only tells what would change. `--output new.archimate` writes the result to another file, `--in-place` back into the model.
+
+- `--update` overwrites what is in both; without it only new objects come in. `--update-all` includes the model's own
+  name and top-level folders. CSV files always update.
+- `--by-name` also matches by type and name, `--key "CMDB id"` by the value of a property.
+- **Conflicts**, such as a relationship ArchiMate does not allow, are listed with `!`. Then nothing is written and the
+  exit code is 1. `--allow-conflicts` writes all the same and does with each what the list says.
+- `--as-archi` does exactly what Archi's importer does, with its errors.
+
+This is an import of one model into another. A merge that knows the common ancestor of two versions is planned (story 60).
+
+## In a pipeline
+
+A GitHub workflow that checks each pull request on a repository with a model:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - run: cargo install --locked --git https://github.com/mapmyenterprise/beam beam-cli
+      - name: No errors
+        run: beam validate model.archimate
+      - name: Every application has an owner
+        run: beam query model.archimate --expect-none --query-file rules/owner.cypher
+      - name: What changed
+        run: |
+          git show "origin/$GITHUB_BASE_REF:model.archimate" > /tmp/before.archimate
+          beam diff --ignore-layout /tmp/before.archimate model.archimate >> "$GITHUB_STEP_SUMMARY" || test $? -eq 1
+```
+
+Pin the version with `--tag` once there is a release with `beam` (0.4.0). Exit code 1 of `beam diff` only means that something
+changed; the `|| test $? -eq 1` lets the step fail for real trouble alone.
+
+## Archi's options
+
+A pipeline written for Archi's command line can call `beam` instead of Archi. The options have Archi's names, and as in Archi the
+steps run in a fixed order: load or create, import, export, save.
+
+```sh
+beam --loadModel model.archimate --csv.export out/ --xmlexchange.export out/model.xml --xmlexchange.exportFolders
+```
+
+| Works | Not supported |
+|---|---|
+| `--loadModel`, `--createEmptyModel` (without a template), `--saveModel` | `--createEmptyModel <template>` |
+| `--csv.import`, `--csv.export`, `--csv.exportDelimiter`, `--csv.exportEncoding`, `--csv.exportFilenamePrefix`, `--csv.exportExcelCompatible`, `--csv.exportStripNewLines` | `--script.runScript` (jArchi): scripts run in Beam's browser app only |
+| `--xmlexchange.import`, `--xmlexchange.export`, `--xmlexchange.exportFolders`, `--xmlexchange.exportLang` | `--html.createReport`, `--jasper.*`: Beam has no reports yet |
+| `--importModel`, `--importModel.update`, `--importModel.updateAll` | `--modelrepository.*` (coArchi) |
+| `--abortOnException` (always the case) | |
+
+`-application`, `-consoleLog`, `-nosplash`, `-data` and `-clean` belong to Archi's launcher and are ignored. Differences:
+
+- **The first error ends the run with exit code 2.** Archi goes on after an error, saves the unchanged model and exits
+  with 0.
+- An option that is not supported is refused before anything runs.
+- `--csv.exportEncoding ANSI` is Windows-1252 on every system; in Archi it is the encoding of the computer.
+
+## Not there yet
+
+- Images of views: they are drawn in the browser (story 161).
+- Ready-made programs to download (story 160).
