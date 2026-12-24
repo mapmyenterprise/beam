@@ -32,12 +32,12 @@ export function t(text: string, params?: Record<string, string | number>): strin
   return s;
 }
 
-/** The undo label of an import with the name of its file, as the core makes it (`import_review.rs`). */
-const IMPORT_LABEL = /^(Import Model|Import Open Exchange File|Import CSV): /;
+/** The undo label of an import with the name of its file, as the core makes it (`import_review.rs`), or of a release (56). */
+const NAMED_LABEL = /^(Import Model|Import Open Exchange File|Import CSV|Restore Release): /;
 
-/** An undo label in the current language. Of an import the part up to the colon: then comes the name of the file. */
+/** An undo label in the current language. Of an import or a release the part up to the colon: then comes a name. */
 export function actionLabel(label: string): string {
-  const what = IMPORT_LABEL.exec(label)?.[1];
+  const what = NAMED_LABEL.exec(label)?.[1];
   return what ? t(what) + label.slice(what.length) : t(label);
 }
 

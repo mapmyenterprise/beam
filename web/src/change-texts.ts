@@ -122,6 +122,9 @@ const PLAIN = new Map([
 /** A type in words, also of a figure or connection that shows no concept. */
 export const typeName = (kind: string) => PLAIN.get(kind) ?? label(kind);
 
+/** A name, or the type in brackets for what has none. */
+export const nameOr = (name: string | null, kind: string) => name || `(${typeName(kind)})`;
+
 export const fieldName = (f: FieldDifference) =>
   f.field === "order" ? `${FIELD.order} ${LISTS[f.key ?? ""] ?? ""}` : FIELD[f.field] + (f.key ? ` ${f.key}` : "");
 
@@ -149,7 +152,7 @@ export function nameOf(c: ObjectChange): string {
     const kind = s.kind ? typeName(s.kind) : OBJECT[c.object];
     return `${kind}${s.name ? ` “${s.name}”` : ""}${s.ends ? `: ${s.ends[0]} → ${s.ends[1]}` : ""}`;
   }
-  return s.name || (s.kind && c.object !== "folder" ? `(${typeName(s.kind)})` : t("(unnamed)"));
+  return s.kind && c.object !== "folder" ? nameOr(s.name, s.kind) : s.name || t("(unnamed)");
 }
 
 export const isConcept = (c: ObjectChange) => {

@@ -548,6 +548,68 @@ header #settings { padding: 2px 8px; }
   .import-review { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding: 8px 10px; }
 }
 
+/* Releases tab (story 56): the list on the left, the selected release on the right, as in Compare. */
+#releases { height: var(--inspector-height); flex: none; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 6px; }
+#releases[hidden], #releases [hidden] { display: none; }
+.rel-where { margin: 0; flex: none; font-size: 12px; color: var(--muted); max-width: 120ch; }
+.rel-newer { color: #b45309; }
+.rel-row { display: flex; align-items: baseline; gap: 8px; width: 100%; border: 0; border-bottom: 1px solid var(--panel); border-radius: 0; background: none; padding: 4px 8px; text-align: left; font-size: 13px; }
+.rel-row:hover { background: var(--accent-soft); }
+.rel-row[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.rel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rel-name, .rel-version { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-name { font-weight: 600; flex: 0 1 auto; }
+.rel-version { flex: none; max-width: 40%; }
+.rel-status { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
+.rel-status.draft { color: #b45309; }
+.rel-status.approved { color: #15803d; }
+.rel-facts, .rel-details dl { display: grid; grid-template-columns: minmax(70px, max-content) 1fr; gap: 2px 12px; margin: 4px 0; font-size: 13px; }
+.rel-facts dt, .rel-details dt { color: var(--muted); max-width: 180px; overflow-wrap: anywhere; }
+.rel-facts dd, .rel-details dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@container (max-width: 640px) {
+  #releases .cmp-body { flex: none; flex-direction: column; }
+  #releases .cmp-list { height: auto; max-height: 150px; }
+}
+.app-dialog.release-dialog textarea { flex: 1; font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; min-width: 0; resize: vertical; }
+.app-dialog.release-dialog label.opt.row > * { flex: 1; min-width: 0; }
+.app-dialog.release-dialog label.opt.row > span { flex: 0 0 90px; }
+.app-dialog[class*="release-"] { min-width: min(360px, calc(100vw - 24px)); }
+.app-dialog[class*="release-"] h3 { overflow-wrap: anywhere; }
+
+/* A release to look at: views and search on the left, the view with what was clicked on the right. */
+.app-dialog.release-viewer { width: calc(100vw - 48px); height: calc(100dvh - 48px); max-width: none; max-height: none; }
+.release-viewer[open], .release-viewer > form { display: flex; flex-direction: column; }
+.release-viewer > form { flex: 1; min-height: 0; }
+.app-dialog .rel-about { margin-bottom: 6px; font-size: 13px; }
+.rel-viewer { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.rel-side { flex: 0 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rel-side input { padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; }
+.rel-list { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 4px; }
+.rel-list .item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px; cursor: pointer; font-size: 13px; }
+.rel-list .item:hover, .rel-list .item.selected { background: var(--accent-soft); }
+.rel-list .item .name { min-width: 0; overflow-wrap: anywhere; }
+.rel-list .item.view .name { color: var(--accent); }
+.rel-list .item .kind { margin-left: auto; color: var(--muted); }
+.rel-list .item .detail { flex-basis: 100%; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-list .results-head { display: none; }
+.rel-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.rel-bar { display: flex; gap: 6px; align-items: center; }
+.rel-bar button { padding: 2px 8px; }
+.rel-view-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-canvas { flex: 3; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
+.rel-canvas svg { display: block; }
+/* Nothing can be moved here. */
+.rel-canvas :is(.handle, .bend, .bend-new) { display: none; }
+.rel-details { flex: 1; min-height: 70px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; font-size: 13px; }
+.rel-object { overflow-wrap: anywhere; }
+.rel-refs { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.rel-refs .link { text-align: left; white-space: normal; }
+@media (max-width: 640px) {
+  .app-dialog.release-viewer { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding: 8px 10px; }
+  .rel-viewer { flex-direction: column; }
+  .rel-side { flex: 0 0 120px; }
+}
+
 /* The views of a comparison side by side: a tab of the editor area. */
 #compare-views { --added: #15803d; --removed: #b91c1c; --changed: #d97706; --moved: #6d28d9; flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
 #compare-views[hidden] { display: none; }

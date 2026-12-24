@@ -99,6 +99,28 @@ fn b_map(b: &Model) -> HashMap<&str, BRef<'_>> {
     map
 }
 
+/// The first id that is there twice in a damaged file, or empty: the diff cannot tell such objects apart.
+pub(super) fn ambiguous_id(m: &Model) -> Option<String> {
+    fn note<'m>(id: &'m str, seen: &mut HashSet<&'m str>, found: &mut Option<String>) {
+        if (id.is_empty() || !seen.insert(id)) && found.is_none() {
+            *found = Some(id.to_string());
+        }
+    }
+    let (mut seen, mut found) = (HashSet::new(), None);
+    note(&m.common.id, &mut seen, &mut found);
+    walk_folders(&m.folders, &mut |f| {
+        note(&f.common.id, &mut seen, &mut found);
+        f.items.iter().filter_map(Item::id).for_each(|id| note(id, &mut seen, &mut found));
+    });
+    for d in m.diagrams() {
+        walk_objects(&d.children, &mut |o| {
+            note(&o.common.id, &mut seen, &mut found);
+            o.source_connections.iter().for_each(|c| note(&c.common.id, &mut seen, &mut found));
+        });
+    }
+    found
+}
+
 struct Differ<'b> {
     /// Working copy of `a`, kept in step with the ops.
     w: Model,

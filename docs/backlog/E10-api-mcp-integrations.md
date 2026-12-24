@@ -17,10 +17,12 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 
 ## Open
 
-### 66 · MCP server for language models · F · P2 · [ ]
+### 66 · MCP server for language models · F · P2 · [~] step 1 done, step 2 open
 - **Why:** language models (Claude and others) should be able to explore, analyse and change
   models: "which applications have no owner?", "model this target architecture", "check this view
   against our rules".
+- **Step 1 is done** (2026-12-24) as `beam mcp <file>`: see "Done" below and `docs/mcp.md`. Left out, because it needs
+  something else first: pictures of views (161), `create_draft_branch` (57).
 - **Step 1, `beam-mcp` (stdio, local files):** a Rust binary on `rmcp` + `archimate-core`; opens an
   `.archimate` file; atomic saves (temp file + rename, `.bak`); refuses to save if the file changed
   on disk since loading; lossless round trip.
@@ -53,12 +55,19 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   and published per release.
 - **Depends on:** 46, 47, 69, 71.
 
-### 67 · Command-line tool `beam` · F · P2 · [ ]
-- **Why:** checks and conversions in pipelines without a browser: validate a model in CI, export
-  CSV/OEF/images, run a query or a jArchi-compatible script, compare two files.
-- **Acceptance:** `beam validate | export | convert | query | diff | merge` on `.archimate` files,
-  same core as the browser; exit codes for CI; shares the binary or crate with `beam-mcp`.
-- **Parity audit 2026-12-22** (`docs/architecture/parity-audit-2026-12-22.md`): accept Archi's command-line option names (`--loadModel`, `--csv.export`, `--xmlexchange.export`, `--importModel`, `--html.createReport`, `--jasper.*`) so existing Archi pipelines keep working.
+### 160 · Programs of `beam` with a release · F · P2 · [?]
+- **Why:** today `beam` has to be built with Rust. Pipelines and people who connect an MCP client want a file to download.
+- **Decision needed:** which way; the options and a proposal are in `docs/DECISIONS.md`, "Proposed, waiting for the user".
+- **Acceptance:** each release has the programs, with checksums and the licences of what is in them (Apache-2.0 asks for
+  that); `docs/cli.md` says how to install them, its pipeline example uses them.
+- **Depends on:** 81 for signing (can come later).
+
+### 161 · Pictures of views without a browser · F · P3 · [ ]
+- **Why:** views in the documentation a pipeline builds, and a picture for the language model in `get_view`.
+- The core computes the geometry (`render_view`), but the figures, fonts and icons are drawn by `web/src/render.ts`. Either the drawing moves
+  into the core (one source for browser, command line and server; the text widths are the hard part) or a pipeline uses
+  the web app in a headless browser.
+- **Acceptance:** `beam export --format svg --view <id or name>`, the same picture as the browser's SVG export.
 
 ### 68 · Export to a graph database · F · P3 · [ ]
 - For people who want Neo4j Bloom, graph data science and similar tools: export as a Cypher
@@ -83,4 +92,9 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 
 ## Done
 
-Nothing yet. jArchi-compatible scripts (E4) are the in-browser automation available today.
+| # | Story | Proof |
+|---|---|---|
+| 67 | **Command-line tool `beam`**: `validate`, `export` (CSV, Excel, Open Exchange), `convert`, `query`, `diff`, `merge`; exit codes for pipelines, `--json`; Archi's option names as far as Beam can do the same (`docs/cli.md` lists the rest). Files are written whole or not at all. Not here: pictures of views (161), jArchi scripts (they need the browser's engine), reports (21, 33), programs to download (160) | `crates/beam-cli/tests/cli.rs` runs the real program: Archi's commands from `tests/fixtures/exchange/README.md` give Archi's files; `src/files.rs` |
+| 66.1 | **`beam mcp <file>`**: eight tools that look (`model_overview`, `search`, `get_object`, `traverse`, `get_view`, `query`, `validate`, `diff`) and three that change (`propose_changes`, `commit_changes`, `undo_my_transaction`); one file, `--read-only`, atomic saves with a backup, never over someone else's change (`docs/mcp.md`) | `crates/beam-cli/tests/mcp.rs` talks to the real program in both protocol revisions; MCP Inspector 2.18.0 by hand (list, search, propose); real Archi 5.10 opens an archive with images saved by a commit, with exactly the expected additions (`tests/probe-release-check.ajs`) |
+
+jArchi-compatible scripts (E4) are the in-browser automation.

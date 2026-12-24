@@ -5,6 +5,7 @@ Guidance for Claude Code in this repository. **Start of a session: read `docs/HA
 ## What this is
 **Beam**: a web ArchiMate modeller. Rust core (`crates/archimate-core`) compiled to WASM
 (`crates/archimate-wasm`, wasm-bindgen), Vite + TypeScript UI (`web/`) rendering views as SVG.
+`crates/beam-cli` is the program `beam`: the command line (`docs/cli.md`) and the MCP server `beam mcp` (`docs/mcp.md`).
 **Archi** (Eclipse/EMF desktop tool) is the reference implementation; real Archi run headless via
 jArchi is the **test oracle**.
 

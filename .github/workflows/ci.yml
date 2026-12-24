@@ -177,6 +177,9 @@ jobs:
         run: npm run build
       - name: Beam server for the two-browser tests (backlog 19.3)
         run: cargo build -p beam-server
+      - name: The program beam on Windows (story 67)
+        # Replacing files works differently here than on Linux.
+        run: cargo test -p beam-cli
       - name: Unit tests (Node, no browser)
         run: npm run test:unit
       - name: WASM benchmark (PERF-1 in WASM)
