@@ -51,6 +51,8 @@ starts with one or two sentences saying what it is about.
   seconds instead of minutes.
 
 ### Fixed
+- Space presses the focused button everywhere, also while a model is open; Enter in a dialog's text field confirms the dialog
+  instead of cancelling it.
 - Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the
   file; Archi could not open it.
 - Beam server: crafted commands from someone who may edit a model (attribute names, pasted figures, image paths, endless

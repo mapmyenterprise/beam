@@ -1752,6 +1752,12 @@ function nudge(ev: KeyboardEvent): boolean {
 // Panning: drag with the middle mouse button, or with Space held (GEF PanningSelectionTool).
 let pan: { x: number; y: number; left: number; top: number } | null = null;
 let spaceDown = false;
+/**
+ * The button pressed with the pointer last, until Tab moves on: it keeps the focus, also while the canvas
+ * is used. (`:focus-visible` is no help: it matches after any key.)
+ */
+let clickedButton: Element | null = null;
+document.addEventListener("pointerdown", (ev) => (clickedButton = (ev.target as Element).closest("button, summary") ?? clickedButton), true);
 
 /** What Archi lets you drop into: a Group or an ArchiMate element figure other than a Junction. */
 const isContainer = (n: RenderNode) => n.kind === "Group" || (n.kind === "DiagramObject" && n.element_kind !== "Junction");
@@ -3060,6 +3066,7 @@ canvas.addEventListener("drop", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Tab") clickedButton = null;
   if ((ev.target as Element).closest("input, select, textarea, dialog")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === "o") {
@@ -3108,6 +3115,10 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === " " && !mod) {
+    // Space presses the focused button, unless it has the focus from a click and the pointer is on the
+    // canvas now, to pan it.
+    const button = (ev.target as Element).closest("button, summary");
+    if (button && (button !== clickedButton || !canvas.matches(":hover"))) return;
     ev.preventDefault();
     spaceDown = true;
     canvas.classList.add("pan-ready");

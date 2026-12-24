@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): query language **23** (the language is done, 23.2 the query panel is next), compare **59**, import with conflict review **61**
+1. Release 0.4.0 (`docs/RELEASES.md`): compare **59**, import with conflict review **61**
 
 ## Waiting for the user
 

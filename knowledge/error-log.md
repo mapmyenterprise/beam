@@ -2004,14 +2004,15 @@
 - **Context:** story 23.2, saving a query under a name with the keyboard.
 - **Cause:** Enter in a text field submits the form with its **first** submit button in the page, and `dialog()`
   (`web/src/exchange.ts`) puts "Cancel" first. The focus on the primary button hides it until someone clicks into the field.
-- **Fix / rule:** the query panel presses the primary button on Enter itself. "Save as Preset" of the Visualiser and other
-  dialogs with one text field still have the problem.
+- **Fix / rule:** in `dialog()` only the primary button submits the form; the others are `type="button"` and close the dialog
+  themselves. That holds for every dialog.
 - **Tags:** #dialog #keyboard #html
 
 ### 2026-12-24 — Space did not press a button outside the canvas
 - **Context:** story 23.2, keyboard use of the Query tab.
 - **Cause:** the app's `keydown` handler on `document` takes Space for panning the canvas and calls `preventDefault()`, unless the
   focus is in a text field. A prevented Space no longer clicks the focused button.
-- **Fix / rule:** the Query tab stops Space from reaching the handler. The buttons of the other tabs and of the header still
-  react to Enter only while a model is open.
+- **Fix / rule:** the handler leaves Space to a focused button, unless that was clicked and the pointer is on the canvas: a
+  clicked button keeps the focus, and Space over the canvas has to pan. `:focus-visible` cannot tell the two apart, because
+  Chromium also sets it on a clicked button after the next key.
 - **Tags:** #keyboard #accessibility

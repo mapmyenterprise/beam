@@ -68,6 +68,11 @@ export function dialog(
       btn.value = b.value;
       btn.textContent = b.label;
       if (b.primary) btn.className = "primary";
+      else if (buttons.some((other) => other.primary)) {
+        // Enter in a text field presses the form's first submit button: only the primary one is that.
+        btn.type = "button";
+        btn.addEventListener("click", () => dlg.close(b.value));
+      }
       row.appendChild(btn);
     }
     form.appendChild(row);

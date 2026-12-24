@@ -215,14 +215,14 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     if (l) fillViewport(table, () => [l], false);
   }
 
-  // Keys here are not the app's: Space presses a button, and Ctrl+C copies what is marked in the table.
+  // Ctrl+C copies what is marked in the table, not the figures selected on the view.
   root.addEventListener("keydown", (ev) => {
     const mod = ev.ctrlKey || ev.metaKey;
     if (mod && ev.key === "Enter") {
       ev.preventDefault();
       void run();
     }
-    if (ev.key === " " || (mod && ev.key.toLowerCase() === "c" && !getSelection()?.isCollapsed)) ev.stopPropagation();
+    if (mod && ev.key.toLowerCase() === "c" && !getSelection()?.isCollapsed) ev.stopPropagation();
   });
 
   input.addEventListener("input", () => {
@@ -643,12 +643,6 @@ ${concept.title}`;
     );
     name.select();
     name.focus();
-    // Enter would press the first button, "Cancel".
-    name.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter") return;
-      ev.preventDefault();
-      name.form!.querySelector<HTMLButtonElement>(".primary")!.click();
-    });
     return (await asked) === "ok" ? name.value.trim() || null : null;
   }
 

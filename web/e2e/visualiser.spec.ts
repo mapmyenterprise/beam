@@ -98,7 +98,7 @@ test("filters, and presets kept in Settings", async ({ page }) => {
 
   await vis(page).getByRole("button", { name: "Save as Preset…" }).click();
   await page.locator("dialog input[name=preset-name]").fill("Business only");
-  await page.locator("dialog").getByRole("button", { name: "Save" }).click();
+  await page.locator("dialog input[name=preset-name]").press("Enter");
   await vis(page).getByRole("button", { name: "Reset Filters" }).click();
   await expect(nodes(page)).toHaveCount(8);
   await vis(page).locator("select[name=preset]").selectOption({ label: "Business only" });
