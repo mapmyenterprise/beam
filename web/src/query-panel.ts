@@ -7,24 +7,44 @@
 // A query runs on the main thread and stops it for up to one or two seconds at the core's step
 // limit, so "Running…" is painted before the call. A result is never fetched again by itself: after
 // a change to the model it is marked as possibly out of date.
+//
+// The second language of the tab is SQL over the tables of the table export (story 28, docs/sql.md).
+// It runs in a worker with a copy of the tables (sql/client.ts) and can be stopped. Each language has
+// its own text, saved queries and result; everything else is the same.
 
 import { conceptLabel } from "./analysis";
 import { dialog, field, para } from "./exchange";
-import type { GraphCell } from "./generated/GraphCell";
 import type { GraphQueryError } from "./generated/GraphQueryError";
 import type { GraphQueryErrorCode } from "./generated/GraphQueryErrorCode";
 import type { GraphQueryResult } from "./generated/GraphQueryResult";
 import { lang, t } from "./i18n";
 import { fitIcons, label } from "./palette";
-import { cellText, conceptIds, errorPlace, EXAMPLES, REFERENCE_URL, sortRows, withSuggestion, type Names } from "./query-text";
+import {
+  cellText,
+  conceptIds,
+  errorPlace,
+  EXAMPLES,
+  REFERENCE_URL,
+  sortRows,
+  SQL_EXAMPLES,
+  SQL_REFERENCE_URL,
+  withSuggestion,
+  type Cell,
+  type Names,
+} from "./query-text";
 import { fillViewport, RowChunks } from "./row-chunks";
+import { SqlClient, SqlNotLoaded, SqlQueryError, SqlStopped } from "./sql/client";
+import type { SqlError, SqlTable } from "./sql/engine";
 
 export interface QueryModel {
   graphQuery(query: string, options: unknown): string;
+  packedTable(table: string): Uint8Array;
 }
 
 export interface QueryPanelHost {
   model(): QueryModel | null;
+  /** The tables of the table export, with the names SQL uses. */
+  tables(): SqlTable[];
   /** Inspect a concept and select it on the open view and in the tree; false: it is gone. */
   open(id: string): boolean;
   /** Open a view; false: it is gone. */
@@ -36,14 +56,19 @@ export interface QueryPanelHost {
   name(id: string): string | null;
   /** The rows as a CSV file, with the settings of the CSV export; `copy`: tab-separated text for the clipboard. */
   csv(headers: string[], rows: (string | number)[][], copy: boolean): Uint8Array;
+  /** The rows as an Excel workbook. */
+  xlsx(headers: string[], rows: (string | number)[][]): Uint8Array;
   /** Offer `content` as a download named after the model. */
   download(suffix: string, content: Uint8Array, type: string): void;
 }
 
 // ── kept in this browser ──
 
-const TEXT_KEY = "beam.query";
-const SAVED_KEY = "beam.queries";
+type Language = "graph" | "sql";
+
+const LANGUAGE_KEY = "beam.query.language";
+const TEXT_KEY: Record<Language, string> = { graph: "beam.query", sql: "beam.query.sql" };
+const SAVED_KEY: Record<Language, string> = { graph: "beam.queries", sql: "beam.queries.sql" };
 
 interface SavedQuery {
   name: string;
@@ -69,22 +94,24 @@ function kept(key: string): string | null {
 }
 
 /** The saved queries when the browser does not store them. */
-let memory: SavedQuery[] | null = null;
+const memory: Partial<Record<Language, SavedQuery[]>> = {};
 
 /** Read each time: another tab may have saved one. */
-function loadSaved(): SavedQuery[] {
-  if (memory) return memory;
+function savedIn(language: Language): SavedQuery[] {
+  const own = memory[language];
+  if (own) return own;
   try {
-    const list = JSON.parse(kept(SAVED_KEY) ?? "[]") as Partial<SavedQuery>[];
+    const list = JSON.parse(kept(SAVED_KEY[language]) ?? "[]") as Partial<SavedQuery>[];
     return Array.isArray(list) ? list.filter((q): q is SavedQuery => typeof q?.name === "string" && typeof q.query === "string") : [];
   } catch {
     return [];
   }
 }
 
-function storeSaved(list: SavedQuery[]) {
+function storeIn(language: Language, list: SavedQuery[]) {
   list.sort((a, b) => a.name.localeCompare(b.name, lang));
-  memory = keep(SAVED_KEY, JSON.stringify(list)) ? null : list;
+  if (keep(SAVED_KEY[language], JSON.stringify(list))) delete memory[language];
+  else memory[language] = list;
 }
 
 // ── drawing ──
@@ -115,6 +142,20 @@ const HELP: [string, string][] = [
   [t("The shortest way from each actor to the applications"), EXAMPLES.path],
 ];
 
+const SQL_HELP: [string, string][] = [
+  [t("Elements per type"), SQL_EXAMPLES.types],
+  [t("Which types are related how, and how often"), SQL_EXAMPLES.relations],
+  [t("Elements that are on no view"), SQL_EXAMPLES.hidden],
+  [t("Properties as columns: “Owner” and “Status” of the applications"), SQL_EXAMPLES.properties],
+  [t("Elements of one type with the same name"), SQL_EXAMPLES.doubles],
+  [t("The size of each view"), SQL_EXAMPLES.views],
+];
+
+const PLACEHOLDER: Record<Language, string> = {
+  graph: "MATCH (a:ApplicationComponent)-[:Serving]->(p:BusinessProcess)\nRETURN a, p",
+  sql: "SELECT id, name, folder FROM elements\nWHERE type = 'ApplicationComponent'",
+};
+
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) {
   const e = document.createElement(tag);
   Object.assign(e, props);
@@ -142,8 +183,22 @@ const painted = () =>
 
 const count = (n: number) => n.toLocaleString(lang);
 
+interface Result {
+  columns: string[];
+  rows: Cell[][];
+  /** There are more rows than these. */
+  truncated: boolean;
+  query: string;
+  ms: number;
+}
+
+interface Sorted {
+  column: number;
+  descending: boolean;
+}
+
 export interface QueryPanel {
-  /** Put a query into the field (Ctrl+Z in the field takes it back) and go there. The tab has to be shown. */
+  /** Put a graph query into the field (Ctrl+Z in the field takes it back) and go there. The tab has to be shown. */
   setQuery(text: string): void;
   /** The model changed: the result may be out of date. */
   modelChanged(): void;
@@ -154,23 +209,36 @@ export interface QueryPanel {
 export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPanel {
   const names: Names = { label, name: (id) => host.name(id) };
 
-  /** The last result, its rows in model order, and the query it answers. */
-  let result: (GraphQueryResult & { query: string; ms: number }) | null = null;
+  let language: Language = kept(LANGUAGE_KEY) === "sql" ? "sql" : "graph";
+  const loadSaved = () => savedIn(language);
+  const storeSaved = (list: SavedQuery[]) => storeIn(language, list);
+  const sql = new SqlClient({ tables: () => host.tables(), packed: (table) => host.model()!.packedTable(table) }, painted);
+
+  /** The last result, its rows in the order of the query, and the query it answers. */
+  let result: Result | null = null;
   /** The rows as shown: sorted by a column, or `result.rows`. */
-  let rows: GraphCell[][] = [];
-  let sorted: { column: number; descending: boolean } | null = null;
+  let rows: Cell[][] = [];
+  let sorted: Sorted | null = null;
   let outdated = false;
   let running = false;
   /** Counts the models opened, so that a query started for one is not shown for the next. */
   let opened = 0;
+  /** Counts the changes, to see one that comes while a query runs. */
+  let changes = 0;
   /** The saved query last loaded or saved: what "Save…" offers as the name. */
   let current = "";
   let list: RowChunks | null = null;
+  /** The result of the language that is not shown. */
+  let parked: { result: Result | null; sorted: Sorted | null; outdated: boolean } = { result: null, sorted: null, outdated: false };
 
   // ── the query ──
 
-  const input = h("textarea", { className: "q-text", spellcheck: false, value: kept(TEXT_KEY) ?? "" });
-  input.placeholder = "MATCH (a:ApplicationComponent)-[:Serving]->(p:BusinessProcess)\nRETURN a, p";
+  const languages = h("select", { title: t("Graph patterns follow relationships; SQL reads the tables of the table export") });
+  languages.append(new Option(t("Graph patterns"), "graph"), new Option("SQL", "sql"));
+  languages.dataset.field = "language";
+  languages.setAttribute("aria-label", t("Query language"));
+  languages.addEventListener("change", () => switchTo(languages.value as Language));
+  const input = h("textarea", { className: "q-text", spellcheck: false });
   input.setAttribute("aria-label", t("Query"));
   input.setAttribute("aria-describedby", "query-error");
   // The browser would offer its own completions over the text.
@@ -184,15 +252,22 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
   const saveBtn = button(t("Save…"), "save", () => void save(), t("Keep this query under a name, in this browser"));
   const renameBtn = button(t("Rename…"), "rename", () => void rename());
   const deleteBtn = button(t("Delete"), "delete", () => void remove());
-  const helpBtn = button(t("Help"), "help", () => showHelp(help.hidden), t("Example queries and the parts of a pattern"));
+  const helpBtn = button(t("Help"), "help", () => showHelp(help.hidden));
   const error = h("div", { className: "q-error", id: "query-error", hidden: true });
   error.setAttribute("role", "alert");
-  const side = h("div", { className: "q-side" }, h("div", { className: "q-bar" }, runBtn, helpBtn, savedList, saveBtn, renameBtn, deleteBtn), input);
+  const side = h(
+    "div",
+    { className: "q-side" },
+    h("div", { className: "q-bar" }, languages, runBtn, helpBtn, h("span", { className: "q-saved" }, savedList, saveBtn, renameBtn, deleteBtn)),
+    input,
+  );
 
   // ── the result ──
 
   const status = h("span", { className: "q-status" });
   status.setAttribute("role", "status");
+  const stopBtn = button(`■ ${t("Stop")}`, "stop", () => sql.stop(), t("Stop the query"));
+  stopBtn.hidden = true;
   const actions = h(
     "span",
     { className: "q-actions" },
@@ -200,12 +275,21 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     button(t("Show in Visualiser"), "visualise", showInVisualiser, t("A graph of the elements of the result and the relationships between them")),
     button(t("Copy"), "copy", () => void copy(), t("Copy the table, to paste it into a spreadsheet")),
     button(t("Export CSV…"), "export", exportCsv, t("The table as a CSV file, with the delimiter and encoding of the CSV export")),
+    button(t("Export Excel…"), "export-excel", exportExcel, t("The table as an Excel workbook")),
   );
   const notes = h("div", { className: "q-notes" });
   const table = h("div", { className: "q-table", tabIndex: 0 });
   table.setAttribute("aria-label", t("Result"));
   const help = h("div", { className: "q-help" });
-  const main = h("div", { className: "q-main" }, h("div", { className: "q-head" }, status, actions), error, notes, table, help);
+  const main = h(
+    "div",
+    { className: "q-main" },
+    h("div", { className: "q-head" }, h("span", { className: "q-state" }, status, stopBtn), actions),
+    error,
+    notes,
+    table,
+    help,
+  );
   root.replaceChildren(side, main);
 
   table.addEventListener("scroll", fill);
@@ -226,7 +310,7 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
   });
 
   input.addEventListener("input", () => {
-    keep(TEXT_KEY, input.value);
+    keep(TEXT_KEY[language], input.value);
     // Its place is in the old text.
     showError(null);
     drawSaved();
@@ -240,6 +324,29 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     if (document.execCommand(text ? "insertText" : "delete", false, text)) return;
     input.setRangeText(text, from, to, "end");
     input.dispatchEvent(new Event("input"));
+  }
+
+  /** Show a language with its text and its last result. */
+  function switchTo(next: Language) {
+    if (next !== language) {
+      sql.stop();
+      language = next;
+      keep(LANGUAGE_KEY, next);
+      const other = parked;
+      parked = { result, sorted, outdated };
+      ({ result, sorted, outdated } = other);
+    }
+    languages.value = language;
+    input.value = kept(TEXT_KEY[language]) ?? "";
+    input.placeholder = PLACEHOLDER[language];
+    helpBtn.title = language === "sql" ? t("Tables, columns and example queries") : t("Example queries and the parts of a pattern");
+    help.replaceChildren(...(language === "sql" ? sqlHelp() : graphHelp()));
+    current = loadSaved().find((q) => q.query === input.value)?.name ?? "";
+    showError(null);
+    drawSaved();
+    rows = result ? inOrder(result.rows) : [];
+    drawResult();
+    showHelp(!result);
   }
 
   function setQuery(text: string) {
@@ -264,23 +371,35 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     }
     running = true;
     const model = opened;
+    const asked = language;
+    /** Another model or the other language is shown by now. */
+    const passed = () => model !== opened || asked !== language;
+    const before = changes;
     showError(null);
     runBtn.disabled = true;
     root.setAttribute("aria-busy", "true");
-    status.textContent = t("Running…");
+    status.textContent = asked === "sql" ? t("Loading the tables…") : t("Running…");
     status.classList.add("busy");
     await painted();
     try {
-      if (model !== opened) return;
-      const start = performance.now();
-      const answer = JSON.parse(host.model()!.graphQuery(query, undefined)) as GraphQueryResult;
-      result = { ...answer, query, ms: performance.now() - start };
+      if (passed()) return;
+      stopBtn.hidden = asked !== "sql";
+      const answer = asked === "sql" ? await sql.run(query, () => (status.textContent = t("Running…"))) : askGraph(query);
+      if (passed()) return;
+      result = { ...answer, query };
       rows = result.rows;
       sorted = null;
-      outdated = false;
+      outdated = before !== changes;
       showHelp(false);
       drawResult();
     } catch (e) {
+      if (passed()) return;
+      if (e instanceof SqlStopped) {
+        // The result before stays.
+        drawResult();
+        status.textContent = t("Stopped");
+        return;
+      }
       result = null;
       showHelp(false);
       drawResult();
@@ -288,10 +407,17 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     } finally {
       running = false;
       runBtn.disabled = false;
+      stopBtn.hidden = true;
       root.removeAttribute("aria-busy");
       status.classList.remove("busy");
-      if (model !== opened) drawResult();
+      if (passed()) drawResult();
     }
+  }
+
+  function askGraph(query: string): GraphQueryResult & { ms: number } {
+    const start = performance.now();
+    const answer = JSON.parse(host.model()!.graphQuery(query, undefined)) as GraphQueryResult;
+    return { ...answer, ms: performance.now() - start };
   }
 
   /** `query`: the text the error is in. */
@@ -300,13 +426,22 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     error.hidden = e === null;
     error.replaceChildren();
     if (e === null) return;
+    if (e instanceof SqlNotLoaded) {
+      error.append(h("div", {}, t("SQL could not be loaded. It comes from the server with the first query: check the connection and run the query again.")));
+      return;
+    }
     const message = e instanceof Error ? e.message : t("Error");
-    let known: GraphQueryError;
+    let known: GraphQueryError | SqlError;
     try {
-      known = JSON.parse(message) as GraphQueryError;
+      known = e instanceof SqlQueryError ? e.detail : (JSON.parse(message) as GraphQueryError);
     } catch {
-      // Not from the language: the core has stopped after an internal error.
+      // Not from the language: the core or SQLite has stopped after an internal error.
       error.append(h("div", {}, message));
+      return;
+    }
+    const kind = known.code === "other" ? t("Error") : (ERRORS[known.code] ?? t("Error"));
+    if (known.offset < 0) {
+      error.append(h("div", {}, h("strong", {}, kind)), h("div", { lang: "en" }, known.message));
       return;
     }
     const place = errorPlace(query, known.offset, known.length);
@@ -320,8 +455,8 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
     const mark = h("mark", { textContent: place.marked });
     mark.classList.toggle("empty", !place.marked);
     error.append(
-      h("div", {}, h("strong", {}, ERRORS[known.code] ?? t("Error")), " · ", where),
-      // The core's message is English; it names what is wrong exactly.
+      h("div", {}, h("strong", {}, kind), " · ", where),
+      // The message of the core or of SQLite is English; it names what is wrong exactly.
       h("div", { lang: "en" }, known.message),
       h("pre", {}, place.before, mark, place.after),
     );
@@ -338,7 +473,7 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
 
   // ── help ──
 
-  help.append(
+  const graphHelp = () => [
     h(
       "p",
       {},
@@ -360,18 +495,48 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
         ] as [string, string][]
       ).map(([code, text]) => h("tr", {}, h("td", {}, h("code", {}, code)), h("td", {}, text))),
     ),
+    ...examples(HELP),
+    reference(REFERENCE_URL, t("The whole language, with a result for every example")),
+  ];
+
+  const sqlHelp = () => [
+    h(
+      "p",
+      {},
+      t("The model as tables, the same as in the CSV and Excel export. An id in the result is a link to its element, relationship or view."),
+      " ",
+      t("The first row of elements is the model itself; an empty field is NULL."),
+    ),
+    h("strong", {}, t("Tables and columns (a click puts a name into the query)")),
+    h(
+      "table",
+      { className: "q-tables" },
+      ...host.tables().map(({ name, columns }) => h("tr", {}, h("td", {}, nameButton(name)), h("td", {}, ...columns.map(nameButton)))),
+    ),
+    ...examples(SQL_HELP),
+    reference(SQL_REFERENCE_URL, t("What the tables contain, with a result for every example")),
+  ];
+
+  function nameButton(name: string) {
+    const insert = button(name, "name", () => replaceText(input.selectionStart, input.selectionEnd, name));
+    insert.className = "link";
+    return insert;
+  }
+
+  const examples = (list: [string, string][]) => [
     h("strong", {}, t("Examples (a click puts one into the query field)")),
     h(
       "ul",
       {},
-      ...HELP.map(([title, query]) => {
+      ...list.map(([title, query]) => {
         const insert = button(title, "example", () => setQuery(query), query);
         insert.className = "link";
         return h("li", {}, insert);
       }),
     ),
-    h("p", {}, h("a", { href: REFERENCE_URL, target: "_blank", rel: "noopener noreferrer" }, t("The whole language, with a result for every example"))),
-  );
+  ];
+
+  const reference = (href: string, text: string) => h("p", {}, h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text));
 
   function showHelp(on: boolean) {
     help.hidden = !on;
@@ -472,14 +637,15 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
   }
 
   /** The width a cell would like, in characters. */
-  function room(cell: GraphCell): number {
+  function room(cell: Cell): number {
+    if (cell.kind === "id") return 14;
     if (cell.kind === "path" || cell.kind === "in-view" || (cell.kind === "list" && cell.items.length > 2)) return 45;
     // An icon, or the type of a relationship.
     const more = cell.kind !== "concept" ? 2 : cell.type.endsWith("Relationship") ? label(cell.type).length + 4 : 6;
     return cellText(cell, names).length + more;
   }
 
-  function rowOf(row: GraphCell[], i: number, numbers: boolean[]): HTMLElement {
+  function rowOf(row: Cell[], i: number, numbers: boolean[]): HTMLElement {
     const el = h("div", { className: "q-row" });
     el.setAttribute("role", "row");
     el.setAttribute("aria-rowindex", String(i + 2));
@@ -492,7 +658,7 @@ export function initQueryPanel(root: HTMLElement, host: QueryPanelHost): QueryPa
   }
 
   /** A value for a cell. All names and texts become text nodes, never HTML. */
-  function draw(cell: GraphCell): (Node | string)[] {
+  function draw(cell: Cell): (Node | string)[] {
     switch (cell.kind) {
       case "null":
         return [h("span", { className: "q-null" }, "null")];
@@ -512,6 +678,10 @@ ${concept.title}`;
       }
       case "view":
         return [viewLink(cell.id, cell.name)];
+      case "id": {
+        const title = `${cell.name || t("(unnamed)")}\n${cell.id}\n${cell.type === "View" ? t("Open this view") : label(cell.type)}`;
+        return [link(h("span", { className: "q-id", title }, cell.id), cell.id, cell.name, cell.type === "View")];
+      }
       case "in-view": {
         const concept = names.name(cell.concept) ?? cell.concept;
         return [link(concept || t("(unnamed)"), cell.concept, concept, false), ` ${t("on")} `, viewLink(cell.view, names.name(cell.view) ?? cell.view)];
@@ -564,12 +734,14 @@ ${concept.title}`;
     return link(text, id, name, true);
   }
 
+  const inOrder = (all: Cell[][]) => (sorted ? sortRows(all, sorted.column, sorted.descending, lang, names) : all);
+
   /** Up, down, then the order of the query again. Only the table changes. */
   function sortBy(column: number) {
     if (!result) return;
     if (sorted?.column !== column) sorted = { column, descending: false };
     else sorted = sorted.descending ? null : { column, descending: true };
-    rows = sorted ? sortRows(result.rows, sorted.column, sorted.descending, lang, names) : result.rows;
+    rows = inOrder(result.rows);
     drawTable();
     table.querySelectorAll<HTMLElement>('[data-action="sort"]')[column]?.focus();
   }
@@ -591,6 +763,11 @@ ${concept.title}`;
   function exportCsv() {
     if (!result) return;
     host.download("query.csv", host.csv(result.columns, plain(), false), "text/csv;charset=utf-8");
+  }
+
+  function exportExcel() {
+    if (!result) return;
+    host.download("query.xlsx", host.xlsx(result.columns, plain()), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   }
 
   async function copy() {
@@ -690,22 +867,28 @@ ${concept.title}`;
     drawSaved();
   }
 
-  // The name of the saved query that was in the field before a reload.
-  current = loadSaved().find((q) => q.query === input.value)?.name ?? "";
-  drawSaved();
-  drawResult();
-  showHelp(true);
+  // What was in the field before a reload.
+  switchTo(language);
 
   return {
-    setQuery,
+    setQuery(text) {
+      switchTo("graph");
+      setQuery(text);
+    },
     modelChanged() {
+      changes++;
+      sql.modelChanged();
+      parked.outdated = true;
       if (!result || outdated) return;
       outdated = true;
       drawNotes();
     },
     reset() {
       opened++;
+      sql.reset();
+      parked = { result: null, sorted: null, outdated: false };
       result = null;
+      sorted = null;
       outdated = false;
       showError(null);
       drawResult();

@@ -187,3 +187,20 @@ fn excel_workbook_has_one_sheet_per_table() {
     let objects = &parts.iter().find(|(n, _)| n == "xl/worksheets/sheet5.xml").unwrap().1;
     assert!(objects.contains("<v>340</v>"));
 }
+
+#[test]
+fn packed_tables_for_sql_hold_the_cells_of_the_export() {
+    let model = from_archimate_xml(BASIC).unwrap();
+    for table in build(&model, &Scope::default(), &all()).unwrap() {
+        let packed = archimate_core::tables::packed(&model, &table.name).unwrap();
+        let (mut cells, mut rest) = (Vec::new(), packed.as_slice());
+        while let Some((length, after)) = rest.split_first_chunk::<4>() {
+            let (text, after) = after.split_at(u32::from_le_bytes(*length) as usize);
+            cells.push(String::from_utf8(text.to_vec()).unwrap());
+            rest = after;
+        }
+        assert!(rest.is_empty());
+        assert_eq!(cells, table.rows.iter().flatten().map(Cell::as_text).collect::<Vec<_>>(), "{}", table.name);
+    }
+    assert_eq!(archimate_core::tables::packed(&model, "sqlite_schema"), Err("Unknown table: sqlite_schema".to_string()));
+}

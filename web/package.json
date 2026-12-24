@@ -6,7 +6,7 @@
   "scripts": {
     "wasm": "wasm-pack build ../crates/archimate-wasm --target web --out-dir ../../web/src/pkg --out-name archimate",
     "dev": "npm run wasm -- --dev && vite",
-    "build": "npm run wasm && tsc && vite build",
+    "build": "npm run wasm && tsc && vite build && node tools/size-check.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p bench",
     "test:e2e": "npm run build && playwright test",
@@ -31,6 +31,7 @@
     "wasm-pack@0.13.1": true
   },
   "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "jspdf": "2.5.2",
     "svg2pdf.js": "2.2.4"
   }

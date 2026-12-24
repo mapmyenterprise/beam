@@ -20,6 +20,11 @@ starts with one or two sentences saying what it is about.
   others use. The result is a table whose concepts can be clicked, selected on the view, shown in the Visualiser, copied and
   exported as CSV; mistakes are shown in their place; queries can be saved under a name in the browser. The language, with
   examples: `docs/query-language.md`.
+- **SQL**, the second language of the **Query** tab: ask the model as tables, the same as in the CSV and Excel export, with
+  joins, grouping, `WITH` and window functions. An id in the result is a link to its element, relationship or view; mistakes
+  are shown in their place; a long query can be stopped and never holds up the page. SQL only reads the model, and runs
+  in the browser: it is loaded with the first query. The tables, with examples: `docs/sql.md`.
+- The result of a query, in either language, can be saved as an Excel workbook (**Export Excel…**).
 - **Compare**, a new tab: what is different between the open model and a file (**Compare with File…**, also under Import), or
   since the model was opened or last saved; **Compare with Now** in the History tab does it for any version. The changes are
   listed by folder and view as added, removed, changed or moved, with every field before and after; changes of the layout can be

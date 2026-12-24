@@ -1,6 +1,7 @@
 // The graph query panel's logic without a page (story 23.2): where an error is, what a cell says as
 // text, sorting, the concepts of a result, and the query that finds what the depth analysis finds
-// (27). No DOM and no imports at run time, so that it is tested in Node (unit/query-text.test.mjs).
+// (27); the same for results of SQL (28), whose cells are texts, numbers and ids. No DOM and no
+// imports at run time, so that it is tested in Node (unit/query-text.test.mjs).
 
 import type { GraphCell } from "./generated/GraphCell";
 import type { GraphQueryError } from "./generated/GraphQueryError";
@@ -30,6 +31,46 @@ RETURN e.prop["Owner"] AS owner, count(e) AS elements
 ORDER BY elements DESC`,
   path: `MATCH p = shortestPath((a:BusinessActor)-[*]-(b:ApplicationLayer))
 RETURN a, b, length(p) AS steps, p`,
+};
+
+/** The reference of SQL (story 28) and its examples; the titles are in query-panel.ts, too. */
+export const SQL_REFERENCE_URL = "https://github.com/mapmyenterprise/beam/blob/main/docs/sql.md";
+
+/** The SQL name of a column of the table export: "Source Name" is `source_name`. */
+export const sqlName = (column: string) => column.toLowerCase().replace(/ /g, "_");
+
+export const SQL_EXAMPLES = {
+  types: `SELECT type, count(*) AS elements
+FROM elements
+WHERE type <> 'ArchimateModel'
+GROUP BY type
+ORDER BY elements DESC`,
+  relations: `SELECT source_type, type, target_type, count(*) AS relations
+FROM relations
+GROUP BY source_type, type, target_type
+ORDER BY relations DESC`,
+  hidden: `SELECT id, type, name, folder
+FROM elements
+WHERE views = 0
+ORDER BY type, name`,
+  properties: `SELECT e.id, e.name,
+  max(CASE WHEN p.key = 'Owner' THEN p.value END) AS owner,
+  max(CASE WHEN p.key = 'Status' THEN p.value END) AS status
+FROM elements e
+LEFT JOIN properties p ON p.id = e.id
+WHERE e.type = 'ApplicationComponent'
+GROUP BY e.id, e.name
+ORDER BY e.name`,
+  doubles: `SELECT type, lower(trim(name)) AS same_name, count(*) AS elements, group_concat(id, ' ') AS ids
+FROM elements
+GROUP BY type, same_name
+HAVING count(*) > 1
+ORDER BY elements DESC`,
+  views: `SELECT v.id, v.name, count(DISTINCT o.element) AS elements, count(o.id) AS figures
+FROM views v
+LEFT JOIN view_objects o ON o.view = v.id
+GROUP BY v.id, v.name
+ORDER BY elements DESC`,
 };
 
 // ── errors ──
@@ -66,7 +107,7 @@ export function errorPlace(query: string, offset: number, length: number): Error
 }
 
 /** The query with the suggestion of `error` in the place of the wrong name; `null` without one. */
-export function withSuggestion(query: string, error: GraphQueryError): string | null {
+export function withSuggestion(query: string, error: Pick<GraphQueryError, "offset" | "length" | "suggestion">): string | null {
   if (!error.suggestion) return null;
   // A variable can have any name; one that is no word needs its backticks.
   const name = /^[\p{L}_][\p{L}\p{N}_]*$/u.test(error.suggestion) ? error.suggestion : "`" + error.suggestion.replace(/`/g, "``") + "`";
@@ -74,6 +115,18 @@ export function withSuggestion(query: string, error: GraphQueryError): string | 
 }
 
 // ── cells ──
+
+/** A text of an SQL result that is the id of a concept or view of the model. */
+export interface IdCell {
+  kind: "id";
+  id: string;
+  /** "View" or the type of the concept. */
+  type: string;
+  name: string;
+}
+
+/** A cell of either language's result. */
+export type Cell = GraphCell | IdCell;
 
 /** What a cell's text needs to know from outside. */
 export interface Names {
@@ -84,7 +137,7 @@ export interface Names {
 }
 
 /** A cell as text, as docs/query-language.md writes results: for the file, the clipboard, sorting. */
-export function cellText(cell: GraphCell, names: Names): string {
+export function cellText(cell: Cell, names: Names): string {
   switch (cell.kind) {
     case "null":
       return "";
@@ -93,6 +146,8 @@ export function cellText(cell: GraphCell, names: Names): string {
       return String(cell.value);
     case "text":
       return cell.value;
+    case "id":
+      return cell.id;
     case "list":
       return `[${cell.items.map((c) => cellText(c, names)).join(", ")}]`;
     case "concept":
@@ -107,10 +162,10 @@ export function cellText(cell: GraphCell, names: Names): string {
 }
 
 /** The ids of all concepts in these rows, also those inside lists and paths, each once. */
-export function conceptIds(rows: GraphCell[][]): string[] {
+export function conceptIds(rows: Cell[][]): string[] {
   const ids = new Set<string>();
-  const add = (cell: GraphCell) => {
-    if (cell.kind === "concept") ids.add(cell.id);
+  const add = (cell: Cell) => {
+    if (cell.kind === "concept" || (cell.kind === "id" && cell.type !== "View")) ids.add(cell.id);
     else if (cell.kind === "in-view") ids.add(cell.concept);
     else if (cell.kind === "list") cell.items.forEach(add);
     else if (cell.kind === "path") [...cell.nodes, ...cell.relationships].forEach(add);
@@ -123,7 +178,7 @@ export function conceptIds(rows: GraphCell[][]): string[] {
  * The rows sorted by one column, equal ones in their old order: numbers before texts, texts as people
  * sort them in `lang` ("Release 2" before "Release 10"), `null` last in both directions.
  */
-export function sortRows(rows: GraphCell[][], column: number, descending: boolean, lang: string, names: Names): GraphCell[][] {
+export function sortRows(rows: Cell[][], column: number, descending: boolean, lang: string, names: Names): Cell[][] {
   const collator = new Intl.Collator(lang, { numeric: true });
   const keyed = rows.map((row) => {
     const cell = row[column];

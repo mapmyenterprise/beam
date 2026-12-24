@@ -7,8 +7,8 @@ the API and MCP.
 
 **Technology (proposed 2026-10-16, `docs/architecture/review-2026-10-16.md` §6):** no graph database.
 The in-memory model in the core is the graph; a small openCypher / ISO GQL **pattern subset**
-runs directly on it with a derived index (84). SQL runs over the relational view `tables.rs` in a
-separate WASM module loaded on first use (28). A graph database is only an export target (68).
+runs directly on it with a derived index (84). SQL runs over the relational view `tables.rs` in
+SQLite, a separate WASM module loaded on first use (28). A graph database is only an export target (68).
 
 ## Open
 
@@ -21,15 +21,11 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 - Open: table and graph views of the result in the Analysis tab itself. Through the query they are there already (the table,
   and from it "Show in Visualiser"), so this may be enough: decide after use.
 
-### 28 · SQL over the relational view of the model · F · P2 · [ ]
-- **Why:** the user already analyses Archi's CSV with SQL (requested 2026-10-14).
-- **Acceptance:** tables `elements`, `relations`, `properties`, `views`, `view_objects`,
-  `view_connections`, `folders` (the same as the table export, `tables.rs`); SQL editor with results
-  as table, saved queries, export of results as CSV/XLSX, charts later.
-- **Technology:** a separate crate (`beam-sql`) loaded on first use. Spike DataFusion first
-  (upstream tests a wasm32 build); acceptance gate is the compressed WASM size; fall back to GlueSQL
-  or SQLite (`rusqlite` + `sqlite-wasm-rs`). Later a `graph_table('MATCH …')` function so SQL can
-  call the graph matcher (the SQL/PGQ idea, as in PostgreSQL 19 and Oracle).
+### 164 · SQL, ideas · F · P3 · [ ]
+- A `graph_table('MATCH …')` function so SQL can call the graph matcher (the SQL/PGQ idea, as in PostgreSQL 19 and
+  Oracle); charts of a result; SQL in scripts; saved queries as files (as in 23b).
+- `LIKE`, `lower()` and `ORDER BY` that know letters beyond A to Z ("Ü"); ids of folders and figures as links.
+- The release ZIP holds two scripts of the SQLite package that Beam never loads (0.26 MB, about 0.07 MB compressed).
 
 ### 23b · Graph queries, ideas · F · P3 · [ ]
 - Attributes that only some types have (`accessType`, `strength`, `directed`, junction type, viewpoint), folders,
@@ -59,5 +55,6 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 |---|---|---|
 | 20 | Model validation: Archi's eight checkers with Archi's texts, order and categories; Validator tab; "Validate Model" in every context menu | `validator.rs`, `tests/validator.rs` (identical to Archi's own Validator run headless, `tests/probe-validator.ajs`), `validator.spec.ts` |
 | 23 | Graph queries with a standard pattern language, a read-only subset of openCypher / GQL. **The language** (23.1): `docs/query-language.md`. **The Query tab** (23.2): errors with their place and a one-click correction, a table that goes to the model (select, open, Select on View, Visualiser), CSV and clipboard, saved queries, marked after changes; `beam.query` for scripts. API and MCP use come with 65 and 66; ideas: 23b. Decisions: `docs/DECISIONS.md` (2026-12-23, 2026-12-24) | `graph_query/`; `tests/graph_query.rs` (every example of the reference), `tests/graph_query_random.rs` (equal to plain nested loops), `web/unit/graph-query.test.mjs`; `web/src/query-panel.ts`, `query-text.ts`, `web/unit/query-text.test.mjs`, `query.spec.ts`; PERF-5 and PERF-6 in `web/bench` |
+| 28 | SQL over the model as tables, the second language of the Query tab: the tables of the table export, joins, `WITH`, window functions; loaded on first use, in a worker, with Stop; read-only; ids as links; errors in their place; CSV and Excel. Reference with tested examples: `docs/sql.md`. Engine: SQLite, chosen by measurement (`docs/DECISIONS.md`, 2026-12-24). Ideas: 164 | `tables::packed`, `web/src/sql/`; `web/unit/sql.test.mjs` (every table equal to the CSV export for every fixture, the examples, errors, reading only, limits), `sql.spec.ts`; large model in `web/bench/wasm.mjs`; sizes in `web/tools/size-check.mjs` |
 | 42 | Visualiser: graph around the selection or the whole model, any depth, filters, three layouts, drill down, hide/pin, presets, Generate View; size limit | `visualiser.rs`, `tests/visualiser.rs` (Archi loads a generated view with the same bounds), `visualiser.spec.ts`, `knowledge/archi-internals/visualiser.md`. Ideas: 42b |
 | 84 | Graph index and query engine foundation: the editor's `ModelIndex` (45) also keeps the concepts of each type and answers what a pattern matcher asks, in model order: `concepts_of` and `count_of` (types), `neighbours` (relationship types, direction), `outgoing(id).len()` / `incoming(id).len()`, `views_showing`, `folder_path`. Navigator, neighbourhood, Visualiser, Generate View, search, inspector, validator and rules use it. Design and what stays a walk: `docs/DECISIONS.md` (2026-12-23) | `index.rs`; `tests/index.rs` (after random edits, patches, undo and redo equal to a fresh index and to a walk over the model, order included); `examples/scale.rs`. Large model: 3 hops natively 85 ms → 0.01 ms; in WASM the validator 141 s → 0.9 s |

@@ -2,7 +2,7 @@
 //
 // The same commands as crates/archimate-core/examples/scale.rs, but through the WebAssembly
 // package the browser uses (strings and objects cross the JS boundary), run in Node's V8, which
-// is also Chrome's engine. Builds the large model one command at a time, checks PERF-1 in WASM
+// is also Chrome's engine; SQL (28) with SQLite in the same process instead of a worker. Builds the large model one command at a time, checks PERF-1 in WASM
 // (a command < 5 ms on average and at the 99th percentile) and PERF-5 (a graph query < 500 ms),
 // times the calls the UI makes after every change (status, tree, validation, view, inspector), and
 // writes the model to bench/out/large.archimate for the browser benchmark (bench/browser.spec.ts).
@@ -13,7 +13,10 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { initSync, ArchiModel } from "../src/pkg/archimate.js";
+import { sqlName } from "../src/query-text.ts";
+import { SqlEngine } from "../src/sql/engine.ts";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 initSync({ module: readFileSync(here("../src/pkg/archimate_bg.wasm")) });
@@ -89,6 +92,24 @@ const QUERIES = [
 for (const [name, query] of QUERIES) once(name, () => JSON.parse(model.graphQuery(query, undefined)));
 // The last one goes much farther than 3 hops.
 const slowestQuery = Math.max(...phases.filter((p) => p.name.startsWith("query:") && !p.name.includes("farthest")).map((p) => p.total));
+// SQL (28): the page packs the tables, the worker fills them and answers.
+const sqlite = await sqlite3InitModule();
+const sql = new SqlEngine(sqlite);
+const tables = ArchiModel.tableCatalogue().map(({ name, columns }) => ({ name, columns: columns.map(sqlName) }));
+const packs = tables.map(({ name }) => once(`sql: pack ${name}`, () => model.packedTable(name)));
+once("sql: fill all tables", () => tables.forEach((table, i) => sql.fill(table, packs[i])));
+once("sql: indexes, first query", () => sql.query("SELECT 1"));
+const SQL = [
+  ["elements per type", "SELECT type, count(*) FROM elements GROUP BY type"],
+  ["types at both ends", "SELECT s.type, r.type, t.type, count(*) FROM relations r JOIN elements s ON s.id = r.source JOIN elements t ON t.id = r.target GROUP BY 1, 2, 3"],
+  ["3 hops counted", "SELECT count(*) FROM relations a JOIN relations b ON b.source = a.target JOIN relations c ON c.source = b.target"],
+  ["on no view", "SELECT count(*) FROM elements e WHERE NOT EXISTS (SELECT 1 FROM view_objects o WHERE o.element = e.id)"],
+  ["most relationships", "SELECT e.id, count(*) AS n FROM elements e JOIN relations r ON e.id IN (r.source, r.target) GROUP BY e.id ORDER BY n DESC LIMIT 20"],
+  ["10,000 rows, 16 columns", "SELECT * FROM relations"],
+  ["sorted by a window", "SELECT type, name, row_number() OVER (PARTITION BY type ORDER BY name) AS n FROM elements ORDER BY n, type LIMIT 100"],
+];
+for (const [name, query] of SQL) once(`sql: ${name}`, () => sql.query(query));
+console.log(`sql: tables ${(packs.reduce((sum, p) => sum + p.length, 0) / 1e6).toFixed(1)} MB, memory of SQLite ${(sqlite.wasm.heap8u().length / 1e6).toFixed(0)} MB`);
 // Comparing two states (59), with its earlier state and the result as the UI reads it.
 const before = once("model 1,000 versions ago", () => model.modelAt(model.version() - 1000));
 const compared = once("compare: a small change", () => JSON.parse(ArchiModel.compare(before, model, false)));

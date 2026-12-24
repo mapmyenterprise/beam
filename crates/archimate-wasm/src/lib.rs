@@ -61,6 +61,26 @@ impl Csv {
     }
 }
 
+/// A table from `rows` as JSON: one list of texts and numbers per row.
+fn rows_table(name: &str, headers: Vec<String>, rows: &str) -> Result<archimate_core::tables::Table, JsError> {
+    use archimate_core::tables::{Cell, Table};
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Whole(i64),
+        Decimal(f64),
+        Text(String),
+    }
+    let rows: Vec<Vec<Value>> = serde_json::from_str(rows).map_err(|e| JsError::new(&e.to_string()))?;
+    let cell = |v| match v {
+        Value::Whole(n) => Cell::Number(n),
+        Value::Decimal(n) => Cell::Decimal(n),
+        Value::Text(s) => Cell::Text(s),
+    };
+    let rows = rows.into_iter().map(|row| row.into_iter().map(cell).collect()).collect();
+    Ok(Table { name: name.into(), headers, rows })
+}
+
 /// Long lists of rows go to JS as JSON text: `JSON.parse` makes the objects several times faster
 /// than setting each field across the boundary.
 fn to_json<T: Serialize>(value: &T) -> Result<String, JsError> {
@@ -565,23 +585,20 @@ impl ArchiModel {
     /// file: `rows` is JSON, one list of texts and numbers per row; `csv` as in [`Self::export_tables`].
     #[wasm_bindgen(js_name = rowsToCsv)]
     pub fn rows_to_csv(headers: Vec<String>, rows: &str, csv: JsValue) -> Result<Vec<u8>, JsError> {
-        use archimate_core::tables::{Cell, Table};
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Value {
-            Whole(i64),
-            Decimal(f64),
-            Text(String),
-        }
-        let rows: Vec<Vec<Value>> = serde_json::from_str(rows).map_err(|e| JsError::new(&e.to_string()))?;
-        let cell = |v| match v {
-            Value::Whole(n) => Cell::Number(n),
-            Value::Decimal(n) => Cell::Decimal(n),
-            Value::Text(s) => Cell::Text(s),
-        };
-        let rows = rows.into_iter().map(|row| row.into_iter().map(cell).collect()).collect();
-        let table = Table { name: "rows".into(), headers, rows };
+        let table = rows_table("rows", headers, rows)?;
         Ok(from_js::<Csv>(csv)?.files(&[table]).remove(0).1)
+    }
+
+    /// The same as an Excel workbook with one sheet, `sheet` (story 28).
+    #[wasm_bindgen(js_name = rowsToXlsx)]
+    pub fn rows_to_xlsx(sheet: &str, headers: Vec<String>, rows: &str) -> Result<Vec<u8>, JsError> {
+        Ok(archimate_core::xlsx::write_xlsx(&[rows_table(sheet, headers, rows)?]))
+    }
+
+    /// One table of the model for the SQL engine (story 28), as `tables::packed` writes it.
+    #[wasm_bindgen(js_name = packedTable)]
+    pub fn packed_table(&self, table: &str) -> Result<Vec<u8>, JsError> {
+        archimate_core::tables::packed(self.editor.model(), table).map_err(|e| JsError::new(&e))
     }
 
     /// The exportable tables `{ name, columns, archi }` (the first `archi` columns are Archi's).
