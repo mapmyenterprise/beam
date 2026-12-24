@@ -55,7 +55,10 @@ pub fn read(path: &Path) -> Res<Vec<u8>> {
     if path.is_dir() {
         return fail(path, "is a folder");
     }
-    let file = File::open(path).at(path)?;
+    read_all(&mut File::open(path).at(path)?, path)
+}
+
+fn read_all(file: &mut File, path: &Path) -> Res<Vec<u8>> {
     let mut bytes = Vec::new();
     // Not the size the file system states: this can be a pipe, or a file that grows.
     file.take(MAX_FILE + 1).read_to_end(&mut bytes).at(path)?;
@@ -222,6 +225,28 @@ impl ModelFile {
     /// Does the file hold something else than it did?
     pub fn is_stale(&self) -> bool {
         !File::open(&self.path).is_ok_and(|file| same(file, &self.bytes))
+    }
+
+    /// The name without the folder. From now on the messages have no more than that, either.
+    pub fn hide_folder(&mut self) -> String {
+        self.shown = PathBuf::from(self.path.file_name().unwrap_or_default());
+        self.shown.display().to_string()
+    }
+
+    /// The file as it was when it was read or saved last.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Read the file again if it changed: the new model, or `None`. After an error it is as before.
+    pub fn reload(&mut self) -> Res<Option<Model>> {
+        if !self.is_stale() {
+            return Ok(None);
+        }
+        let bytes = read_all(&mut File::open(&self.path).at(&self.shown)?, &self.shown)?;
+        let model = archive::load(&bytes).at(&self.shown)?;
+        self.bytes = bytes;
+        Ok(Some(model))
     }
 
     /// Save, with the previous state as `<name>.bak`. Nothing is written if the file changed on disk

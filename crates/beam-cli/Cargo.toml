@@ -1,6 +1,6 @@
 [package]
 name = "beam-cli"
-description = "beam: check, convert, query, compare and merge ArchiMate models on the command line"
+description = "beam: check, convert, query, compare and merge ArchiMate models on the command line, and serve one to language models over MCP"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,5 +14,8 @@ path = "src/main.rs"
 archimate-core = { workspace = true }
 clap = { version = "4.6", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage"] }
 getrandom = "0.4"
+# The official SDK of the Model Context Protocol, without its HTTP and OAuth parts and its macros.
+rmcp = { version = "3.13", default-features = false, features = ["server", "transport-io"] }
 serde = { workspace = true }
 serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["rt"] }

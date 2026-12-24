@@ -35,6 +35,9 @@ starts with one or two sentences saying what it is about.
 - **`beam` on the command line**: check a model as Archi's Validator does, export CSV, Excel and Open Exchange files, convert
   between the formats, run graph queries, compare two models and merge one into another, with exit codes for pipelines and
   `--json`. Archi's own options for these (`--loadModel`, `--csv.export`, …) work, too. Guide: `docs/cli.md`.
+- **`beam mcp`** gives language models such as Claude access to one model file over the Model Context Protocol: they can explore,
+  query and validate it, and propose changes. Nothing changes until a proposal is committed; the file is then saved with a
+  backup, and never over a change made by someone else. `--read-only` leaves the changing out. Guide: `docs/mcp.md`.
 - **Edit as Query** in the Analysis tab writes the analysis by depth as a query, to change it.
 - Scripts can ask the same questions: `beam.query("…")`, which is Beam's own and not part of jArchi.
 - Connections are drawn as in Archi: rounded at bendpoints, with a small arc where one crosses another, on the canvas and

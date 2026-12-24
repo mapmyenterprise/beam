@@ -2,7 +2,7 @@
 
 `beam` does with files what Beam does in the browser, with the same core: check a model, export and convert it, ask it
 questions, compare two versions and merge changes. It needs no browser, no server and no Archi, so it fits into a
-pipeline.
+pipeline. `beam mcp` lets a language model work on a file: see [`mcp.md`](mcp.md).
 
 ```sh
 beam validate model.archimate

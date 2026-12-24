@@ -2076,3 +2076,12 @@
 - **Fix / rule:** the UI has drawings as a kind of their own (rule `{ object: "figure" }`) and names the views it leaves out one by one
   (`import-decisions.ts`).
 - **Tags:** #import
+
+### 2026-12-24 — `beam mcp` read a request and never answered
+- **Context:** story 66, `rmcp` 3.13 with `transport::stdio()`.
+- **Symptom:** the server starts, reads `initialize`, and nothing comes back; no error.
+- **Cause:** `main` had locked standard output (`stdout().lock()`) for the commands of `beam`. Tokio writes to standard
+  output from a thread of its own, which waited for that lock for ever.
+- **Rule:** never hold `stdout().lock()` around code that may write through Tokio. A test that talks to the real program finds it at
+  once, a test of the handler alone does not. Nothing else may print to standard output there, either: it carries the protocol.
+- **Tags:** #mcp #stdio #tokio

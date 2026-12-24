@@ -1,7 +1,9 @@
-//! `beam`: Beam's core on the command line (story 67). The guide for users is `docs/cli.md`.
+//! `beam`: Beam's core on the command line (stories 66 and 67). The guides for users are `docs/cli.md`
+//! and `docs/mcp.md`.
 //!
-//! `beam validate | export | convert | query | diff | merge` for people and pipelines ([`commands`]),
-//! and Archi's own option names where Beam can do the same ([`archi`]).
+//! - `beam validate | export | convert | query | diff | merge` for people and pipelines
+//!   ([`commands`]), and Archi's own option names where Beam can do the same ([`archi`]).
+//! - `beam mcp <file>` serves one model file to language models ([`mcp`]).
 //!
 //! Exit codes, as `diff` and `grep` have them: 0 all is well, 1 the answer is "no" (errors in the
 //! model, differences, conflicts, rows where there should be none), 2 it could not be done. Results go
@@ -10,6 +12,7 @@
 mod archi;
 mod commands;
 mod files;
+mod mcp;
 mod text;
 
 use std::io::{ErrorKind, Write};
@@ -74,6 +77,7 @@ enum Command {
     Query(Query),
     Diff(Diff),
     Merge(Merge),
+    Mcp(mcp::Mcp),
 }
 
 /// Check a model as Archi's Validator does.
@@ -284,6 +288,7 @@ fn run(args: Vec<String>, out: &mut dyn Write) -> Done {
         Command::Query(a) => commands::query(a, out),
         Command::Diff(a) => commands::diff(a, out),
         Command::Merge(a) => commands::merge(a, out),
+        Command::Mcp(a) => mcp::run(a),
     }
 }
 
@@ -298,7 +303,8 @@ fn main() -> ExitCode {
     // Model code walks trees with one call per level (at most 256, `xml.rs`); the main thread of
     // Windows has 1 MB, too little for that in a debug build.
     let work = move || {
-        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        // Not locked: `beam mcp` writes from a thread of its own.
+        let mut out = std::io::BufWriter::new(std::io::stdout());
         let done = run(args, &mut out);
         match out.flush() {
             Err(e) if done.is_ok() => Err(Trouble::Output(e)),
