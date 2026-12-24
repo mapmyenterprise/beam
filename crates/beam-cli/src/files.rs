@@ -161,17 +161,19 @@ pub fn to_file_bytes(model: &Model) -> Result<Vec<u8>, String> {
 }
 
 /// Write a file so that there is the old one or the whole new one at `path`, at every moment.
-/// `check` runs last, just before the new file takes its place.
-fn replace(path: &Path, bytes: &[u8], check: impl FnOnce() -> Res<()>) -> Res<()> {
+/// It gets the permissions of `like`, if that is there. `check` runs last, just before the new file
+/// takes its place.
+fn replace(path: &Path, like: &Path, bytes: &[u8], check: impl FnOnce() -> Res<()>) -> Res<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let temporary = path.with_file_name(format!(".{name}.{:016x}.tmp", seed()));
     let write = || {
         // `create_new`: never through a link or into a file someone put there.
         let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary).at(path)?;
-        file.write_all(bytes).at(path)?;
-        if let Ok(old) = fs::metadata(path) {
+        // Before the content is in it: a private model is never open to others.
+        if let Ok(old) = fs::metadata(like) {
             file.set_permissions(old.permissions()).at(path)?;
         }
+        file.write_all(bytes).at(path)?;
         file.sync_all().at(path)?;
         drop(file);
         check()?;
@@ -198,7 +200,7 @@ pub fn write_output(path: &Path, bytes: &[u8], force: bool) -> Res<()> {
     }
     // The file behind a link is replaced, not the link.
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    replace(&target, bytes, may_write)
+    replace(&target, &target, bytes, may_write)
 }
 
 /// A `.archimate` file that can be saved again.
@@ -260,8 +262,8 @@ impl ModelFile {
         }
         let mut backup = self.path.clone().into_os_string();
         backup.push(".bak");
-        replace(Path::new(&backup), &self.bytes, || Ok(()))?;
-        replace(&self.path, &bytes, unchanged)?;
+        replace(Path::new(&backup), &self.path, &self.bytes, || Ok(()))?;
+        replace(&self.path, &self.path, &bytes, unchanged)?;
         self.bytes = bytes;
         Ok(())
     }
@@ -375,7 +377,7 @@ mod tests {
     fn a_write_that_is_refused_at_the_end_leaves_the_old_file() {
         let dir = Folder::new();
         let path = dir.with("a", b"old");
-        assert!(replace(&path, b"new", || fail(&path, "no")).is_err());
+        assert!(replace(&path, &path, b"new", || fail(&path, "no")).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"old");
         assert_eq!(dir.names(), ["a"]);
     }
@@ -396,14 +398,16 @@ mod tests {
         use std::os::unix::fs::{symlink, PermissionsExt};
         let dir = Folder::new();
         let path = dir.with("real.archimate", &fixture("basic.archimate"));
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
         let link = dir.0.join("link.archimate");
         symlink(&path, &link).unwrap();
         let (mut file, mut model) = ModelFile::open(&link).unwrap();
         model.common.name = Some("Renamed".into());
         file.save(&model).unwrap();
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+        for name in ["real.archimate", "real.archimate.bak"] {
+            assert_eq!(fs::metadata(dir.0.join(name)).unwrap().permissions().mode() & 0o777, 0o600, "{name}");
+        }
         assert_eq!(ModelFile::open(&path).unwrap().1, model);
     }
 
