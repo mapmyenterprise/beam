@@ -9,11 +9,13 @@ use serde_json::{json, Map, Value};
 
 use archimate_core::analysis::{neighbourhood_indexed, NeighbourQuery};
 use archimate_core::compare::{compare, FieldDifference, ObjectChange};
+use archimate_core::edit::specialization;
 use archimate_core::graph_query::{self, GraphCell, GraphQueryOptions};
 use archimate_core::index::{Direction, Indexed};
-use archimate_core::query::{inspect_indexed, property_keys, search_indexed, Hit, SearchQuery};
+use archimate_core::listing::{self, search_within, view_contents, OnView};
+use archimate_core::query::{inspect_indexed, property_keys, Hit, SearchQuery};
 use archimate_core::validator::{validate_indexed, Severity, ValidationIssue};
-use archimate_core::{catalog, rules, Connection, DiagramObject, Folder};
+use archimate_core::Folder;
 
 use super::page::{first, limit, short, snippet, Cursor};
 use super::session::Session;
@@ -54,12 +56,9 @@ fn with(page: Map<String, Value>, more: Value) -> Value {
     Value::Object(out)
 }
 
-/// `Serving` or `ServingRelationship`, `BusinessActor`: the type's full name.
+/// The type's full name, or an error that names similar ones.
 fn concept_type(name: &str) -> Result<String, ToolError> {
-    let known = || catalog::element_types().map(|t| t.kind).chain(rules::RELATIONSHIPS.iter().copied());
-    let long = format!("{name}Relationship");
-    known().find(|k| k.eq_ignore_ascii_case(name) || k.eq_ignore_ascii_case(&long)).map(str::to_string).ok_or_else(|| {
-        let near: Vec<&str> = known().filter(|k| !name.is_empty() && k.to_lowercase().contains(&name.to_lowercase())).collect();
+    listing::concept_type(name).map(str::to_string).map_err(|near| {
         let hint = if near.is_empty() { String::new() } else { format!(" Similar: {}.", near.join(", ")) };
         ToolError::new(format!("There is no ArchiMate type \"{}\".{hint}", clip(name, 60)))
     })
@@ -185,11 +184,7 @@ impl Tool for Search {
             property_key: self.property,
             scope: scope.into(),
         };
-        let mut hits = search_indexed(at, &query);
-        hits.retain(|h| kind.as_ref().is_none_or(|k| *k == h.kind));
-        if let Some(folder) = &self.folder {
-            hits.retain(|h| at.folder_path(&h.id).iter().any(|f| f.common.id == *folder));
-        }
+        let hits = search_within(at, &query, kind.as_deref(), self.folder.as_deref());
         let show = |h: &Hit| {
             let ends = at.relationship_ends(&h.id);
             tidy(json!({
@@ -230,8 +225,6 @@ impl Tool for GetObject {
         let shown = clip(&rest, DOCUMENTATION);
         let more = rest.chars().count().checked_sub(DOCUMENTATION).filter(|n| *n > 0).map(|_| from + DOCUMENTATION);
         let of = |r: &Option<archimate_core::query::Ref>| r.as_ref().map(|r| named(at, &r.id));
-        let specialization = session.editor.specialization_of(&self.id);
-        let specialization = specialization.and_then(|id| session.editor.specializations().into_iter().find(|s| s.id == id));
         let object = tidy(json!({
             "id": i.id,
             "type": short(&i.kind),
@@ -239,7 +232,7 @@ impl Tool for GetObject {
             "folder": short(&folder_path(at, &i.id)),
             "source": of(&i.source),
             "target": of(&i.target),
-            "specialization": specialization.map(|s| json!({ "id": s.id, "name": short(&s.name) })),
+            "specialization": specialization(at, &self.id).map(|(id, name)| json!({ "id": id, "name": short(name) })),
             "purpose": i.purpose.as_deref().map(snippet),
             "documentation": shown,
             "documentation_continues_at": more,
@@ -354,26 +347,12 @@ pub struct GetView {
     cursor: Option<String>,
 }
 
-enum OnView<'a> {
-    Figure(&'a DiagramObject, Option<&'a str>),
-    Connection(&'a Connection),
-}
-
 impl Tool for GetView {
     fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        fn walk<'a>(list: &'a [DiagramObject], parent: Option<&'a str>, figures: &mut Vec<OnView<'a>>, connections: &mut Vec<OnView<'a>>) {
-            for o in list {
-                figures.push(OnView::Figure(o, parent));
-                connections.extend(o.source_connections.iter().map(OnView::Connection));
-                walk(&o.children, Some(&o.common.id), figures, connections);
-            }
-        }
         let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
         let at = session.editor.indexed();
         let view = at.diagram(&self.id).ok_or_else(|| no_object(&self.id))?;
-        let (mut all, mut connections) = (Vec::new(), Vec::new());
-        walk(&view.children, None, &mut all, &mut connections);
-        all.append(&mut connections);
+        let all = view_contents(view);
         let page = cursor.page("contents", &all, limit(self.limit, 100, 200), |x| match x {
             OnView::Figure(o, parent) => {
                 let b = o.bounds.unwrap_or_default();

@@ -220,7 +220,7 @@ test("an owner shares by invite link: signed-out guest, role, used and revoked l
   await expect(share.locator(".link-row")).toHaveCount(1);
   await expect(share.locator(".link-row")).toContainText("Viewer");
   await o.context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await share.locator("#invite-copy").click();
+  await share.locator("#invite-link-copy").click();
   await expect(share.locator(".fresh-link")).toContainText("Copied.");
   expect(await o.page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await o.page.screenshot({ path: `${SCREENS}/139-share.png` });

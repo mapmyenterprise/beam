@@ -10,7 +10,7 @@ use std::time::Duration;
 use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
 use archimate_core::sync::{ClientMsg, Role, ServerMsg, SyncClient, SyncReport, SyncStatus};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
-use beam_server::store::{FileStore, Invite, MemoryStore, ModelInfo, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
+use beam_server::store::{AccessToken, FileStore, Invite, MemoryStore, ModelInfo, Scope, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
 use beam_server::{Config, StoreKind};
 use common::*;
 use futures_util::SinkExt;
@@ -149,12 +149,39 @@ fn accounts_and_invites(store: &dyn Store) {
     store.delete_invite("m-1", "i-1").unwrap();
     assert!(!store.use_invite("i-1", "u-bob").unwrap());
 
+    let token = |id: &str, user: &str| AccessToken {
+        id: id.into(),
+        user: user.into(),
+        name: format!("token {id}"),
+        scopes: vec![Scope::Read],
+        token_hash: format!("hash-{id}"),
+        created: 3,
+        expires: 99,
+        last_used: None,
+    };
+    let (a, b, c) = (token("t-1", "u-anna"), token("t-2", "u-anna"), token("t-3", "u-carl"));
+    for t in [&a, &b, &c, &token("t-4", "u-carl")] {
+        store.create_token(t).unwrap();
+    }
+    assert_eq!(store.tokens("u-anna").unwrap(), vec![a.clone(), b.clone()]);
+    assert_eq!((store.token_by_hash("hash-t-3").unwrap(), store.token_by_hash("t-3").unwrap()), (Some(c), None));
+    store.touch_token("t-1", 50).unwrap();
+    store.touch_token("t-none", 50).unwrap();
+    assert_eq!(store.token_by_hash("hash-t-1").unwrap(), Some(AccessToken { last_used: Some(50), ..a }));
+    assert!(matches!(store.delete_token("u-carl", "t-1"), Err(StoreError::NotFound(_))), "another user's");
+    store.delete_token("u-anna", "t-1").unwrap();
+    assert_eq!((store.delete_tokens("u-carl").unwrap(), store.delete_tokens("u-carl").unwrap()), (2, 0));
+    // One of Anna's stays; Carl's new one goes with his account below.
+    store.create_token(&token("t-5", "u-carl")).unwrap();
+
+    assert_eq!(store.transactions_page("m-1", 1, 2).unwrap(), transactions(6)[1..3].to_vec());
     assert_eq!(store.authors("m-1").unwrap(), ["u-anna"]);
     assert_eq!(store.authors("m-2").unwrap(), Vec::<String>::new());
     assert_eq!(store.delete_user("u-carl").unwrap(), 1);
     assert!(matches!(store.delete_user("u-carl"), Err(StoreError::NotFound(_))));
     assert_eq!((store.user_by_id("u-carl").unwrap(), store.user_by_name("carl").unwrap()), (None, None));
     assert_eq!(store.role("m-1", "u-carl").unwrap(), None);
+    assert_eq!(store.token_by_hash("hash-t-5").unwrap(), None);
     // The name is free again, for another person with another id.
     store.create_user(&user("u-carl2", "carl")).unwrap();
     assert_eq!(store.delete_user("u-carl2").unwrap(), 2);
@@ -173,7 +200,7 @@ fn the_file_store_keeps_the_rules_and_everything_survives_reopening() {
     let again = FileStore::open(&dir).unwrap();
     assert_eq!(again.users().unwrap().len(), 2);
     assert_eq!(again.model("m-1").unwrap().unwrap().name, "Renamed");
-    assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
+    assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len(), again.tokens("u-anna").unwrap().len()), (1, 2, 1));
     assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
     assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
     // Version 0 and the latest three snapshots are on disk.
@@ -207,7 +234,7 @@ fn the_file_store_drops_a_cut_off_last_line_and_refuses_a_newer_format() {
     assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
     drop(store);
 
-    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 2", "\"beamFormat\": 99");
+    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 3", "\"beamFormat\": 99");
     std::fs::write(dir.join("store.json"), text).unwrap();
     let err = FileStore::open(&dir).err().unwrap().to_string();
     assert!(err.contains("newer than this server"), "{err}");
@@ -229,7 +256,25 @@ fn the_file_store_migrates_format_1_and_keeps_the_old_file() {
     assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
     assert_eq!(store.invites("m-1").unwrap(), vec![]);
     assert_eq!(std::fs::read_to_string(dir.join("store.json.v1.bak")).unwrap(), old);
-    assert!(std::fs::read_to_string(dir.join("store.json")).unwrap().contains("\"beamFormat\": 2"));
+    assert!(std::fs::read_to_string(dir.join("store.json")).unwrap().contains("\"beamFormat\": 3"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A `store.json` as 0.3.0 and 0.4.0 wrote it.
+#[test]
+fn the_file_store_migrates_format_2_of_0_3_0() {
+    let dir = temp_dir("format2");
+    let old = r#"{"beamFormat":2,"kind":"beam-server-store",
+        "users":[{"id":"u-anna","username":"anna","name":"Anna","admin":true,"created":1,"password_hash":"$x","disabled":false,"last_sign_in":5}],
+        "models":[{"id":"m-1","name":"Shared","created":7,"created_by":"u-anna"}],
+        "grants":[{"model":"m-1","user":"u-anna","role":"owner"}],
+        "formerUsers":["u-old"],
+        "invites":[{"id":"i-1","model":"m-1","role":"viewer","tokenHash":"h","created":3,"createdBy":"u-anna","expires":99,"once":true,"uses":0}]}"#;
+    std::fs::write(dir.join("store.json"), old).unwrap();
+    let store = FileStore::open(&dir).unwrap();
+    assert_eq!(store.user_by_name("anna").unwrap().unwrap().last_sign_in, Some(5));
+    assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len(), store.tokens("u-anna").unwrap().len()), (1, 1, 0));
+    assert_eq!(std::fs::read_to_string(dir.join("store.json.v2.bak")).unwrap(), old);
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -244,7 +289,7 @@ mod sqlite {
         conformance(&SqliteStore::open(&dir).unwrap());
         let again = SqliteStore::open(&dir).unwrap();
         assert_eq!(again.users().unwrap().len(), 2);
-        assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
+        assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len(), again.tokens("u-anna").unwrap().len()), (1, 2, 1));
         assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
         assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
         drop(again);
@@ -273,6 +318,43 @@ mod sqlite {
         assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
         assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len()), (0, 0));
         assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("beam.db.v1-")), "backed up first");
+        drop(store);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// A database of 0.3.0 and 0.4.0 (schema 2).
+    #[test]
+    fn a_schema_2_database_of_0_3_0_migrates_and_takes_tokens() {
+        let dir = temp_dir("schema2");
+        let db = dir.join("beam.db");
+        drop(SqliteStore::open_file(&db, &SQLITE_MIGRATIONS[..2]).unwrap());
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users VALUES ('u-anna', 'anna', 'Anna', 1, 1, '$x', 0, 5);
+             INSERT INTO former_users VALUES ('u-old', 1);
+             INSERT INTO models VALUES ('m-1', 'Shared', 7, 'u-anna');
+             INSERT INTO grants VALUES ('m-1', 'u-anna', 'owner');
+             INSERT INTO invites VALUES ('i-1', 'm-1', 'viewer', 'h', 3, 'u-anna', 99, 1, 0);",
+        )
+        .unwrap();
+        drop(conn);
+        let store = SqliteStore::open(&dir).unwrap();
+        assert_eq!(store.user_by_name("anna").unwrap().unwrap().last_sign_in, Some(5));
+        assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
+        assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len()), (1, 1));
+        let token = AccessToken {
+            id: "t-1".into(),
+            user: "u-anna".into(),
+            name: "x".into(),
+            scopes: vec![Scope::Read],
+            token_hash: "h".into(),
+            created: 1,
+            expires: 2,
+            last_used: None,
+        };
+        store.create_token(&token).unwrap();
+        assert_eq!(store.token_by_hash("h").unwrap(), Some(token));
+        assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("beam.db.v2-")), "backed up first");
         drop(store);
         std::fs::remove_dir_all(dir).ok();
     }

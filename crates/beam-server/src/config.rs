@@ -73,6 +73,8 @@ pub struct Config {
     pub login_failures_per_minute: u32,
     /// Failed logins per minute and client address.
     pub login_failures_per_ip_per_minute: u32,
+    /// Requests to `/api/v1` per minute and user, over all their access tokens.
+    pub api_requests_per_minute: u32,
     /// argon2id cost (OWASP minimum: 19 MiB, 2 iterations, 1 lane).
     pub argon2_memory_kib: u32,
     pub argon2_iterations: u32,
@@ -110,6 +112,7 @@ impl Default for Config {
             presence_per_second: 10,
             login_failures_per_minute: 5,
             login_failures_per_ip_per_minute: 20,
+            api_requests_per_minute: 600,
             argon2_memory_kib: 19 * 1024,
             argon2_iterations: 2,
             argon2_parallelism: 1,
@@ -207,6 +210,7 @@ impl Config {
         set!(presence_per_second, parse);
         set!(login_failures_per_minute, parse);
         set!(login_failures_per_ip_per_minute, parse);
+        set!(api_requests_per_minute, parse);
         set!(argon2_memory_kib, parse);
         set!(argon2_iterations, parse);
         set!(argon2_parallelism, parse);

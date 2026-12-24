@@ -15,6 +15,12 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **A REST API for other programs** on the Beam server, `/api/v1`, for a nightly export, a report or a check in a pipeline. It
+  reads: the models, elements, relationships and views with search and filters, one object with everything about it, a view, what
+  changed since a version, and the whole model as an `.archimate`, Open Exchange or CSV file. The guide with examples is
+  `docs/api.md`; the server describes the API at `/api/v1/openapi.json`.
+- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, only
+  reads, and never sees more than you do.
 - **Backups of the server.** It backs itself up every night while people work (`docker-compose.yml` turns this on; otherwise
   `backup_dir`): the whole database, and every model as an `.archimate` file with its history, which Archi opens without Beam.
   Every backup is read back and checked before older ones are deleted; 30 daily and 12 monthly ones are kept.
@@ -24,6 +30,9 @@ starts with one or two sentences saying what it is about.
   restored model by themselves.
 
 ### Changed
+- A new password, also one set by an administrator, ends your access tokens along with your other sessions.
+- Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
+  backed up first, as always; an older server refuses the new one.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 
 ### Fixed

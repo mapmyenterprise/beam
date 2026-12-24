@@ -14,12 +14,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use archimate_core::archive;
 use archimate_core::edit::{Command, EditError, LoggedTransaction};
+use archimate_core::index::{Indexed, ModelIndex};
 use archimate_core::sync::{Applied, Authority, Peer, PeerState, Presence, Role, ServerMsg};
+use archimate_core::Model;
 use base64::Engine;
 use tokio::sync::{mpsc, oneshot};
 
@@ -75,6 +77,21 @@ pub enum HubError {
     Unavailable,
 }
 
+/// A model as it was at one version, to read from outside its actor: a search or an export takes its
+/// time without holding up the people who edit.
+pub struct ModelState {
+    pub version: u64,
+    pub model: Model,
+    index: OnceLock<ModelIndex>,
+}
+
+impl ModelState {
+    /// With the index, which the first to ask builds.
+    pub fn indexed(&self) -> Indexed<'_> {
+        Indexed { model: &self.model, index: self.index.get_or_init(|| ModelIndex::build(&self.model)) }
+    }
+}
+
 /// The open models.
 #[derive(Clone)]
 pub struct Hub(Arc<Inner>);
@@ -103,6 +120,8 @@ enum Msg {
     Presence { conn: u64, presence: Presence },
     Leave { conn: u64 },
     File { reply: oneshot::Sender<Result<(u64, Vec<u8>), String>> },
+    State { reply: oneshot::Sender<Result<Arc<ModelState>, String>> },
+    Version { reply: oneshot::Sender<Result<u64, String>> },
     Role { user: String, role: Option<Role> },
     Stop { done: oneshot::Sender<()> },
 }
@@ -113,6 +132,8 @@ impl Msg {
         match self {
             Msg::Join { reply, .. } => drop(reply.send(Err(error.to_string()))),
             Msg::File { reply } => drop(reply.send(Err(error.to_string()))),
+            Msg::State { reply } => drop(reply.send(Err(error.to_string()))),
+            Msg::Version { reply } => drop(reply.send(Err(error.to_string()))),
             Msg::Stop { done } => drop(done.send(())),
             _ => {}
         }
@@ -223,6 +244,16 @@ impl Hub {
         Ok(self.ask(model, |reply| Msg::File { reply }).await?.0)
     }
 
+    /// The model as it is now, to read from it.
+    pub async fn state(&self, model: &str) -> Result<Arc<ModelState>, HubError> {
+        Ok(self.ask(model, |reply| Msg::State { reply }).await?.0)
+    }
+
+    /// The version `model` is at now.
+    pub async fn version(&self, model: &str) -> Result<u64, HubError> {
+        Ok(self.ask(model, |reply| Msg::Version { reply }).await?.0)
+    }
+
     /// A user's role on `model` changed: connections of theirs follow at once (if it is loaded).
     pub async fn set_role(&self, model: &str, user: &str, role: Option<Role>) {
         let handle = self.actors().get(model).cloned();
@@ -270,6 +301,8 @@ struct Actor {
     name: String,
     /// The file at a version, for joins and snapshots.
     file: Option<(u64, Arc<Vec<u8>>)>,
+    /// The state handed out last; the next change drops it.
+    state: Option<Arc<ModelState>>,
     last_activity: Instant,
 }
 
@@ -339,6 +372,7 @@ async fn run(hub: Hub, id: String, generation: u64, mut rx: mpsc::Receiver<Msg>)
         snapshot,
         name,
         file: None,
+        state: None,
         last_activity: Instant::now(),
     };
     let idle = hub.0.settings.idle_unload;
@@ -416,6 +450,14 @@ impl Actor {
             }
             Msg::File { reply } => {
                 let _ = reply.send(Ok((self.authority.version(), archive::save(self.authority.model()))));
+            }
+            Msg::State { reply } => {
+                let (version, model) = (self.authority.version(), self.authority.model());
+                let state = self.state.get_or_insert_with(|| Arc::new(ModelState { version, model: model.clone(), index: OnceLock::new() }));
+                let _ = reply.send(Ok(state.clone()));
+            }
+            Msg::Version { reply } => {
+                let _ = reply.send(Ok(self.authority.version()));
             }
             Msg::Role { user, role } => {
                 let conns: Vec<u64> = self.conns.iter().filter(|(_, c)| c.peer.user == user).map(|(id, _)| *id).collect();
@@ -500,6 +542,7 @@ impl Actor {
             self.send(conn, ServerMsg::Ack { applied });
             return Ok(());
         }
+        self.state = None;
         let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
         let store = self.hub.0.store.clone();
         let id = self.id.clone();

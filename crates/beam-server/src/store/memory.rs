@@ -23,6 +23,7 @@ struct Data {
     former: Vec<String>,
     models: Vec<ModelInfo>,
     invites: Vec<Invite>,
+    tokens: Vec<AccessToken>,
     /// (model, user) → role
     grants: BTreeMap<(String, String), Role>,
     log: HashMap<String, Vec<LoggedTransaction>>,
@@ -89,6 +90,7 @@ impl Store for MemoryStore {
         let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
         d.users.remove(at);
         d.grants.retain(|(_, user), _| user != id);
+        d.tokens.retain(|t| t.user != id);
         d.former.push(id.to_string());
         Ok(d.former.len() as u64)
     }
@@ -168,6 +170,40 @@ impl Store for MemoryStore {
         let (model, role) = (invite.model.clone(), invite.role);
         d.grants.insert((model, user.to_string()), role);
         Ok(true)
+    }
+
+    fn create_token(&self, token: &AccessToken) -> Result<()> {
+        self.data().tokens.push(token.clone());
+        Ok(())
+    }
+
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
+        Ok(self.data().tokens.iter().filter(|t| t.user == user).cloned().collect())
+    }
+
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>> {
+        Ok(self.data().tokens.iter().find(|t| t.token_hash == token_hash).cloned())
+    }
+
+    fn touch_token(&self, id: &str, time: i64) -> Result<()> {
+        if let Some(t) = self.data().tokens.iter_mut().find(|t| t.id == id) {
+            t.last_used = Some(time);
+        }
+        Ok(())
+    }
+
+    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
+        let mut d = self.data();
+        let at = d.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.tokens.remove(at);
+        Ok(())
+    }
+
+    fn delete_tokens(&self, user: &str) -> Result<usize> {
+        let mut d = self.data();
+        let before = d.tokens.len();
+        d.tokens.retain(|t| t.user != user);
+        Ok(before - d.tokens.len())
     }
 
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {

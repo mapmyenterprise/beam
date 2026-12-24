@@ -2124,3 +2124,11 @@
 - **Fix / rule:** the op is refused when the end it leaves does not exist; the connection can still be deleted. An op may only do
   what its inverse can take back: check the state it leaves, not only the one it goes to.
 - **Tags:** #ops #undo #robustness
+
+### 2026-12-24 — A refused request put its whole address into the server's log
+- **Context:** story 65, access tokens. A test logs at the most talkative level and looks for the token
+  (`a_token_is_never_in_the_log` in `crates/beam-server/tests/v1.rs`).
+- **Cause:** the check of the `Origin` logged `request.uri().path()`. Whoever puts a token where its id belongs had it in the log.
+- **Fix / rule:** log the route (`MatchedPath`: `/api/me/tokens/{id}`) and ids the server has looked up, never the address of a
+  request. The same for error messages: `StoreError::NotFound` names what was asked for, so it is not passed on.
+- **Tags:** #server #security #logging

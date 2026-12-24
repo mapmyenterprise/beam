@@ -18,6 +18,8 @@ export function describeApiError(e: unknown): string {
       return t("A model keeps at least one owner. Make someone else an owner first.");
     case "exists":
       return t("A user with this name exists already.");
+    case "too-many-tokens":
+      return t("You have as many access tokens as one user may have. Revoke one first.");
     case "invalid-invite":
       return t("This link is not valid. It may have been revoked: ask the owner of the model for a new one.");
     case "invite-expired":

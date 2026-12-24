@@ -149,7 +149,7 @@ fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<()
             if let Some(aside) = restored.moved {
                 println!("the database that was there is in {}", aside.display());
             }
-            println!("Accounts, passwords, roles and invite links are again as they were in the backup: check them.");
+            println!("Accounts, passwords, roles, invite links and access tokens are again as they were in the backup, also those revoked since: check them.");
             println!("Open browser tabs show the restored models once the server runs; what was done since the backup is not in them.");
             for m in &restored.unreadable {
                 println!("could not be read when the backup was made: {m}");

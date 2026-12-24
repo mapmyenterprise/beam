@@ -24,7 +24,11 @@ export function changePasswordDialog(api: ServerApi): Promise<void> {
   const buttons = el("div", "buttons");
   buttons.append(cancel, submit);
   form.append(
-    el("p", "", t("Choose a password of at least 8 characters. Your other sessions on the server end when it is changed.")),
+    el(
+      "p",
+      "",
+      t("Choose a password of at least 8 characters. When it is changed, your other sessions on the server end and your access tokens stop working."),
+    ),
     field(t("Current password"), current),
     field(t("New password"), next),
     field(t("New password again"), repeat),
@@ -81,7 +85,13 @@ function resetDialog(api: ServerApi, user: UserAccount): Promise<boolean> {
       submit,
     );
     form.append(
-      el("p", "", t("{name} gets this password and is signed out everywhere. Tell them, so they can sign in and change it.", { name: user.name })),
+      el(
+        "p",
+        "",
+        t("{name} gets this password and is signed out everywhere; their access tokens stop working. Tell them, so they can sign in and change it.", {
+          name: user.name,
+        }),
+      ),
       field(t("New password"), password),
       error,
       buttons,

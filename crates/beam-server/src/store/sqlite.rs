@@ -78,6 +78,18 @@ pub const MIGRATIONS: &[&str] = &[
         uses INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX invites_by_model ON invites(model);",
+    // 3 (0.5.0): personal access tokens; `scopes` is separated by spaces.
+    "CREATE TABLE tokens (
+        id TEXT PRIMARY KEY,
+        user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        scopes TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        created INTEGER NOT NULL,
+        expires INTEGER NOT NULL,
+        last_used INTEGER
+    );
+    CREATE INDEX tokens_by_user ON tokens(user);",
 ];
 
 /// How long a connection waits for another one's lock.
@@ -147,15 +159,21 @@ impl SqliteStore {
 
     /// Give the transactions with `seq` > `version`, oldest first, to `f` one by one, so that a long
     /// history need not fit into memory.
-    pub fn each_transaction(&self, model: &str, version: u64, mut f: impl FnMut(LoggedTransaction) -> Result<()>) -> Result<()> {
+    pub fn each_transaction(&self, model: &str, version: u64, f: impl FnMut(LoggedTransaction) -> Result<()>) -> Result<()> {
+        self.read_transactions(model, version, usize::MAX, f)
+    }
+
+    fn read_transactions(&self, model: &str, version: u64, limit: usize, mut f: impl FnMut(LoggedTransaction) -> Result<()>) -> Result<()> {
+        // SQLite's integers have a sign; no log is that long.
+        let (version, limit) = (i64::try_from(version).unwrap_or(i64::MAX), i64::try_from(limit).unwrap_or(i64::MAX));
         let conn = self.conn();
         let mut stmt = conn
             .prepare(
                 "SELECT version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse
-                 FROM transactions WHERE model = ?1 AND version > ?2 ORDER BY version",
+                 FROM transactions WHERE model = ?1 AND version > ?2 ORDER BY version LIMIT ?3",
             )
             .map_err(backend)?;
-        let mut rows = stmt.query(params![model, version as i64]).map_err(backend)?;
+        let mut rows = stmt.query(params![model, version, limit]).map_err(backend)?;
         while let Some(row) = rows.next().map_err(backend)? {
             f(transaction_from_row(row)?)?;
         }
@@ -272,7 +290,7 @@ fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     })
 }
 
-/// A row of `each_transaction`'s query.
+/// A row of `read_transactions`' query.
 fn transaction_from_row(r: &rusqlite::Row<'_>) -> Result<LoggedTransaction> {
     let text = |i: usize| r.get::<_, String>(i).map_err(backend);
     let command: Option<Box<Command>> = r.get::<_, Option<String>>(8).map_err(backend)?.map(|c| serde_json::from_str(&c)).transpose().map_err(backend)?;
@@ -317,12 +335,42 @@ fn with_role((invite, role): (Invite, String)) -> Result<Invite> {
     Ok(Invite { role: parse_role(&role)?, ..invite })
 }
 
+/// A token and its scopes as stored (as for an invite's role).
+fn token_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(AccessToken, String)> {
+    let token = AccessToken {
+        id: row.get(0)?,
+        user: row.get(1)?,
+        name: row.get(2)?,
+        scopes: Vec::new(),
+        token_hash: row.get(4)?,
+        created: row.get(5)?,
+        expires: row.get(6)?,
+        last_used: row.get(7)?,
+    };
+    Ok((token, row.get(3)?))
+}
+
+fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
+    let scopes = scopes.split_whitespace().map(|s| match s {
+        "model:read" => Ok(Scope::Read),
+        _ => Err(StoreError::Backend(format!("unknown scope '{s}'"))),
+    });
+    Ok(AccessToken { scopes: scopes.collect::<Result<_>>()?, ..token })
+}
+
+fn scope_name(scope: &Scope) -> &'static str {
+    match scope {
+        Scope::Read => "model:read",
+    }
+}
+
 fn model_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModelInfo> {
     Ok(ModelInfo { id: row.get(0)?, name: row.get(1)?, created: row.get(2)?, created_by: row.get(3)? })
 }
 
 const USER_COLUMNS: &str = "id, username, name, admin, created, password_hash, disabled, last_sign_in";
 const INVITE_COLUMNS: &str = "id, model, role, token_hash, created, created_by, expires, once, uses";
+const TOKEN_COLUMNS: &str = "id, user, name, scopes, token_hash, created, expires, last_used";
 const MODEL_COLUMNS: &str = "id, name, created, created_by";
 
 impl Store for SqliteStore {
@@ -378,7 +426,7 @@ impl Store for SqliteStore {
     fn delete_user(&self, id: &str) -> Result<u64> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(backend)?;
-        // The user's grants go with the row (foreign key).
+        // The user's grants and tokens go with the row (foreign keys).
         if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
             return Err(StoreError::NotFound(id.into()));
         }
@@ -513,6 +561,49 @@ impl Store for SqliteStore {
         Ok(true)
     }
 
+    fn create_token(&self, t: &AccessToken) -> Result<()> {
+        let conn = self.conn();
+        let scopes = t.scopes.iter().map(scope_name).collect::<Vec<_>>().join(" ");
+        conn.execute(
+            &format!("INSERT INTO tokens ({TOKEN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+            params![t.id, t.user, t.name, scopes, t.token_hash, t.created, t.expires, t.last_used],
+        )
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!("SELECT {TOKEN_COLUMNS} FROM tokens WHERE user = ?1 ORDER BY created, rowid")).map_err(backend)?;
+        let rows = stmt.query_map([user], token_from_row).map_err(backend)?;
+        rows.map(|r| with_scopes(r.map_err(backend)?)).collect()
+    }
+
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>> {
+        let conn = self.conn();
+        conn.query_row(&format!("SELECT {TOKEN_COLUMNS} FROM tokens WHERE token_hash = ?1"), [token_hash], token_from_row)
+            .optional()
+            .map_err(backend)?
+            .map(with_scopes)
+            .transpose()
+    }
+
+    fn touch_token(&self, id: &str, time: i64) -> Result<()> {
+        self.conn().execute("UPDATE tokens SET last_used = ?2 WHERE id = ?1", params![id, time]).map_err(backend)?;
+        Ok(())
+    }
+
+    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
+        match self.conn().execute("DELETE FROM tokens WHERE user = ?1 AND id = ?2", params![user, id]).map_err(backend)? {
+            0 => Err(StoreError::NotFound(id.into())),
+            _ => Ok(()),
+        }
+    }
+
+    fn delete_tokens(&self, user: &str) -> Result<usize> {
+        self.conn().execute("DELETE FROM tokens WHERE user = ?1", [user]).map_err(backend)
+    }
+
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
         let conn = self.conn();
         let last: Option<i64> = conn.query_row("SELECT MAX(version) FROM transactions WHERE model = ?1", [model], |r| r.get(0)).map_err(backend)?;
@@ -545,8 +636,12 @@ impl Store for SqliteStore {
     }
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
+        self.transactions_page(model, version, usize::MAX)
+    }
+
+    fn transactions_page(&self, model: &str, version: u64, limit: usize) -> Result<Vec<LoggedTransaction>> {
         let mut log = Vec::new();
-        self.each_transaction(model, version, |t| {
+        self.read_transactions(model, version, limit, |t| {
             log.push(t);
             Ok(())
         })?;
