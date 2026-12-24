@@ -40,23 +40,22 @@ You need Docker with the compose plugin, and for TLS a host name that points at 
 
 The container runs as a non-root user (UID 65532) on a distroless image without a shell, with a
 read-only root filesystem and all capabilities dropped. Everything it writes is in the `beam-data`
-volume (`/data`: `beam.db` and its WAL files, backups made before a migration). The admin password
+volume (`/data`: `beam.db` and its WAL files, copies made before a migration) and the `beam-backups`
+volume (`/backups`, see "Backup and restore"). The admin password
 is used only while the server has no administrator; changing the file later changes nothing.
 
 ### Upgrade
 
-1. Back up the volume while the server is stopped:
+1. Make a backup: `docker compose exec beam /app/beam-server backup`. A server up to 0.4.0 does not know this
+   command yet; for that one upgrade, copy the volume while it is stopped:
    `docker compose stop beam && docker run --rm -v beam_beam-data:/data -v "$PWD":/backup debian:stable-slim tar czf /backup/beam-data.tgz -C /data .`
 2. `git pull`, then `docker compose up -d --build`.
 3. A new version that changes the database schema copies the database to
    `beam.db.v<old>-<time>.bak` in the volume before it migrates (forward only).
 
-**Rollback:** stop the server, restore the backup of step 1 (or the `.bak` the migration made, as
-`beam.db`), start the previous image. A server never opens a database newer than itself; it stops
-with a message instead.
-
-Continuous replication (Litestream), nightly exports and restore drills are story 72, not built yet:
-until then, back up the volume regularly.
+**Rollback:** stop the server, `restore` the backup of step 1 with `--replace` (or unpack the copy, or use
+the `.bak` the migration made, as `beam.db`), start the previous image. A server never opens a database
+newer than itself; it stops with a message instead.
 
 ## Run without Docker
 
@@ -74,6 +73,156 @@ dependencies (tokio, getrandom) link Windows functions with `raw-dylib`, which n
 `dlltool` and `as`, and the bundled SQLite needs a C compiler. Both come with WinLibs GCC (MSVCRT
 runtime, `winget install BrechtSanders.WinLibs.POSIX.MSVCRT`); put its `mingw64/bin` on `PATH`
 before `cargo` (`knowledge/error-log.md`, 2026-12-22).
+
+## Backup and restore
+
+A server with the SQLite store (the Docker image) backs itself up **every night** into the folder
+`backup_dir`; `docker-compose.yml` sets it to `/backups`, the volume `beam-backups`. Editing goes on
+meanwhile. If the server was off at that time, it makes the backup when it starts.
+
+> **A backup holds everything:** every model, all accounts with their password hashes, the hashes of
+> invite links and access tokens. Whoever can read it can read every model and try to guess passwords. Beam makes the
+> folders and files readable for its own user only (`0700`, `0600`); that is lost on most copies, and
+> the files are **not encrypted**. Keep copies encrypted, and as few people as possible near them.
+> Accounts you delete stay in the older backups until those are deleted, by default for up to a year.
+>
+> **`beam-backups` is on the same machine as the server.** It helps against mistakes and a damaged
+> database, not against a broken disk, a break-in or `docker compose down -v`, which deletes both
+> volumes. Copy it to another place: "Copies elsewhere" below.
+
+### What is in a backup
+
+```text
+beam-20261224T020000Z/              the time it was made, UTC
+  manifest.json                     every file with its size and hash (BLAKE2b, as `b2sum` prints)
+  beam.db                           the whole database at that moment
+  models/<id> <name>.archimate      every model at that moment: Archi opens it, without Beam
+  models/<id> <name>.history.jsonl  its history, one change per line (authors as ids)
+```
+
+Measured with three models of 50,000 elements and as many relationships each: the backup took 29 s (82 MB), and
+storing a change took 2.4 ms meanwhile instead of 2.3 ms (median; the longest 30 ms instead of 15 ms).
+
+A backup is written under another name first and read back completely: hashes, SQLite's integrity
+check, every model loaded from the database and compared with its file. Only then does it get its name,
+and only then are old ones deleted: a folder called `beam-…` is a complete, checked backup.
+
+Kept are the last backup of each of the latest 30 days and 12 months that have one, and every backup of
+the last two days (`backup_keep_daily`, `backup_keep_monthly`). When something goes wrong, **the log has
+an `ERROR`** and nothing is deleted; the next try is an hour later. Watch the log for it: Beam sends no
+messages (story 170). In particular:
+
+- **Too little disk space:** a backup starts only when the database fits twice more and 100 MB stay free.
+- **A model cannot be read:** the backup is made, with that model only inside `beam.db`, and old backups
+  stay until all models can be read again, because one of them can be the last good one.
+
+### Commands
+
+They run next to the server (`docker compose exec`) and use its settings. Exit code 0 means good.
+
+| Command | |
+|---|---|
+| `docker compose exec beam /app/beam-server backup` | a backup now, for example before an upgrade |
+| `docker compose exec beam /app/beam-server backups` | the backups there are |
+| `docker compose exec beam /app/beam-server verify-backup [<backup>]` | the check from above again, for the latest or a named one |
+| `docker compose run --rm beam restore <backup> [--replace]` | put one back, with the server stopped |
+
+A backup can also be given as a path, for example a copy that was brought back.
+
+### Restore
+
+1. Stop the server: `docker compose stop beam` (and `litestream`, if you use it).
+2. If the volume `beam-backups` is lost too, bring a copy back:
+
+   ```sh
+   docker compose create beam
+   docker run --rm -v beam_beam-backups:/backups -v "$PWD/copy":/copy:ro debian:stable-slim \
+     sh -c 'cp -r /copy/beam-20261224T020000Z /backups/ && chown -R 65532:65532 /backups'
+   ```
+
+3. `docker compose run --rm beam backups` shows what there is, then
+   `docker compose run --rm beam restore beam-20261224T020000Z`. The backup is checked first.
+   - It refuses while anything has the database open.
+   - It refuses when there is a database already, and says which models in it are newer. With `--replace`
+     that database is moved to `/data/before-restore-<time>/`, never deleted. Remove the folder when you
+     are sure.
+4. `docker compose up -d`. Sign in, open a model.
+5. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
+   since are the old ones, invite links and access tokens revoked since work again. Go through them; a new password for a user ends all
+   their tokens.
+6. **Everyone closes the browser tabs** in which a model was open, and opens it again. A tab that is ahead
+   of the restored model could otherwise mix the two (story 171).
+
+**Practise it.** Once a month, on another machine or under another project name, so that nothing of the
+running server is touched:
+
+```sh
+docker compose -p beam-drill create beam
+docker run --rm -v beam-drill_beam-backups:/backups -v "$PWD/copy":/copy:ro debian:stable-slim \
+  sh -c 'cp -r /copy/beam-* /backups/ && chown -R 65532:65532 /backups'
+docker compose -p beam-drill run --rm beam verify-backup
+docker compose -p beam-drill run --rm beam restore <backup>
+docker compose -p beam-drill down -v        # only the drill's volumes
+```
+
+Now and then open a file from `models/` in Archi, too.
+
+### Copies elsewhere
+
+Beam does not do this part. At least one copy belongs on another machine, encrypted, and where the
+server's machine cannot change or delete it (an attacker on the server would otherwise take the backups
+along). For example with [restic](https://restic.net), which encrypts before it sends, once a night after
+Beam's backup, from the host:
+
+- `docker compose cp beam:/backups/. ./copy` or a mount of the volume gives you the files.
+- `restic backup ./copy` to a server or an object store. Keep restic's password somewhere other than on
+  this machine: without it the copy is worthless.
+- Immutable: a bucket with *object lock* in compliance mode, for at least 30 days, or a target whose key
+  for this machine may only add (restic's REST server with `--append-only`).
+- Delete `./copy` afterwards, or keep it readable for root only.
+
+Then check that it works: bring a copy back from there and run the drill above.
+
+### Continuous replication (optional)
+
+A nightly backup can lose a day. [Litestream](https://litestream.io) sends every change of the database to
+another place within seconds, and can restore any moment of the last 7 days
+(`deploy/litestream.yml`). It comes in addition to the nightly backups: it copies the database as it is,
+and checks no model.
+
+1. Write `secrets/litestream.env` (`chmod 600`) with the target and its keys; the
+   [guides](https://litestream.io/guides/) have the addresses for S3, Azure, SFTP and others. Litestream 0.5
+   **cannot encrypt**: choose a target that does.
+
+   ```sh
+   LITESTREAM_URL=s3://my-bucket/beam-1
+   LITESTREAM_ACCESS_KEY_ID=…
+   LITESTREAM_SECRET_ACCESS_KEY=…
+   ```
+
+2. `docker compose -f docker-compose.yml -f deploy/litestream.compose.yml up -d`, and use the two `-f` in every
+   later command (or set `COMPOSE_FILE=docker-compose.yml:deploy/litestream.compose.yml`).
+3. `docker compose logs litestream` must be free of errors. Nothing tells you yet when it falls behind
+   (story 170).
+
+**Restoring from it,** when the volume `beam-data` is lost (both services stopped):
+
+```sh
+docker compose run --rm --no-deps litestream restore -integrity-check full /data/beam.db
+```
+
+`-timestamp 2026-12-24T10:15:00Z` gives an earlier moment. It writes only where no database is; an old one
+has to be moved away first with its files `beam.db-wal`, `beam.db-shm` and `.beam.db-litestream`. Then:
+
+- Give `LITESTREAM_URL` **a new path** (`…/beam-2`) before Litestream starts again, also after a `restore` of
+  Beam's own: the old copy stays whole, and two histories never meet in one place.
+- Start, and run `beam-server backup`: it loads every model and so checks what came back.
+- Steps 5 and 6 of "Restore" apply here, too.
+
+### Without SQLite
+
+`backup_dir` and the commands need `store = "sqlite"`; with the file store the server says so and stops.
+There, stop the server and copy the whole `data_dir`. To restore, put it back.
 
 ## Configuration
 
@@ -101,7 +250,12 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
 | `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
+| `backup_dir` | none (`docker-compose.yml`: `/backups`) | the folder for backups; set: one every day ("Backup and restore"); needs `store = "sqlite"` |
+| `backup_time` | `02:00` | when, `HH:MM` in UTC |
+| `backup_keep_daily`, `backup_keep_monthly` | 30, 12 | how many days and months keep their last backup |
 | `log`, `log_format` | `info`, `text` (image: `json`) | log filter (`beam_server=debug,info`) and format |
+
+Only one server can use a data folder: a second one stops with a message (`beam.lock`).
 
 `beam-server healthcheck [url]` exits 0 when `/healthz` answers (the image's health check).
 

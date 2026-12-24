@@ -7,6 +7,7 @@
 //! - [`api`]: REST for sign-in, accounts, models (upload, download, list) and sharing.
 //! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
+//! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
 //! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
 //!
 //! Operations (configuration, Docker, upgrades): `docs/operations/server.md`.
@@ -26,6 +27,8 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 pub mod api;
 pub mod auth;
+#[cfg(feature = "sqlite-system")]
+pub mod backup;
 pub mod config;
 pub mod hub;
 pub mod store;

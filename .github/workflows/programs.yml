@@ -29,7 +29,7 @@ jobs:
           # musl: one file that runs on every distribution.
           - { name: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
     defaults:
       run:
         shell: bash
@@ -63,7 +63,7 @@ jobs:
           fi
           cd out
           for file in beam-*; do
-            if command -v sha256sum > /dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | tr -d '*' > "$file.sha256"
+            if command -v sha256sum > /dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | sed 's/ [*]/  /' > "$file.sha256"
           done
           ls -l
           cat ./*.sha256

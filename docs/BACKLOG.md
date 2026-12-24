@@ -48,8 +48,9 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup **72**,
-   observability and audit **74**, hardening **75**, privacy **76**, REST API **65**, `/mcp` in the server (**66** step 2).
+1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
+   **170**, **171**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading is
+   built, writing next), `/mcp` in the server (**66** step 2).
    The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
 
 ## Waiting for the user
@@ -153,7 +154,7 @@ label or milestone, the fields below as labels).
 | 69 | Server foundation | E11 | NF | P1 | [x] |
 | 70 | Storage and migrations | E11 | NF | P1 | [~] |
 | 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
-| 72 | Backup and restore | E11 | NF | P2 | [ ] |
+| 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
@@ -246,4 +247,6 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
+| 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
+| 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [ ] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |

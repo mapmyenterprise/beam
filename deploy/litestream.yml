@@ -1,0 +1,15 @@
+# Litestream's settings for Beam (deploy/litestream.compose.yml). The target and its keys come from
+# the environment: LITESTREAM_URL, LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY.
+#
+# Litestream 0.5 cannot encrypt by itself: use a target that does.
+
+# Any moment of the last 7 days can be restored.
+snapshot:
+  interval: 24h
+  retention: 168h
+
+dbs:
+  - path: /data/beam.db
+    replica:
+      url: ${LITESTREAM_URL}
+      sync-interval: 1s

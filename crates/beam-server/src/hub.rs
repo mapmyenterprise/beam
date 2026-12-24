@@ -314,7 +314,7 @@ fn seed() -> u64 {
 }
 
 /// The model from its latest snapshot plus the stored transactions after it.
-fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), String> {
+pub(crate) fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), String> {
     let snapshot = store.latest_snapshot(id).map_err(|e| e.to_string())?.ok_or_else(|| format!("model {id} has no snapshot"))?;
     let model = archive::load_kept(&snapshot.file).map_err(|e| format!("snapshot {} of {id}: {e}", snapshot.version))?;
     if !model.repaired.0.is_empty() {

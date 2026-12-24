@@ -7,6 +7,9 @@
 # With TLS through Caddy (BEAM_HOST is the public name; ports 80 and 443 must reach this host):
 #   BEAM_HOST=beam.example.com docker compose --profile tls up -d --build
 #   and remove the `ports:` of the beam service, so the app port is never published.
+#
+# The server makes a backup every night into the volume beam-backups: copy it to another machine
+# (docs/operations/server.md, "Backup and restore"). Continuous replication: deploy/litestream.compose.yml.
 name: beam
 
 services:
@@ -26,10 +29,14 @@ services:
       # Behind Caddy: the page's origin and the client address from X-Forwarded-For.
       BEAM_ALLOWED_ORIGINS: ${BEAM_ORIGIN:-}
       BEAM_BEHIND_PROXY: ${BEAM_BEHIND_PROXY:-false}
+      BEAM_BACKUP_DIR: /backups
+      # HH:MM, UTC.
+      BEAM_BACKUP_TIME: ${BEAM_BACKUP_TIME:-02:00}
     secrets:
       - beam_admin_password
     volumes:
       - beam-data:/data
+      - beam-backups:/backups
     expose:
       - "8080"
     ports:
@@ -56,5 +63,6 @@ secrets:
 
 volumes:
   beam-data:
+  beam-backups:
   caddy-data:
   caddy-config:

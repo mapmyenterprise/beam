@@ -79,6 +79,13 @@ pub struct Config {
     pub argon2_memory_kib: u32,
     pub argon2_iterations: u32,
     pub argon2_parallelism: u32,
+    /// Where backups go (story 72, needs the SQLite store); set: the server makes one every day.
+    pub backup_dir: Option<PathBuf>,
+    /// When the daily backup is due, `HH:MM` in UTC.
+    pub backup_time: String,
+    /// How many days, and how many months, keep their last backup.
+    pub backup_keep_daily: usize,
+    pub backup_keep_monthly: usize,
 }
 
 impl Default for Config {
@@ -109,6 +116,10 @@ impl Default for Config {
             argon2_memory_kib: 19 * 1024,
             argon2_iterations: 2,
             argon2_parallelism: 1,
+            backup_dir: None,
+            backup_time: "02:00".into(),
+            backup_keep_daily: 30,
+            backup_keep_monthly: 12,
         }
     }
 }
@@ -203,6 +214,10 @@ impl Config {
         set!(argon2_memory_kib, parse);
         set!(argon2_iterations, parse);
         set!(argon2_parallelism, parse);
+        set!(backup_dir, some_path);
+        set!(backup_time, text);
+        set!(backup_keep_daily, parse);
+        set!(backup_keep_monthly, parse);
         Ok(())
     }
 
@@ -219,7 +234,23 @@ impl Config {
         if self.session_idle_minutes == 0 || self.session_absolute_hours == 0 {
             return Err("session timeouts must be at least 1".into());
         }
+        if self.backup_keep_daily == 0 {
+            return Err("backup_keep_daily must be at least 1".into());
+        }
+        if self.backup_minute().is_none() {
+            return Err(format!("backup_time: expected HH:MM (UTC), got '{}'", self.backup_time));
+        }
+        if self.backup_dir.is_some() && self.store != StoreKind::Sqlite {
+            return Err("backup_dir needs store = \"sqlite\"; with the file store, stop the server and copy data_dir".into());
+        }
         Ok(())
+    }
+
+    /// `backup_time` in minutes after midnight.
+    pub fn backup_minute(&self) -> Option<u32> {
+        let (h, m) = self.backup_time.trim().split_once(':')?;
+        let part = |s: &str, below: u32| s.parse::<u32>().ok().filter(|v| s.len() == 2 && *v < below);
+        Some(part(h, 24)? * 60 + part(m, 60)?)
     }
 
     /// The session cookie's name: `__Host-` needs `Secure`.
@@ -282,6 +313,18 @@ mod tests {
         assert_eq!(c.cookie_name(), "beam");
         assert_eq!(c.allowed_origins, ["https://b.example", "https://c.example"]);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn backup_settings() {
+        let with = |vars: &[(&str, &str)]| Config::load(None, &env(vars));
+        let c = with(&[("BEAM_STORE", "sqlite"), ("BEAM_BACKUP_DIR", "/backups"), ("BEAM_BACKUP_TIME", "23:45")]).unwrap();
+        assert_eq!((c.backup_minute(), c.backup_keep_daily, c.backup_keep_monthly), (Some(23 * 60 + 45), 30, 12));
+        assert!(with(&[("BEAM_STORE", "file"), ("BEAM_BACKUP_DIR", "/backups")]).unwrap_err().contains("file store"));
+        for bad in ["24:00", "2:00", "02:60", "02", ""] {
+            assert!(with(&[("BEAM_BACKUP_TIME", bad)]).unwrap_err().contains("backup_time"), "{bad}");
+        }
+        assert!(with(&[("BEAM_BACKUP_KEEP_DAILY", "0")]).is_err());
     }
 
     #[test]

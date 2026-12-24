@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The Beam server image (backlog 73; docs/operations/server.md): the web app, the server with
 # SQLite compiled in, nothing else. Runtime: distroless (no shell), non-root (UID 65532), every
-# write goes to the /data volume, so the root filesystem can be read-only.
+# write goes to the /data volume, so the root filesystem can be read-only. Backups go to /backups,
+# if BEAM_BACKUP_DIR says so and a volume is mounted there (docker-compose.yml does both).
 #
 #   docker build -t beam-server .
 #   docker run -d -p 127.0.0.1:8080:8080 -v beam-data:/data --read-only --tmpfs /tmp \
@@ -32,13 +33,15 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates crates
 RUN cargo build --release --locked -p beam-server --features sqlite \
- && mkdir -p /data
+ && mkdir -p /data && mkdir -m 700 /backups
 
 # ── 3. Runtime ─────────────────────────────────────────────────────────────────────────────
 FROM ${RUNTIME_IMAGE}
 COPY --from=server /src/target/release/beam-server /app/beam-server
 COPY --from=web /src/web/dist /app/web
 COPY --from=server --chown=65532:65532 /data /data
+# A new volume mounted here takes over this owner and mode.
+COPY --from=server --chown=65532:65532 /backups /backups
 ENV BEAM_LISTEN=0.0.0.0:8080 \
     BEAM_DATA_DIR=/data \
     BEAM_WEB_DIR=/app/web \
