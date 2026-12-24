@@ -1,6 +1,6 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-12-23. Start a new session by reading this file, then
+Last updated 2026-12-24. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## Now: 0.3.0, the MVP, is released
@@ -8,6 +8,9 @@ Last updated 2026-12-23. Start a new session by reading this file, then
 Goal of the user: **an MVP that works like Archi, plus live collaboration**. Released 2026-12-23 as `v0.3.0`;
 real Archi opened the release models and the export of a three-user session on the Docker image without
 errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150) and the server guide.
+`v0.3.2` (2026-12-24) is a security release: a crafted colour in a file could run code in the page. It was
+built on `v0.3.1` and merged into `main` afterwards. Text from a model that goes into markup must be
+checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 
 - **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They ship with 0.4.0.
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
@@ -17,7 +20,9 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
   in model order. New code that asks such questions uses it instead of walking the model.
 - **Graph queries (23):** the language in the core (`graph_query/`, reference `docs/query-language.md`), the Query tab
   (`web/src/query-panel.ts`), `beam.query` in scripts. Ideas for more: 23b.
-- **Next:** the 0.4.0 block, now compare (59); 148 the flaky
+- **Compare (59):** `compare.rs` in the core, the Compare tab (`web/src/compare-panel.ts`) and the views side by side
+  (`compare-views.ts`). Left for later: the HTML report (59b) and models on the server (59c).
+- **Next:** the 0.4.0 block, now import with conflict review (61); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
