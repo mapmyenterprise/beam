@@ -58,7 +58,7 @@ async fn an_import_is_stored_undone_and_survives_a_restart() {
         let customer = element(&start, "Customer");
         let rename = Command::Rename { id: customer.clone(), name: "Client".into() };
         send(&mut b, &ClientMsg::Submit { tx: "tx-b".into(), base: 0, ids: None, command: Box::new(rename) }).await;
-        assert!(matches!(recv(&mut b).await, ServerMsg::Ack { .. }));
+        let ServerMsg::Ack { applied: rename } = recv(&mut b).await else { panic!("{kind:?}") };
         assert!(matches!(recv(&mut a).await, ServerMsg::Applied { .. }));
         let renamed = xml(addr, &admin, &model).await;
         send(&mut a, &submit("tx-a", import(&start, 3, "from a file"))).await;
@@ -75,7 +75,7 @@ async fn an_import_is_stored_undone_and_survives_a_restart() {
         let admin = login(addr, ADMIN.0, ADMIN.1).await;
         assert_eq!(xml(addr, &admin, &model).await, imported, "{kind:?}: after the restart");
         let anna = login(addr, "anna", "anna-password").await;
-        let (mut a, _, state) = joined(addr, &model, &anna, Some(1)).await;
+        let (mut a, _, state) = joined_after(addr, &model, &anna, &rename).await;
         assert_eq!(state, ServerMsg::Catchup { transactions: vec![applied] }, "{kind:?}");
         send(&mut a, &ClientMsg::Undo { tx: "tx-u".into(), base: 2, of: 2 }).await;
         let ServerMsg::Ack { applied: undone } = recv(&mut a).await else { panic!("{kind:?}: undo after the restart") };

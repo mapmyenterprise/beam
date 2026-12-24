@@ -8,12 +8,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
-use archimate_core::sync::{ClientMsg, Role, ServerMsg};
+use archimate_core::sync::{ClientMsg, Role, ServerMsg, SyncClient, SyncReport, SyncStatus};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
 use beam_server::store::{FileStore, Invite, MemoryStore, ModelInfo, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
 use beam_server::{Config, StoreKind};
 use common::*;
+use futures_util::SinkExt;
 use hyper::StatusCode;
+use tokio_tungstenite::tungstenite::Message;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("beam-store-{name}-{}-{}", std::process::id(), beam_server::auth::random_hex(4)));
@@ -344,10 +346,12 @@ async fn a_restart_replays_the_log_to_the_same_model() {
             (false, Command::CreateConcept { kind: "BusinessService".into(), name: "Ordering".into(), folder: None }),
             (true, Command::AddProperty { id: customer.clone(), key: "Owner".into(), value: "Sales".into(), index: None }),
         ];
+        let mut acks = Vec::new();
         for (i, (by_anna, command)) in steps.into_iter().enumerate() {
             let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
             send(me, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(command) }).await;
-            assert!(matches!(recv(me).await, ServerMsg::Ack { .. }), "step {i}");
+            let ServerMsg::Ack { applied } = recv(me).await else { panic!("step {i}") };
+            acks.push(applied);
             assert!(matches!(recv(other).await, ServerMsg::Applied { .. }), "step {i}");
         }
         let before = http(addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin)], "").await;
@@ -374,7 +378,7 @@ async fn a_restart_replays_the_log_to_the_same_model() {
         assert_eq!(to_archimate_xml(&after), before_xml, "{kind:?}: restart");
         // Catchup still reaches back across the restart.
         let anna3 = login(third.addr, "anna", "anna-password").await;
-        let (_d, _, state) = joined(third.addr, &model, &anna3, Some(2)).await;
+        let (_d, _, state) = joined_after(third.addr, &model, &anna3, &acks[1]).await;
         assert!(matches!(state, ServerMsg::Catchup { transactions } if transactions.len() == 3), "{kind:?}");
         third.stop().await;
         std::fs::remove_dir_all(dir).ok();
@@ -483,7 +487,7 @@ async fn a_transaction_is_stored_before_its_ack_and_never_acked_when_storing_fai
     assert_eq!(recv(&mut a).await, ServerMsg::Refused { reason: "storage".into() });
     assert!(closed(&mut a).await);
     store.set_failing(false);
-    let (_a, _, state) = joined(addr, &model, &admin, Some(1)).await;
+    let (_a, _, state) = joined_after(addr, &model, &admin, &applied).await;
     assert_eq!(state, ServerMsg::Catchup { transactions: vec![] }, "version 1 is the newest");
     let (_b, _, state) = joined(addr, &model, &admin, None).await;
     let (version, m) = snapshot_model(&state);
@@ -601,4 +605,117 @@ async fn an_unloadable_model_is_refused_not_retried_forever() {
     let r = http(addr, "GET", "/api/models/m-broken/file", &[("cookie", &admin)], "").await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     server.stop().await;
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+/// A browser tab: the core's sync client on a WebSocket.
+struct Tab {
+    ed: Editor,
+    sync: SyncClient,
+    reloads: usize,
+}
+
+impl Tab {
+    fn new(seed: u64) -> Tab {
+        let mut ed = Editor::new(from_archimate_xml(BASIC).unwrap(), seed);
+        let sync = SyncClient::new(&mut ed, seed, None);
+        Tab { ed, sync, reloads: 0 }
+    }
+
+    /// Join, then take messages until nothing waits.
+    async fn connect(&mut self, addr: std::net::SocketAddr, model: &str, cookie: &str) -> Ws {
+        let mut ws = common::connect(addr, model, Some(cookie), Some(&origin(addr))).await.unwrap();
+        ws.send(Message::text(self.sync.join(model))).await.unwrap();
+        self.settle(&mut ws).await;
+        ws
+    }
+
+    async fn settle(&mut self, ws: &mut Ws) {
+        while self.sync.state().status != SyncStatus::Synced {
+            let msg = recv(ws).await;
+            let report = self.sync.receive(&mut self.ed, msg);
+            self.send(ws, report).await;
+        }
+    }
+
+    async fn send(&mut self, ws: &mut Ws, report: SyncReport) {
+        self.reloads += usize::from(report.reload);
+        assert!(report.notices.is_empty(), "{:?}", report.notices);
+        for text in report.send {
+            ws.send(Message::text(text)).await.unwrap();
+        }
+    }
+
+    async fn rename(&mut self, ws: &mut Ws, element: &str, name: &str) {
+        self.ed.execute(Command::Rename { id: element.into(), name: name.into() }).unwrap();
+        let report = self.sync.flush(&mut self.ed);
+        self.send(ws, report).await;
+        self.settle(ws).await;
+    }
+}
+
+/// Story 171: the data folder of an earlier time is copied back, no Beam command runs. A tab that
+/// stayed open is at version 5, others have taken the restored model from 2 to 6 when it is back.
+#[tokio::test]
+async fn a_tab_open_over_a_restore_gets_the_restored_model() {
+    for kind in disk_stores() {
+        let dir = temp_dir("put-back");
+        let copy = temp_dir("put-back-copy");
+        let config = disk_config(kind, &dir);
+        let start = || async { beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap() };
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let model = upload(server.addr, &admin, BASIC).await;
+        let mut tab = Tab::new(1);
+        let mut ws = tab.connect(server.addr, &model, &admin).await;
+        let customer = element(tab.ed.model(), "Customer");
+        for name in ["c1", "c2"] {
+            tab.rename(&mut ws, &customer, name).await;
+        }
+        server.stop().await;
+        tab.sync.disconnected();
+        copy_dir(&dir, &copy);
+
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let mut ws = tab.connect(server.addr, &model, &admin).await;
+        assert_eq!(tab.reloads, 1, "{kind:?}: a restart alone only catches up");
+        for name in ["c3", "c4", "c5"] {
+            tab.rename(&mut ws, &customer, name).await;
+        }
+        server.stop().await;
+        tab.sync.disconnected();
+        std::fs::remove_dir_all(&dir).unwrap();
+        copy_dir(&copy, &dir);
+
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let mut other = Tab::new(2);
+        let mut ws = other.connect(server.addr, &model, &admin).await;
+        assert_eq!(other.sync.state().version, 2, "{kind:?}");
+        let order = element(other.ed.model(), "Order");
+        for name in ["o3", "o4", "o5", "o6"] {
+            other.rename(&mut ws, &order, name).await;
+        }
+        let _ws = tab.connect(server.addr, &model, &admin).await;
+        assert_eq!((tab.sync.state().version, tab.reloads), (6, 2), "{kind:?}");
+        let file = http(server.addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin)], "").await;
+        let there = to_archimate_xml(&archimate_core::archive::load(&file.body).unwrap());
+        assert_eq!(to_archimate_xml(tab.ed.model()), there, "{kind:?}");
+        assert_eq!((element(tab.ed.model(), "c2"), element(tab.ed.model(), "o6")), (customer, order));
+        server.stop().await;
+        std::fs::remove_dir_all(dir).ok();
+        std::fs::remove_dir_all(copy).ok();
+    }
 }

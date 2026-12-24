@@ -247,4 +247,4 @@ label or milestone, the fields below as labels).
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
-| 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [ ] |
+| 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |

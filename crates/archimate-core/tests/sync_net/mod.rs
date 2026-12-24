@@ -36,6 +36,8 @@ pub struct Net {
     pub server: Authority,
     pub clients: Vec<Client>,
     pub model: String,
+    /// The file the server started with (version 0).
+    start: String,
     /// The largest message the server takes, as it says in `joined`.
     pub max_message: Option<usize>,
 }
@@ -71,7 +73,7 @@ impl Net {
                 }
             })
             .collect();
-        let mut net = Net { server, clients, model, max_message: None };
+        let mut net = Net { server, clients, model, start: xml.to_string(), max_message: None };
         for c in 0..users.len() {
             net.connect(c);
         }
@@ -129,12 +131,13 @@ impl Net {
         let msg: ClientMsg = serde_json::from_str(&text).unwrap();
         let user = self.clients[c].user.clone();
         match &msg {
-            ClientMsg::Join { version, .. } => {
+            ClientMsg::Join { version, mark, .. } => {
                 let you = Peer { session: format!("s-{c}"), user: user.clone(), name: user.clone(), color: "#e11d48".into(), role: Role::Editor };
                 self.clients[c].joined = true;
                 let down = &mut self.clients[c].down;
                 down.push_back(json(&ServerMsg::Joined { you, peers: Vec::new(), max_message: self.max_message }));
-                let answer = if std::mem::take(&mut self.clients[c].snapshot_on_join) { self.server.snapshot() } else { self.server.join(*version) };
+                let answer =
+                    if std::mem::take(&mut self.clients[c].snapshot_on_join) { self.server.snapshot() } else { self.server.join(*version, mark.as_deref()) };
                 self.clients[c].down.push_back(json(&answer));
             }
             _ => {
@@ -222,6 +225,16 @@ impl Net {
                 return;
             }
         }
+    }
+
+    /// Everyone loses the connection and the server's store is put back to what it was at `version`
+    /// (a restored backup, story 171): the model and the log up to there, loaded as after a start.
+    pub fn put_back(&mut self, version: u64) {
+        for c in 0..self.clients.len() {
+            self.disconnect(c, true);
+        }
+        let log = &self.server.editor().log()[..version as usize];
+        self.server = Authority::restore(from_archimate_xml(&self.start).unwrap(), 0, log, 5).unwrap();
     }
 
     pub fn xml(&self, c: usize) -> String {

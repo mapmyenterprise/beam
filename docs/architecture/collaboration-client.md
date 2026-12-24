@@ -40,6 +40,14 @@ server's ops and runs the pending commands again.
   that is not a command (no edit does that) is taken back by `syncFlush` with an `unsupported` notice,
   and a command larger than the server takes with a `rejected` one (`too-large`).
 
+- **The server's database was put back** (a restored backup, story 171): the server gives versions a
+  second time then, so a version alone does not say which model it was. `snapshot` therefore carries a
+  **mark** of its version, `applied` has it in it (transaction id and time, `Applied::mark`), and `join`
+  sends the mark of the confirmed version. With another mark than the server has at that version, or
+  none, the answer is a `snapshot`: the pending changes run again on it, those that do not fit are
+  told (`rejected`; an undo of a lost change `undoSkipped`), a pending restore loses its
+  "restored in version N", which may be another change now.
+
 ## State machine
 
 ```
@@ -165,8 +173,8 @@ it and refuses it with `too-large`; the model is unchanged.
 
 `Authority::handle(author, &ClientMsg) -> Option<Answer>`: `answer.reply()` to the sender (`ack`
 or `reject`), `answer.broadcast()` to everyone else **who has joined** (none for a refusal or a
-resend). After `joined`, always send `authority.join(version)` (a `catchup`, or a `snapshot` when
-the log does not reach back). `submit` carries `ids` since 0.3.0; `handle` and `submit_with_ids` use
+resend). After `joined`, always send `authority.join(version, mark)` (a `catchup`, or a `snapshot` when
+the log does not reach back or `mark` is of another history). `submit` carries `ids` since 0.3.0; `handle` and `submit_with_ids` use
 it. A server that keeps its log over a restart must also keep which transaction ids it committed
 (`Authority` remembers them in memory), or a resend after the restart would be applied twice.
 
