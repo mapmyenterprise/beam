@@ -142,6 +142,37 @@ dann pushen").
 | An import too large for the server (61.2) | The review stays open with the message: a part can be left out and imported later | The old error dialog left the user with a file and no way |
 | Images in imports (story 62) | An import brings the images of an archive; identical bytes are kept once, and a path another image has here gets a new name, as in Archi. A patch from a client may therefore **add** images (path checked, never replaced or removed); before, patches had none | The rule of story 144 was made because imports worked on the XML only |
 
+### The SQL engine: candidates and measurements (story 28)
+
+Each candidate was built for the browser as a throw-away program and asked the same questions about the large model
+(50,000 elements, 50,000 relationships, 500 views; 32 MB of table texts) in Node's V8 on the development machine. Other
+work ran at the same time, so the times compare the candidates and are no promise; the query times of one run each.
+
+| | SQLite, official WASM (`@sqlite.org/sqlite-wasm` 3.55.0) | SQLite in Rust (`sqlite-wasm-rs` 0.7.0) | sql.js 1.17.0 | GlueSQL 0.21.0 | DataFusion 56.0.0 |
+|---|---|---|---|---|---|
+| WASM: raw / gzip / Brotli | 0.91 / 0.42 / 0.36 MB | 0.98 / 0.44 / 0.37 MB | 0.69 / 0.34 / 0.29 MB | 3.46 / 1.11 / 0.77 MB | 29.4 / 7.6 / 4.5 MB (without `wasm-opt`) |
+| Load | 80 ms | 30 ms | 70 ms | 30 ms | stops with an error at the start |
+| Fill all tables | about 0.5 s with the texts bound where they lie, 2–3 s from JSON | 1.4 s | 2.3 s | 5.7 s | – |
+| Types at both ends of 50,000 relationships (2 joins, grouped) | 0.30 s | 0.82 s | 0.93 s | 2.6 s | – |
+| 3 steps along relationships, counted | 0.16 s | 0.70 s | 0.71 s | 0.71 s | – |
+| Texts that contain "99", sorted | 0.05 s | 0.05 s | 0.05 s | 50 s | – |
+| A join with `OR` | 0.13–0.26 s | 0.11–0.26 s | 0.17 s | not finished after 12 minutes | – |
+| Window functions, `WITH` | yes | yes | yes | **neither** | yes |
+| Memory | 49 MB | 64 MB | not measured | 166 MB | – |
+| Builds without extra tools | nothing to build, an npm package | **needs clang**, which this machine does not have | nothing to build | yes | **needs clang** (zstd, through `arrow-ipc`); 80 minutes here |
+| Place of an error, authorizer, limits | yes | yes | not in its API | no | place only |
+| Licence | public domain, wrapper Apache-2.0 | MIT | MIT | Apache-2.0 | Apache-2.0 |
+| Maintained by | the SQLite project, with each release | one maintainer | a small community | a small community | Apache project |
+
+The official SQLite had indexes in its run, the others had not. For the two that need clang, a compiler was borrowed
+for the measurement. None of them can be interrupted from outside while it works, because a worker hears no message
+until the call returns; ending the worker stops all of them.
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| The SQL engine (story 28) | **SQLite, as the official WASM package `@sqlite.org/sqlite-wasm`**, a new dependency of `web/` with an exact version. Not a Rust crate `beam-sql` as first planned | The smallest with a complete SQL, the fastest here, and nothing to compile, neither on Windows nor in the CI or the Docker image. It has an authorizer, limits and the place of an error, which a query from outside needs and sql.js does not offer. DataFusion is 18 times as large, which fails the gate of the story; GlueSQL has no `WITH` and no window functions. Version 3.55.0 is 15 days old, Apache-2.0 fits MIT, its licence travels in the app (`licenses/sqlite-wasm.txt`) |
+| Budget for optional modules (PERF-7) | **1 MB compressed for each module that is loaded on first use**; the start keeps its 3 MB | SQL takes 0.57 MB, files counted that are never loaded; the start is at 1.96 MB. `npm run build` measures both (`web/tools/size-check.mjs`) and fails above |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
