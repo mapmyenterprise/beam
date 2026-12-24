@@ -153,7 +153,7 @@ label or milestone, the fields below as labels).
 | 69 | Server foundation | E11 | NF | P1 | [x] |
 | 70 | Storage and migrations | E11 | NF | P1 | [~] |
 | 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
-| 72 | Backup and restore | E11 | NF | P2 | [ ] |
+| 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
@@ -246,3 +246,5 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
+| 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
+| 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [ ] |

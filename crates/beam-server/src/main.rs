@@ -1,6 +1,8 @@
 //! `beam-server [--config <file>]`: run the server (configuration: `docs/operations/server.md`).
 //! `beam-server healthcheck [<url>]`: exit 0 when `/healthz` answers 200 (the container's
 //! health check; the runtime image has no shell or curl).
+//! `beam-server backup | backups | verify-backup | restore`: story 72, see `backup.rs`; subcommands
+//! because that image has no other program either.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -17,7 +19,13 @@ fn main() -> ExitCode {
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "beam-server [--config <file>]\nbeam-server healthcheck [<url>]\nSettings: docs/operations/server.md (file, then BEAM_* environment variables)"
+            "beam-server [--config <file>]
+beam-server healthcheck [<url>]
+beam-server backup                          make a backup now (the server can be running)
+beam-server backups                         list the backups
+beam-server verify-backup [<backup>]        check a backup, without a name the latest one
+beam-server restore <backup> [--replace]    put a backup back (stop the server first)
+Settings, also for backups: docs/operations/server.md (file, then BEAM_* environment variables)"
         );
         return ExitCode::SUCCESS;
     }
@@ -38,6 +46,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let command: Vec<&str> = positional(&args);
+    if !command.is_empty() {
+        return match backup_command(&config, &command, args.iter().any(|a| a == "--replace")) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("beam-server: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     init_logs(&config);
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     match runtime.block_on(run(config)) {
@@ -46,6 +64,99 @@ fn main() -> ExitCode {
             tracing::error!(error = %e, "the server stopped");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The arguments that are neither options nor `--config`'s value.
+fn positional(args: &[String]) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config" => drop(args.next()),
+            a if a.starts_with("--") => {}
+            a => out.push(a),
+        }
+    }
+    out
+}
+
+#[cfg(not(feature = "sqlite-system"))]
+fn backup_command(_: &Config, _: &[&str], _: bool) -> Result<(), String> {
+    Err("this server was built without SQLite (cargo feature `sqlite`) and has no backup commands; stop it and copy data_dir".into())
+}
+
+#[cfg(feature = "sqlite-system")]
+fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<(), String> {
+    use beam_server::{backup, StoreKind};
+    if config.store != StoreKind::Sqlite {
+        return Err("backups need store = \"sqlite\"; with the file store, stop the server and copy data_dir".into());
+    }
+    let dir = || config.backup_dir.clone().ok_or("no folder for backups: set backup_dir (BEAM_BACKUP_DIR)");
+    // A name from the list, or a folder anywhere.
+    let find = |name: &str| match &config.backup_dir {
+        Some(dir) if dir.join(name).is_dir() => dir.join(name),
+        _ => PathBuf::from(name),
+    };
+    let describe = |m: &backup::Manifest| format!("{} models, {} users, {} MB", m.models.len(), m.users, m.size().div_ceil(1 << 20));
+    let unreadable = |models: &[String]| match models {
+        [] => Ok(()),
+        _ => Err(format!("could not be read when the backup was made (the database in it has what there is): {}", models.join("; "))),
+    };
+    match command {
+        ["backup"] => {
+            let made = backup::create(&config.data_dir, &dir()?, config.backup_keep_daily, config.backup_keep_monthly)?;
+            println!("{}: {}, checked", made.path.display(), describe(&made.manifest));
+            for name in &made.deleted {
+                println!("deleted {name}");
+            }
+            if let Some(e) = made.not_deleted {
+                return Err(format!("the backup is good, but deleting old ones failed: {e}"));
+            }
+            unreadable(&made.unreadable)
+        }
+        ["backups"] => {
+            for b in backup::list(&dir()?)? {
+                match b.manifest {
+                    Ok(m) => println!("{}  {}  (server {})", b.name, describe(&m), m.server),
+                    Err(e) => println!("{}  NOT USABLE: {e}", b.name),
+                }
+            }
+            Ok(())
+        }
+        ["verify-backup"] | ["verify-backup", _] => {
+            let path = match command.get(1) {
+                Some(name) => find(name),
+                None => {
+                    let dir = dir()?;
+                    let latest = backup::list(&dir)?.pop().ok_or("there is no backup")?;
+                    dir.join(latest.name)
+                }
+            };
+            let report = backup::verify(&path)?;
+            for m in &report.manifest.models {
+                println!("{}  version {}  {:?}", m.id, m.version, m.name);
+            }
+            if !report.problems.is_empty() {
+                return Err(format!("{} is not usable: {}", path.display(), report.problems.join("; ")));
+            }
+            println!("{} is good: {}", path.display(), describe(&report.manifest));
+            unreadable(&report.unreadable)
+        }
+        ["restore", name] => {
+            let restored = backup::restore(&find(name), &config.data_dir, replace)?;
+            println!("restored: {}", describe(&restored.manifest));
+            if let Some(aside) = restored.moved {
+                println!("the database that was there is in {}", aside.display());
+            }
+            println!("Accounts, passwords, roles and invite links are again as they were in the backup: check them.");
+            println!("Everyone who had a model open must close that tab and open the model again.");
+            for m in &restored.unreadable {
+                println!("could not be read when the backup was made: {m}");
+            }
+            Ok(())
+        }
+        _ => Err(format!("unknown command {:?}; see beam-server --help", command.join(" "))),
     }
 }
 
@@ -59,6 +170,15 @@ fn init_logs(config: &Config) {
 }
 
 async fn run(config: Config) -> Result<(), String> {
+    // One server per data folder; a restore looks at this lock too.
+    #[cfg(feature = "sqlite-system")]
+    let _lock = match config.store {
+        beam_server::StoreKind::Memory => None,
+        _ => {
+            std::fs::create_dir_all(&config.data_dir).map_err(|e| format!("{}: {e}", config.data_dir.display()))?;
+            Some(beam_server::backup::lock_data(&config.data_dir)?)
+        }
+    };
     let store = beam_server::open_store(&config)?;
     let listener = tokio::net::TcpListener::bind(&config.listen).await.map_err(|e| format!("{}: {e}", config.listen))?;
     tracing::info!(
@@ -74,6 +194,8 @@ async fn run(config: Config) -> Result<(), String> {
     }
     let app = beam_server::App::new(config, store)?;
     app.ensure_admin().await?;
+    #[cfg(feature = "sqlite-system")]
+    beam_server::backup::start_schedule(&app.config);
     beam_server::serve(app, listener, shutdown_signal()).await.map_err(|e| e.to_string())
 }
 

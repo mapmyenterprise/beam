@@ -40,7 +40,7 @@ NFR-BAK, NFR-PRIV).
   OAuth 2.1 for remote MCP, roles per branch and folder, persistent sessions, password change and
   account removal.
 
-### 72 · Backup and restore · NF · P2 · [ ]
+### 72 · Backup and restore · NF · P2 · [~]
 - Three layers: Litestream continuous replication; a nightly consistent copy of the database
   (`VACUUM INTO`) to a second target; a nightly **export of every model as `.archimate` plus its
   history** (Archi can open it even without Beam). At least one copy encrypted and immutable
@@ -48,6 +48,31 @@ NFR-BAK, NFR-PRIV).
 - Restore runbook; a monthly automated restore drill (integrity check, load all models, compare
   hashes); quarterly a sample opened in real Archi.
 - Targets: RPO ≤ 1 min, RTO ≤ 1 h on a single host.
+- **Built 2026-12-24** (`crates/beam-server/src/backup.rs`, `docs/operations/server.md` "Backup and
+  restore"): a backup every night in the server and by command, checked before it counts, with every model
+  as `.archimate` and its history; retention 30 + 12; `verify-backup`; `restore`, which never overwrites a
+  database that is in use and moves an older one aside; Litestream as an optional compose file; the runbook, the
+  monthly drill by hand and copies elsewhere described. Tests: `crates/beam-server/tests/backup.rs`; the
+  drill in the real container is a step of CI's Docker job.
+  **Open:** an alarm when backups or the replication fall behind (170), and tabs that are ahead after a restore
+  (171). An encrypted, immutable copy and a second machine for the drill are the operator's part.
+
+### 170 · An alarm when backups fall behind · NF · P2 · [ ]
+- Found while building 72. A failed backup is an `ERROR` in the log, and nobody may read it; Litestream's lag
+  is not looked at at all (BAK-1: alert above 60 s).
+- **Acceptance:** the age of the last good backup, the last failure and the replication lag are metrics (74);
+  administrators see a warning in the app when the last good backup is older than two days. `/readyz` stays
+  "can the store write": an orchestrator must not take a working server down for a missing backup.
+
+### 171 · Bug: after a restore, a tab that was ahead can mix two histories · Bug · P2 · [ ]
+- Found while building 72, by reading (`Authority::since`), not yet reproduced. A tab has version 50, the
+  restored model is at 40. Joining at once, the tab gets the whole model: right. But once others have taken the
+  restored model to 55, the server takes the tab's 50 for a version of the new history and sends 51 to 55 as a
+  `catchup` on top of the lost 41 to 50. The tab then shows another model than everyone else.
+- Until then the guide and `restore` say: close the tabs.
+- **Idea:** each model has a random mark for its history, new with every restore; `joined` gives it, `join`
+  sends it back, and with another mark the server answers with a `snapshot`.
+- **Acceptance:** a test with a restore, others ahead and a tab with the old version: all have the same model.
 
 ### 73 · Deployment and upgrades · NF · P2 · [~]
 - One container image (distroless, non-root, read-only root filesystem, `/data` volume, no shell,

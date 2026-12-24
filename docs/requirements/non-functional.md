@@ -125,9 +125,9 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | later | 72 |
-| BAK-2 | Every model exported nightly as `.archimate` + history to a second target; 30 daily and 12 monthly copies, at least one encrypted and immutable | drill | later | 72 |
-| BAK-3 | Monthly automated restore drill (integrity, load all models, compare hashes); quarterly a sample opened in real Archi | CI/cron job | later | 72 |
+| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | **partly** (2026-12-24): with the optional Litestream (tried on Windows with a file as the target: replicated each second, restored, all models loaded); without it the RPO is a day. RTO not measured. No alert (170) | 72, 170 |
+| BAK-2 | Every model exported nightly as `.archimate` + history to a second target; 30 daily and 12 monthly copies, at least one encrypted and immutable | `tests/backup.rs`, drill | **partly** (2026-12-24): the export, the retention and a volume of its own; the encrypted, immutable copy on another machine is set up by the operator (`docs/operations/server.md`) | 72 |
+| BAK-3 | Monthly automated restore drill (integrity, load all models, compare hashes); quarterly a sample opened in real Archi | CI (Docker job), `verify-backup` | **partly** (2026-12-24): every backup is checked this way when it is made and by `verify-backup`; CI loses a volume and restores it; the operator's own drill is described, not automated. A model from a backup opened in Archi 5.10 without errors | 72 |
 | BAK-4 | Without a server, the user can always export everything (model, history, settings) as files | UI test | partly (model and settings files; each release (56) as an `.archimate` file, without its status and notes: 158; the history as JSON (24), which cannot be read back yet: 24b) | 24, 52, 56, 158 |
 
 ## MAINT · Maintainability and testability

@@ -14,6 +14,17 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- **Backups of the server.** It backs itself up every night while people work (`docker-compose.yml` turns this on; otherwise
+  `backup_dir`): the whole database, and every model as an `.archimate` file with its history, which Archi opens without Beam.
+  Every backup is read back and checked before older ones are deleted; 30 daily and 12 monthly ones are kept.
+  `beam-server backup`, `backups`, `verify-backup` and `restore` do it by hand; a restore never overwrites a database that is in
+  use, and moves an older one aside instead of deleting it. Restoring, encrypted copies elsewhere and continuous replication with
+  Litestream (optional): `docs/operations/server.md`, "Backup and restore".
+
+### Changed
+- A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
+
 ## [0.4.0] - 2026-12-24
 
 Beam answers questions about a model (graph queries and SQL), compares versions, checks imports with you before they go in, and
