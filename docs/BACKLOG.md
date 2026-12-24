@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 156) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 158) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -138,8 +138,8 @@ label or milestone, the fields below as labels).
 | 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
 | 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
 | 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
-| 61 | Import with conflict review | E3 | F | P2 | [ ] |
-| 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [ ] |
+| 61 | Import with conflict review (61.1 core: done; 61.2 UI: open) | E3 | F | P2 | [~] |
+| 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
 | 65 | Public REST API | E10 | F | P2 | [ ] |
@@ -232,4 +232,6 @@ label or milestone, the fields below as labels).
 | 152 | jArchi: label and line settings of connections in scripts | E4 | F | P3 | [ ] |
 | 153 | Bug: a CSV file with missing columns stops editing | E3 | Bug | P1 | [x] |
 | 154 | Bug: a crafted command can set an attribute that breaks the saved file | E8 | Bug | P1 | [x] |
-| 155 | Large imports are slow | E3 | NF | P2 | [ ] |
+| 155 | Large imports are slow | E3 | NF | P2 | [x] |
+| 156 | Bug: an import loses sketches and canvases, and leaves references to them | E3 | Bug | P3 | [ ] |
+| 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |

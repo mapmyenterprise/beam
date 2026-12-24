@@ -3,7 +3,7 @@
 
 use archimate_core::importer::{import_model, ImportOptions};
 use archimate_core::xml::{self, Node};
-use archimate_core::{from_archimate_xml, to_archimate_xml};
+use archimate_core::{archive, from_archimate_xml, to_archimate_xml};
 
 fn fixture(path: &str) -> String {
     let p = format!("{}/../../tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -66,4 +66,20 @@ fn merge_with_update_all_also_updates_model_and_top_folders() {
 #[test]
 fn merge_unrelated_model() {
     check("notation.archimate", "exchange/merge-notation-into-basic.archimate", ImportOptions::default());
+}
+
+/// A model saved as an archive (bug 62): the images come in under the paths Archi gives them.
+#[test]
+fn merge_a_model_with_images() {
+    let load = |path: &str| {
+        let p = format!("{}/../../tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
+        archive::load(&std::fs::read(&p).unwrap_or_else(|e| panic!("{p}: {e}"))).unwrap()
+    };
+    let target = from_archimate_xml(&fixture("basic.archimate")).unwrap();
+    let options = ImportOptions { update: true, update_all: false };
+    let (merged, _) = import_model(&target, &load("expected/specializations.archimate"), options).unwrap();
+    let archi = load("exchange/merge-images-into-basic.archimate");
+    let tree = |m| normalize(xml::parse(&to_archimate_xml(m)).unwrap());
+    assert_eq!(tree(&merged), tree(&archi));
+    assert_eq!((merged.images.len(), &merged.images), (2, &archi.images));
 }

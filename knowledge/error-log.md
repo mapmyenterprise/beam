@@ -2038,3 +2038,26 @@
   the tabs, still with the old model.
 - **Fix / rule:** on `open`, first `showOpenedModel()`, which takes over the new model, then whatever draws or changes tabs.
 - **Tags:** #wasm #ui
+
+### 2026-12-24 — Rejecting one change of an import made another one happen
+- **Context:** story 61.1, property tests with random decisions.
+- **Cause:** changes of an import depend on each other. A file gave a relationship other ends and a view in it gave it the old
+  ones back, so the plan showed nothing; with the view rejected the ends changed after all. In the same way a relationship the
+  plan left out came in once the one it did not fit was rejected.
+- **Fix / rule:** what a plan does not show does not happen: a decision also passes over every object and end the plan shows
+  no change for. Only a property test over random decisions finds such pairs.
+- **Tags:** #import #testing
+
+### 2026-12-24 — A CSV row for a relationship in a sub-folder emptied its ends
+- **Context:** rewriting the CSV import for story 155.
+- **Cause:** a re-ended relationship is there twice in the copy (csv-format.md §4.4), and the ends were given to the last one in
+  document order. Sub-folders come after the items of a folder there, so that was the old one; the new one, without ends, won.
+- **Fix / rule:** the newer object is the one with the ends, whatever folder the old one is in (`exchange_csv_import.rs` had
+  only relationships at the top).
+- **Tags:** #csv #import
+
+### 2026-12-24 — The same file, two orders of conflicts
+- **Context:** story 61.1: a decision that rejects nothing told new conflicts, but only sometimes.
+- **Cause:** Rust's `HashMap` has another order in every map. Which of two missing ends a conflict names depended on it.
+- **Fix / rule:** what reaches the user or is compared later is collected in the order of the file, never by walking a `HashMap`.
+- **Tags:** #rust #testing

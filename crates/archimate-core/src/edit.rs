@@ -32,6 +32,7 @@ mod diff;
 mod drop;
 mod history;
 mod incoming;
+pub(crate) use incoming::is_image_path;
 mod log;
 mod patch;
 mod reconnect;
@@ -1425,6 +1426,12 @@ impl Editor {
         let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
         self.replace_since("Import Model", None, merged)?;
         Ok(status)
+    }
+
+    /// Random bits for the ids an import makes (a stream of its own, as each command has).
+    pub(crate) fn id_seed(&mut self) -> u64 {
+        self.fresh_id_stream();
+        self.ids.fresh_state()
     }
 
     /// Archi's CSV import into this model, one undo step (as [`Editor::import_model`]).

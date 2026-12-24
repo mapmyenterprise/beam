@@ -36,7 +36,7 @@ server's ops and runs the pending commands again.
   that is still pending follows that change by its transaction id through rebases and waits for its
   ack. If that change is dropped or refused, so is the restore (`discarded`, `invalid-restore`).
 - **Imports, merges and script runs** (story 144) are the command `applyPatch`; see "Patches" below.
-  They go through `replaceWithXml`, `importCsv` and `importModel` as in a local model. Anything
+  They go through `replaceWithXml`, `importCsv`, `importModel` and `applyImport` (61) as in a local model. Anything
   that is not a command (no edit does that) is taken back by `syncFlush` with an `unsupported` notice,
   and a command larger than the server takes with a `rejected` one (`too-large`).
 
@@ -143,6 +143,7 @@ On a model that moved on (the end of a script, a rebase, the server):
 | gives a relationship other ends | someone drew it on another view | that connection goes, as when the end is changed by hand |
 | moves an object | someone moved it elsewhere | the patch's place; left out if the target is gone or inside it |
 | removes an object | someone attached something to it | the cascade takes that, too |
+| brings an image | another image has its path | the image that is there stays |
 | removes a specialization, or assigns one that is gone | | it is taken off the concepts |
 
 If nothing is left, the change is dropped (`discarded`). What was left out is counted in objects:

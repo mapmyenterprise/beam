@@ -19,13 +19,17 @@ use std::time::{Duration, Instant};
 use archimate_core::analysis::{neighbourhood_indexed, Direction, NeighbourQuery};
 use archimate_core::archive;
 use archimate_core::compare::compare;
+use archimate_core::csv::{export_csv, CsvOptions};
+use archimate_core::csv_import::{import_csv, CsvFiles};
 use archimate_core::edit::{empty_model, Command, Editor, IdGen};
 use archimate_core::graph_query::{run_indexed, GraphQueryOptions};
+use archimate_core::import_review::{ImportSelection, ImportSource, ReviewOptions};
+use archimate_core::importer::{import_model, ImportOptions};
 use archimate_core::query::{search_indexed, SearchQuery};
 use archimate_core::sync::{Authority, ServerMsg, SyncClient};
 use archimate_core::validator::validate_indexed;
 use archimate_core::visualiser::{visualise_indexed, VisualQuery};
-use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Property};
+use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Model, Property};
 
 const ELEMENT_TYPES: [&str; 6] = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
 const PER_VIEW: usize = 60;
@@ -76,6 +80,71 @@ fn once<T>(phases: &mut Vec<Phase>, name: &'static str, f: impl FnOnce() -> T) -
     let out = f();
     phases.push(Phase { name, count: 1, total: start.elapsed(), each: Vec::new() });
     out
+}
+
+/// Imports into the large model (61, 155), as they are and planned for a review: a small file, a CSV
+/// table, and a file as large as the model that comes from elsewhere.
+fn imports(phases: &mut Vec<Phase>, model: &Model, n: usize) {
+    let mut ed = Editor::new(model.clone(), 21);
+    let updating = || ReviewOptions { update: true, ..Default::default() };
+    let all = ImportSelection::default();
+
+    // A file made from this model: 1,000 elements renamed, 1,000 added with a relationship each.
+    let mut small = Editor::new(model.clone(), 22);
+    let some: Vec<String> = model.elements().step_by((n / 1000).max(1)).map(|e| e.common.id.clone()).collect();
+    for (i, id) in some.iter().enumerate() {
+        small.rename(id, &format!("From the file {i}")).unwrap();
+        let new = small.create_concept("Node", &format!("Added {i}"), None).unwrap();
+        small.create_relationship("AssociationRelationship", "", &new, id, None).unwrap();
+    }
+    let source = ImportSource::Model(small.model().clone());
+    let review = once(phases, "import: plan, copy with 3,000 changes", || ed.review_import(source, updating()).unwrap());
+    assert_eq!(review.plan().comparison.changes.len(), 3 * some.len());
+    let reject = ImportSelection { reject: some[..10].to_vec(), ..Default::default() };
+    once(phases, "import: check a decision", || ed.check_import(&review, &reject).unwrap());
+    once(phases, "import: apply 3,000 changes", || ed.apply_import(&review, &all).unwrap());
+    drop((review, small));
+
+    let row = |i: usize| {
+        format!(
+            ",Node,Row {i},,
+"
+        )
+    };
+    let table: String = std::iter::once(
+        "ID,Type,Name,Documentation,Specialization
+"
+        .to_string(),
+    )
+    .chain((0..1000).map(row))
+    .collect();
+    let source = ImportSource::Csv(CsvFiles { elements: Some(table), ..Default::default() });
+    let options = ReviewOptions { by_name: true, similar_names: true, ..Default::default() };
+    let review = once(phases, "import: plan 1,000 CSV rows by name", || ed.review_import(source, options).unwrap());
+    assert_eq!(review.plan().comparison.changes.len(), 1000);
+    drop(review);
+
+    // The whole model from elsewhere: every id is another one, and some names are nearly the same.
+    let other =
+        from_archimate_xml(&to_archimate_xml(model).replace("\"id-", "\"x-").replace(" id-", " x-").replace("name=\"Element 1", "name=\"Elemant 1")).unwrap();
+    let options = ReviewOptions { by_name: true, similar_names: true, ..updating() };
+    let source = ImportSource::Model(other.clone());
+    let review = once(phases, "import: plan the model by name", || ed.review_import(source, options).unwrap());
+    let plan = review.plan();
+    println!("import by name: {} matched, {} suggestions, {} conflicts", plan.matches.len(), plan.suggestions.len(), plan.conflicts.len());
+    drop(review);
+
+    // Archi's import without a review (155).
+    let import = |target: &Model| import_model(target, &other, ImportOptions { update: true, update_all: false }).unwrap().0;
+    let doubled = once(phases, "import: a model as large again", || import(model));
+    assert_eq!(doubled.elements().count(), 2 * model.elements().count());
+    once(phases, "import: the same, into the editor", || ed.import_model(&other, ImportOptions::default()).unwrap());
+    let tables = export_csv(model, &CsvOptions::default());
+    let files = CsvFiles { elements: Some(tables[0].1.clone()), relations: Some(tables[1].1.clone()), properties: Some(tables[2].1.clone()) };
+    let mut ids = IdGen::new(23);
+    let empty = empty_model(&mut ids, None);
+    once(phases, "import: the model as CSV, empty one", || import_csv(&empty, &files, &mut ids).unwrap());
+    once(phases, "import: the model as CSV, same one", || import_csv(model, &files, &mut ids).unwrap());
 }
 
 fn main() {
@@ -214,6 +283,7 @@ fn main() {
     let nothing = archimate_core::Model { common: archimate_core::Common { id: other.common.id.clone(), ..Default::default() }, ..Default::default() };
     once(&mut phases, "compare: the whole model is new", || compare(&nothing, ed.model(), false));
     drop((before, other, small, all));
+    imports(&mut phases, ed.model(), n);
 
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));
     let bytes = once(&mut phases, "save file", || archive::save(ed.model()));
@@ -221,12 +291,12 @@ fn main() {
     once(&mut phases, "open in editor (index build)", || Editor::new(model, 1));
 
     println!("Scale benchmark: {n} elements, {n} relationships, {views} views, {} objects; file {:.1} MB", objects.len(), bytes.len() as f64 / 1e6);
-    println!("{:<32} {:>8} {:>11} {:>10} {:>10} {:>10}", "phase", "count", "total ms", "avg µs", "p99 µs", "max µs");
+    println!("{:<38} {:>8} {:>11} {:>10} {:>10} {:>10}", "phase", "count", "total ms", "avg µs", "p99 µs", "max µs");
     let mut ok = true;
     for p in &phases {
         let us = |d: Duration| d.as_secs_f64() * 1e6;
         if p.each.is_empty() {
-            println!("{:<32} {:>8} {:>11.1}", p.name, p.count, p.total.as_secs_f64() * 1e3);
+            println!("{:<38} {:>8} {:>11.1}", p.name, p.count, p.total.as_secs_f64() * 1e3);
             continue;
         }
         let avg = p.total / p.count as u32;
@@ -236,7 +306,7 @@ fn main() {
         let within = avg < limit && p99 < limit;
         ok &= within;
         println!(
-            "{:<32} {:>8} {:>11.1} {:>10.1} {:>10.1} {:>10.1}{}",
+            "{:<38} {:>8} {:>11.1} {:>10.1} {:>10.1} {:>10.1}{}",
             p.name,
             p.count,
             p.total.as_secs_f64() * 1e3,

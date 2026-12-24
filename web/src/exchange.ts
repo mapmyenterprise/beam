@@ -263,8 +263,8 @@ export function registerExchange(host: ExchangeHost, imports: FileCommand[], exp
       );
       if (ok !== "ok") return;
       try {
-        const text = await file.text();
-        const status = host.change((m) => m.importModel(text, updateBox.checked, allBox.checked));
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const status = host.change((m) => m.importModel(bytes, updateBox.checked, allBox.checked));
         await showStatus("Import Model", status);
       } catch (e) {
         await showError("Import Model", host.explain(e));

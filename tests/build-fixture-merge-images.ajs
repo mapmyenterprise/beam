@@ -1,0 +1,26 @@
+/*
+ * Oracle for merging a model saved as an archive (bug 62): real Archi's Model Importer brings
+ * tests/fixtures/expected/specializations.archimate (a ZIP with two images) into
+ * tests/fixtures/basic.archimate with "Update existing objects and folders", and saves the result.
+ * Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/build-fixture-merge-images.ajs -TimeoutSec 180
+ *
+ * Output (ZIP): tests/fixtures/exchange/merge-images-into-basic.archimate
+ * The importer is Archi's own class, reached through its bundle; its command runs on the model.
+ */
+console.log("=== build-fixture-merge-images ===");
+
+var dir = (typeof __DIR__ !== "undefined" && __DIR__) ? __DIR__ : ".";
+var File = Java.type("java.io.File");
+var Platform = Java.type("org.eclipse.core.runtime.Platform");
+var target = new File(dir + "/fixtures/exchange/merge-images-into-basic.archimate");
+
+var manager = Java.type("com.archimatetool.editor.model.IEditorModelManager").INSTANCE;
+var model = manager.load(new File(dir + "/fixtures/basic.archimate"));
+var importer = Platform.getBundle("com.archimatetool.modelimporter")
+  .loadClass("com.archimatetool.modelimporter.ModelImporter").getDeclaredConstructor().newInstance();
+importer.setUpdate(true);
+importer.getCommand(new File(dir + "/fixtures/expected/specializations.archimate"), model).execute();
+model.setFile(target);
+manager.saveModel(model);
+console.log("saved: " + target.getPath() + " (" + target.length() + " bytes)");

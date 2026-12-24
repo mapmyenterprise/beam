@@ -11,6 +11,7 @@ use archimate_core::rules;
 use std::collections::HashMap;
 
 use archimate_core::graph_query;
+use archimate_core::import_review::{ImportSource, ReviewError};
 use archimate_core::query;
 use archimate_core::snap;
 use archimate_core::sync::{ServerMsg, SyncClient};
@@ -212,7 +213,37 @@ impl ArchiModel {
     }
 }
 
+/// A planned import (backlog 61), made by `planImport…` of the open model. It holds the file, not the
+/// open model; free it after use.
+#[wasm_bindgen]
+pub struct ImportReview(archimate_core::import_review::ImportReview);
+
+#[wasm_bindgen]
+impl ImportReview {
+    /// `ImportPlan` as JSON text.
+    pub fn plan(&self) -> Result<String, JsError> {
+        to_json(self.0.plan())
+    }
+}
+
+/// `ReviewError` as JSON, as [`edit_err`].
+fn review_err(e: ReviewError) -> JsError {
+    match e {
+        ReviewError::Refused(e) => edit_err(e),
+        e => JsError::new(&serde_json::to_string(&e).unwrap_or_else(|_| e.to_string())),
+    }
+}
+
+/// A file that is not what it should be.
+fn unreadable(e: impl std::fmt::Display) -> JsError {
+    review_err(ReviewError::Import { message: e.to_string() })
+}
+
 impl ArchiModel {
+    fn plan_import(&mut self, source: ImportSource, options: JsValue) -> Result<ImportReview, JsError> {
+        self.editor.review_import(source, from_js(options)?).map(ImportReview).map_err(review_err)
+    }
+
     fn render(&self, view_id: &str, preview: &HashMap<String, Preview>) -> Result<JsValue, JsError> {
         let at = self.editor.indexed();
         let diagram = at.diagram(view_id).ok_or_else(|| JsError::new(&format!("no view with id {view_id}")))?;
@@ -569,17 +600,70 @@ impl ArchiModel {
         Ok(status.iter().map(|s| s.message()).collect())
     }
 
-    /// Archi's "Import Model…": merge another `.archimate` file into this model (one undo step;
-    /// errors as in `importCsv`).
+    /// Archi's "Import Model…": merge another `.archimate` file (plain or an archive, with its
+    /// images) into this model (one undo step; errors as in `importCsv`).
     #[wasm_bindgen(js_name = importModel)]
-    pub fn import_model(&mut self, xml: &str, update: bool, update_all: bool) -> Result<Vec<String>, JsError> {
-        let imported = from_archimate_xml(xml).map_err(|e| JsError::new(&e.to_string()))?;
+    pub fn import_model(&mut self, bytes: &[u8], update: bool, update_all: bool) -> Result<Vec<String>, JsError> {
+        let imported = archimate_core::archive::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
         let opts = archimate_core::importer::ImportOptions { update, update_all };
         let status = self.editor.import_model(&imported, opts).map_err(|e| match e {
             archimate_core::importer::ImportError::Refused(e) => edit_err(e),
             e => JsError::new(&e.to_string()),
         })?;
         Ok(status.iter().map(|s| s.message()).collect())
+    }
+
+    // ── import with a review (backlog 61) ──
+
+    /// Plan the import of another `.archimate` file (plain or an archive). Nothing changes until
+    /// `applyImport`. `options`: `ReviewOptions`; fields that are left out are off. Errors of all
+    /// these functions are `ReviewError` JSON.
+    #[wasm_bindgen(js_name = planImportModel)]
+    pub fn plan_import_model(&mut self, bytes: &[u8], options: JsValue) -> Result<ImportReview, JsError> {
+        let model = archimate_core::archive::load(bytes).map_err(unreadable)?;
+        self.plan_import(ImportSource::Model(model), options)
+    }
+
+    /// Plan the import of an Open Exchange file. `seed`: crypto-random bits, as for `fromOef`.
+    #[wasm_bindgen(js_name = planImportOef)]
+    pub fn plan_import_oef(&mut self, xml: &str, seed: u64, options: JsValue) -> Result<ImportReview, JsError> {
+        let mut ids = archimate_core::edit::IdGen::new(seed);
+        let model = archimate_core::oef::import_oef(xml, &mut ids).map_err(unreadable)?;
+        self.plan_import(ImportSource::OpenExchange(model), options)
+    }
+
+    /// Plan the import of CSV files as for `importCsv`.
+    #[wasm_bindgen(js_name = planImportCsv)]
+    pub fn plan_import_csv(
+        &mut self,
+        elements: Option<String>,
+        relations: Option<String>,
+        properties: Option<String>,
+        options: JsValue,
+    ) -> Result<ImportReview, JsError> {
+        self.plan_import(ImportSource::Csv(archimate_core::csv_import::CsvFiles { elements, relations, properties }), options)
+    }
+
+    /// The same import planned again, as a new review: with other options (a confirmed match), or on
+    /// the model as it is now after the error `outdated`.
+    #[wasm_bindgen(js_name = planImportAgain)]
+    pub fn plan_import_again(&self, review: &ImportReview, options: JsValue) -> Result<ImportReview, JsError> {
+        self.editor.review_again(&review.0, from_js(options)?).map(ImportReview).map_err(review_err)
+    }
+
+    /// What `applyImport` would do with `selection` (`ImportSelection`; fields may be left out):
+    /// `ImportOutcome` as JSON text, with what does not come in because of what was rejected.
+    #[wasm_bindgen(js_name = checkImport)]
+    pub fn check_import(&self, review: &ImportReview, selection: JsValue) -> Result<String, JsError> {
+        to_json(&self.editor.check_import(&review.0, &from_js(selection)?).map_err(review_err)?)
+    }
+
+    /// Import what `selection` takes, one undo step, also in a shared model: `ImportOutcome` as JSON
+    /// text. Errors: `outdated` when an accepted change is not what the plan shows any more (nothing
+    /// changed; plan again), or `EditError` JSON when a shared model did not take it (`too-large`).
+    #[wasm_bindgen(js_name = applyImport)]
+    pub fn apply_import(&mut self, review: &ImportReview, selection: JsValue) -> Result<String, JsError> {
+        to_json(&self.editor.apply_import(&review.0, &from_js(selection)?).map_err(review_err)?)
     }
 
     /// Load a `.archimate` file as bytes: plain XML or Archi's ZIP archive with images.

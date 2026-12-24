@@ -67,6 +67,11 @@ starts with one or two sentences saying what it is about.
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
   shows it. References to sketches and canvases show their names.
 - Left-aligned text in a figure with an icon uses the full width, as in Archi; it wrapped too early.
+- **Model into this Model** also reads models saved with images (archives) and brings the images along, also in shared models.
+- Importing large models and CSV files takes seconds; with tens of thousands of objects it did not end.
+- A CSV row that gives a relationship in a sub-folder another source or target left it without both.
+- An import no longer leaves connections behind that hang on a connection it removed, and no longer uses the id of a figure
+  twice when the imported view is new and its figures are on another view already.
 - Images on groups, notes and view references were not drawn. All images are where Archi draws them, under the outline.
 - The label of a connection with bendpoints is in the middle of the middle segment, as in Archi, not halfway along the
   line. A label of several lines is drawn on several lines.
