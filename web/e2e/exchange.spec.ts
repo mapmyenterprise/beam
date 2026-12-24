@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { unzip } from "./unzip";
 
 const SCREENS = "test-results/screens";
 const EXCHANGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/exchange");
@@ -102,6 +103,27 @@ test("merge with update overwrites existing objects", async ({ page }) => {
   await opts.getByRole("button", { name: "Import" }).click();
   await page.locator("dialog.status-dialog").getByRole("button", { name: "OK" }).click();
   await expect(page.locator("#tree")).toContainText("Order API");
+});
+
+test("a model saved as an archive is merged with its images", async ({ page }) => {
+  await loadSample(page);
+  const archive = path.join(EXCHANGE, "../expected/specializations.archimate");
+  await withFiles(page, [archive], () => menuCommand(page, "import", "Model into this Model (merge)…"));
+  const opts = page.locator("dialog.merge-dialog");
+  await opts.getByLabel("Update existing objects and folders").check();
+  await opts.getByRole("button", { name: "Import" }).click();
+  const status = page.locator("dialog.status-dialog");
+  await expect(status).toContainText("[Info] Specialization added: 'Gateway'");
+  await status.getByRole("button", { name: "OK" }).click();
+  await expect(page.locator("#canvas image").first()).toBeVisible();
+  await page.screenshot({ path: `${SCREENS}/24b-merged-images.png` });
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+  const saved = unzip(await fs.readFile(await download.path()));
+  // The files the fixture was built from (tests/build-fixture-specializations.ajs).
+  const files = ["blue-rect-48x24.png", "red-circle-32x32.png"].map((f) => fs.readFile(path.join(EXCHANGE, "../images", f)));
+  const names = [...saved.keys()].filter((name) => name !== "model.xml");
+  expect(names).toHaveLength(2);
+  for (const file of await Promise.all(files)) expect(names.filter((name) => saved.get(name)?.equals(file))).toHaveLength(1);
 });
 
 test("new empty model; import and export are in every context menu", async ({ page }) => {

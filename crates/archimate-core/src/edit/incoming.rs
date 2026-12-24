@@ -13,11 +13,12 @@ use super::specializations::NewImage;
 use super::*;
 
 /// Images are entries of the archive next to `model.xml`.
+pub(crate) fn is_image_path(path: &str) -> bool {
+    path.strip_prefix("images/").is_some_and(|name| !name.is_empty() && !name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | '"' | '<' | '&')))
+}
+
 fn check_images(images: &[NewImage]) -> Result<(), EditError> {
-    let usable = |path: &str| {
-        path.strip_prefix("images/").is_some_and(|name| !name.is_empty() && !name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | '"' | '<' | '&')))
-    };
-    match images.iter().find(|i| !usable(&i.path)) {
+    match images.iter().find(|i| !is_image_path(&i.path)) {
         Some(i) => Err(invalid(format!("unusable image path '{}'", i.path.chars().take(60).collect::<String>()))),
         None => Ok(()),
     }

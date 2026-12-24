@@ -3,11 +3,14 @@
 //! step and all or nothing. Specification: knowledge/archi-internals/csv-format.md §4. Oracle:
 //! tests/fixtures/exchange/csv-import-*.archimate.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use crate::compare::{ComparedField, ComparedKind};
 use crate::csv::{ACCESS_TYPES, ELEMENT_HEADER, PROPERTY_HEADER, RELATION_HEADER};
 use crate::edit::IdGen;
-use crate::importer::{import_model, ImportError, ImportOptions, Status};
+use crate::import_review::matching::{candidates, match_up, Candidate};
+use crate::import_review::{ConflictKind, ConflictOutcome, ImportConflict, Prepared, ReviewError, ReviewOptions};
+use crate::importer::{import_model, item_common_mut, item_kind, ImportError, ImportOptions, Status};
 use crate::model::*;
 
 /// An import error, with Archi's message text (`CSVImporter` messages.properties).
@@ -154,68 +157,120 @@ fn record_text(n: usize, r: &[String]) -> String {
     format!("CSVRecord [comment='null', recordNumber={n}, values=[{}]]", r.join(", "))
 }
 
-fn folder_mut<'m>(list: &'m mut [Folder], id: &str) -> Option<&'m mut Folder> {
-    for f in list.iter_mut() {
-        if f.common.id == id {
-            return Some(f);
-        }
-        if let Some(x) = folder_mut(&mut f.folders, id) {
-            return Some(x);
-        }
-    }
-    None
+/// Where a folder or concept of the copy is: its folder, and its place there (`None`: the folder
+/// itself). Concepts are only added at the end of a folder, so places stay right.
+#[derive(Clone, Copy)]
+struct Spot {
+    folder: u32,
+    item: Option<u32>,
 }
 
-/// The concept with `id`. A re-ended relationship exists twice in the copy; `objectLookup` then
-/// points at the newer object, which is the later one in the model.
-fn concept_mut<'m>(model: &'m mut Model, id: &str) -> Option<&'m mut Common> {
-    fn walk<'m>(folders: &'m mut [Folder], id: &str, found: &mut Option<&'m mut Common>) {
-        for f in folders.iter_mut() {
-            for item in f.items.iter_mut() {
-                match item {
-                    Item::Element(e) if e.common.id == id => *found = Some(&mut e.common),
-                    Item::Relationship(r) if r.common.id == id => *found = Some(&mut r.common),
-                    _ => {}
+/// The copy's folders and concepts by id. A re-ended relationship exists twice in the copy;
+/// `objectLookup` then points at the newer object.
+#[derive(Default)]
+struct Places {
+    /// Indices from the model down to each folder.
+    paths: Vec<Vec<usize>>,
+    by_id: HashMap<String, Spot>,
+    /// Top-level folders by type.
+    tops: HashMap<String, u32>,
+    /// Ids of specializations by concept type and lower-case name.
+    profiles: HashMap<(String, String), String>,
+}
+
+impl Places {
+    fn of(model: &Model) -> Self {
+        fn walk(folders: &[Folder], path: &[usize], out: &mut Places) {
+            for (i, f) in folders.iter().enumerate() {
+                let folder = out.paths.len() as u32;
+                let path = [path, &[i]].concat();
+                if let (Some(kind), 1) = (&f.kind, path.len()) {
+                    out.tops.entry(kind.clone()).or_insert(folder);
                 }
-            }
-            walk(&mut f.folders, id, found);
-        }
-    }
-    let mut found = None;
-    walk(&mut model.folders, id, &mut found);
-    found
-}
-
-fn relationship_mut<'m>(model: &'m mut Model, id: &str) -> Option<&'m mut Relationship> {
-    fn walk<'m>(folders: &'m mut [Folder], id: &str, found: &mut Option<&'m mut Relationship>) {
-        for f in folders.iter_mut() {
-            for item in f.items.iter_mut() {
-                if let Item::Relationship(r) = item {
-                    if r.common.id == id {
-                        *found = Some(r);
+                out.paths.push(path.clone());
+                out.by_id.entry(f.common.id.clone()).or_insert(Spot { folder, item: None });
+                for (at, item) in f.items.iter().enumerate() {
+                    if let Item::Element(_) | Item::Relationship(_) = item {
+                        out.by_id.insert(item.id().unwrap_or_default().to_string(), Spot { folder, item: Some(at as u32) });
                     }
                 }
+                walk(&f.folders, &path, out);
             }
-            walk(&mut f.folders, id, found);
         }
+        let mut out = Places::default();
+        walk(&model.folders, &[], &mut out);
+        for n in model.common.extra_children.iter().filter(|n| n.name == "profile") {
+            let (kind, name) = (n.attr("conceptType").unwrap_or_default(), n.attr("name").unwrap_or_default());
+            out.profiles.entry((kind.to_string(), name.to_lowercase())).or_insert_with(|| n.attr("id").unwrap_or_default().to_string());
+        }
+        out
     }
-    let mut found = None;
-    walk(&mut model.folders, id, &mut found);
-    found
+}
+
+/// What an import with a review leaves out and tells, instead of ending with Archi's error.
+#[derive(Default)]
+struct Lenient {
+    conflicts: Vec<ImportConflict>,
+    /// Ids of rows that were left out; what refers to them is, too.
+    blocked: HashSet<String>,
+    /// Ids that stand for something else in the model: views, what is on them, the model itself.
+    taken: HashSet<String>,
 }
 
 struct CsvImport<'a> {
     model: Model,
+    places: Places,
     ids: &'a mut IdGen,
+    lenient: Option<Lenient>,
     /// Ids of model rows in elements.csv: properties.csv may address the model by them.
     model_aliases: Vec<String>,
-    /// Relationships created by the relations file: (id, source, target), connected afterwards.
-    new_relations: Vec<(String, String, String)>,
 }
 
-impl CsvImport<'_> {
-    fn top_folder_mut(&mut self, kind: &str) -> Result<&mut Folder, CsvError> {
-        self.model.folders.iter_mut().find(|f| f.kind.as_deref() == Some(kind)).ok_or_else(|| CsvError(format!("model has no '{kind}' folder")))
+fn row_conflict(kind: ConflictKind, object: ComparedKind, id: &str, object_type: &str, name: &str) -> ImportConflict {
+    ImportConflict { name: opt(&flatten(name)), object_type: opt(object_type), ..ImportConflict::new(kind, ConflictOutcome::LeftOut, object, id) }
+}
+
+impl<'a> CsvImport<'a> {
+    /// `copyModel`: views are removed from the copy, so the import never touches them.
+    fn new(target: &Model, ids: &'a mut IdGen, lenient: Option<Lenient>) -> Self {
+        let bare = |f: &Folder| Folder { common: f.common.clone(), kind: f.kind.clone(), ..Default::default() };
+        let is_views = |f: &Folder| f.kind.as_deref() == Some(crate::catalog::FOLDER_DIAGRAMS);
+        let model = Model {
+            common: target.common.clone(),
+            version: target.version.clone(),
+            purpose: target.purpose.clone(),
+            folders: target.folders.iter().map(|f| if is_views(f) { bare(f) } else { f.clone() }).collect(),
+            images: Default::default(),
+        };
+        CsvImport { places: Places::of(&model), model, ids, lenient, model_aliases: Vec::new() }
+    }
+
+    fn folder_mut(&mut self, folder: u32) -> &mut Folder {
+        let (first, rest) = self.places.paths[folder as usize].split_first().expect("a path to a folder");
+        rest.iter().fold(&mut self.model.folders[*first], |f, i| &mut f.folders[*i])
+    }
+
+    fn concept(&self, id: &str) -> Option<&Item> {
+        let Spot { folder, item } = *self.places.by_id.get(id)?;
+        let (first, rest) = self.places.paths[folder as usize].split_first()?;
+        rest.iter().fold(&self.model.folders[*first], |f, i| &f.folders[*i]).items.get(item? as usize)
+    }
+
+    fn concept_common(&mut self, id: &str) -> &mut Common {
+        let Spot { folder, item } = self.places.by_id[id];
+        let item = item.expect("a concept") as usize;
+        item_common_mut(&mut self.folder_mut(folder).items[item]).expect("a concept")
+    }
+
+    /// Add a concept to the top-level folder of this type.
+    fn add(&mut self, kind: &str, item: Item) -> Result<(), CsvError> {
+        let folder = *self.places.tops.get(kind).ok_or_else(|| CsvError(format!("model has no '{kind}' folder")))?;
+        let id = item.id().unwrap_or_default().to_string();
+        let items = &mut self.folder_mut(folder).items;
+        items.push(item);
+        let item = Some(items.len() as u32 - 1);
+        self.places.by_id.insert(id, Spot { folder, item });
+        Ok(())
     }
 
     fn id_or_new(&mut self, id: &str) -> Result<String, CsvError> {
@@ -228,13 +283,32 @@ impl CsvImport<'_> {
 
     /// Class of the object with `id` in the copy (`objectLookup`).
     fn class_of(&self, id: &str) -> Option<String> {
-        if let Some(e) = self.model.element(id) {
-            return Some(e.kind.clone());
+        if let Some(item) = self.concept(id) {
+            return Some(item_kind(item).to_string());
         }
-        if let Some(r) = self.model.relationships().find(|r| r.common.id == id) {
-            return Some(r.kind.clone());
+        let taken = self.lenient.as_ref().is_some_and(|l| l.taken.contains(id));
+        (taken || self.places.by_id.contains_key(id)).then(|| "Folder".into())
+    }
+
+    fn is_blocked(&self, id: &str) -> bool {
+        self.lenient.as_ref().is_some_and(|l| l.blocked.contains(id))
+    }
+
+    /// Leave a row out and tell why, or end the import with Archi's `error`.
+    fn leave(&mut self, conflict: ImportConflict, error: String) -> Result<(), CsvError> {
+        let Some(lenient) = &mut self.lenient else { return Err(CsvError(error)) };
+        if lenient.blocked.insert(conflict.id.clone()) {
+            lenient.conflicts.push(conflict);
         }
-        self.model.all_folders().iter().any(|f| f.common.id == id).then(|| "Folder".into())
+        Ok(())
+    }
+
+    /// Tell that several rows have the same id.
+    fn repeated(&mut self, met: &mut HashSet<String>, object: ComparedKind, r: &[String]) {
+        if let Some(lenient) = self.lenient.as_mut().filter(|_| !met.insert(r[0].clone())) {
+            let conflict = row_conflict(ConflictKind::DuplicateMatch, object, &r[0], &r[1], &r[2]);
+            lenient.conflicts.push(ImportConflict { outcome: ConflictOutcome::LaterWins, existing: Some(r[0].clone()), ..conflict });
+        }
     }
 
     /// `setProfileForNewConcept`: find (type + case-insensitive name) or create the profile, then
@@ -243,26 +317,20 @@ impl CsvImport<'_> {
         if name.is_empty() {
             return;
         }
-        let lname = name.to_lowercase();
-        let existing = self
-            .model
-            .common
-            .extra_children
-            .iter()
-            .find(|n| n.name == "profile" && n.attr("conceptType") == Some(kind) && n.attr("name").is_some_and(|p| p.to_lowercase() == lname))
-            .and_then(|n| n.attr("id").map(str::to_string));
-        let profile = match existing {
-            Some(p) => p,
+        let key = (kind.to_string(), name.to_lowercase());
+        let profile = match self.places.profiles.get(&key) {
+            Some(p) => p.clone(),
             None => {
                 let pid = self.ids.next_id();
                 let node = crate::xml::Node::new("profile").with_attr("name", Some(name)).with_attr("id", Some(&pid)).with_attr("conceptType", Some(kind));
                 let children = &mut self.model.common.extra_children;
                 let pos = children.iter().rposition(|n| n.name == "profile").map_or(children.len(), |i| i + 1);
                 children.insert(pos, node);
+                self.places.profiles.insert(key, pid.clone());
                 pid
             }
         };
-        let Some(c) = concept_mut(&mut self.model, id) else { return };
+        let c = self.concept_common(id);
         match c.extra_attrs.iter_mut().find(|(k, _)| k == "profiles") {
             Some((_, v)) if v.split_whitespace().any(|p| p == profile) => {}
             Some((_, v)) => {
@@ -273,13 +341,13 @@ impl CsvImport<'_> {
         }
     }
 
-    fn elements(&mut self, text: &str) -> Result<(), CsvError> {
-        let recs = records(text)?;
+    fn elements(&mut self, recs: &[Vec<String>]) -> Result<(), CsvError> {
         let Some(header) = recs.first() else { return Err(CsvError("No element records in file.".into())) };
         // Only the Specialization may be missing. Archi reads the others unchecked and throws.
         if !is_header(header, &ELEMENT_HEADER) || header.len() < ELEMENT_HEADER.len() - 1 {
             return Err(CsvError("Incorrect Header in Elements file".into()));
         }
+        let mut met = HashSet::new();
         for (n, r) in recs.iter().enumerate().skip(1) {
             if r.len() != header.len() {
                 return Err(CsvError(format!("Incorrect record size - {}", record_text(n + 1, r))));
@@ -297,19 +365,25 @@ impl CsvImport<'_> {
             let Some(t) = crate::catalog::element_type(kind) else {
                 return Err(CsvError("Type should be of ArchiMate element type".into()));
             };
+            self.repeated(&mut met, ComparedKind::Element, r);
             match self.class_of(&id) {
                 Some(k) if k == *kind => {
-                    let c = concept_mut(&mut self.model, &id).unwrap();
+                    let c = self.concept_common(&id);
                     c.name = opt(&flatten(name));
                     c.documentation = opt(doc);
                 }
-                Some(_) => return Err(CsvError(format!("Found concept with same id but different class: {id}"))),
+                Some(_) => {
+                    let conflict = row_conflict(ConflictKind::DifferentType, ComparedKind::Element, &id, kind, name);
+                    let error = format!("Found concept with same id but different class: {id}");
+                    self.leave(ImportConflict { existing: Some(id), ..conflict }, error)?;
+                    continue;
+                }
                 None => {
                     let e = Element {
                         common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() },
                         kind: kind.clone(),
                     };
-                    self.top_folder_mut(t.folder)?.items.push(Item::Element(Box::new(e)));
+                    self.add(t.folder, Item::Element(Box::new(e)))?;
                 }
             }
             self.add_profile(&id, kind, r.get(4).map_or("", String::as_str));
@@ -317,13 +391,16 @@ impl CsvImport<'_> {
         Ok(())
     }
 
-    fn relations(&mut self, text: &str) -> Result<(), CsvError> {
-        let recs = records(text)?;
+    fn relations(&mut self, recs: &[Vec<String>]) -> Result<(), CsvError> {
         // Archi calls `records.get(0)` unchecked: an empty file throws.
         let Some(header) = recs.first() else { return Err(CsvError("Index 0 out of bounds for length 0".into())) };
         if !is_header(header, &RELATION_HEADER) || header.len() < RELATION_HEADER.len() - 1 {
             return Err(CsvError("Incorrect Header in Relations file".into()));
         }
+        let mut met = HashSet::new();
+        // Relationships created here, in order; their ends are checked when all are known.
+        let mut new: Vec<String> = Vec::new();
+        let mut declared: HashSet<String> = HashSet::new();
         for (n, r) in recs.iter().enumerate().skip(1) {
             if r.len() != header.len() {
                 return Err(CsvError(format!("Incorrect record size - {}", record_text(n + 1, r))));
@@ -333,60 +410,59 @@ impl CsvImport<'_> {
             if !crate::rules::RELATIONSHIPS.contains(&kind.as_str()) {
                 return Err(CsvError(format!("Type should be of ArchiMate relationship type: {id}")));
             }
-            if self.new_relations.iter().any(|(i, _, _)| *i == id) {
+            if declared.contains(&id) && self.lenient.is_none() {
                 return Err(CsvError(format!("Duplicate relation declared with Id: {id}")));
             }
-            let existing = self.model.relationships().find(|r| r.common.id == id).map(|r| (r.kind.clone(), r.source.clone(), r.target.clone()));
-            match (existing, self.class_of(&id)) {
-                (Some((k, _, _)), _) if k != *kind => return Err(CsvError(format!("Found concept with same id but different class: {id}"))),
-                (Some((_, s, t)), _) if s == *src && t == *tgt => {
-                    let c = concept_mut(&mut self.model, &id).unwrap();
-                    c.name = opt(&flatten(name));
-                    c.documentation = opt(doc);
-                }
-                (None, Some(_)) => return Err(CsvError(format!("Found concept with same id but different class: {id}"))),
-                _ => {
-                    // New, or re-ended: a new object with this id goes into the Relations folder (the
-                    // old one stays; the model importer lets the newer one win).
-                    let rel = Relationship {
-                        common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() },
-                        kind: kind.clone(),
-                        source: String::new(),
-                        target: String::new(),
-                    };
-                    self.top_folder_mut(crate::catalog::FOLDER_RELATIONS)?.items.push(Item::Relationship(Box::new(rel)));
-                    self.new_relations.push((id.clone(), src.clone(), tgt.clone()));
-                }
+            self.repeated(&mut met, ComparedKind::Relationship, r);
+            if self.class_of(&id).is_some_and(|k| k != *kind) {
+                let conflict = row_conflict(ConflictKind::DifferentType, ComparedKind::Relationship, &id, kind, name);
+                let error = format!("Found concept with same id but different class: {id}");
+                self.leave(ImportConflict { existing: Some(id), ..conflict }, error)?;
+                continue;
+            }
+            if let Some(end) = [src, tgt].into_iter().find(|end| self.is_blocked(end)) {
+                let conflict = row_conflict(ConflictKind::DanglingReference, ComparedKind::Relationship, &id, kind, name).needing(end, None);
+                self.leave(conflict, String::new())?;
+                continue;
+            }
+            let same_ends = matches!(self.concept(&id), Some(Item::Relationship(now)) if now.source == *src && now.target == *tgt);
+            if same_ends {
+                let c = self.concept_common(&id);
+                c.name = opt(&flatten(name));
+                c.documentation = opt(doc);
+            } else {
+                // New, or re-ended: a new object with this id goes into the Relations folder (the
+                // old one stays; the model importer lets the newer one win).
+                let rel = Relationship {
+                    common: Common { id: id.clone(), name: opt(&flatten(name)), documentation: opt(doc), ..Default::default() },
+                    kind: kind.clone(),
+                    source: src.clone(),
+                    target: tgt.clone(),
+                };
+                self.add(crate::catalog::FOLDER_RELATIONS, Item::Relationship(Box::new(rel)))?;
+                declared.insert(id.clone());
+                new.push(id.clone());
             }
             self.add_profile(&id, kind, r.get(6).map_or("", String::as_str));
         }
-        // Second pass: resolve and check the ends of the new relationships, then connect them.
-        let kinds: HashMap<String, String> = self
-            .model
-            .elements()
-            .map(|e| (e.common.id.clone(), e.kind.clone()))
-            .chain(self.model.relationships().map(|r| (r.common.id.clone(), r.kind.clone())))
-            .collect();
-        for (id, src, tgt) in std::mem::take(&mut self.new_relations) {
-            let end = |e: &str| match kinds.get(e) {
-                Some(k) => Ok(k.clone()),
+        // With a review the importer looks at the ends.
+        for id in new.iter().filter(|_| self.lenient.is_none()) {
+            let Some(Item::Relationship(r)) = self.concept(id) else { continue };
+            let end = |e: &str| match self.concept(e) {
+                Some(item) => Ok(item_kind(item)),
                 None if self.class_of(e).is_some() => Err(CsvError(format!("Type should be of ArchiMate concept type: {e}"))),
                 None => Err(CsvError(format!("Could not find concept: {e}"))),
             };
-            let (sk, tk) = (end(&src)?, end(&tgt)?);
-            if !crate::rules::is_allowed(&sk, &tk, &kinds[&id]) {
+            if !crate::rules::is_allowed(end(&r.source)?, end(&r.target)?, &r.kind) {
                 return Err(CsvError(format!("Invalid relationship: {id}")));
             }
-            let r = relationship_mut(&mut self.model, &id).unwrap();
-            r.source = src;
-            r.target = tgt;
         }
         Ok(())
     }
 
-    fn properties(&mut self, text: &str) -> Result<(), CsvError> {
-        let recs = records(text)?;
+    fn properties(&mut self, recs: &[Vec<String>]) -> Result<(), CsvError> {
         let mut queued: Vec<(String, Property)> = Vec::new();
+        let model_id = self.model.common.id.clone();
         for (n, r) in recs.iter().enumerate() {
             if r.len() != 3 {
                 // The `{0}` placeholder is not bound here in Archi.
@@ -400,12 +476,17 @@ impl CsvImport<'_> {
                 return Err(CsvError("ID not found".into()));
             }
             check_id(id)?;
-            let model_id = self.model.common.id.clone();
             let target = if *id == model_id || self.model_aliases.contains(id) { model_id.clone() } else { id.clone() };
-            let kind = if target == model_id {
-                "ArchimateModel".to_string()
-            } else {
-                self.class_of(&target).ok_or_else(|| CsvError(format!("Could not locate concept from Property id: {id}")))?
+            if self.is_blocked(&target) {
+                continue;
+            }
+            let kind = if target == model_id { Some("ArchimateModel".to_string()) } else { self.class_of(&target) };
+            let known = target == model_id || self.places.by_id.contains_key(&target);
+            let Some(kind) = kind.filter(|_| known) else {
+                let conflict = ImportConflict::new(ConflictKind::DanglingReference, ConflictOutcome::LeftOut, ComparedKind::Other, id);
+                let conflict = ImportConflict { field: Some(ComparedField::Property), key: opt(&key), ..conflict }.needing(id, None);
+                self.leave(conflict, format!("Could not locate concept from Property id: {id}"))?;
+                continue;
             };
             let common = self.common_mut(&target, &kind);
             let mut set = |k: &str, v: Option<String>| {
@@ -436,7 +517,6 @@ impl CsvImport<'_> {
                 }
                 _ => {}
             }
-            let common = self.common_mut(&target, &kind);
             match common.properties.iter_mut().find(|p| p.key == opt(&key)) {
                 // An existing key: its first entry gets the value.
                 Some(p) => p.value = opt(&value),
@@ -444,7 +524,7 @@ impl CsvImport<'_> {
             }
         }
         for (id, p) in queued {
-            let kind = if id == self.model.common.id { "ArchimateModel".to_string() } else { self.class_of(&id).unwrap_or_default() };
+            let kind = if id == model_id { "ArchimateModel".to_string() } else { self.class_of(&id).unwrap_or_default() };
             self.common_mut(&id, &kind).properties.push(p);
         }
         Ok(())
@@ -453,29 +533,108 @@ impl CsvImport<'_> {
     fn common_mut(&mut self, id: &str, kind: &str) -> &mut Common {
         match kind {
             "ArchimateModel" => &mut self.model.common,
-            "Folder" => &mut folder_mut(&mut self.model.folders, id).unwrap().common,
-            _ => concept_mut(&mut self.model, id).unwrap(),
+            "Folder" => {
+                let folder = self.places.by_id[id].folder;
+                &mut self.folder_mut(folder).common
+            }
+            _ => self.concept_common(id),
         }
     }
 }
 
+const OPTIONS: ImportOptions = ImportOptions { update: true, update_all: true };
+
 /// Import a CSV set into `target`. Returns the new model and the model importer's messages.
 pub fn import_csv(target: &Model, files: &CsvFiles, ids: &mut IdGen) -> Result<(Model, Vec<Status>), CsvError> {
-    // `copyModel`: views are removed from the copy, so the import never touches them.
-    let mut copy = target.clone();
-    if let Some(d) = copy.folders.iter_mut().find(|f| f.kind.as_deref() == Some(crate::catalog::FOLDER_DIAGRAMS)) {
-        d.folders.clear();
-        d.items.clear();
-    }
-    let mut im = CsvImport { model: copy, ids, model_aliases: Vec::new(), new_relations: Vec::new() };
+    let mut im = CsvImport::new(target, ids, None);
     if let Some(t) = &files.elements {
-        im.elements(t)?;
+        im.elements(&records(t)?)?;
     }
     if let Some(t) = &files.relations {
-        im.relations(t)?;
+        im.relations(&records(t)?)?;
     }
     if let Some(t) = &files.properties {
-        im.properties(t)?;
+        im.properties(&records(t)?)?;
     }
-    Ok(import_model(target, &im.model, ImportOptions { update: true, update_all: true })?)
+    Ok(import_model(target, &im.model, OPTIONS)?)
+}
+
+// ───────────────────────── with a review ─────────────────────────
+
+type Table = Option<Vec<Vec<String>>>;
+
+/// The rows after the header that name a concept. A row with too few columns ends the import later.
+fn rows(table: &Table, columns: usize) -> impl Iterator<Item = &Vec<String>> {
+    table.iter().flatten().skip(1).filter(move |r| r.len() >= columns && r[1] != "ArchimateModel")
+}
+
+fn rows_mut(table: &mut Table, columns: usize) -> impl Iterator<Item = &mut Vec<String>> {
+    table.iter_mut().flatten().skip(1).filter(move |r| r.len() >= columns && r[1] != "ArchimateModel")
+}
+
+/// The CSV set as a model to merge into `target`: the copy with the rows applied, as in
+/// [`import_csv`]. The rows are matched with the objects of `target` before that and get their ids;
+/// what cannot be imported is a conflict. A row without an id gets a new one.
+pub(crate) fn prepare(target: &Model, files: &CsvFiles, options: &ReviewOptions, ids: &mut IdGen) -> Result<Prepared, ReviewError> {
+    let read = |text: &Option<String>| text.as_deref().map(records).transpose();
+    let (mut elements, mut relations, mut properties) = (read(&files.elements)?, read(&files.relations)?, read(&files.properties)?);
+    for r in rows_mut(&mut elements, 4).chain(rows_mut(&mut relations, 6)) {
+        if r[0].is_empty() {
+            r[0] = ids.next_id();
+        }
+        r[2] = flatten(&r[2]);
+    }
+    let mut keys: HashMap<&str, String> = HashMap::new();
+    for r in properties.iter().flatten().filter(|r| r.len() == 3) {
+        if options.key_property.as_deref() == Some(flatten(&r[1]).as_str()) && !r[2].trim().is_empty() {
+            keys.insert(&r[0], flatten(&r[2]));
+        }
+    }
+    let mut theirs: Vec<Candidate> = Vec::new();
+    for (object, r) in rows(&elements, 4).map(|r| (ComparedKind::Element, r)).chain(rows(&relations, 6).map(|r| (ComparedKind::Relationship, r))) {
+        let ends = (object == ComparedKind::Relationship).then(|| (r[4].as_str(), r[5].as_str()));
+        theirs.push(Candidate { id: &r[0], object, kind: &r[1], name: &r[2], key: keys.get(r[0].as_str()).map(String::as_str), ends, parent: None });
+    }
+    let matching = match_up(&theirs, &candidates(target, options.key_property.as_deref()), options)?;
+    let refer = |id: &mut String| {
+        if let Some(existing) = matching.renamed.get(id) {
+            *id = existing.clone();
+        }
+    };
+    rows_mut(&mut elements, 4).for_each(|r| refer(&mut r[0]));
+    rows_mut(&mut relations, 6).for_each(|r| [0, 4, 5].into_iter().for_each(|i| refer(&mut r[i])));
+    properties.iter_mut().flatten().filter(|r| r.len() == 3).for_each(|r| refer(&mut r[0]));
+
+    let mut taken = HashSet::from([target.common.id.clone()]);
+    for f in target.all_folders() {
+        taken.extend(f.items.iter().filter(|i| !matches!(i, Item::Element(_) | Item::Relationship(_))).filter_map(Item::id).map(str::to_string));
+    }
+    for d in target.diagrams() {
+        crate::edit::walk_objects(&d.children, &mut |o| {
+            taken.insert(o.common.id.clone());
+            taken.extend(o.source_connections.iter().map(|c| c.common.id.clone()));
+        });
+    }
+    let mut im = CsvImport::new(target, ids, Some(Lenient { taken, ..Default::default() }));
+    if let Some(rows) = &elements {
+        im.elements(rows)?;
+    }
+    if let Some(rows) = &relations {
+        im.relations(rows)?;
+    }
+    if let Some(rows) = &properties {
+        im.properties(rows)?;
+    }
+    let mut out = Prepared {
+        model: Some(im.model),
+        options: OPTIONS,
+        originals: matching.renamed.iter().map(|(imported, existing)| (existing.clone(), imported.clone())).collect(),
+        matches: matching.matches,
+        matched_by_id: matching.by_id,
+        suggestions: matching.suggestions,
+        ..Default::default()
+    };
+    out.conflicts = matching.conflicts;
+    out.conflicts.extend(out.told(im.lenient.unwrap_or_default().conflicts));
+    Ok(out)
 }

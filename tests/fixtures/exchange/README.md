@@ -90,6 +90,7 @@ Re-running it gives new ids to the new objects, so regenerate everything in this
 | `merge-into-basic-update.archimate` | same plus `--importModel.update` |
 | `merge-into-basic-updateall.archimate` | same plus `--importModel.updateAll` (implies update; also model name/purpose/doc/properties and top-level folders) |
 | `merge-notation-into-basic.archimate` | `ARCHI --loadModel "tests\fixtures\basic.archimate" --importModel "tests\fixtures\notation.archimate" --saveModel "tests\fixtures\exchange\merge-notation-into-basic.archimate"` |
+| `merge-images-into-basic.archimate` (ZIP) | `tools/run-jarchi.ps1 -Script tests/build-fixture-merge-images.ajs`: `expected/specializations.archimate` into `basic.archimate` with update, by Archi's `ModelImporter` |
 
 **Non-deterministic:** with `update`/`updateAll`, the order of `sourceConnection` children and of
 `targetConnections` in re-imported views changes from run to run (Archi uses a `Hashtable`). Compare

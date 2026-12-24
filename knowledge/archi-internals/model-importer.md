@@ -200,3 +200,19 @@ Fixtures: `tests/fixtures/exchange/merge-source.archimate` (copy of basic, same 
 - **Unrelated model (notation into basic):** everything is appended to the matching top-level folders and the Views folder
   (24 + 114 = 138 `<element>`s). Target name, id, properties and purpose unchanged; no status output on the CLI (only
   `[Model Import] Model Imported!`).
+- **Images** (2026-12-24, `merge-images-into-basic.archimate`): merging an archive with `update` keeps the entry names of the
+  images (`images/<uuid>.png`) when the target has neither the name nor the bytes, on figures, image objects and profiles.
+  From the source (`ArchiveManager.addByteContentEntry`): the same bytes keep the target's entry, a name that is taken by
+  other bytes gets a new one. An imported object without an image leaves the target's `imagePath` as it is.
+
+## 10. Beam
+
+`importer.rs` does this walk on flat lists (`importer/tree.rs`). Where Archi's result would be broken, Beam differs:
+- a figure or connection whose id is used elsewhere in the target gets a new id (Archi: two objects with one id);
+- a connection that hangs on one the reconnection pass removes goes with it;
+- sketches and canvases are passed over (Archi imports every `IDiagramModel`; backlog 156).
+
+With a review (`import_review.rs`, backlog 61) what cannot come in is left out and told instead of ending the import, and
+relationships are checked against Archi's rules, which the Model Importer does not do. A profile that is matched by nothing but
+has the id of another one here (a renamed specialization in a copy of the model) gets a new id; Archi writes the id twice, and
+the concepts of both then point at the first.

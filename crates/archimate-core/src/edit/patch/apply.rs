@@ -303,6 +303,8 @@ impl<'e> Merge<'e> {
                     None => self.leave(&id),
                 }
             }
+            // Someone else's image has this path by now: it stays.
+            Op::SetImage { ref path, bytes: Some(_) } if self.checked && self.ed.model.images.contains_key(path) => {}
             Op::SetImage { .. } | Op::SetModelVersion { .. } | Op::SetPurpose { .. } => self.run(op)?,
             Op::SetBounds { ref id, .. }
             | Op::SetName { ref id, .. }

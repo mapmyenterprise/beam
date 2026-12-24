@@ -170,7 +170,8 @@ pub(super) fn check(label: &str, patch: &Patch) -> Result<(), EditError> {
             | Op::SetExtraChildren { .. }
             | Op::SetEnds { .. }
             | Op::SetTargetConnections { .. } => {}
-            // Never in an import or a script's result: images are not in the XML they work on.
+            // An import brings the images of its file; none is ever taken away.
+            Op::SetImage { path, bytes: Some(_) } if is_image_path(path) => {}
             Op::SetImage { .. }
             | Op::SetModelVersion { .. }
             | Op::InsertProfile { .. }

@@ -9,9 +9,9 @@
 //! - It takes any two models: a file, an earlier state of the open model
 //!   ([`Editor::model_at`](crate::edit::Editor::model_at)), later a release (56) or a branch (57).
 //!   Swapped, it gives the mirrored result.
-//! - Objects are matched by id ([`before_id_of`], the one place that decides it, so that story 61
-//!   can match by other things). An id that names another sort of object now (an element, then a
-//!   view) counts as removed and added.
+//! - Objects are matched by id. An import that matches by other things gives the objects the ids they
+//!   have here first ([`import_review`](crate::import_review)). An id that names another sort of
+//!   object now (an element, then a view) counts as removed and added.
 //! - Every field says what it is about ([`Aspect`]): the meaning, the layout of a view, or only an
 //!   order. What Beam does not know (kept XML) counts as meaning, so nobody hides it by accident.
 //! - The contents of a view that was added or removed as a whole are counted, not listed.
@@ -21,13 +21,13 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model::*;
 use crate::xml::{self, Node};
 
 /// What sort of thing a compared object is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum ComparedKind {
@@ -45,7 +45,7 @@ pub enum ComparedKind {
 }
 
 /// How an object differs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum ObjectChangeKind {
@@ -57,7 +57,7 @@ pub enum ObjectChangeKind {
 }
 
 /// What a difference is about, the weightiest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Aspect {
@@ -69,7 +69,7 @@ pub enum Aspect {
     Order,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum ComparedField {
@@ -258,12 +258,6 @@ const RELATED_PART: u32 = 10;
 const NOTE_PART: usize = 60;
 /// Names listed for an order.
 const ORDER_NAMES: usize = 30;
-
-/// The id an object of the model after has in the model before. Story 61 (matching by type and
-/// name, or by a property) replaces this.
-fn before_id_of(after_id: &str) -> &str {
-    after_id
-}
 
 /// Appearance attributes and features of figures, connections and views (`IFillColor`, `ILineObject`,
 /// `ITextAlignment`, … and Archi's features on `IDiagramModelArchimateObject`). Others count as meaning.
@@ -535,7 +529,7 @@ pub fn compare(before: &Model, after: &Model, anyway: bool) -> Comparison {
             nth = *met;
             *met += 1;
         }
-        let Some(j) = b.nth(before_id_of(e.id), nth) else { continue };
+        let Some(j) = b.nth(e.id, nth) else { continue };
         let sort = e.thing.sort();
         if b.entries[j as usize].thing.sort() != sort {
             continue;
