@@ -140,7 +140,45 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://localhost:8080/readyz >/dev/null 2>&1 && break; sleep 1; done
           docker compose logs beam | tail -n 20
           curl -fsS -H 'content-type: application/json' -d '{"username":"admin","password":"a long password"}' http://localhost:8080/api/login | grep -q '"admin":true'
+      - name: Back up while three people edit, lose the volume, restore (backlog 72)
+        run: |
+          set -eu
+          beam() { docker compose exec -T beam /app/beam-server "$@"; }
+          ready() { for i in $(seq 1 60); do curl -fsS http://localhost:8080/readyz >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+          file() {
+            curl -fsS -D headers.txt -o /dev/null -H 'content-type: application/json' -d '{"username":"admin","password":"a long password"}' http://localhost:8080/api/login
+            cookie="$(grep -i '^set-cookie:' headers.txt | sed 's/^[^:]*: *\([^;]*\);.*/\1/')"
+            id="$(curl -fsS -H "cookie: $cookie" http://localhost:8080/api/models | jq -r '.[] | select(.name == "Server session") | .id')"
+            curl -fsS -H "cookie: $cookie" "http://localhost:8080/api/models/$id/file" > "$RUNNER_TEMP/$1.archimate"
+            unzip -p "$RUNNER_TEMP/$1.archimate" model.xml > "$RUNNER_TEMP/$1.xml"
+            test -s "$RUNNER_TEMP/$1.xml"
+          }
+          BEAM_SESSION_SERVER=127.0.0.1:8080 BEAM_SESSION_PASSWORD='a long password' cargo test -p beam-server --test archi_session &
+          session=$!
+          while kill -0 $session 2>/dev/null; do beam backup; done
+          wait $session
+          # The state everyone left.
+          file drill-before
+          beam backup
+          beam verify-backup
+          name="$(beam backups | tail -n 1 | cut -d ' ' -f 1)"
+          # A full disk is said and changes nothing.
+          if docker run --rm --read-only -v beam_beam-data:/data --tmpfs /small:size=1m,mode=1777 -e BEAM_BACKUP_DIR=/small             beam-server:local backup 2> full.txt; then exit 1; fi
+          grep 'not enough disk space' full.txt
+          ready
+          # A running server is not overwritten; then its volume is lost.
+          if beam restore "$name" --replace; then exit 1; fi
+          docker compose down
+          docker volume rm beam_beam-data
+          docker compose run --rm -T beam restore "$name"
+          docker compose up -d
+          ready
+          file drill-after
+          cmp "$RUNNER_TEMP/drill-before.xml" "$RUNNER_TEMP/drill-after.xml"
           docker compose down -v
+          # The optional replication is a valid addition.
+          printf 'LITESTREAM_URL=file:///tmp/replica\n' > secrets/litestream.env
+          docker compose -f docker-compose.yml -f deploy/litestream.compose.yml config --quiet
       - name: Keep the session's export for Archi
         uses: actions/upload-artifact@v7.0.1
         with:
