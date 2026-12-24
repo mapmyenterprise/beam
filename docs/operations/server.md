@@ -81,7 +81,7 @@ A server with the SQLite store (the Docker image) backs itself up **every night*
 meanwhile. If the server was off at that time, it makes the backup when it starts.
 
 > **A backup holds everything:** every model, all accounts with their password hashes, the hashes of
-> invite links. Whoever can read it can read every model and try to guess passwords. Beam makes the
+> invite links and access tokens. Whoever can read it can read every model and try to guess passwords. Beam makes the
 > folders and files readable for its own user only (`0700`, `0600`); that is lost on most copies, and
 > the files are **not encrypted**. Keep copies encrypted, and as few people as possible near them.
 > Accounts you delete stay in the older backups until those are deleted, by default for up to a year.
@@ -148,7 +148,8 @@ A backup can also be given as a path, for example a copy that was brought back.
      are sure.
 4. `docker compose up -d`. Sign in, open a model.
 5. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
-   since are the old ones, invite links revoked since work again. Go through them.
+   since are the old ones, invite links and access tokens revoked since work again. Go through them; a new password for a user ends all
+   their tokens.
 6. **Everyone closes the browser tabs** in which a model was open, and opens it again. A tab that is ahead
    of the restored model could otherwise mix the two (story 171).
 
@@ -246,7 +247,8 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
 | `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
-| `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429` |
+| `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
+| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
 | `backup_dir` | none (`docker-compose.yml`: `/backups`) | the folder for backups; set: one every day ("Backup and restore"); needs `store = "sqlite"` |
 | `backup_time` | `02:00` | when, `HH:MM` in UTC |
@@ -270,7 +272,12 @@ Only one server can use a data folder: a second one stops with a message (`beam.
   pseudonymous id, shown as "Former user #n". A model whose only owner is deleted stays with the
   administrators. The user name can then be used for somebody else, who gets a new id.
 - The server keeps at least one administrator who can sign in (`409 last-admin`).
-- A user changes their own password with the current one; their other sessions end.
+- A user changes their own password with the current one; their other sessions end, and so do their
+  access tokens. The same happens when an administrator resets it.
+- **Access tokens** (menu ▸ Access Tokens…) let other programs read the user's models through the
+  [REST API](../api.md). A token never allows more than its user may do at that moment; it has an expiry
+  (90 days unless they choose otherwise, 365 at most). It is refused while the account is disabled and
+  deleted with it. The server stores only a hash and never logs a token.
 - **Invite links:** an owner makes a link for the role `editor` or `viewer`, valid 7 days unless
   they choose otherwise (1–365), for one user (default) or for anyone until it expires. Whoever opens
   it signed in gets the role; a link never lowers a role. The server stores only a hash of the token.
@@ -286,9 +293,12 @@ Only one server can use a data folder: a second one stops with a message (`beam.
 
 ## HTTP API
 
+What the web app uses, with the session cookie; it can change with every version. **For other programs there
+is `/api/v1`, stable and with access tokens: [`docs/api.md`](../api.md).** An access token does not work here.
+
 JSON in camelCase. Errors: `{ "error": "<code>", "message": "…" }` with a fitting status
 (`unauthenticated` 401, `invalid-credentials` 401, `forbidden` 403, `origin` 403, `not-found` 404,
-`wrong-password` 403, `invalid-invite` 404, `exists` 409, `last-owner` 409, `last-admin` 409,
+`wrong-password` 403, `invalid-invite` 404, `exists` 409, `last-owner` 409, `last-admin` 409, `too-many-tokens` 409,
 `invite-expired` 410, `invite-used` 410, `too-many-attempts` 429, `invalid-model` 422, `bad-request` 400,
 `unavailable` 503, `storage` 500). Requests that change something are refused (`403 origin`) when
 they carry an `Origin` header that is not allowed; requests without one (tools) are accepted.
@@ -300,11 +310,14 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `POST /api/login {username, password}` | anyone | `200` the user `{id, username, name, admin}` and `Set-Cookie: __Host-beam=…; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200; Secure` (a new token each time; the old session of that browser ends) |
 | `POST /api/logout` | signed in | `204`, the session ends on the server, the cookie is cleared |
 | `GET /api/me` | signed in | the user |
-| `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end, this one stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
+| `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end and their access tokens stop working, this session stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
+| `GET /api/me/tokens` | signed in | the user's access tokens: `[{id, name, scopes, created, expires, lastUsed}]` (`lastUsed` to the hour, null before the first use) |
+| `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; `409 too-many-tokens` above 50 |
+| `DELETE /api/me/tokens/{id}` | signed in | `204`, the token is revoked |
 | `GET /api/users` | admin | all accounts: `[{id, username, name, admin, disabled, created, lastSignIn}]` (`lastSignIn`: null before the first) |
 | `POST /api/users {username, password, name?, admin?}` | admin | `201` the account |
 | `PATCH /api/users/{id} {name?, admin?, disabled?}` | admin | `200` the account; open connections follow at once; `409 last-admin` |
-| `POST /api/users/{id}/password {password}` | admin | `204`; the user's sessions end; not for your own account (`400`) |
+| `POST /api/users/{id}/password {password}` | admin | `204`; the user's sessions and access tokens end; not for your own account (`400`) |
 | `DELETE /api/users/{id}` | admin | `204`; `409 last-admin` |
 | `GET /api/models` | signed in | `[{id, name, created, role}]`: the models the caller can open |
 | `POST /api/models?name=…` with the `.archimate` file as the body (plain XML or Archi's ZIP) | signed in | `201 {id, name, created, role: "owner"}`; the model starts at version 0 |

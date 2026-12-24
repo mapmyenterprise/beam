@@ -56,7 +56,7 @@ pub use format::FormatSource;
 mod router;
 mod specializations;
 mod tree;
-pub use specializations::{concept_types, NewImage, Specialization, SpecializationInfo};
+pub use specializations::{concept_types, specialization, NewImage, Specialization, SpecializationInfo};
 pub use tree::{FindMatch, FindQuery};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]

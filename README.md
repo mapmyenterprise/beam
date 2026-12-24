@@ -70,7 +70,8 @@ docker compose up -d --build
 ```
 
 Open <http://localhost:8080> and sign in as `admin` with that password. For a team, HTTPS, backups
-and upgrades see [`docs/operations/server.md`](docs/operations/server.md).
+and upgrades see [`docs/operations/server.md`](docs/operations/server.md). Other programs read its models through
+the [REST API](docs/api.md).
 
 ## Versions
 

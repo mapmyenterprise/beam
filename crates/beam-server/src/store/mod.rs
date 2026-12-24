@@ -101,6 +101,35 @@ pub struct Invite {
     pub uses: u64,
 }
 
+/// What a personal access token may do, at most what its user may. Writing (`model:write`) comes with
+/// `POST /api/v1/models/{id}/transactions`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scope {
+    #[serde(rename = "model:read")]
+    Read,
+}
+
+/// A personal access token for `/api/v1` (story 65). The token itself is random and kept only as a hash.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessToken {
+    pub id: String,
+    /// Id of the user it stands for.
+    pub user: String,
+    /// What the user calls it.
+    pub name: String,
+    pub scopes: Vec<Scope>,
+    /// `auth::token_hash` of the token.
+    pub token_hash: String,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    /// Milliseconds since 1970: no longer accepted from then on.
+    pub expires: i64,
+    /// Milliseconds since 1970, to the hour; none before the first use.
+    #[serde(default)]
+    pub last_used: Option<i64>,
+}
+
 /// A shared model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelInfo {
@@ -185,10 +214,28 @@ pub trait Store: Send + Sync {
     /// changes) when the invite is gone or was for one use and is used.
     fn use_invite(&self, id: &str, user: &str) -> Result<bool>;
 
+    fn create_token(&self, token: &AccessToken) -> Result<()>;
+    /// Every token of `user`, oldest first, also expired ones. They go with the account.
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>>;
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>>;
+    /// The token was used at `time`; nothing happens if it is gone.
+    fn touch_token(&self, id: &str, time: i64) -> Result<()>;
+    /// `NotFound` if `user` has no such token.
+    fn delete_token(&self, user: &str, id: &str) -> Result<()>;
+    /// Delete every token of `user`; returns how many there were.
+    fn delete_tokens(&self, user: &str) -> Result<usize>;
+
     /// Store a committed transaction; durable when this returns. Its `seq` must follow the last one.
     fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()>;
     /// The stored transactions with `seq` > `version`, oldest first.
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>>;
+
+    /// As [`Store::transactions_after`], but at most `limit` of them.
+    fn transactions_page(&self, model: &str, version: u64, limit: usize) -> Result<Vec<LoggedTransaction>> {
+        let mut page = self.transactions_after(model, version)?;
+        page.truncate(limit);
+        Ok(page)
+    }
 
     /// The ids of everyone with a transaction in the model's log, sorted.
     fn authors(&self, model: &str) -> Result<Vec<String>>;

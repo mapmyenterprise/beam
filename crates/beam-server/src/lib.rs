@@ -5,6 +5,7 @@
 //! - [`hub`]: one actor per open model around `archimate_core::sync::Authority`.
 //! - [`ws`]: the sync protocol (`archimate_core::sync::{ClientMsg, ServerMsg}`) as JSON frames.
 //! - [`api`]: REST for sign-in, accounts, models (upload, download, list) and sharing.
+//! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
 //! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
 //! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
@@ -31,12 +32,13 @@ pub mod backup;
 pub mod config;
 pub mod hub;
 pub mod store;
+pub mod v1;
 mod web;
 pub mod ws;
 
 pub use config::{Config, LogFormat, StoreKind};
 
-use auth::{Authenticator, LoginLimiter, Passwords, Sessions};
+use auth::{Authenticator, LoginLimiter, MinuteLimiter, Passwords, Sessions};
 use hub::{Hub, HubSettings};
 use store::{Store, StoreError, User, UserChange};
 
@@ -49,13 +51,22 @@ pub struct AppInner {
     pub store: Arc<dyn Store>,
     pub hub: Hub,
     pub sessions: Arc<Sessions>,
-    /// Who a request belongs to; the sessions today (OIDC and tokens later).
+    /// Who a request belongs to; the sessions today (OIDC later). Access tokens do not come through here.
     pub auth: Arc<dyn Authenticator>,
     pub passwords: Passwords,
     pub limiter: LoginLimiter,
+    pub api: ApiLimits,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
     /// at once and a password check still holds when the new password is stored.
     pub accounts: tokio::sync::Mutex<()>,
+}
+
+/// What `/api/v1` may use of the server.
+pub struct ApiLimits {
+    /// Requests by user id, and wrong tokens by address.
+    pub requests: MinuteLimiter,
+    /// Searches, exports and the like that run at the same time; the next ones wait.
+    pub work: Arc<tokio::sync::Semaphore>,
 }
 
 impl std::ops::Deref for App {
@@ -80,6 +91,7 @@ impl App {
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
+            api: ApiLimits { requests: MinuteLimiter::default(), work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)) },
             accounts: tokio::sync::Mutex::new(()),
             auth: sessions.clone(),
             sessions,
@@ -164,6 +176,7 @@ impl App {
         if let Some(user) = existing {
             let hash = api::hash_password(self, password).await.map_err(|e| format!("setting up the administrator: {e:?}"))?;
             let change = UserChange { admin: Some(true), disabled: Some(false), password_hash: Some(hash), ..UserChange::default() };
+            self.store.delete_tokens(&user.id).map_err(|e| e.to_string())?;
             self.store.update_user(&user.id, &change).map_err(|e| e.to_string())?;
             tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
             return Ok(());
@@ -201,7 +214,7 @@ async fn readyz(axum::extract::State(app): axum::extract::State<App>) -> impl In
 
 /// Every route of the server.
 pub fn router(app: App) -> Router {
-    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api", api::routes(&app));
+    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes()).nest("/api", api::routes(&app));
     if let Some(dir) = &app.config.web_dir {
         r = r.merge(web::router(dir));
     }

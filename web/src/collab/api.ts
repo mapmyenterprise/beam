@@ -13,6 +13,8 @@
 //   POST api/models?name=<name>     body: the file's bytes → 201 { id, name, created, role, repaired? }
 //   GET  api/models/<id>/authors    200 [{ id, name, former }]: who changed the model
 //   GET  api/models/<id>/file       the current file (Archi's format), its version in X-Beam-Version
+//   GET/POST api/me/tokens, DELETE api/me/tokens/<id>   access tokens for the REST API (story 65);
+//                                   409 too-many-tokens
 // Accounts (stories 137, 138; errors carry the server's `error` code in `ApiError.code`):
 //   POST api/me/password {current, new}    204 | 403 wrong-password | 400 rules | 429 too-many-attempts
 //   GET/POST api/users, PATCH/DELETE api/users/<id>, POST api/users/<id>/password   (administrators;
@@ -70,6 +72,21 @@ export interface Invite {
 export interface NewInvite extends Invite {
   token: string;
   path: string;
+}
+
+/** An access token for the REST API (`GET api/me/tokens`); never has the token itself. */
+export interface AccessToken {
+  id: string;
+  name: string;
+  created: number | null;
+  expires: number | null;
+  /** ms since 1970, to the hour; `null` before the first use. */
+  lastUsed: number | null;
+}
+
+/** An access token just made: the only answer with the token. */
+export interface NewAccessToken extends AccessToken {
+  token: string;
 }
 
 export interface SharedModel {
@@ -161,6 +178,11 @@ function invite(data: unknown): Invite {
     once: i.once !== false,
     uses: typeof i.uses === "number" ? i.uses : 0,
   };
+}
+
+function accessToken(data: unknown): AccessToken {
+  const a = data as Record<string, unknown>;
+  return { id: str(a.id), name: str(a.name), created: time(a.created), expires: time(a.expires), lastUsed: time(a.lastUsed) };
 }
 
 function sharedModel(data: unknown): SharedModel {
@@ -291,6 +313,21 @@ export class ServerApi {
   /** Replace the own password; the server ends the user's other sessions. */
   async changePassword(current: string, next: string): Promise<void> {
     await this.#send("me/password", "POST", { current, new: next });
+  }
+
+  async tokens(): Promise<AccessToken[]> {
+    const data = (await (await this.#call("me/tokens", { headers: { Accept: "application/json" } })).json()) as unknown;
+    return Array.isArray(data) ? data.map(accessToken) : [];
+  }
+
+  /** A token that reads, valid `days` days. */
+  async createToken(token: { name: string; days: number }): Promise<NewAccessToken> {
+    const data = (await (await this.#send("me/tokens", "POST", { ...token, scopes: ["model:read"] })).json()) as Record<string, unknown>;
+    return { ...accessToken(data), token: str(data.token) };
+  }
+
+  async revokeToken(id: string): Promise<void> {
+    await this.#call(`me/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
   async users(): Promise<UserAccount[]> {

@@ -1,6 +1,7 @@
 //! Results that fit into a language model's context (NFR MCP-2): long texts are cut, long lists come
 //! in pages, and a page is full when it has enough entries **or** enough text.
 
+use archimate_core::listing::{self, CursorError};
 use serde_json::{json, Map, Value};
 
 use super::ToolError;
@@ -25,45 +26,30 @@ pub fn snippet(text: &str) -> Value {
     clip(text, 300).into()
 }
 
-/// Where the next page begins. It holds the version of the model it was made for, because the
-/// positions in a changed model are others.
+/// The core's cursor, with what a language model needs to be told and pages of the right size.
 #[derive(Debug, Clone, Copy)]
-pub struct Cursor {
-    pub version: u64,
-    pub from: usize,
-}
+pub struct Cursor(listing::Cursor);
 
 impl Cursor {
     /// The cursor a client sent, or the beginning.
     pub fn read(text: Option<&str>, version: u64) -> Result<Cursor, ToolError> {
-        let Some(text) = text else { return Ok(Cursor { version, from: 0 }) };
-        let parsed = text.split_once('-').and_then(|(v, from)| Some((v.parse::<u64>().ok()?, from.parse::<usize>().ok()?)));
-        match parsed {
-            Some((v, from)) if v == version => Ok(Cursor { version, from }),
-            Some(_) => Err(ToolError::new("The model changed since this cursor was made. Ask again without a cursor.")),
-            None => Err(ToolError::new("Not a cursor: pass next_cursor exactly as it came, with the same other arguments.")),
-        }
+        listing::Cursor::read(text, version).map(Cursor).map_err(|e| {
+            ToolError::new(match e {
+                CursorError::Stale => "The model changed since this cursor was made. Ask again without a cursor.",
+                CursorError::Malformed => "Not a cursor: pass next_cursor exactly as it came, with the same other arguments.",
+            })
+        })
     }
 
-    /// One page of `items`: `{ <name>: […], total, next_cursor? }`. Entries are only built for the page.
+    /// One page of `items`: `{ <name>: […], total, next_cursor? }`.
     pub fn page<T>(self, name: &str, items: &[T], limit: usize, show: impl Fn(&T) -> Value) -> Map<String, Value> {
-        let mut out = Vec::new();
-        let mut size = 0;
-        for item in items.iter().skip(self.from).take(limit) {
-            let value = show(item);
-            size += value.to_string().len();
-            if size > PAGE_BYTES && !out.is_empty() {
-                break;
-            }
-            out.push(value);
-        }
-        let next = self.from.saturating_add(out.len());
+        let listing::Page { entries, total, next } = self.0.page(items, limit, PAGE_BYTES, show);
         let mut page = Map::new();
-        page.insert("total".into(), items.len().into());
-        if next < items.len() {
-            page.insert("next_cursor".into(), format!("{}-{next}", self.version).into());
+        page.insert("total".into(), total.into());
+        if let Some(next) = next {
+            page.insert("next_cursor".into(), next.into());
         }
-        page.insert(name.into(), out.into());
+        page.insert(name.into(), entries.into());
         page
     }
 }
@@ -97,28 +83,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_ends_after_enough_entries_or_enough_text() {
-        let start = Cursor::read(None, 7).unwrap();
+    fn a_page_names_its_entries_and_where_to_go_on() {
         let numbers: Vec<usize> = (0..60).collect();
-        let page = start.page("n", &numbers, 25, |n| json!(n));
-        assert_eq!((page["n"].as_array().unwrap().len(), page["next_cursor"].as_str()), (25, Some("7-25")));
+        let page = Cursor::read(None, 7).unwrap().page("n", &numbers, 25, |n| json!(n));
+        assert_eq!((page["n"].as_array().unwrap().len(), &page["total"], page["next_cursor"].as_str()), (25, &json!(60), Some("7-25")));
         let last = Cursor::read(Some("7-50"), 7).unwrap().page("n", &numbers, 25, |n| json!(n));
         assert_eq!((last["n"].as_array().unwrap().len(), last.get("next_cursor")), (10, None));
-
-        let long = start.page("n", &numbers, 60, |_| json!("x".repeat(9_000)));
-        assert_eq!((long["n"].as_array().unwrap().len(), long["next_cursor"].as_str()), (2, Some("7-2")));
-        // One entry always comes, or nobody would get past it.
-        assert_eq!(start.page("n", &numbers, 60, |_| json!("x".repeat(90_000)))["n"].as_array().unwrap().len(), 1);
+        assert!(Cursor::read(Some("6-0"), 7).unwrap_err().0.contains("changed"));
+        assert!(Cursor::read(Some("7"), 7).unwrap_err().0.contains("Not a cursor"));
         assert!(check(json!("x".repeat(90_000))).is_err());
-    }
-
-    #[test]
-    fn a_cursor_of_another_model_or_none_at_all_is_refused() {
-        for wrong in ["6-0", "7", "7--1", "", "7-99999999999999999999999"] {
-            assert!(Cursor::read(Some(wrong), 7).is_err(), "{wrong}");
-        }
-        // Beyond the end is just empty.
-        let far = Cursor::read(Some(&format!("7-{}", usize::MAX)), 7).unwrap();
-        assert_eq!(far.page("n", &[1], 25, |n| json!(n))["n"], json!([]));
     }
 }
