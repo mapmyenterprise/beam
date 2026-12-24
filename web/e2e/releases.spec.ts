@@ -126,6 +126,8 @@ test("a release is kept, looked at, compared, exported, restored and deleted; it
   await expect(viewer(page).locator(".handle:visible")).toHaveCount(0);
   await viewer(page).locator(".rel-side input").fill("customer");
   await expect(viewer(page).locator(".rel-list .item").first()).toContainText("Customer");
+  // An icon that was not fitted to its row shows nothing.
+  await expect(viewer(page).locator(".rel-list .item svg.icon").first()).toHaveAttribute("viewBox", /\d/);
   await page.screenshot({ path: `${SCREENS}/56-open.png` });
   await viewer(page).locator("button.primary").click();
   await expect(viewer(page)).toHaveCount(0);

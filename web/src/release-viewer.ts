@@ -9,7 +9,7 @@ import type { Inspection } from "./generated/Inspection";
 import type { Ref } from "./generated/Ref";
 import type { TreeRow } from "./generated/TreeRow";
 import { lang, t } from "./i18n";
-import { elementIcon } from "./palette";
+import { elementIcon, fitIcons } from "./palette";
 import type { ArchiModel } from "./pkg/archimate";
 import { renderSvg, type RenderView } from "./render";
 import { SearchResults, type Hit } from "./search-results";
@@ -51,7 +51,7 @@ export async function showRelease(model: ArchiModel, title: string, subtitle: st
       });
       return row;
     },
-    drawn: () => {},
+    drawn: (drawn) => fitIcons(...drawn),
     dragging: () => false,
   });
   function drawList() {

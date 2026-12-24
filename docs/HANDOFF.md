@@ -25,7 +25,10 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Import with a review (61):** the core plans and applies (`import_review.rs`, `importer.rs`), the dialog is
   `web/src/import-review.ts` with the decisions in `import-decisions.ts` and the list it shares with Compare
   (`change-list.ts`). "Changed on both sides" waits for the three-way merge (60).
-- **Next:** the rest of the 0.4.0 block (56, 28, 66, 67, 50; "Next up"); 148 the flaky
+- **Releases (56):** the Releases tab (`web/src/releases-panel.ts`, rules in `releases.ts`, viewer in `release-viewer.ts`),
+  kept in the browser by the model's id. Left for later: on the server (56b), limited to folders (56c), all in one file (158).
+  A damaged file with an id twice can still stop editing (159).
+- **Next:** the rest of the 0.4.0 block (28, 66, 67, 50; "Next up"); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
@@ -33,7 +36,7 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Defaults taken, the user may change them:** administrators own every model; sessions in memory; invite
   links are for one person unless the owner says otherwise; the pointer is shared unless switched off;
   Find/Replace on Ctrl+H.
-- **Working rules:** one lane at a time, agents at effort medium, Sonnet for simple work; CI skips the Web
+- **Working rules:** at most three lanes at a time on this machine, each with its own worktree and port, agents at effort medium, Sonnet for simple work; CI skips the Web
   job on drafts; merge when CI is green, with merge commits. Every new command goes into
   `crates/archimate-core/tests/common/mod.rs` `step`, so the random collaboration test covers it. Building
   the server on Windows needs WinLibs GCC on PATH. Keep the Archi window closed during oracle runs.

@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 158) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 166) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -48,8 +48,8 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): releases (baselines) of a model
-   **56**, SQL **28**, MCP server **66** with the command-line tool **67**, script results as commands **50**
+1. Release 0.4.0 (`docs/RELEASES.md`): SQL **28**, MCP server **66** with the command-line tool **67**,
+   script results as commands **50**
 
 ## Waiting for the user
 
