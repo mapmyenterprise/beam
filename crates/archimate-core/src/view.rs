@@ -285,6 +285,13 @@ fn attr(c: &Common, key: &str) -> Option<String> {
     c.extra_attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
 }
 
+/// A stored colour if it is one, `#rrggbb` as Archi reads it (`ColorFactory.convertStringToRGB`), else
+/// the default. The UI puts colours into SVG markup, so a crafted file must not get other text there.
+fn colour(value: Option<&str>) -> Option<String> {
+    let hex = value?.strip_prefix('#')?;
+    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("#{hex}"))
+}
+
 /// Temporary geometry change of one diagram object while it is dragged: offset and size change,
 /// in view coordinates. Nested objects move with it.
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
@@ -438,9 +445,9 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
                 width: rect.w,
                 height: rect.h,
                 depth,
-                fill_color: attr(&o.common, "fillColor"),
-                line_color: attr(&o.common, "lineColor"),
-                font_color: attr(&o.common, "fontColor"),
+                fill_color: colour(attr(&o.common, "fillColor").as_deref()),
+                line_color: colour(attr(&o.common, "lineColor").as_deref()),
+                font_color: colour(attr(&o.common, "fontColor").as_deref()),
                 figure_type: attr(&o.common, "type").and_then(|v| v.parse().ok()).unwrap_or(0),
                 text_alignment: attr(&o.common, "textAlignment").and_then(|v| v.parse().ok()),
                 text_position: attr(&o.common, "textPosition").and_then(|v| v.parse().ok()),
@@ -462,8 +469,8 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
                     .filter(|v| (0..=3).contains(v))
                     .map(|v| v as u8)
                     .unwrap_or(if element.is_some_and(|e| e.kind == "Grouping") { 1 } else { 0 }),
-                icon_color: feature(&o.common, "iconColor").filter(|v| !v.is_empty()).map(str::to_string),
-                border_color: attr(&o.common, "borderColor"),
+                icon_color: colour(feature(&o.common, "iconColor")),
+                border_color: colour(attr(&o.common, "borderColor").as_deref()),
                 junction_type: match element {
                     Some(e) if e.kind == "Junction" => if attr(&e.common, "type").as_deref() == Some("or") { "or" } else { "and" }.to_string(),
                     _ => String::new(),
@@ -644,13 +651,13 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
                 name: c.common.name.clone().or_else(|| rel.and_then(|r| r.common.name.clone())).unwrap_or_default(),
                 label: String::new(),
                 points: points.iter().map(|&(x, y)| (x as f64, y as f64)).collect(),
-                line_color: attr(&c.common, "lineColor"),
+                line_color: colour(attr(&c.common, "lineColor").as_deref()),
                 access_type: rel.and_then(|r| attr(&r.common, "accessType")).and_then(|v| v.parse().ok()).unwrap_or(0),
                 directed: rel.and_then(|r| attr(&r.common, "directed")).is_some_and(|v| v == "true"),
                 strength: rel.and_then(|r| attr(&r.common, "strength")),
                 ghost: false,
                 font: attr(&c.common, "font").filter(|f| !f.is_empty()),
-                font_color: attr(&c.common, "fontColor"),
+                font_color: colour(attr(&c.common, "fontColor").as_deref()),
                 line_width: attr(&c.common, "lineWidth").and_then(|v| v.parse().ok()).unwrap_or(1),
                 text_position: text_position(c),
                 text_offset: text_offset(c),
@@ -740,4 +747,18 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
     }
 
     RenderView { id: diagram.common.id.clone(), name: diagram.common.name.clone().unwrap_or_default(), viewpoint: viewpoint.to_string(), nodes, connections }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::colour;
+
+    #[test]
+    fn only_colours_are_colours() {
+        assert_eq!(colour(Some("#fF00a9")).as_deref(), Some("#fF00a9"));
+        for other in ["", "#", "red", "#fff", "#ff00a", "#ff00a99", "ff00a9", "#ff00ag", "#ffé0a", "\"><img src=x onerror=alert(1)>"] {
+            assert_eq!(colour(Some(other)), None, "{other}");
+        }
+        assert_eq!(colour(None), None);
+    }
 }
