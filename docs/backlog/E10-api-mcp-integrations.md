@@ -55,13 +55,6 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   and published per release.
 - **Depends on:** 46, 47, 69, 71.
 
-### 160 · Programs of `beam` with a release · F · P2 · [?]
-- **Why:** today `beam` has to be built with Rust. Pipelines and people who connect an MCP client want a file to download.
-- **Decision needed:** which way; the options and a proposal are in `docs/DECISIONS.md`, "Proposed, waiting for the user".
-- **Acceptance:** each release has the programs, with checksums and the licences of what is in them (Apache-2.0 asks for
-  that); `docs/cli.md` says how to install them, its pipeline example uses them.
-- **Depends on:** 81 for signing (can come later).
-
 ### 161 · Pictures of views without a browser · F · P3 · [ ]
 - **Why:** views in the documentation a pipeline builds, and a picture for the language model in `get_view`.
 - The core computes the geometry (`render_view`), but the figures, fonts and icons are drawn by `web/src/render.ts`. Either the drawing moves
@@ -95,6 +88,7 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 | # | Story | Proof |
 |---|---|---|
 | 67 | **Command-line tool `beam`**: `validate`, `export` (CSV, Excel, Open Exchange), `convert`, `query`, `diff`, `merge`; exit codes for pipelines, `--json`; Archi's option names as far as Beam can do the same (`docs/cli.md` lists the rest). Files are written whole or not at all. Not here: pictures of views (161), jArchi scripts (they need the browser's engine), reports (21, 33), programs to download (160) | `crates/beam-cli/tests/cli.rs` runs the real program: Archi's commands from `tests/fixtures/exchange/README.md` give Archi's files; `src/files.rs` |
+| 160 | **Programs of `beam` with a release** (2026-12-24): Linux x86-64, Windows x86-64 and macOS arm64, with checksums and the licences of what is in them; `docs/cli.md` says how to install them, its pipeline uses them. Not signed (81) | `programs.yml` runs the tests of `beam-cli` on each system and starts the packed program, on Linux also in Alpine |
 | 66.1 | **`beam mcp <file>`**: eight tools that look (`model_overview`, `search`, `get_object`, `traverse`, `get_view`, `query`, `validate`, `diff`) and three that change (`propose_changes`, `commit_changes`, `undo_my_transaction`); one file, `--read-only`, atomic saves with a backup, never over someone else's change (`docs/mcp.md`) | `crates/beam-cli/tests/mcp.rs` talks to the real program in both protocol revisions; MCP Inspector 2.18.0 by hand (list, search, propose); real Archi 5.10 opens an archive with images saved by a commit, with exactly the expected additions (`tests/probe-release-check.ajs`) |
 
 jArchi-compatible scripts (E4) are the in-browser automation.

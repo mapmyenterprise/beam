@@ -1,0 +1,84 @@
+# Builds and tests the program `beam` for the systems it is offered for (story 160):
+# - on a release tag, called by release.yml, which attaches the archives to the GitHub Release;
+# - on pull requests that change this file or how the archives are made, so that a release holds no surprise.
+# Each archive has one folder with the program, Beam's licence and those of everything in it, and gets
+# a SHA-256 file. The programs are not signed yet (story 81).
+# Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
+name: Programs
+
+on:
+  pull_request:
+    paths: [".github/workflows/programs.yml", "tools/third-party-licenses.mjs", "crates/beam-cli/Cargo.toml"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: beam for ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          # musl: one file that runs on every distribution.
+          - { name: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      # Windows: without the need to install Microsoft's C runtime. The others ignore it or have it so.
+      RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET"
+          rustup default stable
+      - name: Test the program as it is built for the release
+        run: cargo test --release --locked -p beam-cli --target "$TARGET"
+      - name: Pack
+        run: |
+          cargo build --release --locked -p beam-cli --target "$TARGET"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          folder="beam-$version-${{ matrix.name }}"
+          mkdir -p out "$folder"
+          cp LICENSE "$folder/"
+          node tools/third-party-licenses.mjs "$TARGET" "$folder/THIRD-PARTY-LICENSES.txt"
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$folder/RUST-LIBRARY-COPYRIGHT.html"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/beam.exe" "$folder/"
+            7z a -tzip "out/$folder.zip" "$folder" > /dev/null
+          else
+            cp "target/$TARGET/release/beam" "$folder/"
+            tar -czf "out/$folder.tar.gz" "$folder"
+          fi
+          cd out
+          for file in beam-*; do
+            if command -v sha256sum > /dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | tr -d '*' > "$file.sha256"
+          done
+          ls -l
+          cat ./*.sha256
+      - name: The packed program runs
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          mkdir try
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -otry out/*.zip > /dev/null; else tar -xzf out/*.tar.gz -C try; fi
+          test "$(try/*/beam --version | tr -d '\r')" = "beam $version"
+          try/*/beam query tests/fixtures/basic.archimate 'MATCH (a:ApplicationComponent) RETURN a'
+      - name: Runs on another distribution
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD/try:/try:ro" alpine:3 sh -c '/try/*/beam --version'
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: program-${{ matrix.name }}
+          path: out/
+          retention-days: 7

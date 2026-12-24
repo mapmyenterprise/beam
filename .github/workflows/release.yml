@@ -4,7 +4,8 @@
 #    the CI already checks that Cargo.toml, web/package.json, CHANGELOG.md and the notes agree);
 # 3. the web app is packed as beam-web-X.Y.Z.zip (one folder with the licences; runs from any folder
 #    of a static web server) with a SHA-256 file;
-# 4. the GitHub Release is created with docs/releases/X.Y.Z.md as its text.
+# 4. the program `beam` is built and tested for Linux, Windows and macOS (programs.yml, story 160);
+# 5. the GitHub Release is created with docs/releases/X.Y.Z.md as its text.
 # Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
 name: Release
 
@@ -23,9 +24,13 @@ jobs:
     name: CI
     uses: ./.github/workflows/ci.yml
 
+  programs:
+    name: Programs
+    uses: ./.github/workflows/programs.yml
+
   publish:
     name: Publish
-    needs: ci
+    needs: [ci, programs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -53,6 +58,17 @@ jobs:
           zip -r -q "beam-web-$VERSION.zip" "beam-web-$VERSION"
           sha256sum "beam-web-$VERSION.zip" > "beam-web-$VERSION.zip.sha256"
           unzip -l "beam-web-$VERSION.zip" | tail -n 1
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: program-*
+          path: programs
+          merge-multiple: true
+      - name: The programs are complete
+        run: |
+          cd programs
+          ls -l
+          [ "$(ls ./*.sha256 | wc -l)" = 3 ]
+          sha256sum -c ./*.sha256
       - name: Create the GitHub Release
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -60,5 +76,5 @@ jobs:
         run: |
           # The release has its own title: drop the notes' first heading.
           sed '1{/^# /d}' "docs/releases/$VERSION.md" > notes.md
-          gh release create "$GITHUB_REF_NAME" "beam-web-$VERSION.zip" "beam-web-$VERSION.zip.sha256" \
+          gh release create "$GITHUB_REF_NAME" "beam-web-$VERSION.zip" "beam-web-$VERSION.zip.sha256" programs/* \
             --title "Beam $VERSION" --notes-file notes.md --verify-tag
