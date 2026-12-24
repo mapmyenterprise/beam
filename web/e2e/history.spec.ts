@@ -53,7 +53,7 @@ test("an element's history: each change with before and after; a value set back"
   const restored = rows(page).filter({ hasText: "Customer → Client" });
   const [reverted, restore] = [await seqOf(restored), await seqOf(rows(page).first())];
   await expect(history(page).locator(".hist-entry").first()).toContainText(
-    new RegExp(`^Restore Name · .* · version ${restore} · restores version ${reverted}$`),
+    new RegExp(`^Restore Name · .* · version ${restore} · restores version ${reverted} Compare with Now$`),
   );
   await expect(rows(page).first()).toHaveText(/^NameClient → Customer/);
   await expect(restored.getByRole("button", { name: "Restore" })).toHaveCount(0);
@@ -88,7 +88,7 @@ test("an older change asks first and lists the later changes it overwrites; rest
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Restore Name (Ctrl+Z)");
   const newest = history(page).locator(".hist-entry").first();
   const restore = await seqOf(rows(page).first());
-  await expect(newest).toContainText(new RegExp(`^Restore Name · .* · version ${restore} · restores version ${first}$`));
+  await expect(newest).toContainText(new RegExp(`^Restore Name · .* · version ${restore} · restores version ${first} Compare with Now$`));
   await expect(history(page).locator(".hist-entry")).toHaveCount(5); // the log keeps the later changes
 
   // The restored change says where it was restored, and both link to each other.

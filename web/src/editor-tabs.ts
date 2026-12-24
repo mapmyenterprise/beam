@@ -22,7 +22,12 @@ export interface VisualiserTab {
   kind: "visualiser";
   key: number;
 }
-export type Tab = ViewTab | VisualiserTab;
+/** The views of a comparison side by side (story 59); not kept with a working copy. */
+export interface CompareTab {
+  kind: "compare";
+  key: number;
+}
+export type Tab = ViewTab | VisualiserTab | CompareTab;
 
 interface Pane {
   tabs: Tab[];
@@ -168,14 +173,25 @@ export function openView(id: string): ViewTab {
   return tab;
 }
 
-/** Open (or show) the visualiser tab. */
-export function openVisualiser() {
-  const vis = allTabs().find((tab) => tab.kind === "visualiser");
-  if (vis) return activate(vis.key);
+/** Open (or show) the tab of a kind there is only one of. */
+function openSingle(kind: "visualiser" | "compare") {
+  const open = allTabs().find((tab) => tab.kind === kind);
+  if (open) return activate(open.key);
   leaveActive();
-  insert(current, { kind: "visualiser", key: nextKey++ });
+  insert(current, { kind, key: nextKey++ });
   update();
 }
+
+export const openVisualiser = () => openSingle("visualiser");
+export const openCompare = () => openSingle("compare");
+
+export const compareOpen = () => allTabs().some((tab) => tab.kind === "compare");
+export const closeCompare = () =>
+  close(
+    allTabs()
+      .filter((tab) => tab.kind === "compare")
+      .map((tab) => tab.key),
+  );
 
 export const visualiserOpen = () => allTabs().some((tab) => tab.kind === "visualiser");
 
@@ -198,13 +214,16 @@ export interface TabsState {
 export function tabsState(): TabsState {
   leaveActive();
   return {
-    panes: panes.map((p) => ({
-      tabs: p.tabs.map((tab) => (tab.kind === "view" ? { view: tab.id, zoom: tab.zoom, left: tab.left, top: tab.top } : { visualiser: true as const })),
-      selected: Math.max(
-        0,
-        p.tabs.findIndex((tab) => tab.key === p.selected),
-      ),
-    })),
+    panes: panes.map((p) => {
+      const kept = p.tabs.filter((tab) => tab.kind !== "compare");
+      return {
+        tabs: kept.map((tab) => (tab.kind === "view" ? { view: tab.id, zoom: tab.zoom, left: tab.left, top: tab.top } : { visualiser: true as const })),
+        selected: Math.max(
+          0,
+          kept.findIndex((tab) => tab.key === p.selected),
+        ),
+      };
+    }),
     current,
   };
 }
@@ -430,7 +449,7 @@ function renderStrip(strip: HTMLElement, p: Pane, i: number) {
     el.dataset.key = String(tab.key);
     el.dataset.kind = tab.kind;
     if (tab.kind === "view") el.dataset.id = tab.id;
-    else el.id = "pane-visualiser";
+    else el.id = `pane-${tab.kind}`;
     el.title = host!.tooltip(tab);
     el.draggable = true;
     const text = document.createElement("span");

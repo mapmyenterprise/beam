@@ -430,6 +430,36 @@ impl ArchiModel {
         shown.map_or(Ok(JsValue::NULL), |v| to_js(&v))
     }
 
+    // ── comparing two states (backlog 59) ──
+
+    /// What is different from `before` to `after` (`Comparison` as JSON text). `anyway`: list the
+    /// changes also of two models with (nearly) nothing in common. Neither model is changed.
+    pub fn compare(before: &ArchiModel, after: &ArchiModel, anyway: bool) -> Result<String, JsError> {
+        to_json(&archimate_core::compare::compare(before.editor.model(), after.editor.model(), anyway))
+    }
+
+    /// This model as it was after version `version`, as a model of its own to read (free it after
+    /// use); `undefined` when the log does not reach back that far.
+    #[wasm_bindgen(js_name = modelAt)]
+    pub fn model_at(&self, version: f64) -> Option<ArchiModel> {
+        let model = self.editor.model_at(version as u64)?;
+        Some(ArchiModel { sync: None, editor: editor(model, 1) })
+    }
+
+    /// The oldest version `modelAt` can give: the state when the model was opened, unless the log
+    /// begins later.
+    #[wasm_bindgen(js_name = firstVersion)]
+    pub fn first_version(&self) -> f64 {
+        self.editor.first_version() as f64
+    }
+
+    /// The version last saved to a file (the one opened counts as saved); `undefined` when it is not
+    /// known any more.
+    #[wasm_bindgen(js_name = savedVersion)]
+    pub fn saved_version(&self) -> Option<f64> {
+        self.editor.saved_version().map(|v| v as f64)
+    }
+
     /// Take over what a script run changed: `xml` is its result, `base` the model's XML when it
     /// started (left out: the model has not changed since). The difference goes into the model as it
     /// is now, one undo step labelled `label`, also in a shared model. Returns how many objects were left out because they, or what they need,

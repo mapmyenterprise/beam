@@ -89,6 +89,16 @@ const QUERIES = [
 for (const [name, query] of QUERIES) once(name, () => JSON.parse(model.graphQuery(query, undefined)));
 // The last one goes much farther than 3 hops.
 const slowestQuery = Math.max(...phases.filter((p) => p.name.startsWith("query:") && !p.name.includes("farthest")).map((p) => p.total));
+// Comparing two states (59), with its earlier state and the result as the UI reads it.
+const before = once("model 1,000 versions ago", () => model.modelAt(model.version() - 1000));
+const compared = once("compare: a small change", () => JSON.parse(ArchiModel.compare(before, model, false)));
+if (!compared.changes.length) throw new Error("compare found nothing");
+before.free();
+const comparing = phases.at(-1).total;
+const empty = ArchiModel.newModel("Empty", 3n);
+const all = once("compare: the whole model is new", () => JSON.parse(ArchiModel.compare(empty, model, true)));
+console.log(`compare: ${compared.changes.length} changes; whole model ${all.changes.length} changes`);
+empty.free();
 const bytes = once("save file", () => model.toBytes());
 once("open file", () => ArchiModel.fromBytes(bytes, 1n).free());
 
@@ -122,5 +132,9 @@ for (const p of phases) {
 const queriesWithin = slowestQuery < 500 * factor;
 ok &&= queriesWithin;
 console.log(`PERF-5: slowest query ${ms(slowestQuery)} ms (budget ${500 * factor} ms)${queriesWithin ? "" : "  ✗"}`);
+// PERF-9: comparing with a small change < 1 s.
+const compareWithin = comparing < 1000 * factor;
+ok &&= compareWithin;
+console.log(`PERF-9: compare ${ms(comparing)} ms (budget ${1000 * factor} ms)${compareWithin ? "" : "  ✗"}`);
 writeFileSync(here("out/wasm.json"), JSON.stringify({ n, factor, results }, null, 2));
 if (!ok) process.exit(1);

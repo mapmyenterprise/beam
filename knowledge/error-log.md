@@ -2016,3 +2016,25 @@
   clicked button keeps the focus, and Space over the canvas has to pan. `:focus-visible` cannot tell the two apart, because
   Chromium also sets it on a clicked button after the next key.
 - **Tags:** #keyboard #accessibility
+
+### 2026-12-24 — A colour from a file could run code in the page
+- **Context:** story 59, checking whether the views of a file to compare are as safe as those of the open model. Neither were.
+- **Cause:** `lineColor` and the feature `iconColor` came from the file as they were. The renderer puts them into SVG text for
+  arrowheads and icons (`markup()` in `render.ts`, which uses `innerHTML`), so `"><image href=x onerror=…>` became an element.
+- **Fix / rule:** `view.rs` gives a colour only if it is `#rrggbb`, as Archi's `ColorFactory.convertStringToRGB` does. Whatever
+  the notation code writes into SVG text has to be a number, a constant or a checked colour.
+- **Tags:** #security #svg #xss
+
+### 2026-12-24 — One view drawn twice in the page: images cut off
+- **Context:** story 59, a view before and now side by side; the same in "Show View as It Was" (24).
+- **Cause:** clip paths and gradients have ids made from the figure's id, and `url(#…)` finds the first one in the page. A figure
+  that was moved is then clipped at the place it has in the other drawing.
+- **Fix / rule:** `renderSvg` takes `ids`, a prefix for a drawing's own ids. Every further drawing of a view needs one.
+- **Tags:** #svg #rendering
+
+### 2026-12-24 — A listener used the model that had just been freed
+- **Context:** story 59, opening a model while the compared views were open: the canvas stayed empty.
+- **Cause:** `session.open` frees the old model and then tells the listeners. Closing the editor tab in the first of them drew
+  the tabs, still with the old model.
+- **Fix / rule:** on `open`, first `showOpenedModel()`, which takes over the new model, then whatever draws or changes tabs.
+- **Tags:** #wasm #ui

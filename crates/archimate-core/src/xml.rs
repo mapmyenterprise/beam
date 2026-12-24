@@ -169,6 +169,14 @@ fn write_node(node: &Node, depth: usize, out: &mut String) {
     out.push_str(">\n");
 }
 
+/// One element as text, for showing it.
+pub(crate) fn fragment(node: &Node) -> String {
+    let mut out = String::new();
+    write_node(node, 0, &mut out);
+    out.truncate(out.trim_end().len());
+    out
+}
+
 /// Serialise with an XML declaration and two-space indentation, the way Archi writes files.
 pub fn write(root: &Node) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

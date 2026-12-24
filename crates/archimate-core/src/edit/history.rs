@@ -334,8 +334,7 @@ impl Editor {
     /// The model as it was after version `seq`, from the log; `None` when the log does not reach
     /// back that far (it starts where the editor took the model over) or `seq` is in the future.
     pub fn model_at(&self, seq: u64) -> Option<Model> {
-        let first = self.log.first().map_or(self.version(), |t| t.seq - 1);
-        if seq < first || seq > self.version() {
+        if seq < self.first_version() || seq > self.version() {
             return None;
         }
         let mut model = self.model.clone();

@@ -7,6 +7,7 @@ pub mod anchors;
 pub mod archive;
 pub mod arm;
 pub mod catalog;
+pub mod compare;
 pub mod csv;
 pub mod csv_import;
 pub mod edit;

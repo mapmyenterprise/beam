@@ -20,7 +20,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   in model order. New code that asks such questions uses it instead of walking the model.
 - **Graph queries (23):** the language in the core (`graph_query/`, reference `docs/query-language.md`), the Query tab
   (`web/src/query-panel.ts`), `beam.query` in scripts. Ideas for more: 23b.
-- **Next:** the 0.4.0 block, now compare (59); 148 the flaky
+- **Compare (59):** `compare.rs` in the core, the Compare tab (`web/src/compare-panel.ts`) and the views side by side
+  (`compare-views.ts`). Left for later: the HTML report (59b) and models on the server (59c).
+- **Next:** the 0.4.0 block, now import with conflict review (61); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
