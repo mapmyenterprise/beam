@@ -5,7 +5,7 @@ Beam finds every place in the model that looks like it. The language is a **read
 openCypher**, the language of Neo4j and other graph databases, with the pattern syntax it shares with
 the ISO standard GQL. A query never changes the model.
 
-> Status: the language runs in Beam's core since story 23.1. The query panel in the app comes with 23.2.
+In the app, queries have their own tab: see "[The Query tab](#the-query-tab)".
 
 Every example below runs in Beam's tests (`crates/archimate-core/tests/graph_query.rs`) on the small
 model in "[The example model](#the-example-model)", and gives the result shown.
@@ -19,6 +19,44 @@ RETURN app, process
 app      | process
 Web Shop | Sell
 ```
+
+## The Query tab
+
+**Query**, below the canvas: write a query and press **Run** or Ctrl+Enter (Cmd+Enter on a Mac). **Help** has the
+parts of a pattern and example queries to start from; one click puts them into the field. The last text is still
+there after a reload.
+
+- **A mistake** is shown with its line, marked in the text. If Beam knows the name you probably meant, one click
+  changes it and runs the query again.
+- **The table** has a column for each item of `RETURN`. A click on a concept selects it in the model tree, in
+  Properties and on the open view; a click on a view opens it. A click on a column's name sorts the table, for
+  looking only: the order of the query comes back with the third click.
+- **Select on View** selects all concepts of the result on the open view. **Show in Visualiser** draws its elements
+  and the relationships between them; a relationship brings its two ends along.
+- **Copy** and **Export CSV…** take the table as it is shown. The file has the delimiter and encoding of the CSV
+  export used last. Texts that a spreadsheet would run as a formula are made harmless, as with the option "Excel
+  compatible" of the CSV export: `=1+1` gets a space in front, `0123` is written as `="0123"`.
+- **Save…** keeps the query under a name in this browser, not in the model file.
+- **After a change to the model** the result stays, marked as possibly out of date, with **Run again**. Beam never
+  runs a query by itself.
+- **From the analysis:** "Edit as Query" in the Analysis tab writes the depth analysis as a query, to change it and
+  see it as a table.
+
+A query changes nothing, so viewers of a shared model can use the tab, too.
+
+### In scripts
+
+`beam.query("…")` gives the rows to a jArchi script in Beam. It is Beam's own; Archi does not know it. Each row is
+an object with the columns as keys. Concepts and views are the objects of the jArchi API, so a script can read and
+change them; a path is `{ nodes, relationships }`, an `IN_VIEW` step `{ concept, view }`.
+
+```js
+beam.query('MATCH (a:ApplicationComponent) WHERE NOT (a)--() RETURN a, a.prop["Owner"] AS owner').forEach(function (row) {
+  console.log(row.a.name, row.owner);
+});
+```
+
+A script does not stop the page, so it may do 20 times the work of the tab and is not limited to 10,000 rows.
 
 ## The model as a graph
 

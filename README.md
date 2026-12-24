@@ -24,8 +24,9 @@ its reference implementation and test oracle.
 - **Editing as Archi does it.** Models, views, the ArchiMate notation, relationship rules, the model
   tree, the Connect tool and Magic Connector, Format Painter, Specializations Manager, Legends,
   appearance settings and Manhattan routing, each checked against real Archi.
-- **Analysis and scripting.** Visualiser, Navigator, Validator, Find/Replace, table export (CSV,
-  Excel), image and print output, and jArchi scripts that run in the browser.
+- **Analysis and scripting.** Graph queries ([a subset of openCypher](docs/query-language.md)),
+  Visualiser, Navigator, Validator, Find/Replace, table export (CSV, Excel), image and
+  print output, and jArchi scripts that run in the browser.
 - **Nothing lost.** Autosave keeps the open model in the browser; a History tab shows who changed
   what and restores old values.
 - **Live collaboration with the Beam server.** Several people edit one shared model at the same
@@ -34,7 +35,7 @@ its reference implementation and test oracle.
 - **English and German user interface.** Other languages can be added (see
   [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
-Not built yet: query language, SQL, command-line tool, branches. See the plan in
+Not built yet: SQL, command-line tool, branches. See the plan in
 [`docs/RELEASES.md`](docs/RELEASES.md) and the [backlog](docs/BACKLOG.md).
 
 ## Quick start

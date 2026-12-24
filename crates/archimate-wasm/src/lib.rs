@@ -31,6 +31,35 @@ fn to_js_nulls<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
     value.serialize(&ser).map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// How the CSV files of an export are written.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Csv {
+    delimiter: Option<String>,
+    prefix: String,
+    encoding: String,
+    strip_newlines: bool,
+    excel_compatible: bool,
+}
+
+impl Csv {
+    /// File names and contents, one per table.
+    fn files(self, tables: &[archimate_core::tables::Table]) -> Vec<(String, Vec<u8>)> {
+        let options = archimate_core::csv::CsvOptions {
+            delimiter: self.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
+            prefix: self.prefix,
+            bom: self.encoding == "UTF-8 BOM",
+            strip_newlines: self.strip_newlines,
+            excel_compatible: self.excel_compatible,
+        };
+        let ansi = self.encoding == "Windows-1252";
+        archimate_core::csv::tables_to_csv(tables, &options)
+            .into_iter()
+            .map(|(name, text)| (name, if ansi { archimate_core::csv::encode_windows_1252(&text) } else { text.into_bytes() }))
+            .collect()
+    }
+}
+
 /// Long lists of rows go to JS as JSON text: `JSON.parse` makes the objects several times faster
 /// than setting each field across the boundary.
 fn to_json<T: Serialize>(value: &T) -> Result<String, JsError> {
@@ -439,15 +468,6 @@ impl ArchiModel {
     #[wasm_bindgen(js_name = exportTables)]
     pub fn export_tables(&self, request: JsValue) -> Result<JsValue, JsError> {
         use archimate_core::tables::{self, Scope, TableSpec};
-        #[derive(Deserialize, Default)]
-        #[serde(default)]
-        struct Csv {
-            delimiter: Option<String>,
-            prefix: String,
-            encoding: String,
-            strip_newlines: bool,
-            excel_compatible: bool,
-        }
         #[derive(Deserialize)]
         struct Request {
             tables: Vec<TableSpec>,
@@ -473,22 +493,34 @@ impl ArchiModel {
         if r.format == "xlsx" {
             return to_js(&[File { name: "tables.xlsx".into(), data: Bytes(archimate_core::xlsx::write_xlsx(&built)) }]);
         }
-        let options = archimate_core::csv::CsvOptions {
-            delimiter: r.csv.delimiter.and_then(|d| d.chars().next()).unwrap_or(','),
-            prefix: r.csv.prefix,
-            bom: r.csv.encoding == "UTF-8 BOM",
-            strip_newlines: r.csv.strip_newlines,
-            excel_compatible: r.csv.excel_compatible,
-        };
-        let ansi = r.csv.encoding == "Windows-1252";
-        let files: Vec<(String, Vec<u8>)> = archimate_core::csv::tables_to_csv(&built, &options)
-            .into_iter()
-            .map(|(name, text)| (name, if ansi { archimate_core::csv::encode_windows_1252(&text) } else { text.into_bytes() }))
-            .collect();
+        let files = r.csv.files(&built);
         if r.format == "csv-zip" {
             return to_js(&[File { name: "tables.zip".into(), data: Bytes(tables::zip_files(&files)) }]);
         }
         to_js(&files.into_iter().map(|(name, data)| File { name, data: Bytes(data) }).collect::<Vec<_>>())
+    }
+
+    /// A table that is not one of the model's, such as the result of a graph query (story 23.2), as a CSV
+    /// file: `rows` is JSON, one list of texts and numbers per row; `csv` as in [`Self::export_tables`].
+    #[wasm_bindgen(js_name = rowsToCsv)]
+    pub fn rows_to_csv(headers: Vec<String>, rows: &str, csv: JsValue) -> Result<Vec<u8>, JsError> {
+        use archimate_core::tables::{Cell, Table};
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Value {
+            Whole(i64),
+            Decimal(f64),
+            Text(String),
+        }
+        let rows: Vec<Vec<Value>> = serde_json::from_str(rows).map_err(|e| JsError::new(&e.to_string()))?;
+        let cell = |v| match v {
+            Value::Whole(n) => Cell::Number(n),
+            Value::Decimal(n) => Cell::Decimal(n),
+            Value::Text(s) => Cell::Text(s),
+        };
+        let rows = rows.into_iter().map(|row| row.into_iter().map(cell).collect()).collect();
+        let table = Table { name: "rows".into(), headers, rows };
+        Ok(from_js::<Csv>(csv)?.files(&[table]).remove(0).1)
     }
 
     /// The exportable tables `{ name, columns, archi }` (the first `archi` columns are Archi's).

@@ -4,6 +4,7 @@
 
 import { t } from "./i18n";
 import { elementIcon, fitIcons, label } from "./palette";
+import { analysisQuery } from "./query-text";
 
 interface Node {
   id: string;
@@ -32,6 +33,8 @@ export interface AnalysisHandlers {
   open(id: string): void;
   /** Select these concepts' figures and connections on the open view. */
   selectOnView(ids: string[]): void;
+  /** Put a query into the Query tab and show it. */
+  editQuery(query: string): void;
   elementTypes: { kind: string; folder: string }[];
   relationshipTypes: string[];
 }
@@ -57,7 +60,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
 }
 type Node_ = globalThis.Node;
 
-function conceptLabel(n: { name: string; kind: string }): HTMLElement {
+/** A concept as rows show it: icon and name, a relationship with its type. */
+export function conceptLabel(n: { name: string; kind: string }): HTMLElement {
   const span = h("span", { className: "an-concept", title: label(n.kind) });
   if (isRelationship(n.kind)) {
     span.append(h("span", { className: "muted" }, `${label(n.kind)}${n.name ? " " : ""}`), n.name ? `"${n.name}"` : "");
@@ -181,6 +185,12 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
   }) as { concepts: Reached[]; relationships: string[] };
   const selectBtn = h("button", { textContent: t("Select on View") });
   selectBtn.addEventListener("click", () => handlers.selectOnView([...result.concepts.map((c) => c.id), ...result.relationships]));
+  const queryBtn = h("button", { textContent: t("Edit as Query"), title: t("Write this depth analysis as a query into the Query tab, to see and change it") });
+  queryBtn.addEventListener("click", () =>
+    handlers.editQuery(
+      analysisQuery({ id: root.id, name: root.name || label(root.kind), depth, direction, relationshipKinds: [...relKinds], excludedKinds: [...excluded] }),
+    ),
+  );
   dep.append(
     h("div", { className: "an-title" }, t("Depth")),
     h(
@@ -215,6 +225,7 @@ export function renderAnalysis(host: HTMLElement, model: AnalysisModel | null, s
         excluded,
       ),
       selectBtn,
+      queryBtn,
     ),
   );
   const levels = h("div", { className: "an-levels" });

@@ -179,6 +179,9 @@ let host: VisualiserHost | null = null;
 let root: HTMLElement | null = null;
 /** The concept in the centre (after drilling down), the one it started from, and the way back. */
 let focus: string | null = null;
+/** A set of concepts chosen elsewhere (a query's result, story 23.2), and whether it is what is shown. */
+let among: string[] | null = null;
+let showAmong = false;
 let home: string | null = null;
 const back: string[] = [];
 /** Keep the centre while other concepts are selected (Archi: Pin). */
@@ -197,7 +200,8 @@ function saveSettings() {
 
 function query() {
   return {
-    start: s.mode === "model" ? [] : focus ? [focus] : [],
+    start: showAmong ? among! : s.mode === "model" ? [] : focus ? [focus] : [],
+    within: showAmong,
     depth: s.unlimited ? 0 : Math.max(1, Math.floor(s.depth) || 1),
     direction: s.direction,
     viewpoint: s.viewpoint,
@@ -231,6 +235,7 @@ export function resetVisualiserSettings() {
   fixed.clear();
   back.length = 0;
   drawAnyway = null;
+  showAmong = false;
   selected = null;
   zoom = 1;
   focus = home = host?.inspected() ?? null;
@@ -259,6 +264,8 @@ export function resetVisualiser() {
   hidden.clear();
   fixed.clear();
   back.length = 0;
+  among = null;
+  showAmong = false;
   focus = home = selected = null;
   pinned = false;
   result = null;
@@ -272,6 +279,13 @@ export function visualiserFollow(id: string | null, isConcept: boolean) {
     return;
   }
   if (pinned || !id || !isConcept || id === focus) return;
+  if (showAmong) {
+    // The result stays; what is selected in it is marked.
+    focus = home = id;
+    selected = id;
+    if (isShown()) drawGraph();
+    return;
+  }
   focus = home = id;
   back.length = 0;
   selected = null;
@@ -280,12 +294,31 @@ export function visualiserFollow(id: string | null, isConcept: boolean) {
 
 /** Show the visualiser around a concept (context menu "Show in Visualiser"). */
 export function visualiseConcept(id: string) {
+  leaveAmong();
   s.mode = "selection";
   saveSettings();
   focus = home = id;
   back.length = 0;
   selected = null;
 }
+
+/** Show the elements among these concepts and the relationships between them (the Query tab). */
+export function visualiseSet(ids: string[]) {
+  among = ids;
+  showAmong = true;
+  selected = null;
+  // The mode list gets an entry for it.
+  if (root) root.replaceChildren();
+}
+
+function leaveAmong() {
+  if (!showAmong) return;
+  showAmong = false;
+  if (root) root.replaceChildren();
+}
+
+/** The graph has one concept in its centre. */
+const centred = () => s.mode === "selection" && !showAmong;
 
 /** The graph shown, as a view (for copying and printing it); null when there is none. */
 export function visualiserView(): RenderView | null {
@@ -548,12 +581,11 @@ function build() {
   const pinLabel = el("label", { className: "vis-check", title: t("Keep this centre while selecting others (Archi: Pin)") }, pin, ` ${t("Pin")}`);
   const mode = select(
     "mode",
-    [
-      ["selection", t("Around Selection")],
-      ["model", t("Whole Model")],
-    ],
-    s.mode,
+    [["selection", t("Around Selection")], ["model", t("Whole Model")], ...(among ? [["among", t("Query Result")] as [string, string]] : [])],
+    showAmong ? "among" : s.mode,
     (v) => {
+      showAmong = v === "among";
+      if (showAmong) return build();
       s.mode = v as VisSettings["mode"];
       changed(true);
     },
@@ -564,7 +596,7 @@ function build() {
     min: "1",
     max: "999",
     value: String(s.depth),
-    disabled: s.unlimited || s.mode === "model",
+    disabled: s.unlimited || !centred(),
     title: t("Relationship steps from the centre"),
   });
   depth.addEventListener("change", () => {
@@ -572,7 +604,7 @@ function build() {
     depth.value = String(s.depth);
     changed();
   });
-  const all = el("input", { type: "checkbox", name: "unlimited", checked: s.unlimited, disabled: s.mode === "model" });
+  const all = el("input", { type: "checkbox", name: "unlimited", checked: s.unlimited, disabled: !centred() });
   all.addEventListener("change", () => {
     s.unlimited = all.checked;
     depth.disabled = all.checked;
@@ -591,7 +623,7 @@ function build() {
       changed();
     },
   );
-  direction.disabled = s.mode === "model";
+  direction.disabled = !centred();
   const layout = select(
     "layout",
     [
@@ -668,11 +700,11 @@ function drawGraph() {
   const statusLine = root.querySelector<HTMLElement>(".vis-status");
   if (!model || !canvas || !statusLine) return build();
   root.querySelector<HTMLButtonElement>('[data-action="back"]')!.disabled = back.length === 0;
-  root.querySelector<HTMLButtonElement>('[data-action="home"]')!.disabled = !home || home === focus || s.mode === "model";
+  root.querySelector<HTMLButtonElement>('[data-action="home"]')!.disabled = !home || home === focus || !centred();
   const filterBtn = root.querySelector<HTMLButtonElement>('[data-action="filter"]');
   const n = activeFilters();
   if (filterBtn) filterBtn.textContent = n ? t("Filter ({n})", { n }) : t("Filter");
-  if (s.mode === "selection" && !focus) {
+  if (centred() && !focus) {
     result = null;
     canvas.replaceChildren(el("p", { className: "hint" }, t("Select an element in the model tree or on a view, or show the whole model.")));
     statusLine.replaceChildren();
@@ -680,8 +712,11 @@ function drawGraph() {
   }
   result = model.visualise(limitedQuery()) as Visual;
   if (result.too_large) return tooLarge(canvas, statusLine, result.too_large);
-  if (s.mode === "selection" && result.nodes.length === 0) {
-    canvas.replaceChildren(el("p", { className: "hint" }, t("Nothing to show: the selected concept is not an element, or the filters hide it.")));
+  if (result.nodes.length === 0 && (showAmong || centred())) {
+    const nothing = showAmong
+      ? t("Nothing to show: there is no element among the concepts of the result.")
+      : t("Nothing to show: the selected concept is not an element, or the filters hide it.");
+    canvas.replaceChildren(el("p", { className: "hint" }, nothing));
     statusLine.replaceChildren();
     return;
   }
@@ -704,8 +739,8 @@ function drawGraph() {
   for (const v of result.nodes) {
     const n = drawn.get(v.id)!;
     const g = figures.get(v.id);
-    g?.classList.toggle("vis-start", v.depth === 0 && s.mode === "selection");
-    if (v.depth === 0 && s.mode === "selection") {
+    g?.classList.toggle("vis-start", v.depth === 0 && centred());
+    if (v.depth === 0 && centred()) {
       const o = 4 / zoom;
       const r = document.createElementNS(NS, "rect");
       Object.entries({ class: "vis-centre", x: n.x - o, y: n.y - o, width: n.width + 2 * o, height: n.height + 2 * o, rx: 3 }).forEach(([k, val]) =>
@@ -727,8 +762,8 @@ function drawGraph() {
     }
   }
   canvas.replaceChildren(svg);
-  const centre = result.nodes.find((v) => v.depth === 0 && s.mode === "selection");
-  const what = s.mode === "model" ? t("Whole Model") : centre?.name || label(centre?.kind ?? "");
+  const centre = result.nodes.find((v) => v.depth === 0 && centred());
+  const what = showAmong ? t("Query Result") : s.mode === "model" ? t("Whole Model") : centre?.name || label(centre?.kind ?? "");
   const parts: (Node | string)[] = [`${what} · ${t("Elements")}: ${result.nodes.length} · ${t("Relationships")}: ${result.edges.length}`];
   if (hidden.size) {
     const b = button(t("Show {n} hidden", { n: hidden.size }), "", "show-hidden");
@@ -799,7 +834,8 @@ function fitZoom() {
 }
 
 function goInto(id: string) {
-  if (s.mode === "model") {
+  if (!centred()) {
+    showAmong = false;
     s.mode = "selection";
     saveSettings();
     home = id;
@@ -845,8 +881,8 @@ function nodeMenu(ev: MouseEvent, id: string) {
   if (!v) return;
   const entries: MenuEntry[] = [
     { heading: v.name || label(v.kind) },
-    { label: t("Go Into"), action: () => goInto(id), disabled: id === focus && s.mode === "selection" },
-    { label: t("Hide"), action: () => (hidden.add(id), fixed.delete(id), drawGraph()), disabled: id === focus && s.mode === "selection" },
+    { label: t("Go Into"), action: () => goInto(id), disabled: id === focus && centred() },
+    { label: t("Hide"), action: () => (hidden.add(id), fixed.delete(id), drawGraph()), disabled: id === focus && centred() },
     v.fixed ? { label: t("Unpin"), action: () => (fixed.delete(id), drawGraph()) } : { label: t("Pin Here"), action: () => pinAt(id) },
     "-",
     { label: t("Properties"), action: () => show(id) },
@@ -952,7 +988,11 @@ async function generateView() {
   const model = host.model();
   if (!model) return;
   const centre = result.nodes.find((v) => v.depth === 0);
-  const what = s.mode === "model" ? (model.summary() as { name: string }).name || t("Model") : centre?.name || label(centre?.kind ?? "");
+  const what = showAmong
+    ? t("Query Result")
+    : s.mode === "model"
+      ? (model.summary() as { name: string }).name || t("Model")
+      : centre?.name || label(centre?.kind ?? "");
   // Archi's Generate View dialog: name ("Generated View for …") and viewpoint.
   const name = el("input", { name: "view-name", value: t("Generated View for {name}", { name: what }) });
   const vp = select(

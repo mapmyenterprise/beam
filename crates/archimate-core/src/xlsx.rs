@@ -93,7 +93,7 @@ fn sheet(t: &Table) -> String {
         for (i, c) in row.iter().enumerate() {
             let at = format!("{}{r}", column(i));
             match c {
-                Cell::Number(v) => x.push_str(&format!("<c r=\"{at}\"><v>{v}</v></c>")),
+                Cell::Number(_) | Cell::Decimal(_) => x.push_str(&format!("<c r=\"{at}\"><v>{}</v></c>", c.as_text())),
                 Cell::Text(s) if s.is_empty() => {}
                 Cell::Text(s) => x.push_str(&text_cell(&at, s, 0)),
             }

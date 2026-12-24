@@ -166,6 +166,13 @@ interface LastChoice {
   related?: boolean;
 }
 
+/** Delimiter, encoding and line breaks of the CSV profile used last, for other tables (the Query tab). */
+export function lastCsvOptions(): { delimiter: string; encoding: string; strip_newlines: boolean } {
+  const id = read<LastChoice>(LAST_KEY, {}).csv ?? "archi-csv";
+  const { csv } = loadProfiles().find((p) => p.id === id) ?? builtinProfiles()[0];
+  return { delimiter: csv.delimiter, encoding: csv.encoding, strip_newlines: csv.stripNewlines };
+}
+
 const folderSupported = () => "showDirectoryPicker" in window;
 
 function baseName(fileName: string): string {

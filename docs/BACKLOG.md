@@ -35,7 +35,7 @@ label or milestone, the fields below as labels).
 | [E2 Workbench](backlog/E02-workbench.md) | Archi's workbench in the browser | done for one model; several models, accessibility open |
 | [E3 Files, import and export](backlog/E03-files-import-export.md) | every Archi format, byte-identical; import with review | formats done; import with conflict review open |
 | [E4 Scripting](backlog/E04-scripting.md) | jArchi scripts with Archi's results; plugins | done for the supported API |
-| [E5 Analysis, queries, validation](backlog/E05-analysis-queries.md) | graph pattern queries, SQL, navigator, Visualiser | validator, navigator, Visualiser done; query language open |
+| [E5 Analysis, queries, validation](backlog/E05-analysis-queries.md) | graph pattern queries, SQL, navigator, Visualiser | validator, navigator, Visualiser, graph queries done; SQL open |
 | [E6 Language and templates](backlog/E06-language-and-templates.md) | viewpoints, labels, specializations, CI templates, ArchiMate 4, EDGY | partly; several items wait for the user |
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
@@ -86,7 +86,8 @@ label or milestone, the fields below as labels).
 | 20 | Model validation (Archi's Validator) | E5 | F | – | [x] |
 | 21 | HTML report like Archi (part of 33) | E3 | F | P3 | [ ] |
 | 22 | coArchi2 bridge | E10 | F | P3 | [ ] |
-| 23 | Graph queries with a standard pattern language | E5 | F | P2 | [~] |
+| 23 | Graph queries with a standard pattern language | E5 | F | P2 | [x] 2026-12-24 |
+| 23b | Graph queries, ideas (worker, more attributes, sharing) | E5 | F | P3 | [ ] |
 | 24 | Change history per object | E9 | F | P2 | [x] |
 | 24b | History across reopening a file; load a saved history | E9 | F | P3 | [ ] |
 | 24c | Bug: Restore of an older change overwrites later changes; no mark | E9 | Bug | P1 | [x] |
@@ -97,7 +98,7 @@ label or milestone, the fields below as labels).
 | 25 | ArchiMate 4 alongside 3.2 | E6 | F | P3 | [ ] |
 | 25a | ArchiMate 4 preparation | E6 | NF | P3 | [ ] |
 | 26 | Element hints | E2 | F | – | [x] |
-| 27 | Analysis / Navigator: generated query, table and graph views | E5 | F | P2 | [~] |
+| 27 | Analysis / Navigator: table and graph views (the generated query is done) | E5 | F | P2 | [~] |
 | 28 | SQL over the relational view | E5 | F | P2 | [ ] |
 | 29 | UI languages | E2 | F | – | [x] |
 | 30 | Open-source readiness | E12 | NF | P1 | [x] 2026-12-23 |

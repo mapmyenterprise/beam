@@ -12,37 +12,14 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 
 ## Open
 
-### 23 · Graph queries with a standard pattern language · F · P2 · [~]
-- **Why:** decided 2026-10-14: later, but before online collaboration; the analysis clicks (27)
-  should generate a query the user can see and edit.
-- **Acceptance (first subset):** `MATCH` with element-type labels and layer groups
-  (`:ApplicationLayer`), relationship-type alternation `[:Serving|Flow]`, direction, quantified paths
-  (GQL `{1,5}` and Cypher `*1..5`), `WHERE` on name, documentation and properties
-  (`n.prop["Owner"]`), `OPTIONAL MATCH`, `RETURN`/`WITH`, `count`/`collect`, `ORDER BY`/`LIMIT`,
-  shortest path; relationships usable as nodes (relationships on relationships exist); view
-  membership `(e)-[:IN_VIEW]->(v:View)`. Read-only: changes stay commands. Query panel with error
-  positions, results as table, select/highlight on views and in the Visualiser, saved queries,
-  usable from scripts, API (65) and MCP (66).
-- **23.1 done (2026-12-23), the language:** `archimate-core::graph_query`, reference with examples in
-  `docs/query-language.md`, decisions in `docs/DECISIONS.md` (2026-12-23: parser, meaning, limits). All of
-  the first subset, plus `DISTINCT`, `min`/`max`/`sum`/`avg`, `EXISTS { … }`, regular expressions, all
-  shortest paths. In the browser `ArchiModel.graphQuery(query, options)`: columns and typed cells with ids,
-  errors with their place in UTF-16 units and the nearest name. Proof: `tests/graph_query.rs` (the
-  reference's examples, errors, broken queries, limits), `tests/graph_query_random.rs` (random patterns on
-  random models give the rows of plain nested loops, in the same order), `web/unit/graph-query.test.mjs`;
-  PERF-5 in `examples/scale.rs` and `web/bench/wasm.mjs`.
-- **Open, 23.2:** query panel with error positions, results as table, select/highlight on views and in
-  the Visualiser, saved queries, use from jArchi scripts; the UI's texts for the errors (the core gives codes and English
-  messages). A query of ten million steps takes one to two seconds: a worker or a cancel button, if that
-  turns out to be too long for the page (PERF-6).
-- **Ideas for later:** attributes that only some types have (`accessType`, `strength`, `directed`, junction
-  type, viewpoint), folders, derived relationships, parameters, `UNWIND`, `CASE`.
-- **Language decision:** openCypher / GQL pattern syntax (D2, `docs/DECISIONS.md` 2026-10-16).
-
 ### 27 · Analysis / Navigator, the remaining part · F · P2 · [~]
 - Done: Archi's Navigator (Down/Up rules, pin) and depth analysis (N1–N5, direction, relationship
   and element filters, select on view): `analysis.rs`, `tests/analysis.rs`, `analysis.spec.ts`.
-- Open: the generated, editable query (needs 23); table and graph views of the result.
+- Done (2026-12-24, with 23.2): **Edit as Query** writes the depth analysis into the Query tab. The query finds the same
+  concepts at the same depths for every setting; proof: 2,400 random analyses on random models in
+  `web/unit/query-text.test.mjs`. Only its size differs: a table ends at 10,000 rows.
+- Open: table and graph views of the result in the Analysis tab itself. Through the query they are there already (the table,
+  and from it "Show in Visualiser"), so this may be enough: decide after use.
 
 ### 28 · SQL over the relational view of the model · F · P2 · [ ]
 - **Why:** the user already analyses Archi's CSV with SQL (requested 2026-10-14).
@@ -53,6 +30,14 @@ separate WASM module loaded on first use (28). A graph database is only an expor
   (upstream tests a wasm32 build); acceptance gate is the compressed WASM size; fall back to GlueSQL
   or SQLite (`rusqlite` + `sqlite-wasm-rs`). Later a `graph_table('MATCH …')` function so SQL can
   call the graph matcher (the SQL/PGQ idea, as in PostgreSQL 19 and Oracle).
+
+### 23b · Graph queries, ideas · F · P3 · [ ]
+- Attributes that only some types have (`accessType`, `strength`, `directed`, junction type, viewpoint), folders,
+  derived relationships, parameters, `UNWIND`, `CASE`.
+- Queries in a worker with a cancel button. Today a query stops the page for up to 1.2 s (the step limit); a worker needs its
+  own copy of the model, kept up to date. Worth it if real models show longer times.
+- Saved queries as files, to share them (as the Visualiser's presets); highlighting of the syntax; German texts for the
+  core's messages (the kind of mistake is translated, the message is English).
 
 ### 42b · Visualiser ideas · F · P3 · [ ]
 - Edges to relationships (relationship-to-relationship), Archi's Manhattan router, auto-fit, a table
@@ -73,5 +58,6 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 | # | Story | Proof |
 |---|---|---|
 | 20 | Model validation: Archi's eight checkers with Archi's texts, order and categories; Validator tab; "Validate Model" in every context menu | `validator.rs`, `tests/validator.rs` (identical to Archi's own Validator run headless, `tests/probe-validator.ajs`), `validator.spec.ts` |
+| 23 | Graph queries with a standard pattern language, a read-only subset of openCypher / GQL. **The language** (23.1): `docs/query-language.md`. **The Query tab** (23.2): errors with their place and a one-click correction, a table that goes to the model (select, open, Select on View, Visualiser), CSV and clipboard, saved queries, marked after changes; `beam.query` for scripts. API and MCP use come with 65 and 66; ideas: 23b. Decisions: `docs/DECISIONS.md` (2026-12-23, 2026-12-24) | `graph_query/`; `tests/graph_query.rs` (every example of the reference), `tests/graph_query_random.rs` (equal to plain nested loops), `web/unit/graph-query.test.mjs`; `web/src/query-panel.ts`, `query-text.ts`, `web/unit/query-text.test.mjs`, `query.spec.ts`; PERF-5 and PERF-6 in `web/bench` |
 | 42 | Visualiser: graph around the selection or the whole model, any depth, filters, three layouts, drill down, hide/pin, presets, Generate View; size limit | `visualiser.rs`, `tests/visualiser.rs` (Archi loads a generated view with the same bounds), `visualiser.spec.ts`, `knowledge/archi-internals/visualiser.md`. Ideas: 42b |
 | 84 | Graph index and query engine foundation: the editor's `ModelIndex` (45) also keeps the concepts of each type and answers what a pattern matcher asks, in model order: `concepts_of` and `count_of` (types), `neighbours` (relationship types, direction), `outgoing(id).len()` / `incoming(id).len()`, `views_showing`, `folder_path`. Navigator, neighbourhood, Visualiser, Generate View, search, inspector, validator and rules use it. Design and what stays a walk: `docs/DECISIONS.md` (2026-12-23) | `index.rs`; `tests/index.rs` (after random edits, patches, undo and redo equal to a fresh index and to a walk over the model, order included); `examples/scale.rs`. Large model: 3 hops natively 85 ms → 0.01 ms; in WASM the validator 141 s → 0.9 s |

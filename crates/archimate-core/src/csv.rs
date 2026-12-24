@@ -102,7 +102,7 @@ impl Writer<'_> {
     fn cell(&self, c: &Cell) -> String {
         match c {
             Cell::Text(s) => self.text(Some(s)),
-            Cell::Number(n) => format!("\"{n}\""),
+            Cell::Number(_) | Cell::Decimal(_) => format!("\"{}\"", c.as_text()),
         }
     }
 

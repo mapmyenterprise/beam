@@ -54,6 +54,9 @@ pub struct VisualQuery {
     pub start: Vec<String>,
     /// Relationship steps from the start; 0 = no limit.
     pub depth: u32,
+    /// Only the start elements and the relationships between them, whatever the depth: a set that
+    /// was chosen elsewhere, such as the result of a graph query (story 23.2).
+    pub within: bool,
     #[serde(default = "both")]
     pub direction: Direction,
     /// Viewpoint id: element types it does not allow are neither shown nor passed through.
@@ -89,6 +92,7 @@ impl Default for VisualQuery {
         VisualQuery {
             start: Vec::new(),
             depth: 1,
+            within: false,
             direction: Direction::Both,
             viewpoint: String::new(),
             relationship_kinds: Vec::new(),
@@ -205,6 +209,10 @@ fn build_graph(at: Indexed, q: &VisualQuery) -> Graph {
             }
         }
     }
+    if q.within {
+        // No centre that is always shown: the filters and hiding work on the whole set.
+        start.retain(|s| at.element(s).is_some_and(|e| allowed(e) && visible(e)));
+    }
     let mut seen_start = HashSet::new();
     start.retain(|s| seen_start.insert(*s));
 
@@ -236,7 +244,11 @@ fn build_graph(at: Indexed, q: &VisualQuery) -> Graph {
                 if !allowed(e) {
                     continue;
                 }
-                let shown = visible(e) || start.contains(&other);
+                let is_start = seen_start.contains(other);
+                if q.within && !is_start {
+                    continue;
+                }
+                let shown = visible(e) || is_start;
                 if !shown && !q.pass_through {
                     continue;
                 }

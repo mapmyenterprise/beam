@@ -1999,3 +1999,19 @@
   output was filtered to the lines with timings, so the error was not seen.
 - **Fix / rule:** let a failed build stop the command (`&&`, no filter that hides the exit code), before anything is measured.
 - **Tags:** #benchmark #wasm #tooling
+
+### 2026-12-24 — Enter in a dialog's name field pressed "Cancel"
+- **Context:** story 23.2, saving a query under a name with the keyboard.
+- **Cause:** Enter in a text field submits the form with its **first** submit button in the page, and `dialog()`
+  (`web/src/exchange.ts`) puts "Cancel" first. The focus on the primary button hides it until someone clicks into the field.
+- **Fix / rule:** the query panel presses the primary button on Enter itself. "Save as Preset" of the Visualiser and other
+  dialogs with one text field still have the problem.
+- **Tags:** #dialog #keyboard #html
+
+### 2026-12-24 — Space did not press a button outside the canvas
+- **Context:** story 23.2, keyboard use of the Query tab.
+- **Cause:** the app's `keydown` handler on `document` takes Space for panning the canvas and calls `preventDefault()`, unless the
+  focus is in a text field. A prevented Space no longer clicks the focused button.
+- **Fix / rule:** the Query tab stops Space from reaching the handler. The buttons of the other tabs and of the header still
+  react to Enter only while a model is open.
+- **Tags:** #keyboard #accessibility

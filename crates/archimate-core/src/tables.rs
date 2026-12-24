@@ -20,6 +20,7 @@ use crate::model::*;
 pub enum Cell {
     Text(String),
     Number(i64),
+    Decimal(f64),
 }
 
 impl Cell {
@@ -27,6 +28,7 @@ impl Cell {
         match self {
             Cell::Text(s) => s.clone(),
             Cell::Number(n) => n.to_string(),
+            Cell::Decimal(n) => n.to_string(),
         }
     }
 }
