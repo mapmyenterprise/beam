@@ -164,6 +164,41 @@ dann pushen").
 | A file that someone else changes (66) | The server reads it again before the next call and says so. **Between two calls the model in memory is always the one in the file**, because a commit saves at once | There is nothing unsaved that could conflict. Undo ends there: it would take back a state that is not in the file any more |
 | Size of results (66) | 20 KB for the entries of a page and 34 KB for a whole result. Pages by cursor; a cursor is only good for the state of the model it was made for | 20,000 tokens is the limit (NFR MCP-2). Random ids take a token for less than two bytes, so the usual four bytes per token would be far off |
 
+### The SQL engine: candidates and measurements (story 28)
+
+Each candidate was built for the browser as a throw-away program and asked the same questions about the large model
+(50,000 elements, 50,000 relationships, 500 views; 32 MB of table texts) in Node's V8 on the development machine, with
+nothing else running. One run each, without indexes.
+
+| | SQLite, official WASM (`@sqlite.org/sqlite-wasm` 3.55.0) | SQLite in Rust (`sqlite-wasm-rs` 0.7.0) | sql.js 1.17.0 | GlueSQL 0.21.0 | DataFusion 56.0.0 |
+|---|---|---|---|---|---|
+| WASM: raw / gzip / Brotli | 0.91 / 0.42 / 0.36 MB | 0.98 / 0.44 / 0.37 MB | 0.69 / 0.34 / 0.29 MB | 3.46 / 1.11 / 0.77 MB | 29.4 / 7.6 / 4.5 MB (without `wasm-opt`) |
+| Load | 55 ms | 15 ms | 22 ms | 16 ms | stopped with an error at the start, not looked into |
+| Fill all tables | 0.3 s with the texts bound where they lie, 2.0 s from JSON | 0.7 s from JSON | 1.0 s from JSON | 1.8 s from JSON | not measured |
+| Types at both ends of 50,000 relationships (2 joins, grouped) | 0.24 s | 0.33 s | 0.40 s | 0.88 s | |
+| 3 steps along relationships, counted | 0.18 s | 0.27 s | 0.30 s | 0.23 s | |
+| Names that contain "99", sorted | 0.03 s | 0.02 s | 0.03 s | 13 s | |
+| A join with `OR` for one element | 0.02 s | 0.03 s | 0.03 s | not finished after 12 minutes (other work ran, too) | |
+| Window functions, `WITH` | yes | yes | yes | **neither** | not run |
+| Memory of the WASM module | 41 MB | 64 MB | not measured | 166 MB | |
+| Builds without extra tools | nothing to build, an npm package | **needs clang**, which this machine does not have | nothing to build, an npm package | yes | **needs clang** (zstd, through `arrow-ipc`); 80 minutes on the busy machine |
+| Licence | public domain, wrapper Apache-2.0 | MIT | MIT | Apache-2.0 | Apache-2.0 |
+| Versions used are from | 2026-12-09 | 2026-12-02 | 2026-11-19 | 2026-11-24 | 2026-11-24 |
+
+For the two that need clang, a compiler was borrowed for the measurement. A worker hears no message until a call
+returns, so whatever the engine, a running query is stopped by ending the worker.
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| The SQL engine (story 28) | **SQLite, as the official WASM package `@sqlite.org/sqlite-wasm`**, a new dependency of `web/` with an exact version. Not a Rust crate `beam-sql` as first planned | A complete SQL, the fastest here, and nothing to compile, neither on Windows nor in the CI or the Docker image. It comes from the SQLite project itself. Its interface has the authorizer, the limits and the place of an error, which a query from outside needs; sql.js is a little smaller, but its interface has none of them. DataFusion is 18 times as large, which fails the gate of the story; GlueSQL has no `WITH` and no window functions. Version 3.55.0 is 15 days old, Apache-2.0 fits MIT, its licence travels in the app (`licenses/sqlite-wasm.txt`) |
+| How the tables get to SQLite (28) | The core packs one table at a time (`tables::packed`: length and text of each cell), the page hands it to the worker and pauses after each. **The worker lives as long as the model does not change**; after a change, the next query fills a new one. If others change the model meanwhile, the page starts again, the third time without pauses | One long call would stop the page for 0.8 s on the large model; now the longest part takes 0.27 s. Keeping the tables up to date with each change would be a second copy of the model with its own bugs. A new worker is also the only way to give the memory back |
+| Stopping (28) | **Stop ends the worker.** The next query loads the tables again. No limit of time | SQLite's own ways to interrupt need shared memory, which a page only gets with special headers from the server; Beam runs from any static server |
+| Read-only (28) | SQLite asks an authorizer about each action of a statement; **only SELECT, reading, functions and recursion pass**. The storage backends that could reach the browser's files are switched off. One statement per query; 10,000 rows, 1 million cells, 20 million characters, 200 columns, 10 MB per value, 768 MB of memory | The tables are a copy, so the model is safe in any case; this also protects what the browser stores for this site, and the page from a result it cannot show |
+| Names and empty fields (28) | Columns are named as in the export, in small letters with `_`: `source_name`. **An empty field is `NULL`.** The model stays the first row of `elements` | No quotes needed. Archi stores empty and missing alike, and graph queries say `null`, too. The tables stay those of the export: the tests compare them cell by cell |
+| Ids in a result (28) | A text that is the id of an element, relationship or view is a link, whatever column it comes from; other texts are never guessed at | SQL returns values, not objects. An id is unique, a name is not |
+| Where SQL is (28) | **In the Query tab, as its second language.** Text, saved queries and last result are kept for each language; table, copy, CSV, Excel, sorting and errors are the same code | The question decides the language, not the place. The Excel export came with SQL and works for graph queries, too |
+| Budget for optional modules (PERF-7) | **1 MB compressed for each module that is loaded on first use**; the start keeps its 3 MB | SQL takes 0.57 MB, files counted that are never loaded; the start is at 1.96 MB. `npm run build` measures both (`web/tools/size-check.mjs`) and fails above |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

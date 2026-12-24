@@ -6,6 +6,7 @@ import { renderHistory } from "./history";
 import { actionLabel, lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
 import { initComparePanel, type ComparePanel } from "./compare-panel";
 import { initQueryPanel, type QueryPanel } from "./query-panel";
+import { sqlName } from "./query-text";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultSizeCommands, legendIds } from "./inspector-legend";
@@ -25,7 +26,7 @@ import { changeTypeEntry, type ChangeTypeHost } from "./change-type";
 import { afterPress } from "./inline-edit";
 import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
-import { exportTablesDialog, lastCsvOptions, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
+import { exportTablesDialog, lastCsvOptions, renderProfileEditor, tableCatalogue, type ScopeChoice, type TableExportHost } from "./table-export";
 import {
   initVisualiser,
   renderVisualiserSettings,
@@ -924,6 +925,7 @@ let queryPanel: QueryPanel | null = null;
 function openQueryPanel() {
   queryPanel = initQueryPanel($("query"), {
     model: () => model,
+    tables: () => tableCatalogue().map(({ name, columns }) => ({ name, columns: columns.map(sqlName) })),
     open: (id) => {
       if (nameNow(id) === null) return false;
       selectOnView(id);
@@ -947,6 +949,7 @@ function openQueryPanel() {
       const how = copy ? { delimiter: "\t", encoding: "UTF-8" } : lastCsvOptions();
       return ArchiModel.rowsToCsv(headers, JSON.stringify(rows), { ...how, excel_compatible: true });
     },
+    xlsx: (headers, rows) => ArchiModel.rowsToXlsx("query", headers, JSON.stringify(rows)),
     download: downloadBeside,
   });
 }

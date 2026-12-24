@@ -31,7 +31,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Command line and MCP (67, 66 step 1):** the program `beam` in `crates/beam-cli` (`docs/cli.md`, `docs/mcp.md`). Files are
   written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). Left: `/mcp` in
   the server (66 step 2), programs with a release (160, the user decides), pictures of views (161).
-- **Next:** the rest of the 0.4.0 block (28, 159, 50; "Next up"); 148 the flaky
+- **SQL (28):** the second language of the Query tab, SQLite in a worker (`web/src/sql/`), loaded with the first query; the
+  tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
+- **Next:** the rest of the 0.4.0 block (159, 50; "Next up"); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

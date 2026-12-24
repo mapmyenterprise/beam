@@ -118,7 +118,7 @@ pub struct Scope {
 /// Build the requested tables, in the requested order.
 pub fn build(model: &Model, scope: &Scope, specs: &[TableSpec]) -> Result<Vec<Table>, String> {
     let wanted: HashSet<&str> = specs.iter().map(|s| s.table.as_str()).collect();
-    let b = Builder::new(model, scope, &wanted);
+    let b = Builder::new(model, scope, &wanted, &wanted);
     specs
         .iter()
         .map(|spec| {
@@ -138,6 +138,29 @@ pub fn build(model: &Model, scope: &Scope, specs: &[TableSpec]) -> Result<Vec<Ta
             })
         })
         .collect()
+}
+
+/// One table of the whole model for the SQL engine (story 28), which reads it without parsing: for
+/// each cell its length in bytes (u32, little endian), then its text in UTF-8, row by row. An empty
+/// cell has length 0. The rows are those of an export of all tables, so `properties` has the
+/// properties of views and folders.
+pub fn packed(model: &Model, table: &str) -> Result<Vec<u8>, String> {
+    let info = TABLES.iter().find(|t| t.name == table).ok_or_else(|| format!("Unknown table: {table}"))?;
+    let b = Builder::new(model, &Scope::default(), &TABLES.iter().map(|t| t.name).collect(), &HashSet::from([info.name]));
+    let mut out = Vec::new();
+    for cell in b.rows(info.name).iter().flatten() {
+        let number;
+        let text = match cell {
+            Cell::Text(s) => s,
+            _ => {
+                number = cell.as_text();
+                &number
+            }
+        };
+        out.extend((text.len() as u32).to_le_bytes());
+        out.extend(text.as_bytes());
+    }
+    Ok(out)
 }
 
 /// Files in one ZIP (deflated, fixed timestamps).
@@ -182,15 +205,8 @@ fn java_trim(s: &str) -> &str {
 /// `CSVExporter.sort`: same class → lower-cased trimmed name; else lower-cased class name. Stable.
 /// Java compares UTF-16 code units.
 fn sort_concepts(list: &mut [Concept]) {
-    let key = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    list.sort_by(|a, b| {
-        if a.kind == b.kind {
-            let name = |c: &Concept| key(java_trim(&c.common.name.as_deref().unwrap_or("").to_lowercase()));
-            name(a).cmp(&name(b))
-        } else {
-            key(&a.kind.to_lowercase()).cmp(&key(&b.kind.to_lowercase()))
-        }
-    });
+    let key = |s: &str| s.to_lowercase().encode_utf16().collect::<Vec<u16>>();
+    list.sort_by_cached_key(|c| (key(c.kind), key(java_trim(c.common.name.as_deref().unwrap_or("")))));
 }
 
 /// `getConcepts`: the folder's own concepts, then each sub-folder depth-first.
@@ -243,7 +259,8 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(model: &'a Model, scope: &Scope, wanted: &HashSet<&str>) -> Self {
+    /// `wanted`: the tables of the export; `now`: those whose rows this builder makes.
+    fn new(model: &'a Model, scope: &Scope, wanted: &HashSet<&str>, now: &HashSet<&str>) -> Self {
         let mut b = Builder {
             model,
             selected: None,
@@ -278,21 +295,29 @@ impl<'a> Builder<'a> {
             }
             b.paths.insert(&f.common.id, path);
         }
-        for f in &model.folders {
-            walk(f, None, "", &mut b);
+        // Only what the tables need; a scope needs everything.
+        let needed = |tables: &[&str]| !scope.items.is_empty() || tables.iter().any(|t| now.contains(t));
+        if needed(&["elements", "relations", "views", "folders"]) {
+            for f in &model.folders {
+                walk(f, None, "", &mut b);
+            }
         }
-        for e in model.elements() {
-            b.names.insert(&e.common.id, (e.common.name.as_deref().unwrap_or(""), &e.kind));
+        if needed(&["elements", "relations", "view_objects", "view_connections"]) {
+            for e in model.elements() {
+                b.names.insert(&e.common.id, (e.common.name.as_deref().unwrap_or(""), &e.kind));
+            }
+            for r in model.relationships() {
+                b.names.insert(&r.common.id, (r.common.name.as_deref().unwrap_or(""), &r.kind));
+            }
         }
-        for r in model.relationships() {
-            b.names.insert(&r.common.id, (r.common.name.as_deref().unwrap_or(""), &r.kind));
-        }
-        for d in model.diagrams() {
-            let mut shown = HashSet::new();
-            view_concepts(d, &mut shown);
-            for id in shown {
-                if let Some((id, _)) = b.names.get_key_value(id.as_str()) {
-                    *b.view_counts.entry(id).or_default() += 1;
+        if needed(&["elements", "relations"]) {
+            for d in model.diagrams() {
+                let mut shown = HashSet::new();
+                view_concepts(d, &mut shown);
+                for id in shown {
+                    if let Some((id, _)) = b.names.get_key_value(id.as_str()) {
+                        *b.view_counts.entry(id).or_default() += 1;
+                    }
                 }
             }
         }
