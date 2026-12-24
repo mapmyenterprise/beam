@@ -28,6 +28,7 @@ decisions at the end (R1–R3) on 2026-10-19.
 | **0.2.0** | The `[0.2.0]` section of the changelog: Visualiser, editor tabs and split panes, Validator, label expressions, templates, Analysis tab, table export (CSV/Excel), connections on connections, German UI; big models fast; fixes (images kept after scripts, Archi's anchors). Under the hood the foundation of roadmap phase A: model index, commands as data, transaction log, change funnel, diff and patch, typed WASM boundary, CI, lint, benchmarks | cut 2026-10-19, published 2026-10-20; tag `v0.2.0` on `acaf8a4` (the merge into `main`) | **released:** GitHub Release with `beam-web-0.2.0.zip`; notes [`docs/releases/0.2.0.md`](releases/0.2.0.md) |
 | **0.3.0** | **The MVP** (decided 2026-12-22): Beam works like Archi, plus live collaboration. Autosave and a local model library (52), history per object (24, 24c); collaboration 19.1–19.7 with the server (69, 70, 71 step 1, 73: one Docker container); Archi parity (90, 14, 82); open-source readiness (30): the repository becomes public with this release | 2026-12-23, tag `v0.3.0` | **released:** GitHub Release with `beam-web-0.3.0.zip`; notes [`docs/releases/0.3.0.md`](releases/0.3.0.md) |
 | **0.3.1** | Fixes: header and view toolbar in narrow windows (150), the server guide's password file on Linux | 2026-12-23, tag `v0.3.1` | **released:** GitHub Release with `beam-web-0.3.1.zip`; notes [`docs/releases/0.3.1.md`](releases/0.3.1.md) |
+| **0.3.2** | Security release: colours in a crafted file could run code in the page; crafted commands (154), files with endless nesting and huge archives refused; the CSV import's crash (153), characters Archi cannot read | 2026-12-24, tag `v0.3.2` on the release commit, built on `v0.3.1` because `main` already held features of 0.4.0, then merged into `main` | **released:** GitHub Release with `beam-web-0.3.2.zip`; notes [`docs/releases/0.3.2.md`](releases/0.3.2.md) |
 | **0.4.0** | Local power, the rest of phase B: query language (84, 23, 27), SQL (28), `beam-mcp` (66), CLI (67), scripts as commands (50), import with conflict review (61, 60), compare (59), local releases of a model (56) | – | **next** |
 | **0.5.0** | Server for production: backup (72), observability and audit (74), hardening (75), privacy (76), REST API (65), `/mcp` | – | planned |
 | **0.6.0** | Branches: branches, folder-scoped branches, coArchi2 bridge, comments (E9) | – | planned |
@@ -55,7 +56,8 @@ Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matte
    (Archi version tested, formats and their `beamFormat` versions), known limitations, numbers. The
    first line is `# Beam X.Y.Z` and links are absolute (`tests/version.rs` checks both).
 6. **Merge and tag:** merge the release branch into `main` (pull request), tag `vX.Y.Z` on `main`,
-   push the tag.
+   push the tag. If `main` already holds features, a PATCH release is built on the last release's tag
+   instead: tag its release commit and merge that into `main` (as with 0.3.2).
 7. **Publish:** the tag starts `.github/workflows/release.yml`: the full CI on the tagged commit, then
    the GitHub Release with the notes (without their first heading) and `beam-web-X.Y.Z.zip` + its
    `.sha256`, packed from the web app the UI tests ran against. Check the release page and the ZIP.

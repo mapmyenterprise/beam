@@ -53,22 +53,34 @@ starts with one or two sentences saying what it is about.
 ### Fixed
 - Space presses the focused button everywhere, also while a model is open; Enter in a dialog's text field confirms the dialog
   instead of cancelling it.
-- Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the
-  file; Archi could not open it.
-- Beam server: crafted commands from someone who may edit a model (attribute names, pasted figures, image paths, endless
-  nesting) are refused; they could break the saved file or stop the model on the server.
 - In a shared model, a single change too large for the server (a big image) is taken back with a message; it broke the
   connection again and again.
 - A relationship set to start or end on itself no longer leaves a connection in its views that is missing in the saved file.
 - In a shared model, undoing a change to a property no longer undoes what others changed in the same object's other
   properties.
-- Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.
 - Renaming a view reference renames its view, as in Archi. Before, the name was stored on the reference, where nothing
   shows it. References to sketches and canvases show their names.
 - Left-aligned text in a figure with an icon uses the full width, as in Archi; it wrapped too early.
 - Images on groups, notes and view references were not drawn. All images are where Archi draws them, under the outline.
 - The label of a connection with bendpoints is in the middle of the middle segment, as in Archi, not halfway along the
   line. A label of several lines is drawn on several lines.
+
+## [0.3.2] - 2026-12-24
+
+A security release: a crafted model file could run code in the page. It also fixes a crash of the CSV import and files that
+Archi could not open.
+
+### Security
+- A crafted file could run code in the page through a colour that is none. Only colours are taken as colours now; anything
+  else is drawn in the default colour, as in Archi.
+- Beam server: crafted commands from someone who may edit a model (attribute names, pasted figures, image paths, endless
+  nesting) are refused; they could break the saved file or stop the model on the server.
+- Files with endless nesting, or archives that unpack to more than 1 GB, are refused with a message.
+
+### Fixed
+- Importing a CSV file without all its columns shows a message; it stopped editing with an internal error.
+- Invisible control characters in a text (they can come with text pasted from other programs) are no longer written to the
+  file; Archi could not open it.
 
 ## [0.3.1] - 2026-12-23
 
@@ -322,7 +334,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mapmyenterprise/beam/compare/v0.1.0...v0.2.0

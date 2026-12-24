@@ -1,6 +1,6 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-12-23. Start a new session by reading this file, then
+Last updated 2026-12-24. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
 ## Now: 0.3.0, the MVP, is released
@@ -8,6 +8,9 @@ Last updated 2026-12-23. Start a new session by reading this file, then
 Goal of the user: **an MVP that works like Archi, plus live collaboration**. Released 2026-12-23 as `v0.3.0`;
 real Archi opened the release models and the export of a three-user session on the Docker image without
 errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150) and the server guide.
+`v0.3.2` (2026-12-24) is a security release: a crafted colour in a file could run code in the page. It was
+built on `v0.3.1` and merged into `main` afterwards. Text from a model that goes into markup must be
+checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 
 - **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They ship with 0.4.0.
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
