@@ -210,6 +210,28 @@ test("pan with the middle mouse button and with Space held", async ({ page }) =>
   expect(await scroll()).toEqual({ left: 220, top: 210 });
   // Panning selects and moves nothing.
   await expect(page.locator("#canvas .selection")).toHaveCount(0);
+
+  // A button clicked before keeps the focus, but Space over the canvas still pans and does not press it.
+  await page.click("#zoom-in");
+  await expect(page.locator("#zoom-level")).toHaveText("400%");
+  const before = await scroll();
+  await page.mouse.move(mid.x, mid.y);
+  await page.keyboard.down("Space");
+  await dragBy(page, mid, 60, 30);
+  await page.keyboard.up("Space");
+  expect(await scroll()).toEqual({ left: before.left - 60, top: before.top - 30 });
+  await expect(page.locator("#zoom-level")).toHaveText("400%");
+});
+
+test("Space presses a button reached with the keyboard", async ({ page }) => {
+  await loadSample(page);
+  await page.locator("#zoom-out").focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  const zoom = await page.locator("#zoom-level").textContent();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#zoom-level")).not.toHaveText(zoom!);
+  await expect(page.locator("#canvas")).not.toHaveClass(/pan-ready/);
 });
 
 test("equal spacing (beyond Archi): a figure snaps to equal gaps and shows measured markers", async ({ page }) => {

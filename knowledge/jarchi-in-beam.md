@@ -227,6 +227,14 @@ serialises before the folder's elements).
 
 ---
 
+### Beam's own addition
+
+`beam.query(text)` (story 23.2, `web/src/jarchi/runtime.ts`, reference: `docs/query-language.md`) runs a graph query on the
+model as the script has changed it so far. It is not in jArchi: a script that also has to run in Archi asks
+`typeof beam !== "undefined"` first. Nothing else is on `beam`, and nothing of Beam's is on `$`, `model` or the objects.
+
+---
+
 ## 2. Recommended v1 subset for Beam
 
 Criterion: what generating, reporting and bulk-edit scripts use. Usage count over this repo's

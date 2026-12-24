@@ -134,6 +134,28 @@ fn a_relationship_starts_from_both_ends() {
 }
 
 #[test]
+fn within_shows_only_the_start_and_what_joins_it() {
+    let m = model();
+    let start = |names: &[&str]| names.iter().map(|n| id(&m, n)).collect::<Vec<_>>();
+    let mut q = VisualQuery { start: start(&["Buyer", "Order", "Place Order"]), within: true, ..Default::default() };
+    let v = visualise(&m, &q);
+    assert_eq!(names(&v), ["Buyer", "Order", "Place Order"]);
+    assert_eq!(v.edges.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["AssignmentRelationship", "AccessRelationship"]);
+    // The filters and hiding work on the set; a centre would always be shown.
+    q.element_kinds = vec!["BusinessRole".into(), "BusinessProcess".into()];
+    assert_eq!(names(&visualise(&m, &q)), ["Buyer", "Place Order"]);
+    q.element_kinds.clear();
+    q.hidden = start(&["Place Order"]);
+    assert_eq!(names(&visualise(&m, &q)), ["Buyer", "Order"]);
+    q.hidden.clear();
+    // Without a relationship between them they stand alone; one that is gone is left out.
+    q.start = start(&["Buyer", "Order"]);
+    q.start.push("gone".into());
+    let v = visualise(&m, &q);
+    assert_eq!((v.nodes.len(), v.edges.len()), (2, 0));
+}
+
+#[test]
 fn whole_model() {
     let m = model();
     let v = visualise(&m, &VisualQuery::default());

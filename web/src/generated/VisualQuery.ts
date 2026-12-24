@@ -14,7 +14,12 @@ start: Array<string>,
 /**
  * Relationship steps from the start; 0 = no limit.
  */
-depth: number, direction: Direction, 
+depth: number, 
+/**
+ * Only the start elements and the relationships between them, whatever the depth: a set that
+ * was chosen elsewhere, such as the result of a graph query (story 23.2).
+ */
+within: boolean, direction: Direction, 
 /**
  * Viewpoint id: element types it does not allow are neither shown nor passed through.
  */

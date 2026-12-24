@@ -73,6 +73,27 @@ test("script errors are reported; edits before the error stay (as in jArchi)", a
   await expect(page.locator("#status")).toContainText("14 elements");
 });
 
+test("beam.query, Beam's own: rows with jArchi objects, errors with their place", async ({ page }) => {
+  await loadSample(page);
+  await page.fill(
+    "#scripts [data-code]",
+    `model.createElement("business-actor", "New");
+var rows = beam.query('MATCH (a:BusinessActor) OPTIONAL MATCH p = (a)-[:Assignment]->(b) RETURN a, b.name AS role, p, collect(b) AS all, size(a.name) AS n');
+rows.forEach(function (r) {
+  console.log(r.a.type, r.a.name, r.role, r.n, r.all.length, r.p ? r.p.nodes[1].name + "/" + r.p.relationships[0].type : r.p);
+});
+rows[0].a.name = "Renamed";
+console.log($(".Renamed").size());
+beam.query("MATCH (a)\\nRETURN a.nam");`,
+  );
+  await page.click("#scripts [data-run]");
+  await expect(output(page)).toContainText("business-actor Customer Buyer 8 1 Buyer/assignment-relationship");
+  await expect(output(page)).toContainText("business-actor New null 3 0 null");
+  await expect(output(page).locator(".line", { hasText: /^1$/ })).toHaveCount(1);
+  await expect(output(page)).toContainText("Error: Query, line 2, column 10:");
+  await expect(output(page)).toContainText("Did you mean name?");
+});
+
 test("files a script writes are offered after the run: one as it is, several as a ZIP (backlog 121)", async ({ page }) => {
   await loadSample(page);
   await page.locator("#scripts [data-code]").fill('$.fs.writeFile("C:\\\\reports\\\\names.csv", "Käse;1\\n");');

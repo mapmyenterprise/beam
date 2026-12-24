@@ -2,7 +2,7 @@
 //
 // Opens the large model that bench/wasm.mjs wrote (bench/out/large.archimate) in the real UI and
 // times what a user waits for: opening it (PERF-3), selecting a figure, an edit (rename in the
-// inspector) and a drag frame (PERF-4). Interaction times come from the browser's own
+// inspector), a drag frame (PERF-4) and a graph query (PERF-5). Interaction times come from the browser's own
 // measurements: the Event Timing API (input event to the next paint after its handlers, events of
 // 16 ms or more) and the Long Animation Frames API (frames of 50 ms or more, which also catches
 // work an event schedules for later, such as the inspector's commit on blur). "< 16" means no
@@ -127,6 +127,39 @@ test("the large model in the browser", async ({ page }) => {
   await expect(page.locator("#status")).toHaveText(/^Restored /, { timeout: 10 * 60_000 });
   await expect(page.locator("#canvas svg g.node").first()).toBeVisible({ timeout: 10 * 60_000 });
   checks.push({ id: "PERF-3", what: "reload: the model opened again from autosave", ms: Date.now() - t1, budget: 3000, enforced: true });
+
+  // Graph queries (story 23.2), from Ctrl+Enter to the drawn result: one of PERF-5's in the page, and one
+  // that goes on until the step limit, which stops the page the longest.
+  await page.click('#bottom-tabs [data-tab="query"]');
+  const ask = async (query: string, done: string) => {
+    await page.locator("#query textarea").fill(query);
+    const ms = await page.evaluate(async () => {
+      const panel = document.querySelector("#query")!;
+      const start = performance.now();
+      panel.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      do await frame();
+      while (panel.hasAttribute("aria-busy"));
+      await frame();
+      return performance.now() - start;
+    });
+    await expect(page.locator("#query .q-main")).toContainText(done);
+    return ms;
+  };
+  checks.push({
+    id: "PERF-5",
+    what: "query: 3 hops, two types, as a table",
+    ms: await ask("MATCH (a:BusinessActor)-[*1..3]->(b:Requirement) RETURN a, b", " rows, "),
+    budget: 500,
+    enforced: true,
+  });
+  checks.push({
+    id: "PERF-6",
+    what: "query stopped by the step limit",
+    ms: await ask("MATCH (a:Element), (b:Element) WHERE (a)--(b) RETURN count(*)", "more than 10000000 steps"),
+    budget: 2000,
+    enforced: false,
+  });
 
   const lines = checks.map((c) => {
     const limit = c.budget * factor;

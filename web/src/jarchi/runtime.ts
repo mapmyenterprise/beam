@@ -3,6 +3,10 @@
 // sources/jarchi); tests/jarchi-oracle/*.ajs run identically in real Archi and here.
 // No DOM: the runtime runs in a Web Worker (worker.ts).
 
+import type { GraphCell } from "../generated/GraphCell";
+import type { GraphQueryError } from "../generated/GraphQueryError";
+import type { GraphQueryOptions } from "../generated/GraphQueryOptions";
+import type { GraphQueryResult } from "../generated/GraphQueryResult";
 import { defaultFill } from "../notation";
 
 /** One object as the core's `snapshot()` returns it (crates/archimate-core/src/script.rs). */
@@ -48,6 +52,7 @@ export interface ScriptModel {
   setFeature(id: string, name: string, value?: string): void;
   labelExpression(id: string): string | undefined;
   labelValue(id: string): string;
+  graphQuery(query: string, options: GraphQueryOptions): string;
   toXml(): string;
 }
 
@@ -838,6 +843,51 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
     },
   );
 
+  // ── Beam's own, not in jArchi ──
+
+  /**
+   * More than in the Query tab: a script does not stop the page, and "Stop" ends it. It never gets a
+   * part of the rows without being told: the values kept run out first, which is an error.
+   */
+  const QUERY_LIMITS: GraphQueryOptions = { max_rows: 2_000_000, max_steps: 200_000_000 };
+
+  const cellValue = (c: GraphCell): unknown => {
+    switch (c.kind) {
+      case "null":
+        return null;
+      case "bool":
+      case "number":
+      case "text":
+        return c.value;
+      case "list":
+        return c.items.map(cellValue);
+      case "concept":
+      case "view":
+        return proxy(c.id);
+      case "in-view":
+        return { concept: proxy(c.concept), view: proxy(c.view) };
+      case "path":
+        return { nodes: c.nodes.map(cellValue), relationships: c.relationships.map(cellValue) };
+    }
+  };
+
+  const beam = Object.freeze({
+    /** A graph query (docs/query-language.md) on the model as it is now: one object per row, by column name. */
+    query(text: string): Record<string, unknown>[] {
+      const query = String(text);
+      let found: GraphQueryResult;
+      try {
+        found = JSON.parse(m.graphQuery(query, QUERY_LIMITS));
+      } catch (e) {
+        const error: GraphQueryError = JSON.parse((e as Error).message);
+        const before = query.slice(0, error.offset).split("\n");
+        const hint = error.suggestion ? ` Did you mean ${error.suggestion}?` : "";
+        throw new ScriptError(`Query, line ${before.length}, column ${before[before.length - 1].length + 1}: ${error.message}${hint}`);
+      }
+      return found.rows.map((row) => Object.fromEntries(row.map((c, i) => [found.columns[i], cellValue(c)])));
+    },
+  });
+
   const selection = Coll.of2((opts.selection ?? []).map((id) => proxy(id)));
   const file = opts.file ?? "/scripts/script.ajs";
   const dir = file.slice(0, file.lastIndexOf("/") + 1);
@@ -845,6 +895,7 @@ export function createRuntime(m: ScriptModel, opts: RunOptions = {}) {
   const api = {
     $: jArchi,
     jArchi,
+    beam,
     model: proxy(modelObj().id)!,
     selection,
     console: {

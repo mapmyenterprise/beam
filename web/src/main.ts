@@ -4,6 +4,7 @@ import { renderSvg, type RenderConnection, type RenderNode, type RenderView } fr
 import { renderAnalysis } from "./analysis";
 import { renderHistory } from "./history";
 import { lang, LANGUAGES, setLanguage, t, translateStatic } from "./i18n";
+import { initQueryPanel, type QueryPanel } from "./query-panel";
 import { renderValidator, resetValidator, type ValidationIssue } from "./validator";
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultSizeCommands, legendIds } from "./inspector-legend";
@@ -18,7 +19,7 @@ import { changeTypeEntry, type ChangeTypeHost } from "./change-type";
 import { afterPress } from "./inline-edit";
 import { canEditOnCanvas, clickToEdit, editInTree, editOnCanvas, initNameEdit, onText } from "./name-edit";
 import { addSettingsSection, openSettings } from "./settings";
-import { exportTablesDialog, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
+import { exportTablesDialog, lastCsvOptions, renderProfileEditor, type ScopeChoice, type TableExportHost } from "./table-export";
 import {
   initVisualiser,
   renderVisualiserSettings,
@@ -28,6 +29,7 @@ import {
   visualiserFollow,
   visualiserKey,
   visualiserView,
+  visualiseSet,
 } from "./visualiser";
 import { closeMenu, inMenu, menuOpen, showMenu, showMenuBelow, type MenuEntry } from "./menu";
 import * as tabs from "./editor-tabs";
@@ -880,17 +882,66 @@ function showAnalysis() {
       selectOnView(id);
       inspect(id);
     },
-    selectOnView: (ids) => {
-      if (!view) return;
-      const set = new Set(ids);
-      select([
-        ...view.nodes.filter((n) => n.element_id && set.has(n.element_id)).map((n) => n.id),
-        ...view.connections.filter((c) => c.relationship_id && set.has(c.relationship_id)).map((c) => c.id),
-      ]);
+    selectOnView: (ids) => void selectAllOnView(ids),
+    editQuery: (query) => {
+      showTab("query");
+      queryPanel?.setQuery(query);
     },
     elementTypes: ArchiModel.elementTypes() as { kind: string; folder: string }[],
     relationshipTypes: ArchiModel.relationshipTypes(),
   });
+}
+
+/** Select what shows these concepts on the open view; how many of them it shows, `null` without a view. */
+function selectAllOnView(ids: string[]): number | null {
+  if (!view) return null;
+  const set = new Set(ids);
+  const nodes = view.nodes.filter((n) => n.element_id && set.has(n.element_id));
+  const connections = view.connections.filter((c) => c.relationship_id && set.has(c.relationship_id));
+  select([...nodes, ...connections].map((o) => o.id));
+  return new Set([...nodes.map((n) => n.element_id), ...connections.map((c) => c.relationship_id)]).size;
+}
+
+/** The Query tab (story 23.2). */
+let queryPanel: QueryPanel | null = null;
+
+function openQueryPanel() {
+  queryPanel = initQueryPanel($("query"), {
+    model: () => model,
+    open: (id) => {
+      if (nameNow(id) === null) return false;
+      selectOnView(id);
+      inspect(id);
+      return true;
+    },
+    openView: (id) => {
+      if (!viewNames.has(id)) return false;
+      openView(id);
+      return true;
+    },
+    selectOnView: selectAllOnView,
+    showInVisualiser: (ids) => {
+      visualiseSet(ids);
+      tabs.openVisualiser();
+      renderVisualiser();
+    },
+    name: nameNow,
+    // Names can come from others who edit the model: a spreadsheet must not run them as formulas.
+    csv: (headers, rows, copy) => {
+      const how = copy ? { delimiter: "\t", encoding: "UTF-8" } : lastCsvOptions();
+      return ArchiModel.rowsToCsv(headers, JSON.stringify(rows), { ...how, excel_compatible: true });
+    },
+    download: (suffix, content, type) => download(`${session.fileName.replace(/\.[^.]*$/, "") || "model"}-${suffix}`, content, type),
+  });
+}
+
+/** An object's name in the model as it is now; `null`: it is not there (any more). */
+function nameNow(id: string): string | null {
+  try {
+    return (model?.inspect(id) as Inspection | undefined)?.name ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1701,6 +1752,12 @@ function nudge(ev: KeyboardEvent): boolean {
 // Panning: drag with the middle mouse button, or with Space held (GEF PanningSelectionTool).
 let pan: { x: number; y: number; left: number; top: number } | null = null;
 let spaceDown = false;
+/**
+ * The button pressed with the pointer last, until Tab moves on: it keeps the focus, also while the canvas
+ * is used. (`:focus-visible` is no help: it matches after any key.)
+ */
+let clickedButton: Element | null = null;
+document.addEventListener("pointerdown", (ev) => (clickedButton = (ev.target as Element).closest("button, summary") ?? clickedButton), true);
 
 /** What Archi lets you drop into: a Group or an ArchiMate element figure other than a Junction. */
 const isContainer = (n: RenderNode) => n.kind === "Group" || (n.kind === "DiagramObject" && n.element_kind !== "Junction");
@@ -3009,6 +3066,7 @@ canvas.addEventListener("drop", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Tab") clickedButton = null;
   if ((ev.target as Element).closest("input, select, textarea, dialog")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === "o") {
@@ -3057,6 +3115,10 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === " " && !mod) {
+    // Space presses the focused button, unless it has the focus from a click and the pointer is on the
+    // canvas now, to pan it.
+    const button = (ev.target as Element).closest("button, summary");
+    if (button && (button !== clickedButton || !canvas.matches(":hover"))) return;
     ev.preventDefault();
     spaceDown = true;
     canvas.classList.add("pan-ready");
@@ -3516,6 +3578,8 @@ let waiting: Affected | null = null;
 
 /** Every change to the open model refreshes the UI; another model resets it first. */
 function onChange(change: Change) {
+  if (change.kind === "open") queryPanel?.reset();
+  else queryPanel?.modelChanged();
   if (change.kind === "open") {
     waiting = null;
     showOpenedModel();
@@ -3674,6 +3738,7 @@ async function main() {
     relationshipTypes: ArchiModel.relationshipTypes(),
     viewpoints: ArchiModel.viewpoints() as { id: string; name: string }[],
   });
+  openQueryPanel();
   const scripts = initScriptConsole($("scripts"), {
     modelXml: () => model?.toXml() ?? null,
     applyResult: (xml, base) => (model ? session.change((m) => m.replaceWithXml(xml, "Script", base)) : 0),
