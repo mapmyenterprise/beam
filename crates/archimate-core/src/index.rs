@@ -616,6 +616,14 @@ impl<'a> Indexed<'a> {
         self.route(id)?.split().map(|(_, at)| at)
     }
 
+    /// Where an element, relationship or view is, as a number the caller gives its folder and the
+    /// position there: one lookup and one short search, no walk down.
+    pub(crate) fn locate(&self, id: &str, folder: impl FnOnce(&str) -> Option<(u32, &'a Folder)>) -> Option<(u32, usize)> {
+        let e = self.index.entries.get(id).filter(|e| matches!(e.kind, Kind::Element | Kind::Relationship | Kind::Diagram))?;
+        let (number, folder) = folder(&e.parent)?;
+        Some((number, seek(&folder.items, id, &e.at, Item::id)?))
+    }
+
     /// The container's id: folder, diagram, diagram object, or the model for a top-level folder.
     pub fn parent(&self, id: &str) -> Option<&'a str> {
         self.index.entries.get(id).filter(|e| e.kind != Kind::Model).map(|e| &*e.parent)

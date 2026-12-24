@@ -3,9 +3,9 @@
 // The same commands as crates/archimate-core/examples/scale.rs, but through the WebAssembly
 // package the browser uses (strings and objects cross the JS boundary), run in Node's V8, which
 // is also Chrome's engine. Builds the large model one command at a time, checks PERF-1 in WASM
-// (a command < 5 ms on average and at the 99th percentile), times the calls the UI makes after
-// every change (status, tree, validation, view, inspector), and writes the model to
-// bench/out/large.archimate for the browser benchmark (bench/browser.spec.ts).
+// (a command < 5 ms on average and at the 99th percentile) and PERF-5 (a graph query < 500 ms),
+// times the calls the UI makes after every change (status, tree, validation, view, inspector), and
+// writes the model to bench/out/large.archimate for the browser benchmark (bench/browser.spec.ts).
 //
 //   npm run wasm && node bench/wasm.mjs [elements]       (default 50,000)
 //
@@ -75,6 +75,20 @@ once("ui: rows after a rename", () => JSON.parse(model.treeAffected([elements[1]
 once("ui: property keys", () => model.propertyKeys());
 once("ui: render one view", () => model.renderView(viewIds[0]));
 once("ui: inspector", () => model.inspect(elements[1]));
+// Graph queries (23) for PERF-5; the same as in crates/archimate-core/examples/scale.rs.
+const QUERIES = [
+  ["query: 3 hops from a name", `MATCH (a {name: "Element 25"})-[*1..3]-(b) RETURN DISTINCT b`],
+  ["query: 3 hops, two types", "MATCH (a:BusinessActor)-[*1..3]->(b:Requirement) RETURN a, b"],
+  ["query: 3 hops, all paths counted", "MATCH (a:Element)-[*1..3]-(b) RETURN count(*)"],
+  ["query: 3 steps, sorted", "MATCH (a)-->(b)-->(c)-->(d:Node) RETURN a.name, d.name ORDER BY d.name, a.name LIMIT 100"],
+  ["query: most neighbours", "MATCH (a:ApplicationComponent)-[]-(b) RETURN a, count(b) AS n ORDER BY n DESC LIMIT 20"],
+  ["query: nothing of a kind next to it", "MATCH (a:Node) WHERE NOT (a)--(:Requirement) RETURN count(a)"],
+  ["query: elements per view", "MATCH (v:View)<-[:IN_VIEW]-(e:Element) RETURN v, count(e)"],
+  ["query: farthest shortest path", `MATCH p = shortestPath((a {name: "Element 25"})-[*]-(b)) RETURN count(b), max(length(p))`],
+];
+for (const [name, query] of QUERIES) once(name, () => JSON.parse(model.graphQuery(query, undefined)));
+// The last one goes much farther than 3 hops.
+const slowestQuery = Math.max(...phases.filter((p) => p.name.startsWith("query:") && !p.name.includes("farthest")).map((p) => p.total));
 const bytes = once("save file", () => model.toBytes());
 once("open file", () => ArchiModel.fromBytes(bytes, 1n).free());
 
@@ -104,5 +118,9 @@ for (const p of phases) {
   );
   results.push({ phase: p.name, count: p.count, totalMs: p.total, avgMs: avg, p99Ms: p99, maxMs: max });
 }
+// PERF-5: a query over up to 3 hops < 500 ms.
+const queriesWithin = slowestQuery < 500 * factor;
+ok &&= queriesWithin;
+console.log(`PERF-5: slowest query ${ms(slowestQuery)} ms (budget ${500 * factor} ms)${queriesWithin ? "" : "  ✗"}`);
 writeFileSync(here("out/wasm.json"), JSON.stringify({ n, factor, results }, null, 2));
 if (!ok) process.exit(1);

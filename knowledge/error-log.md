@@ -1984,3 +1984,18 @@
 - **Fix / rule:** the check covers that case, with a test. Before replacing how something is computed, compare old and new on many
   random models (`tests/common/mod.rs` `step`): 3 of 360 models showed the difference, no fixture did.
 - **Tags:** #validator #index #refactoring #property-test
+
+### 2026-12-23 — A query of 58 levels ended the stack, but only in a debug build
+- **Context:** story 23.1, the test for deeply nested graph queries on a stack of 1 MB, as a WASM module has.
+- **Cause:** without optimisation every temporary value of a function gets its own place on the stack, so one level of a
+  recursive evaluator with a large `match` takes over 17 KB. The release build runs the same test on 256 KB.
+- **Fix / rule:** the parser limits the nesting (64 levels), and the test uses a small stack in release builds and a large
+  one in debug builds. The module of `npm run dev` is a debug build: there a query near the limit can still end the stack.
+- **Tags:** #wasm #recursion #graph-query
+
+### 2026-12-23 — A benchmark of the build before
+- **Context:** story 23.1, measuring a faster lookup: the numbers did not move.
+- **Cause:** the change did not compile. `npm run wasm` leaves the old module in `web/src/pkg` when the build fails, and the
+  output was filtered to the lines with timings, so the error was not seen.
+- **Fix / rule:** let a failed build stop the command (`&&`, no filter that hides the exit code), before anything is measured.
+- **Tags:** #benchmark #wasm #tooling

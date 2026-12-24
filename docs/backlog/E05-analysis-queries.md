@@ -12,7 +12,7 @@ separate WASM module loaded on first use (28). A graph database is only an expor
 
 ## Open
 
-### 23 · Graph queries with a standard pattern language · F · P2 · [ ]
+### 23 · Graph queries with a standard pattern language · F · P2 · [~]
 - **Why:** decided 2026-10-14: later, but before online collaboration; the analysis clicks (27)
   should generate a query the user can see and edit.
 - **Acceptance (first subset):** `MATCH` with element-type labels and layer groups
@@ -23,8 +23,20 @@ separate WASM module loaded on first use (28). A graph database is only an expor
   membership `(e)-[:IN_VIEW]->(v:View)`. Read-only: changes stay commands. Query panel with error
   positions, results as table, select/highlight on views and in the Visualiser, saved queries,
   usable from scripts, API (65) and MCP (66).
-- **Parser:** prototype with `decypher` (MIT option, error recovery); keep Beam's own AST so the
-  parser can be swapped (`drasi-query-cypher` or hand-written).
+- **23.1 done (2026-12-23), the language:** `archimate-core::graph_query`, reference with examples in
+  `docs/query-language.md`, decisions in `docs/DECISIONS.md` (2026-12-23: parser, meaning, limits). All of
+  the first subset, plus `DISTINCT`, `min`/`max`/`sum`/`avg`, `EXISTS { … }`, regular expressions, all
+  shortest paths. In the browser `ArchiModel.graphQuery(query, options)`: columns and typed cells with ids,
+  errors with their place in UTF-16 units and the nearest name. Proof: `tests/graph_query.rs` (the
+  reference's examples, errors, broken queries, limits), `tests/graph_query_random.rs` (random patterns on
+  random models give the rows of plain nested loops, in the same order), `web/unit/graph-query.test.mjs`;
+  PERF-5 in `examples/scale.rs` and `web/bench/wasm.mjs`.
+- **Open, 23.2:** query panel with error positions, results as table, select/highlight on views and in
+  the Visualiser, saved queries, use from jArchi scripts; the UI's texts for the errors (the core gives codes and English
+  messages). A query of ten million steps takes one to two seconds: a worker or a cancel button, if that
+  turns out to be too long for the page (PERF-6).
+- **Ideas for later:** attributes that only some types have (`accessType`, `strength`, `directed`, junction
+  type, viewpoint), folders, derived relationships, parameters, `UNWIND`, `CASE`.
 - **Language decision:** openCypher / GQL pattern syntax (D2, `docs/DECISIONS.md` 2026-10-16).
 
 ### 27 · Analysis / Navigator, the remaining part · F · P2 · [~]
