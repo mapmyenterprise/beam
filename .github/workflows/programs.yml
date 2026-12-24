@@ -63,7 +63,7 @@ jobs:
           fi
           cd out
           for file in beam-*; do
-            if command -v sha256sum > /dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | tr -d '*' > "$file.sha256"
+            if command -v sha256sum > /dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | sed 's/ [*]/  /' > "$file.sha256"
           done
           ls -l
           cat ./*.sha256
