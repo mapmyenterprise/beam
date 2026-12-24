@@ -76,7 +76,7 @@ fn another_model_is_refused() {
 
 /// A damaged file can hold an id twice, or none. The open model came from it, so its releases do too.
 #[test]
-fn ids_twice_or_missing_are_refused() {
+fn a_release_of_a_damaged_file_comes_back() {
     let first = from_archimate_xml(BASIC).unwrap().elements().next().unwrap().common.id.clone();
     let elements: Vec<String> = from_archimate_xml(BASIC).unwrap().elements().map(|e| e.common.id.clone()).collect();
     for (what, xml) in [
@@ -87,9 +87,7 @@ fn ids_twice_or_missing_are_refused() {
         let release = save(ed.model());
         ed.rename(&elements[3], "Renamed since").unwrap();
         ed.delete_from_model(std::slice::from_ref(&first)).unwrap();
-        let now = save(ed.model());
-        let refused = ed.restore_state("r", load(&release).unwrap());
-        assert!(matches!(refused, Err(EditError::DuplicateId { .. })), "{what}: {refused:?}");
-        assert_eq!(save(ed.model()), now, "{what}");
+        assert!(ed.restore_state("r", load(&release).unwrap()).unwrap(), "{what}");
+        assert_eq!(save(ed.model()), release, "{what}");
     }
 }

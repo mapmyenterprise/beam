@@ -38,6 +38,9 @@ pub struct Model {
     /// (knowledge/archi-internals/file-format.md §4). Not part of the XML.
     #[serde(skip)]
     pub images: std::collections::BTreeMap<String, Vec<u8>>,
+    /// The ids reading the file had to repair (story 159), for whoever opened it to say so.
+    #[serde(skip)]
+    pub repaired: crate::ids::Repairs,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

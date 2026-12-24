@@ -46,13 +46,12 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
   `io.rs`): 20,000 connections at one figure take many seconds. No real model has that, a crafted file can.
 - **Acceptance:** the time grows with the number of connections; the files stay byte-identical.
 
-### 159 · Bug: a file with an id twice can stop editing · Bug · P2 · [ ]
-- **Why:** found in 56. Beam opens a damaged file in which two objects have the same id. The index knows only the first of them, and
-  later an ordinary edit, a script run or an import can hit an assertion in the core; then editing stops ("Internal error").
-  Restoring a release refuses such models already (`Editor::restore_state`, error log 2026-12-24).
-- **Acceptance:** what Archi does with such a file is checked first; Beam then says on opening what is wrong and either repairs it
-  (new ids for the later objects, listed) or opens it to look at only; a random test with ids set twice or missing never
-  panics, for edits, imports, script runs and a restored working copy.
+### 166 · Lost ids that references still name · F · P3 · [ ]
+- **Why:** found in 159. When the id of an element or relationship was overwritten or taken out, the object gets a new one, but
+  relationships and figures still name the old one. Beam lists the relationships under "Problems"; real Archi refuses
+  the file ("Unresolved reference"), also after Beam has saved it. For figures Beam finds the lost id again (their connections name it).
+- **Acceptance:** where exactly one object can be the one that is meant, it gets the old id back; other references to nothing are
+  told when the file is opened, and can be deleted or led to an object, so that Archi opens what Beam saves.
 
 ## Done
 
@@ -71,5 +70,6 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 | 153 | Bug: a CSV file with missing columns stops editing (found while measuring story 54): the core read columns the header did not have. Now "Incorrect Header in Elements file" / "… Relations file"; only the Specialization is optional | `exchange_csv_import.rs` |
 | 61.1 | Import with a review, core and WASM API (2026-12-24): a plan of every import (model as XML or archive, Open Exchange, CSV) as a comparison, with matches and their reasons, suggestions, and conflicts by kind; decisions per object, field and kind; applied as one step, also in shared models. `import_review.rs` | `tests/import_review.rs`, `tests/import_review_random.rs` (random models, decisions and mangled files), `web/unit/import-review.test.mjs`; everything accepted is Archi's import for all fixtures |
 | 61, 61.2 | Import with a review, the UI (2026-12-24): a dialog with the changes of the list that Compare has, checkboxes for objects, fields, folders and kinds, matching options, suggestions, conflicts in words, what is left out because of a decision; "Import as Archi Does"; planned again when the model changed. Same field changed on both sides and deleted here but changed there: the core tells them if it knows the version the file was made from; finding that version, and three-way merging, are story 60 | `import-review.spec.ts` (also with the real server), `unit/import-decisions.test.mjs`, `exchange.spec.ts` |
+| 159 | Bug: a damaged file with an id twice or missing could stop editing (2026-12-24). Such ids are repaired where a model is read or an editor is made, and listed to the user (web, `beam`, MCP, upload answer); what Archi does with them is in `file-format.md` §5a. Undo of a reconnect from an end that does not exist is fixed, too | `tests/ids.rs` (random damage with edits, undo, diff, working copy, script runs, imports; a server's log), `repaired-ids.spec.ts`, `cli.rs`, `mcp.rs`, `beam-server/tests/server.rs`; `tests/probe-duplicate-ids.ajs` |
 | 62 | Bug: a ZIP-format model could not be merged into the open one. Images come in with what shows them, under the paths Archi gives them, also in shared models | `exchange_merge.rs` against real Archi (`tests/build-fixture-merge-images.ajs`), `import_review.rs`, `exchange.spec.ts` |
 | 155 | Large imports are fast (2026-12-24): the importer finds objects by id instead of searching the model for each one. 50,000 elements and 50,000 relationships: model merge 0.7 s, with the change to the open model 2 s, CSV 1 s (before: over 10 minutes) | `examples/scale.rs`; the same results as before in the oracle tests and against the old importer on 2,160 random imports |

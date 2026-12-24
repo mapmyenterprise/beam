@@ -8,6 +8,7 @@ import { pickFiles } from "../exchange";
 import { ApiError, type Account, type ServerApi, type SharedModel } from "./api";
 import { when } from "./dialog";
 import { shareDialog } from "./sharing";
+import { tellRepairs } from "../repaired-ids";
 import { describeApiError } from "./errors";
 import { roleName } from "./ui";
 
@@ -212,6 +213,7 @@ export function sharedModelsDialog(host: SharedModelsHost): Promise<void> {
       busy(t("Uploading…"), async () => {
         const m = await host.api.upload(bytes, name);
         finish();
+        await tellRepairs(m.repaired ?? [], false);
         host.open(m.id);
       });
 

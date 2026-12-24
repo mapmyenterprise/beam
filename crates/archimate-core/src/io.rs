@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use crate::ids::{self, Keep};
 use crate::model::*;
 use crate::xml::{self, Node};
 use crate::Error;
@@ -152,7 +153,13 @@ fn read_connection(node: &Node) -> Connection {
 /// Parse an uncompressed `.archimate` document.
 ///
 /// Archive-format files (a zip with `model.xml` + images) must be unzipped by the caller.
+///
+/// Ids that are missing or there twice are repaired; [`Model::repaired`] says which ([`crate::ids`]).
 pub fn from_archimate_xml(input: &str) -> Result<Model, Error> {
+    read_keeping(input, Keep::Last)
+}
+
+pub(crate) fn read_keeping(input: &str, keep: Keep) -> Result<Model, Error> {
     let root = xml::parse(input)?;
     if root.name != "archimate:model" && root.name != "model" {
         return Err(Error::Format(format!("unexpected root element <{}>", root.name)));
@@ -169,6 +176,7 @@ pub fn from_archimate_xml(input: &str) -> Result<Model, Error> {
             _ => {}
         }
     }
+    ids::repair(&mut model, keep);
     Ok(model)
 }
 

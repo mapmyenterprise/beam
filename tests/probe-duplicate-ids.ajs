@@ -1,0 +1,89 @@
+/*
+ * Probe: what real Archi does with a file in which an id is there twice, empty or missing (backlog 159).
+ * Run WITHOUT a model: the damaged files are made here from the basic fixture, in tests/models/:
+ *   tools/run-jarchi.ps1 -Script tests/probe-duplicate-ids.ajs -TimeoutSec 180
+ * Prints for each case what was loaded, where the references point, and what saving gives.
+ */
+console.log("=== probe-duplicate-ids ===");
+var Files = Java.type("java.nio.file.Files");
+var Paths = Java.type("java.nio.file.Paths");
+var JString = Java.type("java.lang.String");
+var here = Paths.get(__DIR__);
+var source = String(new JString(Files.readAllBytes(here.resolve("fixtures/basic.archimate")), "UTF-8"));
+
+var ACTOR = "id-50a15649314e4be7a303cc1c540020ab", ROLE = "id-0989a2ff30a24f36b98df5525dcd3111";
+var ASSIGN = "id-63bc0e8a70bd4c7289099687ab248585", PERFORMS = "id-04b1dceb7af14068bddea011f4604017";
+var BUSINESS = "id-ac20466529334b2183248f667b7e2682", MOTIVATION = "id-292a63ce8f3f4da2a408a3470a880299";
+var VIEW1 = "id-6d5cd2f2424a4f7c931760487575e115", VIEW2 = "id-f8382f16d3ca4753bb2432190b838787";
+var FIG1 = "id-84ad6d43d1074faebf554f76ee53059c", FIG2 = "id-5fc74e7f7a614701a92612fed962bbd0";
+var CONN1 = "id-0c680cf2ad214370974d6b7ec862370c", CONN2 = "id-df6b2378ac8b411cb7065670d8901d10";
+
+// Only the id attribute of the object changes, not the references to it.
+function id(from, to) { return [' id="' + from + '"', to === null ? "" : ' id="' + to + '"']; }
+var cases = [
+  ["element twice (role = actor's id)", id(ROLE, ACTOR)],
+  ["relationship twice", id(PERFORMS, ASSIGN)],
+  ["relationship has the actor's id", id(ASSIGN, ACTOR)],
+  ["folder twice", id(MOTIVATION, BUSINESS)],
+  ["view twice", id(VIEW2, VIEW1)],
+  ["figure twice", id(FIG2, FIG1)],
+  ["connection twice", id(CONN2, CONN1)],
+  ["element without id", id(ROLE, null)],
+  ["element with an empty id", id(ROLE, "")],
+  ["relationship without id", id(ASSIGN, null)],
+  ["folder without id", id(BUSINESS, null)],
+  ["view without id", id(VIEW2, null)],
+  ["figure without id", id(FIG2, null)],
+  ["connection without id", id(CONN1, null)],
+  ["model without id", id("id-fd667ebc0d4c4b1fbbda03667d895592", null)]
+];
+
+function name(o) { return o === null ? "null" : o.eClass().getName() + " '" + (o.getName ? o.getName() : "") + "' " + o.getId(); }
+var Factory = Java.type("com.archimatetool.model.util.ArchimateResourceFactory");
+var Checker = Java.type("com.archimatetool.editor.model.ModelChecker");
+var File = Java.type("java.io.File");
+
+function show(m) {
+  var all = m.eAllContents(), seen = {}, n = 0;
+  while (all.hasNext()) {
+    var o = all.next(), type = String(o.eClass().getName());
+    n++;
+    if (o.getId) {
+      var key = String(o.getId());
+      if (seen[key]) console.log("   same id: " + name(o) + " and " + seen[key]);
+      seen[key] = name(o);
+      if (key.indexOf("id-") !== 0 || source.indexOf('"' + key + '"') < 0) console.log("   id not from the file: " + name(o));
+    }
+    if (type === "AssignmentRelationship") console.log("   " + name(o) + ": " + name(o.getSource()) + " -> " + name(o.getTarget()));
+    if (type === "DiagramModelArchimateObject" && o.getArchimateElement() !== null
+        && String(o.getArchimateElement().eClass().getName()).match(/BusinessActor|BusinessRole/)) {
+      console.log("   figure " + o.getId() + " x=" + o.getBounds().getX() + " shows " + name(o.getArchimateElement()));
+    }
+    if (type === "DiagramModelArchimateObject" && o.getArchimateElement() === null) console.log("   figure " + o.getId() + " x=" + o.getBounds().getX() + " shows nothing");
+    if (type === "DiagramModelArchimateConnection" && o.eContainer().getBounds().getX() < 300 && o.eContainer().getBounds().getY() === 40) {
+      console.log("   connection " + o.getId() + ": x=" + (o.getSource() ? o.getSource().getBounds().getX() : "null") + " -> x=" + (o.getTarget() ? o.getTarget().getBounds().getX() : "null") + " for " + name(o.getArchimateRelationship()));
+    }
+  }
+  console.log("   objects: " + n);
+}
+
+for (var i = 0; i < cases.length; i++) {
+  var c = cases[i], text = source.replace(c[1][0], c[1][1]);
+  console.log("--- " + c[0] + (text === source ? " NOT CHANGED" : ""));
+  var file = here.resolve("models/probe-ids-" + i + ".archimate");
+  Files.write(file, new JString(text).getBytes("UTF-8"));
+  try {
+    var resource = Factory.createNewResource(new File(file.toString()));
+    try { resource.load(null); } catch (e) { console.log("   load error: " + e); }
+    if (resource.getContents().isEmpty()) { console.log("   nothing loaded"); continue; }
+    var m = resource.getContents().get(0);
+    m.setDefaults();
+    show(m);
+    var checker = new Checker(m);
+    console.log("   ModelChecker (GUI save): " + (checker.checkAll() ? "ok" : String(checker.createMessageSummary()).trim()));
+    var api = $.model.load(file.toString());
+    console.log("   opened as Archi does: " + api.name + ", elements " + $(api).find("element").size() + ", relationships " + $(api).find("relationship").size());
+    try { api.save(file.toString().replace(".archimate", "-saved.archimate")); console.log("   saved"); } catch (e) { console.log("   save refused: " + e); }
+  } catch (e) { console.log("   ERROR " + e); }
+}
+console.log("=== done ===");

@@ -816,15 +816,15 @@ fn regular_expressions_stay_small() {
 // ── files that are not in order ──
 
 #[test]
-fn an_id_twice_names_the_first_object() {
-    // The index knows only the first; the same must hold for a query that goes everywhere.
+fn an_id_twice_is_repaired_before_a_query() {
+    // Reading the file gives the first two new ids; the relationship ends at the last one (story 159).
     let mut elements: Vec<E> = vec![("x", "Goal", "first", &[]), ("x", "Goal", "second", &[]), ("y", "Goal", "y", &[]), ("x", "Node", "third", &[])];
     let ids: Vec<String> = (0..40).map(|i| format!("e{i}")).collect();
     elements.extend(ids.iter().map(|id| (id.as_str(), "BusinessRole", "e", &[][..])));
     let m = model(&elements, &[("r", "Flow", "", "y", "x"), ("s", "Flow", "", "e1", "e2")], &[]);
-    assert_eq!(rows(&m, "MATCH (n:Goal) RETURN n"), ["first", "y"]);
-    assert_eq!(rows(&m, "MATCH (n:Element) RETURN count(n)"), ["42"]);
-    assert_eq!(rows(&m, "MATCH (a:Element)-[r]-(b) RETURN r.id, a.name, b.name"), ["r, first, y", "r, y, first", "s, e, e", "s, e, e"]);
+    assert_eq!(rows(&m, "MATCH (n:Goal) RETURN n"), ["first", "second", "y"]);
+    assert_eq!(rows(&m, "MATCH (n:Element) RETURN count(n)"), ["44"]);
+    assert_eq!(rows(&m, "MATCH (a:Element)-[r]-(b) RETURN r.id, a.name, b.name"), ["r, y, third", "r, third, y", "s, e, e", "s, e, e"]);
 }
 
 #[test]

@@ -105,7 +105,7 @@ impl Tool for ModelOverview {
             })
             .take(20)
             .collect();
-        Ok(json!({
+        let mut overview = json!({
             "file": short(&session.name),
             "read_only": session.settings.read_only,
             "id": model.common.id,
@@ -117,7 +117,14 @@ impl Tool for ModelOverview {
             "views": first(&views, 40, |v| json!({ "id": v.common.id, "name": named(at, &v.common.id)["name"] })),
             "property_keys": first(&property_keys(model), 40, |k| short(k)),
             "specializations": first(&specializations, 30, |s| json!({ "id": s.id, "name": short(&s.name), "type": short(&s.concept_type), "used": s.usage })),
-        }))
+        });
+        if !session.repaired.is_empty() {
+            overview["repaired_ids"] = json!({
+                "note": "The file is damaged: these objects had no id, or that of another object. They have new ids here; the file gets them with the next change.",
+                "objects": first(&session.repaired, 40, |r| json!({ "id": r.id, "was": r.was, "type": short(&r.kind), "name": short(&r.name) })),
+            });
+        }
+        Ok(overview)
     }
 }
 

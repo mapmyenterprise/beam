@@ -52,8 +52,15 @@ pub(super) struct Tree<'a> {
 
 impl<'a> Tree<'a> {
     pub fn new(model: &'a Model) -> Self {
-        let Model { common, version, purpose, folders, images } = model;
-        let bare = Model { common: common.clone(), version: version.clone(), purpose: purpose.clone(), folders: Vec::new(), images: images.clone() };
+        let Model { common, version, purpose, folders, images, repaired: _ } = model;
+        let bare = Model {
+            common: common.clone(),
+            version: version.clone(),
+            purpose: purpose.clone(),
+            folders: Vec::new(),
+            images: images.clone(),
+            repaired: Default::default(),
+        };
         let known = HashMap::from([(common.id.as_str(), Known::Model)]);
         let mut tree = Tree { model: bare, folders: Vec::new(), tops: Vec::new(), items: Vec::new(), known };
         for f in folders {

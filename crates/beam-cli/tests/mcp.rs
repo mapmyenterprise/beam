@@ -441,3 +441,25 @@ fn a_broken_client_does_not_break_the_server() {
     // A client that goes away before the handshake.
     beam(&[&"mcp", &file]);
 }
+
+/// The ids repaired in a damaged file (story 159) are told with the model, and when they are saved.
+#[test]
+fn repaired_ids_are_told_before_and_when_they_are_saved() {
+    let dir = Folder::new();
+    let damaged = fs::read_to_string(fixture("basic.archimate")).unwrap().replace(" id=\"id-0989a2ff30a24f36b98df5525dcd3111\"", "");
+    let file = dir.with("m.archimate", &damaged);
+    let mut c = Client::open(&[&file]);
+    let overview = c.call("model_overview", json!({}));
+    assert!(overview["repaired_ids"].to_string().contains("Buyer"), "{overview:#}");
+    let customer = id_of(&c.call("search", json!({ "text": "Customer", "among": "elements" })), "Customer");
+    let mut change = |name: &str| {
+        let commands = json!([{ "type": "rename", "id": customer, "name": name }]);
+        let proposal = c.call("propose_changes", json!({ "label": "Rename", "commands": commands }));
+        assert_eq!(fs::read(&file).unwrap().len() == damaged.len(), name == "Client", "{name}");
+        c.call("commit_changes", json!({ "proposal": proposal["proposal"] }))
+    };
+    assert!(change("Client")["repaired_ids"].is_string());
+    assert!(change("Customers")["repaired_ids"].is_null());
+    assert!(c.call("model_overview", json!({}))["repaired_ids"].is_null());
+    assert!(c.close().1.contains("1 object had no id"));
+}

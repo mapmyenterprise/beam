@@ -224,6 +224,10 @@ impl Editor {
     /// model as it is. In a shared model it is the command [`Command::ApplyPatch`], refused before
     /// it changes anything if it is larger than the server takes. Nothing changed: no step.
     pub fn replace_since(&mut self, label: &str, base: Option<&Model>, mut result: Model) -> Result<usize, EditError> {
+        // The difference goes by id. Two sound models can merge into one with an id twice: what was
+        // there comes first and keeps it.
+        ids::repair(&mut result, Keep::First);
+        let mut repaired = std::mem::take(&mut result.repaired.0);
         let id = &self.model.common.id;
         if base.is_some_and(|b| b.common.id != *id) || result.common.id != *id {
             return Err(EditError::Changed { id: id.clone() });
@@ -240,6 +244,7 @@ impl Editor {
                 let ops = diff::diff_indexed(&self.model, self.index.clone(), &result);
                 if !ops.is_empty() {
                     self.commit(label, ops)?;
+                    self.repaired.append(&mut repaired);
                 }
                 return Ok(0);
             }
@@ -255,6 +260,7 @@ impl Editor {
             let merged = self.merge(&patch.steps(), false)?;
             self.commit_merged(label, merged);
         }
+        self.repaired.append(&mut repaired);
         Ok(self.left_out(self.version()))
     }
 

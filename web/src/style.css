@@ -210,6 +210,7 @@ button.ref:hover { text-decoration: underline; }
 .app-dialog p { margin: 0 0 10px; color: var(--muted); }
 .app-dialog p.error { color: #dc2626; white-space: pre-wrap; }
 .delete-dialog ul.delete-views { margin: 0 0 10px; padding-left: 20px; max-height: 12em; overflow: auto; }
+.repaired-ids { margin: 0 0 10px; padding-left: 20px; max-height: 16em; overflow: auto; overflow-wrap: anywhere; }
 .app-dialog label.opt { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 .app-dialog label.opt.row { justify-content: space-between; }
 .app-dialog label.opt.row > span { color: var(--muted); }

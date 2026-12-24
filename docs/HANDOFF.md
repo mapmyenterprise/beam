@@ -27,13 +27,14 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   (`change-list.ts`). "Changed on both sides" waits for the three-way merge (60).
 - **Releases (56):** the Releases tab (`web/src/releases-panel.ts`, rules in `releases.ts`, viewer in `release-viewer.ts`),
   kept in the browser by the model's id. Left for later: on the server (56b), limited to folders (56c), all in one file (158).
-  A damaged file with an id twice can still stop editing (159).
+- **Damaged files (159):** ids that are there twice or missing are repaired where a model is read or an editor is made
+  (`ids.rs`), and listed to the user (`web/src/repaired-ids.ts`). Lost ids that references still name: 166.
 - **Command line and MCP (67, 66 step 1):** the program `beam` in `crates/beam-cli` (`docs/cli.md`, `docs/mcp.md`). Files are
   written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). Left: `/mcp` in
   the server (66 step 2), programs with a release (160, the user decides), pictures of views (161).
 - **SQL (28):** the second language of the Query tab, SQLite in a worker (`web/src/sql/`), loaded with the first query; the
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
-- **Next:** the rest of the 0.4.0 block (159, 50; "Next up"); 148 the flaky
+- **Next:** the rest of the 0.4.0 block (50; "Next up"); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arm;
 use crate::catalog::{self, FOLDER_RELATIONS};
+use crate::ids::{self, Keep, RepairedId};
 use crate::index::{Indexed, Kind, ModelIndex, Spot};
 use crate::model::*;
 use crate::rules::{Rules, Violation};
@@ -38,6 +39,7 @@ mod patch;
 mod reconnect;
 pub use clipboard::Clip;
 pub use command::{BoundsChange, Command, NestMove, NestRelation, Outcome};
+pub(crate) use diff::walk_folders;
 pub use diff::{diff, patch};
 pub use history::{Field, FieldChange, HistoryEntry};
 pub use log::{replay_ops, ChangeInfo, LogFile, LoggedTransaction, TxKind, LOG_FORMAT, LOG_KIND};
@@ -629,6 +631,12 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             Ok(Op::SetConcept { id, concept: old })
         }
         Op::MoveConnectionEnd { id, source_end, object, index } => {
+            // In a damaged file a connection can end at nothing. It cannot go back there, so it stays.
+            let (_, _, c) = Indexed { model: &*model, index: &*ix }.connection(&id).ok_or_else(|| not_found(&id))?;
+            let old = if source_end { &c.source } else { &c.target };
+            if !matches!(ix.kind(old), Some(Kind::Object | Kind::Connection)) {
+                return Err(not_found(old));
+            }
             if source_end {
                 // The new source is a figure or a connection; either way the connection goes into the
                 // list of the figure that owns it (connections from connections are kept flat, see io.rs).
@@ -827,7 +835,6 @@ pub fn empty_model(ids: &mut IdGen, name: Option<&str>) -> Model {
         common: Common { id: ids.next_id(), name: name.map(str::to_string), ..Default::default() },
         version: Some("5.0.0".into()),
         purpose: None,
-        images: Default::default(),
         folders: FOLDERS
             .iter()
             .map(|(name, kind)| Folder {
@@ -836,6 +843,7 @@ pub fn empty_model(ids: &mut IdGen, name: Option<&str>) -> Model {
                 ..Default::default()
             })
             .collect(),
+        ..Default::default()
     }
 }
 
@@ -907,6 +915,8 @@ pub struct Editor {
     left_out: (u64, usize),
     /// The largest message the shared model's server takes, in bytes (`edit/patch.rs`).
     message_limit: Option<usize>,
+    /// Ids that were repaired in what came in, until someone asks ([`Editor::take_repairs`]).
+    repaired: Vec<RepairedId>,
 }
 
 fn no_clock() -> i64 {
@@ -914,8 +924,14 @@ fn no_clock() -> i64 {
 }
 
 impl Editor {
-    pub fn new(model: Model, seed: u64) -> Self {
-        let index = ModelIndex::build(&model);
+    /// An editor for `model`. Ids that are missing or there twice are repaired first ([`ids`]).
+    pub fn new(mut model: Model, seed: u64) -> Self {
+        let mut index = ModelIndex::build(&model);
+        if index.is_ambiguous() {
+            ids::repair(&mut model, Keep::Last);
+            index = ModelIndex::build(&model);
+        }
+        let repaired = std::mem::take(&mut model.repaired.0);
         Editor {
             model,
             index,
@@ -935,6 +951,21 @@ impl Editor {
             restoring: None,
             left_out: (0, 0),
             message_limit: None,
+            repaired,
+        }
+    }
+
+    /// The ids that were repaired in the model this editor opened, and since then in what was
+    /// imported, restored or given back by a script. Each is told once.
+    pub fn take_repairs(&mut self) -> Vec<RepairedId> {
+        std::mem::take(&mut self.repaired)
+    }
+
+    /// `imported` came in after version `before`, with the ids that were repaired in it. Nothing to
+    /// tell if it changed nothing.
+    pub(crate) fn note_repairs(&mut self, imported: &Model, before: u64) {
+        if self.version() != before {
+            self.repaired.extend(imported.repaired.0.iter().cloned());
         }
     }
 
@@ -1424,7 +1455,9 @@ impl Editor {
         opts: crate::importer::ImportOptions,
     ) -> Result<Vec<crate::importer::Status>, crate::importer::ImportError> {
         let (merged, status) = crate::importer::import_model(&self.model, imported, opts)?;
+        let before = self.version();
         self.replace_since("Import Model", None, merged)?;
+        self.note_repairs(imported, before);
         Ok(status)
     }
 
@@ -1452,11 +1485,8 @@ impl Editor {
 
     /// Go back to a kept state of this model (a release, story 56), images included, in one undo step.
     /// `false`: the model is in that state already. Refused without a change when `state` is another
-    /// model, or when an id is missing or there twice on either side: the difference goes by id.
+    /// model.
     pub fn restore_state(&mut self, label: &str, state: Model) -> Result<bool, EditError> {
-        if let Some(id) = [&self.model, &state].into_iter().find_map(diff::ambiguous_id) {
-            return Err(EditError::DuplicateId { id });
-        }
         let before = self.version();
         self.replace_since(label, None, state)?;
         Ok(self.version() != before)

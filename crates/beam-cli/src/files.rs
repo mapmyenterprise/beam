@@ -11,6 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::text;
 use archimate_core::csv_import::CsvFiles;
 use archimate_core::edit::IdGen;
 use archimate_core::{archive, oef, to_archimate_xml, Model};
@@ -68,6 +69,31 @@ fn read_all(file: &mut File, path: &Path) -> Res<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Say on standard error which objects of a damaged file got a new id (story 159).
+fn tell_repairs(shown: &Path, model: &Model) {
+    const SHOWN: usize = 20;
+    let repaired = &model.repaired.0;
+    if repaired.is_empty() {
+        return;
+    }
+    let what = "had no id, or that of another object, and got a new one (the file itself changes only when it is saved)";
+    eprintln!("beam: {}: {} {what}", text::line(&shown.display().to_string()), text::count(repaired.len(), "object"));
+    for r in repaired.iter().take(SHOWN) {
+        let view = r.view.as_deref().map(|v| format!(" in view {}", text::name(Some(v)))).unwrap_or_default();
+        let was = r.was.as_deref().map_or("no id".into(), text::line);
+        eprintln!("  {} {}{view}: {was} -> {}", text::line(&r.kind), text::name(Some(&r.name)), r.id);
+    }
+    if repaired.len() > SHOWN {
+        eprintln!("  and {} more", repaired.len() - SHOWN);
+    }
+}
+
+fn load(bytes: &[u8], shown: &Path) -> Res<Model> {
+    let model = archive::load(bytes).at(shown)?;
+    tell_repairs(shown, &model);
+    Ok(model)
+}
+
 /// The formats Beam reads and writes as files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -106,9 +132,11 @@ pub fn open(path: &Path) -> Res<Content> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
     if !archive::is_archive(&bytes) && !head.contains("<archimate:model") && head.contains("www.opengroup.org/xsd/archimate/") {
         let text = String::from_utf8(bytes).at(path)?;
-        return Ok(Content::OpenExchange(oef::import_oef(&text, &mut IdGen::new(seed())).at(path)?));
+        let model = oef::import_oef(&text, &mut IdGen::new(seed())).at(path)?;
+        tell_repairs(path, &model);
+        return Ok(Content::OpenExchange(model));
     }
-    Ok(Content::Model(archive::load(&bytes).at(path)?))
+    Ok(Content::Model(load(&bytes, path)?))
 }
 
 /// Read a model in any format; CSV files give a new one, named after the file or folder.
@@ -220,7 +248,7 @@ impl ModelFile {
             return fail(shown, "is not a file");
         }
         let bytes = read(&path)?;
-        let model = archive::load(&bytes).at(shown)?;
+        let model = load(&bytes, shown)?;
         Ok((ModelFile { shown: shown.to_path_buf(), path, bytes }, model))
     }
 
@@ -246,7 +274,7 @@ impl ModelFile {
             return Ok(None);
         }
         let bytes = read_all(&mut File::open(&self.path).at(&self.shown)?, &self.shown)?;
-        let model = archive::load(&bytes).at(&self.shown)?;
+        let model = load(&bytes, &self.shown)?;
         self.bytes = bytes;
         Ok(Some(model))
     }

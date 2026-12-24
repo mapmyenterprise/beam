@@ -1305,5 +1305,14 @@
   "(no key)": "(kein Schlüssel)",
   "The release is too large or damaged.": "Das Release ist zu groß oder beschädigt.",
   "The model is damaged: an id is missing or there twice ({id})": "Das Modell ist beschädigt: Eine ID fehlt oder kommt doppelt vor ({id})",
-  "Save the model as a file to keep them. Clearing the list under Recent ▾ or deleting releases frees space.": "Speichere das Modell als Datei, um sie zu behalten. Die Liste unter „Zuletzt ▾“ leeren oder Releases löschen schafft Platz."
+  "Save the model as a file to keep them. Clearing the list under Recent ▾ or deleting releases frees space.": "Speichere das Modell als Datei, um sie zu behalten. Die Liste unter „Zuletzt ▾“ leeren oder Releases löschen schafft Platz.",
+  "had no id": "hatte keine ID",
+  "had the id of another object": "hatte die ID eines anderen Objekts",
+  "in the view “{view}”": "in der View „{view}“",
+  "and {count} more": "und {count} weitere",
+  "Damaged File Repaired": "Beschädigte Datei repariert",
+  "In this file some objects had no id, or the same id as another object. Beam gave them ids of their own. Nothing was removed.": "In dieser Datei hatten einige Objekte keine ID oder dieselbe ID wie ein anderes Objekt. Beam hat ihnen eigene IDs gegeben. Es wurde nichts entfernt.",
+  "Where an id was there twice, what referred to it now belongs to the last object that had it, as in Archi. Please check these objects.": "Wo eine ID doppelt war, gehört alles, was auf sie verwies, jetzt zum letzten Objekt mit dieser ID, wie in Archi. Bitte prüfe diese Objekte.",
+  "The file itself stays as it is until you save.": "Die Datei selbst bleibt unverändert, bis du speicherst.",
+  "The file itself stays as it is.": "Die Datei selbst bleibt unverändert."
 }

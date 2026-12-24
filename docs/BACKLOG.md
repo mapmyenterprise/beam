@@ -48,8 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): the damaged-file bug **159**, script
-   results as commands **50**
+1. Release 0.4.0 (`docs/RELEASES.md`): script results as commands **50**, the last story before it
 
 ## Waiting for the user
 
@@ -240,8 +239,9 @@ label or milestone, the fields below as labels).
 | 156 | Bug: an import loses sketches and canvases, and leaves references to them | E3 | Bug | P3 | [ ] |
 | 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |
 | 158 | Take releases along in one file | E9 | F | P3 | [ ] |
-| 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [ ] |
+| 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [?] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
+| 166 | Lost ids that references still name | E3 | F | P3 | [ ] |

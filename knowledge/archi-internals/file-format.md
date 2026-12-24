@@ -211,6 +211,28 @@ Diff of `basic.archimate` → `specializations.archimate` (everything else uncha
    folders, profile misuse, and diagram-reference count mismatches (`editor/model/ModelChecker.java`).
    It can be switched off with `-noModelCheck`.
 
+### 5a. Ids that are there twice or missing (verified, 2026-12-24)
+
+Checked with real Archi 5.10 (`tests/probe-duplicate-ids.ajs`, 15 damaged copies of the basic fixture).
+
+- **Loading** uses EMF's intrinsic id map (`ArchimateResourceFactory`: `setIntrinsicIDToEObjectMap`, and
+  `OPTION_DEFER_IDREF_RESOLUTION`, so references are resolved when the whole file is read). Each object with an id
+  replaces the one before in that map: **a reference leads to the last object in the file that has the id**, over all
+  kinds of objects and all views. Both objects stay in the model, with the same id. Archi says nothing.
+- **A reference to an id nobody has** ends the opening: "Cannot open '…'. This model is incompatible. Unresolved
+  reference 'id-…'". So a file in which an id was *overwritten* or lost usually does not open; one in which an object
+  was *copied*, or a folder or view (nothing refers to them) has another's id, does.
+- **A reference that leads to the wrong kind** (a relationship with the id of an element) also ends it: "Value '…' is not legal".
+- **No `id` attribute:** the object keeps the new random id its constructor made (`UUIDFactory.createID`). Saving writes it.
+- **`id=""`** stays empty. The GUI does not save such a model (`ModelChecker`: "No identifier set on '…'").
+- **`ModelChecker` does not look for ids that are there twice**: the GUI and jArchi save such a file as it is.
+- A view that is there twice as a whole ends up with the connections of the first copy tied to the figures of the second.
+
+Beam (`crates/archimate-core/src/ids.rs`, story 159) repairs such files when it reads them: the last object keeps the id, as
+Archi's references go there; but a reference stays in its view and goes to an object of a kind it can mean, and a connection
+starts at the figure it is written in. What Beam writes then has every id once. References to an id nobody has stay
+as they are (Beam lists such relationships under "Problems"), and Archi still refuses such a file (story 166).
+
 ## 6. Minimal valid document (verified)
 This file loads in Archi 5.x via the headless runner (`--loadModel`). Archi adds the 6 missing
 default folders on load:

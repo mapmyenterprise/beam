@@ -339,8 +339,14 @@ impl Tool for CommitChanges {
         session.count_write()?;
         let (label, after) = session.proposed(&self.proposal)?;
         let transaction = session.commit(&label, client, after)?;
+        let repaired = std::mem::take(&mut session.repaired).len();
         eprintln!("beam mcp: {} changed {}: {label} (transaction {transaction})", line(client), session.name);
-        Ok(json!({ "transaction": transaction, "label": label, "saved": short(&session.name), "backup": short(&format!("{}.bak", session.name)) }))
+        let mut result =
+            json!({ "transaction": transaction, "label": label, "saved": short(&session.name), "backup": short(&format!("{}.bak", session.name)) });
+        if repaired > 0 {
+            result["repaired_ids"] = json!(format!("{repaired} objects of the damaged file were saved with new ids (model_overview listed them)"));
+        }
+        Ok(result)
     }
 }
 
