@@ -3,7 +3,10 @@
 Last updated 2026-12-24. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: 0.3.0, the MVP, is released
+## Now: 0.4.0 is released
+
+`v0.4.0` (2026-12-24): queries, compare, imports with a review, releases of a model, the program `beam` with MCP, large models.
+With it come ready-made programs (`programs.yml`, story 160). What came before:
 
 Goal of the user: **an MVP that works like Archi, plus live collaboration**. Released 2026-12-23 as `v0.3.0`;
 real Archi opened the release models and the export of a three-user session on the Docker image without
@@ -12,7 +15,7 @@ errors (story 141). `v0.3.1` (same day) fixes the header in narrow windows (150)
 built on `v0.3.1` and merged into `main` afterwards. Text from a model that goes into markup must be
 checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 
-- **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They ship with 0.4.0.
+- **Done since:** what a user coming from Archi notices first: 150, 104, 105, 107 and 108. They shipped with 0.4.0.
 - **Large models (54):** within the budgets; left is the first selection after opening (about 50 ms).
 - **Shared models:** undo of property changes (143), imports, merges and scripts (144: the command `applyPatch`,
   `docs/architecture/collaboration-client.md` "Patches"). The server's `max_message_bytes` is 8 MB now.
@@ -31,12 +34,12 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   (`ids.rs`), and listed to the user (`web/src/repaired-ids.ts`). Lost ids that references still name: 166.
 - **Command line and MCP (67, 66 step 1):** the program `beam` in `crates/beam-cli` (`docs/cli.md`, `docs/mcp.md`). Files are
   written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). Left: `/mcp` in
-  the server (66 step 2), programs with a release (160, the user decides), pictures of views (161).
+  the server (66 step 2), signed programs (81), pictures of views (161).
 - **SQL (28):** the second language of the Query tab, SQLite in a worker (`web/src/sql/`), loaded with the first query; the
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
 - **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it
   as one step on the model as it is (`Editor::apply_changes`).
-- **Next:** release 0.4.0, whose stories are all done (needs the user's yes); 148 the flaky
+- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

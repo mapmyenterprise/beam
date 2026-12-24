@@ -48,11 +48,12 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): all its stories are done; publishing it needs the user's yes
+1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup **72**,
+   observability and audit **74**, hardening **75**, privacy **76**, REST API **65**, `/mcp` in the server (**66** step 2).
+   The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
 
 ## Waiting for the user
 
-- **160** attach the programs of `beam` to each GitHub Release? Proposed: yes (`docs/DECISIONS.md`, "Proposed").
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
@@ -240,7 +241,7 @@ label or milestone, the fields below as labels).
 | 157 | Saving a view with very many connections at one figure is slow | E3 | NF | P3 | [ ] |
 | 158 | Take releases along in one file | E9 | F | P3 | [ ] |
 | 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
-| 160 | Programs of `beam` with a release | E10 | F | P2 | [?] |
+| 160 | Programs of `beam` with a release | E10 | F | P2 | [x] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |

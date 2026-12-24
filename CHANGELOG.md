@@ -14,6 +14,12 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+Beam answers questions about a model (graph queries and SQL), compares versions, checks imports with you before they go in, and
+keeps releases of a model. The new program `beam` does this on the command line and gives language models access over MCP. Large
+models respond at once.
+
 ### Added
 - **Graph queries**, in the new tab **Query**: ask the model with patterns such as
   `MATCH (a:ApplicationComponent) WHERE NOT (a)--() RETURN a`, a part of the query language openCypher that Neo4j and
@@ -44,6 +50,8 @@ starts with one or two sentences saying what it is about.
 - **`beam` on the command line**: check a model as Archi's Validator does, export CSV, Excel and Open Exchange files, convert
   between the formats, run graph queries, compare two models and merge one into another, with exit codes for pipelines and
   `--json`. Archi's own options for these (`--loadModel`, `--csv.export`, …) work, too. Guide: `docs/cli.md`.
+- Ready-made programs of `beam` for Linux, Windows and macOS (Apple silicon) with each release, with checksums. They are not
+  signed yet.
 - **`beam mcp`** gives language models such as Claude access to one model file over the Model Context Protocol: they can explore,
   query and validate it, and propose changes. Nothing changes until a proposal is committed; the file is then saved with a
   backup, and never over a change made by someone else. `--read-only` leaves the changing out. Guide: `docs/mcp.md`.
@@ -60,7 +68,6 @@ starts with one or two sentences saying what it is about.
 - Images on figures: choose an image of the model or a file for an element, a group, a note, a view reference or an image
   object, its position, and whether an element shows its own image or that of its specialization (Properties ▸ Appearance).
 - **Show icon**: the type icon of an element shows if there is no image (as before), always or never.
-
 - Imports (CSV, another model) and script runs work in shared models: one change that everyone sees and that its user can
   undo and redo. What needs something another user deleted meanwhile is left out, and a message says how many objects. An
   import larger than the server takes is refused before it changes anything.
@@ -377,7 +384,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...v0.3.0

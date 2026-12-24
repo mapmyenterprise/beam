@@ -12,7 +12,15 @@ beam diff before.archimate after.archimate
 
 ## Install
 
-There are no ready-made programs yet. With [Rust](https://rustup.rs) (1.88 or newer), from the repository:
+Each [release](https://github.com/mapmyenterprise/beam/releases/latest) from 0.4.0 on has the program for Linux
+(`beam-X.Y.Z-linux-x86_64.tar.gz`, runs on every distribution), Windows (`beam-X.Y.Z-windows-x86_64.zip`) and Macs with
+Apple silicon (`beam-X.Y.Z-macos-arm64.tar.gz`). Unpack it and put `beam` on your `PATH`. The `.sha256` file next to it has the
+checksum: `sha256sum -c beam-….sha256` (`shasum -a 256 -c` on a Mac).
+
+The programs are not signed yet. If you downloaded one with the browser, Windows warns at the first start (**More info**, then
+**Run anyway**), and macOS refuses it until you run `xattr -d com.apple.quarantine beam`.
+
+For other systems, build it with [Rust](https://rustup.rs) (1.88 or newer), from the repository:
 
 ```sh
 cargo install --locked --git https://github.com/mapmyenterprise/beam beam-cli
@@ -111,7 +119,16 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - run: cargo install --locked --git https://github.com/mapmyenterprise/beam beam-cli
+      - name: Install beam
+        env:
+          VERSION: 0.4.0
+        run: |
+          file="beam-$VERSION-linux-x86_64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -sSfL --remote-name-all "https://github.com/mapmyenterprise/beam/releases/download/v$VERSION/$file"{,.sha256}
+          sha256sum -c "$file.sha256"
+          tar -xzf "$file"
+          echo "$RUNNER_TEMP/beam-$VERSION-linux-x86_64" >> "$GITHUB_PATH"
       - name: No errors
         run: beam validate model.archimate
       - name: Every application has an owner
@@ -122,7 +139,7 @@ jobs:
           beam diff --ignore-layout /tmp/before.archimate model.archimate >> "$GITHUB_STEP_SUMMARY" || test $? -eq 1
 ```
 
-Pin the version with `--tag` once there is a release with `beam` (0.4.0). Exit code 1 of `beam diff` only means that something
+Exit code 1 of `beam diff` only means that something
 changed; the `|| test $? -eq 1` lets the step fail for real trouble alone.
 
 ## Archi's options

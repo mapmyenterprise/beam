@@ -1,7 +1,7 @@
 {
   "name": "beam-web",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "wasm": "wasm-pack build ../crates/archimate-wasm --target web --out-dir ../../web/src/pkg --out-name archimate",

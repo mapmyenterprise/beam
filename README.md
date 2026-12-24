@@ -13,7 +13,7 @@ its reference implementation and test oracle.
 
 **Website and app to try: <https://mapmyenterprise.github.io/beam/>** (English and German)
 
-> Status: version 0.3.2 ([notes](docs/releases/0.3.2.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
+> Status: version 0.4.0 ([notes](docs/releases/0.4.0.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
 
@@ -36,8 +36,10 @@ its reference implementation and test oracle.
   server runs as one Docker container and stores models in SQLite.
 - **English and German user interface.** Other languages can be added (see
   [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+- **Without the browser.** The program `beam` validates, converts, queries, compares and merges models on the
+  [command line](docs/cli.md), and `beam mcp` gives language models [access to a model](docs/mcp.md).
 
-Not built yet: SQL, command-line tool, branches. See the plan in
+Not built yet: branches, reports, Sketch and Canvas views. See the plan in
 [`docs/RELEASES.md`](docs/RELEASES.md) and the [backlog](docs/BACKLOG.md).
 
 ## Quick start
