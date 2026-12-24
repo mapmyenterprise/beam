@@ -67,6 +67,10 @@ pub struct ApiLimits {
     pub requests: MinuteLimiter,
     /// Searches, exports and the like that run at the same time; the next ones wait.
     pub work: Arc<tokio::sync::Semaphore>,
+    /// Writes happen one at a time, so that no two make each other start again.
+    pub writing: tokio::sync::Mutex<()>,
+    /// Commands per second by user id, as the connections count them.
+    pub(crate) commands: std::sync::Mutex<std::collections::HashMap<String, ws::Bucket>>,
 }
 
 impl std::ops::Deref for App {
@@ -91,7 +95,12 @@ impl App {
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
-            api: ApiLimits { requests: MinuteLimiter::default(), work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)) },
+            api: ApiLimits {
+                requests: MinuteLimiter::default(),
+                work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)),
+                writing: tokio::sync::Mutex::default(),
+                commands: std::sync::Mutex::default(),
+            },
             accounts: tokio::sync::Mutex::new(()),
             auth: sessions.clone(),
             sessions,
@@ -214,7 +223,7 @@ async fn readyz(axum::extract::State(app): axum::extract::State<App>) -> impl In
 
 /// Every route of the server.
 pub fn router(app: App) -> Router {
-    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes()).nest("/api", api::routes(&app));
+    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes(&app)).nest("/api", api::routes(&app));
     if let Some(dir) = &app.config.web_dir {
         r = r.merge(web::router(dir));
     }

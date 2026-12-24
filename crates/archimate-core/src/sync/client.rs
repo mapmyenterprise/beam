@@ -291,6 +291,16 @@ impl SyncClient {
         self.revert_own(editor, of, TxKind::Undo)
     }
 
+    /// Undo the user's own change at version `seq`, also one that was not made in this client: by
+    /// another program with the user's access token (story 65), or in another window. Its label, or
+    /// `None` (it is not the user's or cannot be undone, or skipped with a notice).
+    pub fn undo_version(&mut self, editor: &mut Editor, seq: u64) -> Option<String> {
+        self.adopt(editor, &mut Touched::default());
+        let of = editor.logged(seq).filter(|_| editor.can_undo_whole(seq))?.id.clone();
+        self.undo.retain(|tx| *tx != of);
+        self.revert_own(editor, of, TxKind::Undo)
+    }
+
     /// Redo the user's own newest undo.
     pub fn redo(&mut self, editor: &mut Editor) -> Option<String> {
         self.adopt(editor, &mut Touched::default());

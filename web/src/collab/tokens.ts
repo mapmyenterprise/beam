@@ -14,9 +14,29 @@ export function tokensDialog(api: ServerApi): Promise<void> {
   name.id = "token-name";
   const days = input("days", { type: "number", min: "1", max: "365", value: String(DEFAULT_DAYS), required: true });
   days.id = "token-days";
+  const may = el("select");
+  may.id = "token-may";
+  may.append(
+    Object.assign(el("option"), { value: "read", textContent: t("Read models") }),
+    Object.assign(el("option"), { value: "write", textContent: t("Read and change models") }),
+  );
+  const mayNote = el("p", "note");
+  mayNote.id = "token-may-note";
+  mayNote.setAttribute("role", "status");
+  may.setAttribute("aria-describedby", mayNote.id);
+  const explain = () => {
+    mayNote.textContent =
+      may.value === "write"
+        ? t(
+            "Whoever has this token can change every model you can edit, in your name: add, overwrite and delete. The changes are in the history under your name.",
+          )
+        : t("The program sees the models you can open. It cannot change anything.");
+  };
+  may.addEventListener("change", explain);
+  explain();
   const make = Object.assign(el("button", "", t("Create Token")), { type: "submit" });
   const form = el("form", "inline-form");
-  form.append(field(t("What it is for"), name, "field token-name"), field(t("Valid for (days)"), days), make);
+  form.append(field(t("What it is for"), name, "field token-name"), field(t("Valid for (days)"), days), field(t("It may"), may), make);
   const error = errorLine();
   const fresh = el("div", "fresh-link");
   fresh.hidden = true;
@@ -29,14 +49,9 @@ export function tokensDialog(api: ServerApi): Promise<void> {
     "tokens",
     t("Access tokens"),
     el("h3", "", t("Access tokens")),
-    el(
-      "p",
-      "",
-      t(
-        "With an access token, another program reads the models you can open, through the server's REST API. It cannot change anything. Treat it like a password.",
-      ),
-    ),
+    el("p", "", t("With an access token, another program works with your models through the server's REST API. Treat it like a password.")),
     form,
+    mayNote,
     error,
     fresh,
     el("h4", "", t("Your tokens")),
@@ -59,6 +74,8 @@ export function tokensDialog(api: ServerApi): Promise<void> {
     const time = { time: when(token.expires) };
     const state = el("span", "muted");
     state.append(
+      el("span", token.writes ? "writes" : "", token.writes ? t("reads and changes") : t("only reads")),
+      " · ",
       el("span", over ? "expired" : "", over ? t("expired on {time}", time) : t("valid until {time}", time)),
       ` · ${token.lastUsed === null ? t("never used") : t("last used {time}", { time: when(token.lastUsed) })}`,
     );
@@ -97,7 +114,7 @@ export function tokensDialog(api: ServerApi): Promise<void> {
     ev.preventDefault();
     showError(error, null);
     make.disabled = true;
-    api.createToken({ name: name.value.trim(), days: Number(days.value) }).then(
+    api.createToken({ name: name.value.trim(), days: Number(days.value), writes: may.value === "write" }).then(
       (made) => {
         make.disabled = false;
         shown = made.id;
@@ -109,6 +126,9 @@ export function tokensDialog(api: ServerApi): Promise<void> {
         fresh.hidden = false;
         fresh.querySelector("input")?.select();
         name.value = "";
+        // Reading only stays the default, also for the next one.
+        may.value = "read";
+        explain();
         say("");
         void load();
       },

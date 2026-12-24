@@ -30,7 +30,7 @@ pub const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 const PING_EVERY: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_secs(90);
 /// A command message counts as one command per this many bytes, begun ones too.
-const COMMAND_BYTES: usize = 1 << 20;
+pub(crate) const COMMAND_BYTES: usize = 1 << 20;
 
 pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let watch = app.sessions.watch(&headers);
@@ -80,19 +80,19 @@ async fn first_join(socket: &mut WebSocket) -> Result<(String, u32, Option<u64>)
 }
 
 /// A token bucket: `rate` per second, bursts of up to `rate`.
-struct Bucket {
+pub(crate) struct Bucket {
     rate: f64,
     tokens: f64,
     last: Instant,
 }
 
 impl Bucket {
-    fn new(rate: u32) -> Bucket {
+    pub(crate) fn new(rate: u32) -> Bucket {
         Bucket { rate: f64::from(rate), tokens: f64::from(rate), last: Instant::now() }
     }
 
     /// Take `n` tokens, at most a full bucket.
-    fn take(&mut self, n: usize) -> bool {
+    pub(crate) fn take(&mut self, n: usize) -> bool {
         let n = (n as f64).min(self.rate);
         let now = Instant::now();
         self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.rate);

@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -55,6 +56,26 @@ struct Grant {
     model: String,
     user: String,
     role: String,
+}
+
+/// A line of `log.jsonl`: a transaction, with one more field if it came over `/api/v1`.
+#[derive(Serialize)]
+struct Line<'a> {
+    #[serde(flatten)]
+    transaction: &'a LoggedTransaction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<&'a ApiRequest>,
+}
+
+/// What [`Store::answered`] needs of a line.
+#[derive(Deserialize)]
+struct RequestOnly {
+    seq: u64,
+    id: String,
+    author: String,
+    label: String,
+    #[serde(default)]
+    request: Option<ApiRequest>,
 }
 
 impl FileStore {
@@ -154,7 +175,7 @@ impl FileStore {
     /// The whole log of `model` (the caller holds the index lock). A last line without its
     /// newline is a write that a crash cut off (it was never acknowledged): it is removed from
     /// the file.
-    fn read_log(&self, model: &str) -> Result<Vec<LoggedTransaction>> {
+    fn read_log<T: DeserializeOwned>(&self, model: &str) -> Result<Vec<T>> {
         let path = self.model_dir(model)?.join("log.jsonl");
         let bytes = match fs::read(&path) {
             Ok(b) => b,
@@ -360,12 +381,12 @@ impl Store for FileStore {
         Ok(count)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let _guard = self.index();
         let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
         let last = match last_seq.get(model) {
             Some(seq) => Some(*seq),
-            None => self.read_log(model)?.last().map(|t| t.seq),
+            None => self.read_log::<LoggedTransaction>(model)?.last().map(|t| t.seq),
         };
         if let Some(last) = last {
             if tx.seq != last + 1 {
@@ -374,7 +395,7 @@ impl Store for FileStore {
         }
         let dir = self.model_dir(model)?;
         fs::create_dir_all(&dir).map_err(backend)?;
-        let mut line = serde_json::to_string(tx).map_err(backend)?;
+        let mut line = serde_json::to_string(&Line { transaction: tx, request }).map_err(backend)?;
         line.push('\n');
         let mut f = OpenOptions::new().create(true).append(true).open(dir.join("log.jsonl")).map_err(backend)?;
         f.write_all(line.as_bytes()).map_err(backend)?;
@@ -383,16 +404,23 @@ impl Store for FileStore {
         Ok(())
     }
 
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let _guard = self.index();
+        let log: Vec<RequestOnly> = self.read_log(model)?;
+        let found = log.into_iter().filter(|l| l.id == tx).find_map(|l| Some((l.seq, l.author, l.label, l.request?)));
+        Ok(found.map(|(version, author, label, request)| AnsweredRequest { version, author, label, request }))
+    }
+
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
         let _guard = self.index();
-        let mut log = self.read_log(model)?;
+        let mut log: Vec<LoggedTransaction> = self.read_log(model)?;
         log.retain(|t| t.seq > version);
         Ok(log)
     }
 
     fn authors(&self, model: &str) -> Result<Vec<String>> {
         let _guard = self.index();
-        let authors: std::collections::BTreeSet<String> = self.read_log(model)?.into_iter().map(|t| t.author).collect();
+        let authors: std::collections::BTreeSet<String> = self.read_log::<LoggedTransaction>(model)?.into_iter().map(|t| t.author).collect();
         Ok(authors.into_iter().collect())
     }
 

@@ -1,7 +1,7 @@
 // "Access Tokens…" against the real `beam-server` (story 65): make a token, see it once, use it with
 // the REST API, revoke it. The server's rules are tested in Rust (crates/beam-server/tests/v1.rs).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { ADMIN, SERVER, newSharedModel, signIn } from "./server";
+import { ADMIN, ANNA, BOB, SERVER, ensureUsers, newSharedModel, openAs, signIn } from "./server";
 
 const SCREENS = "test-results/screens";
 const RUN = Date.now().toString(36);
@@ -25,6 +25,7 @@ async function openTokens(page: Page, label: string) {
 test("a token is shown once, reads the user's models and stops when it is revoked (65)", async ({ browser, playwright }) => {
   const admin = await playwright.request.newContext();
   await signIn(admin, ADMIN);
+  await ensureUsers(admin);
   const model = await newSharedModel(admin, `API ${RUN}`);
   const user = await newUser(admin, "tilda");
   await admin.put(`${SERVER}/api/models/${model}/grants/${user.username}`, { data: { role: "viewer" } });
@@ -40,6 +41,8 @@ test("a token is shown once, reads the user's models and stops when it is revoke
   await expect(dialog).toContainText("You have no access tokens.");
   await expect(dialog.getByLabel("What it is for")).toBeFocused();
   await expect(dialog.getByLabel("Valid for (days)")).toHaveValue("90");
+  await expect(dialog.getByLabel("It may")).toHaveValue("read");
+  await expect(dialog.locator("#token-may-note")).toContainText("It cannot change anything.");
   // Text from the user is text.
   const name = 'Nightly export <img src=x onerror="document.title=1">';
   await dialog.getByLabel("What it is for").fill(name);
@@ -55,6 +58,7 @@ test("a token is shown once, reads the user's models and stops when it is revoke
   const row = dialog.locator(".token-row");
   await expect(row).toHaveCount(1);
   await expect(row.locator(".name")).toHaveText(name);
+  await expect(row).toContainText("only reads");
   await expect(row).toContainText("never used");
   await page.screenshot({ path: `${SCREENS}/65-tokens.png` });
 
@@ -80,6 +84,64 @@ test("a token is shown once, reads the user's models and stops when it is revoke
   await Promise.all([context.close(), program.dispose(), admin.dispose()]);
 });
 
+test("a program with a token that writes changes the open model, and its user takes that back (65)", async ({ browser, playwright }) => {
+  const admin = await playwright.request.newContext();
+  await signIn(admin, ADMIN);
+  await ensureUsers(admin);
+  const model = await newSharedModel(admin, `Write ${RUN}`);
+  const anna = await openAs(browser, ANNA, model);
+  const bob = await openAs(browser, BOB, model);
+  const dialog = await openTokens(anna.page, "Access Tokens…");
+  await dialog.getByLabel("What it is for").fill("CRM import");
+  await dialog.getByLabel("It may").selectOption({ label: "Read and change models" });
+  await expect(dialog.locator("#token-may-note")).toContainText("in your name: add, overwrite and delete");
+  await anna.page.screenshot({ path: `${SCREENS}/65-tokens-write.png` });
+  await dialog.getByRole("button", { name: "Create Token" }).click();
+  const token = await dialog.getByLabel("The access token").inputValue();
+  await expect(dialog.locator(".token-row", { hasText: "CRM import" })).toContainText("reads and changes");
+  // The next one only reads again.
+  await expect(dialog.getByLabel("It may")).toHaveValue("read");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  const program = await playwright.request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
+  const found = await program.get(`${SERVER}/api/v1/models/${model}/objects?q=Customer&type=BusinessActor`);
+  const customer = ((await found.json()) as { objects: { id: string }[] }).objects[0].id;
+  const data = {
+    tx: "crm-1",
+    label: "Import <b>CRM</b>",
+    commands: [
+      { type: "rename", id: customer, name: "Client" },
+      { type: "createConcept", ref: "a", kind: "ApplicationComponent", name: "CRM" },
+      { type: "createRelationship", kind: "ServingRelationship", name: "", source: "$a", target: customer },
+    ],
+  };
+  const done = await program.post(`${SERVER}/api/v1/models/${model}/transactions`, { data });
+  expect(done.status(), await done.text()).toBe(200);
+  const figure = (page: Page, name: string) => page.locator(`#canvas svg g.node[data-name="${name}"]`);
+  for (const { page } of [anna, bob]) {
+    await expect(figure(page, "Client").first()).toBeVisible();
+    await expect(page.locator("#status")).toContainText("14 elements, 10 relationships");
+  }
+
+  // Bob sees who it was, and it is not his to undo. Anna takes back all of it.
+  for (const { page } of [bob, anna]) {
+    await figure(page, "Client").first().click();
+    await page.getByRole("tab", { name: "History" }).click();
+    await expect(page.locator("#history")).toContainText("Import <b>CRM</b> · Anna Berg");
+  }
+  await expect(bob.page.getByRole("button", { name: "Undo Whole Change" })).toHaveCount(0);
+  await anna.page.screenshot({ path: `${SCREENS}/65-history-undo-whole.png` });
+  await anna.page.getByRole("button", { name: "Undo Whole Change" }).click();
+  for (const { page } of [anna, bob]) {
+    await expect(figure(page, "Client")).toHaveCount(0);
+    await expect(page.locator("#status")).toContainText("13 elements, 9 relationships");
+  }
+  await expect(anna.page.getByRole("button", { name: "Undo Whole Change" })).toHaveCount(0);
+  const again = await program.get(`${SERVER}/api/v1/models/${model}/objects/${customer}`);
+  expect(((await again.json()) as { name: string }).name).toBe("Customer");
+  await Promise.all([anna.context.close(), bob.context.close(), program.dispose(), admin.dispose()]);
+});
+
 for (const lang of ["en", "de"]) {
   test(`${lang}: the dialog fits a narrow window (65)`, async ({ browser, playwright }) => {
     const admin = await playwright.request.newContext();
@@ -96,6 +158,8 @@ for (const lang of ["en", "de"]) {
       await dialog.locator("button[type=submit]").click();
       await expect(dialog.locator(".token-row .name", { hasText: name })).toBeVisible();
     }
+    await dialog.locator("#token-may").selectOption("write");
+    await expect(dialog.locator("#token-may-note")).toContainText(lang === "de" ? "in deinem Namen" : "in your name");
     expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `${SCREENS}/65-tokens-narrow-${lang}.png` });
     // The change of password says that the tokens end with it.

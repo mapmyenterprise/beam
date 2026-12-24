@@ -250,3 +250,5 @@ label or milestone, the fields below as labels).
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [ ] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
+| 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
+| 182 | Undo over the REST API | E10 | F | P3 | [ ] |

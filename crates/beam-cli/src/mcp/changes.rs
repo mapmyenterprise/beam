@@ -1,22 +1,20 @@
 //! Changing the model: propose, look, commit.
 //!
 //! A proposal is a list of the commands that the UI, scripts and collaborators send, too
-//! ([`Command`]). They run one after the other on a **copy** of the model, with all of Archi's rules.
+//! ([`archimate_core::batch`]). They run one after the other on a **copy** of the model, with all of Archi's rules.
 //! The client gets the difference and what the Validator says about it. `commit_changes` runs the same
 //! commands with the same ids again, so the result is what was shown, and takes it into the model as one
 //! transaction.
 
-use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use archimate_core::batch::{Batch, Refusal, COMMANDS, MAX_COMMANDS};
 use archimate_core::compare::{compare, Comparison};
-use archimate_core::edit::{Command, EditError, Editor, Outcome};
-use archimate_core::validator::{self, ValidationIssue};
-use archimate_core::visualiser::{visualise_indexed, VisualQuery};
+use archimate_core::validator::{self, new_issues};
 use archimate_core::Model;
 
 use super::page::{first, short};
@@ -27,58 +25,11 @@ use crate::commands::{only_meaning, summary};
 use crate::files;
 use crate::text::{clip, line};
 
-/// Commands in one proposal.
-const MAX_COMMANDS: usize = 500;
 /// Open proposals; the oldest is forgotten.
 const MAX_PROPOSALS: usize = 20;
-/// Elements and relationships on one generated view: the layout compares every element with every other.
-const VIEW_SIZE: (usize, usize) = (200, 600);
 const LIFETIME: Duration = Duration::from_secs(60 * 60);
 /// Differences and new issues shown with a proposal; `diff` has them all.
 const SHOWN: usize = 25;
-
-/// The commands a proposal can have, with their fields (`?`: can be left out). Not here: what carries
-/// raw data or images, and what only makes sense with a mouse.
-pub const COMMANDS: &[&str] = &[
-    // The model.
-    "createConcept {kind, name, folder?}",
-    "createRelationship {kind, name, source, target, folder?}",
-    "createView {name, folder?}",
-    "createFolder {parent, name}",
-    "rename {id, name}",
-    "setDocumentation {id, text}",
-    "setPurpose {text}",
-    "setProperties {id, properties}",
-    "addProperty {id, key, value}",
-    "setAttributes {ids, key, value}",
-    "setSpecialization {ids, specialization}",
-    "setRelationshipEnd {relationship, concept, sourceEnd}",
-    "changeType {ids, kind}",
-    "moveItemsToFolder {ids, folder}",
-    "deleteModelObjects {ids}",
-    // Views.
-    "generateView {query, name, viewpoint}",
-    "setViewpoint {view, viewpoint}",
-    "addElementToView {parent, element, bounds}",
-    "addRelationshipToView {relationship, source, target}",
-    "createElement {parent, kind, name, x, y}",
-    "createConnection {view, source, target, kind}",
-    "createGroup {parent, x, y, width, height}",
-    "createNote {parent, x, y, width, height, text}",
-    "setNoteText {id, text}",
-    "setBounds {changes}",
-    "nest {parent, moves, relations}",
-    "setAppearance {ids, key, value}",
-    "deleteFromView {view, ids}",
-];
-
-/// Fields that hold ids, where a `$name` stands for something created earlier in the proposal.
-const ID_FIELDS: [&str; 14] =
-    ["id", "ids", "folder", "parent", "source", "target", "relationship", "concept", "view", "element", "object", "connection", "start", "child"];
-
-fn command_name(signature: &str) -> &str {
-    signature.split(' ').next().unwrap_or_default()
-}
 
 const DESCRIPTION: &str = r##"Work out a change to the model WITHOUT making it. Returns the differences, what the validator newly finds, and a proposal handle for commit_changes. The commands run in order, all or none.
 
@@ -134,137 +85,15 @@ pub struct Proposal {
     made: Instant,
 }
 
-/// Run the commands on a copy of the model. Also gives what was created for each `ref`.
-fn attempt(model: &Model, commands: &[Map<String, Value>], seed: u64) -> Result<(Editor, Map<String, Value>), ToolError> {
-    let mut editor = Editor::new(model.clone(), seed);
-    let mut created: HashMap<String, String> = HashMap::new();
-    let mut told = Map::new();
+/// Run the commands on a copy of the model.
+fn attempt(model: &Model, commands: &[Map<String, Value>], seed: u64) -> Result<Batch, ToolError> {
+    let mut batch = Batch::new(model.clone(), seed, false);
     for (i, fields) in commands.iter().enumerate() {
-        let kind = fields.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
-        let wrong = |what: String| ToolError::new(format!("Command {} ({}): {what} Nothing was changed.", i + 1, clip(&line(&kind), 40)));
-        let (command, name) = parse(fields.clone(), &created).map_err(wrong)?;
-        check_size(&editor, &command).map_err(wrong)?;
-        let outcome = editor.execute(command.clone()).map_err(|e| wrong(explain(&editor, &command, &e)))?;
-        if let Some(name) = name {
-            let ids = created_ids(&name, outcome);
-            if ids.is_empty() {
-                return Err(wrong("\"ref\" has no use here: this command creates nothing.".into()));
-            }
-            told.extend(ids.iter().map(|(k, id)| (k.clone(), id.clone().into())));
-            created.extend(ids);
-        }
+        let kind = fields.get("type").and_then(Value::as_str).unwrap_or_default();
+        let wrong = |r: Refusal| ToolError::new(format!("Command {} ({}): {} Nothing was changed.", i + 1, clip(&line(kind), 40), r.message));
+        batch.run(fields.clone()).map_err(wrong)?;
     }
-    Ok((editor, told))
-}
-
-/// The one command whose work grows faster than what it is about.
-fn check_size(editor: &Editor, command: &Command) -> Result<(), String> {
-    let Command::GenerateView { query, .. } = command else { return Ok(()) };
-    let (max_nodes, max_edges) = VIEW_SIZE;
-    match visualise_indexed(editor.indexed(), &VisualQuery { max_nodes, max_edges, ..query.clone() }).too_large {
-        Some(size) => Err(format!(
-            "The view would show {} elements and {} relationships; at most {max_nodes} and {max_edges} are possible. Give start, a smaller depth, or relationship_kinds.",
-            size.nodes, size.edges
-        )),
-        None => Ok(()),
-    }
-}
-
-/// A command from the client's JSON, and its `ref`.
-fn parse(mut fields: Map<String, Value>, created: &HashMap<String, String>) -> Result<(Command, Option<String>), String> {
-    let kind = fields.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
-    let Some(signature) = COMMANDS.iter().find(|c| command_name(c) == kind) else {
-        return Err(format!("There is no such command. There are: {}.", COMMANDS.iter().map(|c| command_name(c)).collect::<Vec<_>>().join(", ")));
-    };
-    let name = match fields.remove("ref") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(n)) if !n.is_empty() && n.len() <= 40 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => Some(n),
-        Some(_) => return Err("\"ref\" must be a short word of letters, digits, - and _.".into()),
-    };
-    if name.as_ref().is_some_and(|n| created.contains_key(n)) {
-        return Err("This \"ref\" is taken by an earlier command.".into());
-    }
-    for (field, value) in &mut fields {
-        put_ids(field, value, created)?;
-    }
-    let sent: Vec<String> = fields.keys().cloned().collect();
-    let command: Command =
-        serde_json::from_value(Value::Object(fields)).map_err(|e| format!("{}. The fields are {signature}.", clip(&line(&e.to_string()), 200)))?;
-    // Serde passes over what it does not know: a mistyped field would get lost without a word.
-    let known = serde_json::to_value(&command).map_err(|e| e.to_string())?;
-    if let Some(unknown) = sent.iter().find(|f| known.get(f.as_str()).is_none()) {
-        return Err(format!("There is no field \"{}\". The fields are {signature}.", clip(&line(unknown), 40)));
-    }
-    Ok((command, name))
-}
-
-/// Put the ids of what earlier commands created in the place of `$name`.
-fn put_ids(field: &str, value: &mut Value, created: &HashMap<String, String>) -> Result<(), String> {
-    match value {
-        Value::String(text) if ID_FIELDS.contains(&field) => {
-            if let Some(name) = text.strip_prefix('$') {
-                *text = created.get(name).cloned().ok_or_else(|| format!("Nothing created before is called \"${}\".", clip(&line(name), 60)))?;
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                put_ids(field, item, created)?;
-            }
-        }
-        Value::Object(fields) => {
-            for (field, value) in fields {
-                put_ids(field, value, created)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-fn created_ids(name: &str, outcome: Outcome) -> Vec<(String, String)> {
-    let figure = format!("{name}.figure");
-    match outcome {
-        Outcome::Done => Vec::new(),
-        Outcome::Id(id) => vec![(name.into(), id)],
-        Outcome::Created(c) => c.concept.into_iter().map(|id| (name.to_string(), id)).chain([(figure, c.diagram)]).collect(),
-        Outcome::Ids(ids) => ids.into_iter().enumerate().map(|(i, id)| (format!("{name}.{i}"), id)).collect(),
-        Outcome::CreatedMany(many) => many
-            .into_iter()
-            .enumerate()
-            .flat_map(|(i, c)| c.concept.map(|id| (format!("{name}.{i}"), id)).into_iter().chain([(format!("{figure}.{i}"), c.diagram)]))
-            .collect(),
-    }
-}
-
-/// Why the core refused, and what would work.
-fn explain(editor: &Editor, command: &Command, e: &EditError) -> String {
-    let at = editor.indexed();
-    let concept = |figure: &str| -> Option<String> {
-        let shown = at.object(figure).and_then(|(_, o)| o.archimate_element.clone());
-        shown.or_else(|| at.connection(figure).and_then(|(_, _, c)| c.archimate_relationship.clone()))
-    };
-    let ends = match command {
-        Command::CreateRelationship { source, target, .. } => Some((source.clone(), target.clone())),
-        Command::CreateConnection { source, target, .. } => concept(source).zip(concept(target)),
-        _ => None,
-    };
-    match (e, ends) {
-        (EditError::NotAllowed { .. }, Some((source, target))) => {
-            let kinds = editor.rules().valid_relationships(&source, &target);
-            let kind = |id: &str| at.concept_type(id).unwrap_or("nothing").to_string();
-            let allowed = if kinds.is_empty() { "no relationship".to_string() } else { kinds.join(", ") };
-            format!("ArchiMate does not allow this relationship. From {} to {} it allows: {allowed}.", kind(&source), kind(&target))
-        }
-        (EditError::Empty, _) => "This would change nothing.".into(),
-        _ => format!("{}.", clip(&line(&e.to_string()), 300)),
-    }
-}
-
-/// Issues of `after` that `before` does not have.
-fn new_issues<'a>(before: &[ValidationIssue], after: &'a [ValidationIssue]) -> Vec<&'a ValidationIssue> {
-    let key = |i: &ValidationIssue| (i.name.clone(), i.object.clone(), i.description.clone());
-    let old: HashSet<_> = before.iter().map(key).collect();
-    after.iter().filter(|i| !old.contains(&key(i))).collect()
+    Ok(batch)
 }
 
 /// Every object that is added, changed or removed, also those on views that come or go as a whole.
@@ -279,8 +108,8 @@ impl Session {
         self.proposals.retain(|p| p.made.elapsed() < LIFETIME);
         let gone = "There is no such proposal. It was committed, is older than an hour, or the model changed since. Propose the changes again.";
         let p = self.proposals.iter().find(|p| p.handle == handle).ok_or_else(|| ToolError::new(gone))?;
-        let (editor, _) = attempt(self.editor.model(), &p.commands, p.seed)?;
-        Ok((p.label.clone(), editor.model().clone()))
+        let batch = attempt(self.editor.model(), &p.commands, p.seed)?;
+        Ok((p.label.clone(), batch.model().clone()))
     }
 }
 
@@ -296,8 +125,8 @@ impl Tool for ProposeChanges {
         }
         let seed = files::seed();
         let before = session.editor.model();
-        let (editor, created) = attempt(before, &self.commands, seed)?;
-        let after = editor.model();
+        let batch = attempt(before, &self.commands, seed)?;
+        let after = batch.model();
         // What could not be saved is told now, not at the commit.
         files::to_file_bytes(after).map_err(ToolError::new)?;
 
@@ -318,7 +147,7 @@ impl Tool for ProposeChanges {
             "proposal": handle,
             "expires_in_minutes": LIFETIME.as_secs() / 60,
             "label": label,
-            "created": created,
+            "created": batch.created(),
             "objects": count,
             "summary": summary(&c.counts),
             "changes": first(&c.changes, SHOWN, change_entry),
@@ -420,15 +249,16 @@ mod tests {
             json!({ "type": "deleteModelObjects", "ids": ["$j", "$gv"] }),
         ];
         let commands: Vec<_> = list.into_iter().map(command).collect();
-        let (editor, created) = attempt(&model(), &commands, 7).unwrap_or_else(|e| panic!("{e:?}"));
-        let named = editor.indexed().common(created["a"].as_str().unwrap()).unwrap().name.clone();
+        let batch = attempt(&model(), &commands, 7).unwrap_or_else(|e| panic!("{e:?}"));
+        let named = batch.model().elements().find(|e| e.common.id == batch.created()["a"]).unwrap().common.name.clone();
         assert_eq!(named.as_deref(), Some("$a"), "a name is a text, not a reference");
 
         for signature in COMMANDS {
             let (name, fields) = signature.split_once(" {").unwrap();
             // A specialization cannot be made with a command of the list.
             if name == "setSpecialization" {
-                parse(command(json!({ "type": name, "ids": [], "specialization": null })), &HashMap::new()).unwrap();
+                let e = attempt(&model(), &[command(json!({ "type": name, "ids": [], "specialization": null }))], 7).err();
+                assert!(e.is_none_or(|e| e.0.contains("change nothing")));
                 continue;
             }
             let used = commands.iter().find(|c| c["type"] == name).unwrap_or_else(|| panic!("{name} is not tried"));
@@ -441,7 +271,7 @@ mod tests {
         }
 
         // The same commands with the same seed give the same model.
-        assert_eq!(attempt(&model(), &commands, 7).unwrap().0.model(), editor.model());
+        assert_eq!(attempt(&model(), &commands, 7).unwrap().model(), batch.model());
     }
 
     #[test]

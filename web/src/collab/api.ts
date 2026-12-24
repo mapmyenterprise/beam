@@ -82,6 +82,8 @@ export interface AccessToken {
   expires: number | null;
   /** ms since 1970, to the hour; `null` before the first use. */
   lastUsed: number | null;
+  /** It may change models, not only read them. */
+  writes: boolean;
 }
 
 /** An access token just made: the only answer with the token. */
@@ -182,7 +184,14 @@ function invite(data: unknown): Invite {
 
 function accessToken(data: unknown): AccessToken {
   const a = data as Record<string, unknown>;
-  return { id: str(a.id), name: str(a.name), created: time(a.created), expires: time(a.expires), lastUsed: time(a.lastUsed) };
+  return {
+    id: str(a.id),
+    name: str(a.name),
+    created: time(a.created),
+    expires: time(a.expires),
+    lastUsed: time(a.lastUsed),
+    writes: Array.isArray(a.scopes) && a.scopes.includes("model:write"),
+  };
 }
 
 function sharedModel(data: unknown): SharedModel {
@@ -320,9 +329,10 @@ export class ServerApi {
     return Array.isArray(data) ? data.map(accessToken) : [];
   }
 
-  /** A token that reads, valid `days` days. */
-  async createToken(token: { name: string; days: number }): Promise<NewAccessToken> {
-    const data = (await (await this.#send("me/tokens", "POST", { ...token, scopes: ["model:read"] })).json()) as Record<string, unknown>;
+  /** A token that reads, with `writes` also changes models, valid `days` days. */
+  async createToken({ name, days, writes }: { name: string; days: number; writes: boolean }): Promise<NewAccessToken> {
+    const scopes = writes ? ["model:read", "model:write"] : ["model:read"];
+    const data = (await (await this.#send("me/tokens", "POST", { name, days, scopes })).json()) as Record<string, unknown>;
     return { ...accessToken(data), token: str(data.token) };
   }
 

@@ -245,10 +245,10 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `idle_unload_seconds` | 600 | a model nobody has open is unloaded after this time |
 | `max_message_bytes` | 8388608 | largest WebSocket message from a client; it limits an import into a shared model (about 260 bytes per element or relationship without documentation). The client is told and refuses a larger import before it changes anything |
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
-| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun |
+| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun. Also the commands per second one user may send to `/api/v1`, over all their access tokens; more get `429` |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
-| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens |
+| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens, reads and changes |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
 | `backup_dir` | none (`docker-compose.yml`: `/backups`) | the folder for backups; set: one every day ("Backup and restore"); needs `store = "sqlite"` |
 | `backup_time` | `02:00` | when, `HH:MM` in UTC |
@@ -274,8 +274,9 @@ Only one server can use a data folder: a second one stops with a message (`beam.
 - The server keeps at least one administrator who can sign in (`409 last-admin`).
 - A user changes their own password with the current one; their other sessions end, and so do their
   access tokens. The same happens when an administrator resets it.
-- **Access tokens** (menu ▸ Access Tokens…) let other programs read the user's models through the
-  [REST API](../api.md). A token never allows more than its user may do at that moment; it has an expiry
+- **Access tokens** (menu ▸ Access Tokens…) let other programs read the user's models, and change them if the
+  user chose that for the token, through the [REST API](../api.md). Changes are in the history with the user's
+  name; the log has `model changed over the API` with user, model and version. A token never allows more than its user may do at that moment; it has an expiry
   (90 days unless they choose otherwise, 365 at most). It is refused while the account is disabled and
   deleted with it. The server stores only a hash and never logs a token.
 - **Invite links:** an owner makes a link for the role `editor` or `viewer`, valid 7 days unless
@@ -312,7 +313,7 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `GET /api/me` | signed in | the user |
 | `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end and their access tokens stop working, this session stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
 | `GET /api/me/tokens` | signed in | the user's access tokens: `[{id, name, scopes, created, expires, lastUsed}]` (`lastUsed` to the hour, null before the first use) |
-| `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; `409 too-many-tokens` above 50 |
+| `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; the other choice is `["model:read", "model:write"]`; `409 too-many-tokens` above 50 |
 | `DELETE /api/me/tokens/{id}` | signed in | `204`, the token is revoked |
 | `GET /api/users` | admin | all accounts: `[{id, username, name, admin, disabled, created, lastSignIn}]` (`lastSignIn`: null before the first) |
 | `POST /api/users {username, password, name?, admin?}` | admin | `201` the account |

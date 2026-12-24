@@ -121,8 +121,10 @@ dialog.login-page::backdrop { background: var(--panel); }
 
 /* Access tokens for the REST API (story 65). */
 .app-dialog.tokens { width: min(680px, calc(100vw - 32px)); box-sizing: border-box; }
+.app-dialog.tokens .inline-form label.field { margin: 0; }
 .tokens .inline-form label.token-name { flex: 1 1 220px; }
 .tokens .token-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; font-size: 13px; }
 .tokens .token-row .name { font-weight: 600; overflow-wrap: anywhere; }
 .tokens .token-row button { grid-column: 2; grid-row: 1 / span 2; }
 .tokens .token-row .expired { color: #b3261e; font-weight: 600; }
+.tokens .token-row .writes { color: #b45309; font-weight: 600; }

@@ -90,6 +90,9 @@ pub const MIGRATIONS: &[&str] = &[
         last_used INTEGER
     );
     CREATE INDEX tokens_by_user ON tokens(user);",
+    // 4 (0.5.0): what belongs to a transaction that came over /api/v1 (`ApiRequest` as JSON).
+    "ALTER TABLE transactions ADD COLUMN request TEXT;
+    CREATE UNIQUE INDEX transactions_by_request ON transactions(model, tx) WHERE request IS NOT NULL;",
 ];
 
 /// How long a connection waits for another one's lock.
@@ -353,6 +356,7 @@ fn token_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(AccessToken, Str
 fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
     let scopes = scopes.split_whitespace().map(|s| match s {
         "model:read" => Ok(Scope::Read),
+        "model:write" => Ok(Scope::Write),
         _ => Err(StoreError::Backend(format!("unknown scope '{s}'"))),
     });
     Ok(AccessToken { scopes: scopes.collect::<Result<_>>()?, ..token })
@@ -361,6 +365,7 @@ fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
 fn scope_name(scope: &Scope) -> &'static str {
     match scope {
         Scope::Read => "model:read",
+        Scope::Write => "model:write",
     }
 }
 
@@ -604,7 +609,7 @@ impl Store for SqliteStore {
         self.conn().execute("DELETE FROM tokens WHERE user = ?1", [user]).map_err(backend)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let conn = self.conn();
         let last: Option<i64> = conn.query_row("SELECT MAX(version) FROM transactions WHERE model = ?1", [model], |r| r.get(0)).map_err(backend)?;
         if let Some(last) = last {
@@ -614,8 +619,8 @@ impl Store for SqliteStore {
         }
         let command = tx.command.as_ref().map(serde_json::to_string).transpose().map_err(backend)?;
         conn.execute(
-            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse, request)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 model,
                 tx.seq as i64,
@@ -629,10 +634,25 @@ impl Store for SqliteStore {
                 command,
                 serde_json::to_string(&tx.ops).map_err(backend)?,
                 serde_json::to_string(tx.inverse.as_ref()).map_err(backend)?,
+                request.map(serde_json::to_string).transpose().map_err(backend)?,
             ],
         )
         .map_err(backend)?;
         Ok(())
+    }
+
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let row = self
+            .conn()
+            .query_row("SELECT version, author, label, request FROM transactions WHERE model = ?1 AND tx = ?2 AND request IS NOT NULL", [model, tx], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+            })
+            .optional()
+            .map_err(backend)?;
+        row.map(|(version, author, label, request)| {
+            Ok(AnsweredRequest { version: version as u64, author, label, request: serde_json::from_str(&request).map_err(backend)? })
+        })
+        .transpose()
     }
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {

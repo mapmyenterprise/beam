@@ -1,4 +1,4 @@
-//! The public REST API, `/api/v1` (story 65): other programs read the models of this server. The guide
+//! The public REST API, `/api/v1` (story 65): other programs read and change the models of this server. The guide
 //! is `docs/api.md`, the description for machines `openapi.json` beside this file.
 //!
 //! - **Personal access tokens only** (`Authorization: Bearer beam_pat_…`), made and revoked in the web
@@ -10,21 +10,29 @@
 //!   is answered exactly as one that does not exist.
 //! - **Bounded work**: lists come in pages, requests are counted per user, and what takes time runs on
 //!   a copy of the model ([`crate::hub::ModelState`]) beside the people who edit, [`WORKERS`] at a time.
+//! - **A change is worked out on such a copy** ([`Batch`]), and what it comes to goes through the model's
+//!   actor as one command, as a script run in the browser does. If the model moved on meanwhile, it is worked
+//!   out again, so the commands always meet the model as it is.
 
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use archimate_core::edit::specialization;
+use archimate_core::batch::{Batch, Refusal, MAX_COMMANDS};
+use archimate_core::compare::{compare, ObjectChange};
+use archimate_core::edit::{specialization, Command, EditError, Editor, Patch};
 use archimate_core::index::Indexed;
 use archimate_core::listing::{concept_type, search_within, view_contents, Cursor, CursorError, OnView, Page};
 use archimate_core::oef::{export_oef, OefExportOptions};
 use archimate_core::query::{inspect_indexed, Hit, Ref, SearchQuery};
 use archimate_core::sync::Role;
+use archimate_core::validator::{self, new_issues};
 use archimate_core::{archive, csv, tables};
-use axum::extract::rejection::PathRejection;
-use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::body::Bytes;
+use axum::extract::rejection::{BytesRejection, PathRejection};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodRouter};
 use axum::Router;
@@ -34,8 +42,9 @@ use serde_json::{json, Map, Value};
 
 use crate::api::{attachment, author_names, models_of, now_ms, role_on, ApiError, ClientIp};
 use crate::auth::{bearer, token_hash};
-use crate::hub::{HubError, ModelState};
-use crate::store::{Scope, StoreError, User};
+use crate::hub::{seed, HubError, ModelState, Write, Written};
+use crate::store::{AnsweredRequest, ApiRequest, Scope, StoreError, User};
+use crate::ws::{Bucket, COMMAND_BYTES};
 use crate::App;
 
 /// Reads that run at the same time on this server.
@@ -51,20 +60,36 @@ const MAX_PAGE: usize = 500;
 const FOLDERS: usize = 100;
 /// `lastUsed` of a token is written at most this often.
 const TOUCH_MS: i64 = 60 * 60 * 1000;
+/// How long the commands of one request may run, together.
+const WORK_TIME: Duration = Duration::from_secs(10);
+/// How often a change is worked out again because someone else changed the model meanwhile.
+const ATTEMPTS: usize = 5;
+/// Changed objects and issues a dry run lists.
+const SHOWN: usize = 500;
+/// A name in the history, in bytes, as the core takes it.
+const MAX_LABEL: usize = 200;
+const MAX_TX: usize = 100;
 
 // ───────────────────────── errors ─────────────────────────
 
 /// Every code an error can have: what clients may rely on. (code, status, title)
 pub const CODES: &[(&str, u16, &str)] = &[
     ("invalid-parameter", 400, "A parameter is wrong"),
+    ("invalid-body", 400, "The body is not what this endpoint takes"),
     ("missing-token", 401, "An access token is needed"),
     ("invalid-token", 401, "The access token does not work"),
     ("token-expired", 401, "The access token has expired"),
     ("insufficient-scope", 403, "The access token may not do this"),
+    ("forbidden", 403, "This user may only read the model"),
     ("not-found", 404, "Not found"),
     ("method-not-allowed", 405, "This method does not work here"),
     ("stale-cursor", 409, "The model changed between two pages"),
     ("unknown-version", 409, "The model has no such version yet"),
+    ("model-changed", 409, "The model moved on"),
+    ("tx-reused", 409, "This tx belongs to another change"),
+    ("too-large", 413, "Too much at once"),
+    ("unsupported-media-type", 415, "The body must be JSON"),
+    ("invalid-command", 422, "The change is not possible"),
     ("rate-limit", 429, "Too many requests"),
     ("internal", 500, "The server failed"),
     ("unavailable", 503, "Not available right now"),
@@ -76,13 +101,22 @@ pub struct Problem {
     detail: String,
     /// Seconds.
     retry_after: Option<u64>,
+    /// More members of the problem.
+    more: Map<String, Value>,
+}
+
+impl Problem {
+    fn with(mut self, name: &str, value: impl Into<Value>) -> Problem {
+        self.more.insert(name.into(), value.into());
+        self
+    }
 }
 
 type Res<T> = Result<T, Problem>;
 
 /// `detail` never repeats what the client sent: a token may have ended up in the wrong place.
 fn problem(code: &'static str, detail: impl Into<String>) -> Problem {
-    Problem { code, detail: detail.into(), retry_after: None }
+    Problem { code, detail: detail.into(), retry_after: None, more: Map::new() }
 }
 
 fn not_found(what: &str) -> Problem {
@@ -93,7 +127,8 @@ impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let (_, status, title) = CODES.iter().find(|(code, ..)| *code == self.code).copied().unwrap_or(("internal", 500, "The server failed"));
         let kind = format!("https://github.com/mapmyenterprise/beam/blob/main/docs/api.md#{}", self.code);
-        let body = json!({ "type": kind, "title": title, "status": status, "code": self.code, "detail": self.detail });
+        let mut body = json!({ "type": kind, "title": title, "status": status, "code": self.code, "detail": self.detail });
+        body.as_object_mut().expect("an object").extend(self.more);
         let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let mut response = (status, [(CONTENT_TYPE, "application/problem+json")], body.to_string()).into_response();
         let headers = response.headers_mut();
@@ -145,27 +180,42 @@ impl FromRequestParts<App> for Reader {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Res<Reader> {
-        let Some(token) = bearer(&parts.headers) else {
-            return Err(problem("missing-token", "Send a personal access token as 'Authorization: Bearer beam_pat_…'"));
-        };
-        let user = match token.map(|t| check_token(app, t)) {
-            Some(Ok(user)) => user,
-            Some(Err(e)) if !matches!(e.code, "invalid-token" | "token-expired") => return Err(e),
-            wrong => {
-                // Tokens cannot be guessed. This only slows down a program that repeats a dead one, so
-                // others behind the same address may go on with theirs.
-                let Ok(ClientIp(ip)) = ClientIp::from_request_parts(parts, app).await;
-                let from = ip.map_or("ip:?".into(), |ip| format!("ip:{ip}"));
-                limited(app.api.requests.count(&from, app.config.login_failures_per_ip_per_minute))?;
-                return Err(match wrong {
-                    Some(Err(e)) => e,
-                    _ => unknown_token(),
-                });
-            }
-        };
-        limited(app.api.requests.count(&format!("u:{}", user.id), app.config.api_requests_per_minute))?;
-        Ok(Reader(user))
+        caller(parts, app, Scope::Read).await.map(Reader)
     }
+}
+
+/// The user behind the request's access token, which may write.
+struct Writer(User);
+
+impl FromRequestParts<App> for Writer {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> Res<Writer> {
+        caller(parts, app, Scope::Write).await.map(Writer)
+    }
+}
+
+async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<User> {
+    let Some(token) = bearer(&parts.headers) else {
+        return Err(problem("missing-token", "Send a personal access token as 'Authorization: Bearer beam_pat_…'"));
+    };
+    let user = match token.map(|t| check_token(app, t, needs)) {
+        Some(Ok(user)) => user,
+        Some(Err(e)) if !matches!(e.code, "invalid-token" | "token-expired") => return Err(e),
+        wrong => {
+            // Tokens cannot be guessed. This only slows down a program that repeats a dead one, so
+            // others behind the same address may go on with theirs.
+            let Ok(ClientIp(ip)) = ClientIp::from_request_parts(parts, app).await;
+            let from = ip.map_or("ip:?".into(), |ip| format!("ip:{ip}"));
+            limited(app.api.requests.count(&from, app.config.login_failures_per_ip_per_minute))?;
+            return Err(match wrong {
+                Some(Err(e)) => e,
+                _ => unknown_token(),
+            });
+        }
+    };
+    limited(app.api.requests.count(&format!("u:{}", user.id), app.config.api_requests_per_minute))?;
+    Ok(user)
 }
 
 /// Mangled, revoked, or of a disabled account: one answer.
@@ -177,15 +227,21 @@ fn limited(count: Result<(), u64>) -> Res<()> {
     count.map_err(|seconds| Problem { retry_after: Some(seconds), ..problem("rate-limit", format!("Try again in {seconds} s")) })
 }
 
-fn check_token(app: &App, token: &str) -> Res<User> {
+fn check_token(app: &App, token: &str, needs: Scope) -> Res<User> {
     let found = app.store.token_by_hash(&token_hash(token))?.ok_or_else(unknown_token)?;
     let user = app.active_user(&found.user)?.ok_or_else(unknown_token)?;
     let now = now_ms();
     if found.expires <= now {
         return Err(problem("token-expired", "This access token has expired; make a new one in the web app"));
     }
-    if !found.scopes.contains(&Scope::Read) {
-        return Err(problem("insufficient-scope", "This access token does not have the scope model:read"));
+    if !found.scopes.contains(&needs) {
+        return Err(problem(
+            "insufficient-scope",
+            match needs {
+                Scope::Read => "This access token does not have the scope model:read",
+                Scope::Write => "This access token only reads: it does not have the scope model:write. Make one that may change models in the web app",
+            },
+        ));
     }
     if found.last_used.is_none_or(|t| now - t >= TOUCH_MS) {
         if let Err(e) = app.store.touch_token(&found.id, now) {
@@ -245,7 +301,7 @@ async fn work<T: Send + 'static>(app: &App, job: impl FnOnce() -> Res<T> + Send 
 }
 
 /// The model `id` as it is now, if `user` may read it.
-async fn state(app: &App, user: &User, id: &str) -> Res<(std::sync::Arc<ModelState>, String, Role)> {
+async fn state(app: &App, user: &User, id: &str) -> Res<(Arc<ModelState>, String, Role)> {
     let (info, role) = role_on(app, user, id)?;
     Ok((app.hub.state(id).await?, info.name, role))
 }
@@ -296,7 +352,7 @@ fn named(at: Indexed, id: &str) -> Value {
 
 // ───────────────────────── the endpoints ─────────────────────────
 
-/// Every endpoint: its path below `/api/v1`, its query parameters, its handler. All of them are `GET`.
+/// Every endpoint: its path below `/api/v1`, the query parameters of its `GET`, its handlers.
 /// `openapi.json` describes the same ones (`tests/v1.rs`).
 pub fn endpoints() -> Vec<(&'static str, &'static [&'static str], MethodRouter<App>)> {
     vec![
@@ -307,15 +363,16 @@ pub fn endpoints() -> Vec<(&'static str, &'static [&'static str], MethodRouter<A
         ("/models/{model}/objects/{object}", ObjectQuery::NAMES, get(object)),
         ("/models/{model}/views/{view}", ViewQuery::NAMES, get(view)),
         ("/models/{model}/export", ExportQuery::NAMES, get(export)),
-        ("/models/{model}/transactions", TransactionsQuery::NAMES, get(transactions)),
+        ("/models/{model}/transactions", TransactionsQuery::NAMES, get(transactions).post(change)),
     ]
 }
 
-pub fn routes() -> Router<App> {
+pub fn routes(app: &App) -> Router<App> {
     let router = endpoints().into_iter().fold(Router::new(), |r, (path, _, handler)| r.route(path, handler));
     router
         .fallback(|| async { not_found("endpoint") })
-        .method_not_allowed_fallback(|| async { problem("method-not-allowed", "This endpoint only answers GET") })
+        .method_not_allowed_fallback(|| async { problem("method-not-allowed", "This endpoint does not answer this method; the guide lists those it has") })
+        .layer(DefaultBodyLimit::max(app.config.max_message_bytes))
         .layer(axum::middleware::map_response(|mut response: Response| async {
             response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
@@ -659,4 +716,306 @@ async fn transactions(State(app): State<App>, Reader(user): Reader, id: Ids<Stri
         to_json(&json!({ "transactions": list, "next": next, "more": next < version, "version": version }))
     });
     Ok(json_response(body.await?))
+}
+
+// ───────────────────────── changing a model ─────────────────────────
+
+/// The body of `POST /models/{model}/transactions`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Change {
+    /// The client's id for this change; needed unless it is a dry run.
+    tx: Option<String>,
+    label: String,
+    commands: Vec<Map<String, Value>>,
+    base: Option<u64>,
+    /// With `base`: only if the model is still at that version. That is the default.
+    strict: Option<bool>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// A text for a problem without anything that looks like an access token.
+fn without_tokens(text: &str) -> String {
+    let mut parts = text.split("beam_pat_");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out.push_str("beam_pat_…");
+        out.push_str(part.trim_start_matches(|c: char| c.is_ascii_alphanumeric()));
+    }
+    out
+}
+
+/// The core's code for a refusal (`not-found`, `not-allowed`, …).
+fn reason(e: &EditError) -> String {
+    serde_json::to_value(e).ok().and_then(|v| v.get("error")?.as_str().map(String::from)).unwrap_or_else(|| "refused".into())
+}
+
+fn refused_command(place: usize, r: &Refusal) -> Problem {
+    let detail = format!("Command {place}: {} Nothing was changed.", without_tokens(&r.message));
+    problem("invalid-command", detail).with("command", place).with("reason", r.error.as_ref().map_or("malformed".into(), reason))
+}
+
+/// The commands together were refused.
+fn refused_change(e: &EditError) -> Problem {
+    let what = match e {
+        EditError::Empty => "These commands together change nothing".to_string(),
+        e => without_tokens(&e.to_string()),
+    };
+    problem("invalid-command", format!("{what}. Nothing was changed.")).with("reason", reason(e))
+}
+
+fn too_large(what: String) -> Problem {
+    problem("too-large", what)
+}
+
+impl Change {
+    /// The body, and what is asked for as a hash.
+    fn read(body: &[u8]) -> Res<(Change, String)> {
+        // Serde's own message may repeat what was sent.
+        let mut change: Change = serde_json::from_slice(body).map_err(|e| {
+            problem(
+                "invalid-body",
+                format!(
+                    "Line {}, column {}: the body is an object with tx, label and commands (objects), and if you like base, strict and dryRun; nothing else",
+                    e.line(),
+                    e.column()
+                ),
+            )
+        })?;
+        change.label = change.label.trim().to_string();
+        let wrong = |what: String| Err(problem("invalid-body", what));
+        if change.label.is_empty() || change.label.len() > MAX_LABEL || change.label.chars().any(char::is_control) {
+            return wrong(format!("label is the name of the change in the history: one line of 1 to {MAX_LABEL} bytes"));
+        }
+        let usable = |tx: &String| (1..=MAX_TX).contains(&tx.len()) && tx.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c));
+        match &change.tx {
+            Some(tx) if !usable(tx) => return wrong(format!("tx is 1 to {MAX_TX} letters, digits and - _ . :")),
+            None if !change.dry_run => {
+                return wrong("tx is missing: an id of your own for this change, so that the same request again does not change the model twice".into())
+            }
+            _ => {}
+        }
+        if change.commands.is_empty() {
+            return wrong("commands is empty".into());
+        }
+        if change.commands.len() > MAX_COMMANDS {
+            return Err(too_large(format!("At most {MAX_COMMANDS} commands in one request; send the change in parts")));
+        }
+        if change.strict == Some(true) && change.base.is_none() {
+            return wrong("strict needs base, the version of the model the commands were made for".into());
+        }
+        let hash = change.hash();
+        Ok((change, hash))
+    }
+
+    /// What is asked for. Not `base` and the like: they say when it may be done.
+    fn hash(&self) -> String {
+        token_hash(&json!([self.label, self.commands]).to_string())
+    }
+
+    fn check_version(&self, now: u64) -> Res<()> {
+        match self.base {
+            Some(base) if base > now => {
+                Err(problem("unknown-version", format!("The model is at version {now}. If it was ahead before, read it again as a whole")).with("version", now))
+            }
+            Some(base) if base < now && self.strict != Some(false) => Err(problem(
+                "model-changed",
+                format!("The model is at version {now}, the commands were made for {base}. Look at what changed and send them again, or leave out base"),
+            )
+            .with("version", now)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Run the commands on a copy of the model.
+    fn attempt(&self, state: &ModelState) -> Res<Batch> {
+        let began = Instant::now();
+        let mut batch = Batch::new(state.model.clone(), seed(), true);
+        for (i, command) in self.commands.iter().enumerate() {
+            if began.elapsed() > WORK_TIME {
+                return Err(too_large(format!("The commands take longer than {} s; send the change in parts", WORK_TIME.as_secs())));
+            }
+            batch.run(command.clone()).map_err(|r| refused_command(i + 1, &r))?;
+        }
+        Ok(batch)
+    }
+
+    /// What the commands come to, as the one command for the model's actor.
+    fn command(&self, state: &ModelState, batch: &Batch, limit: usize) -> Res<Command> {
+        let patch = Patch::between(&state.model, batch.model());
+        if patch.ops.is_empty() {
+            return Err(refused_change(&EditError::Empty));
+        }
+        let command = Command::ApplyPatch { label: self.label.clone(), patch };
+        // As for a change of a connection: everyone who has the model open gets it.
+        let size = serde_json::to_vec(&command).map_or(usize::MAX, |c| c.len());
+        if size > limit {
+            return Err(too_large(format!("The change is too large for one transaction ({size} bytes, at most {limit}); send it in parts")));
+        }
+        Ok(command)
+    }
+
+    /// What would change, and what the validator says about it.
+    fn preview(&self, state: &ModelState, batch: &Batch, command: Command) -> Res<Value> {
+        let (before, after) = (&state.model, batch.model());
+        // The actor's checks, too, so that what passes here also passes there.
+        Editor::new(before.clone(), 1).execute(command).map_err(|e| refused_change(&e))?;
+        let c = compare(before, after, true);
+        let (old, new) = (validator::validate(before), validator::validate(after));
+        let (found, solved) = (new_issues(&old, &new), new_issues(&new, &old).len());
+        let issue = |i: &&validator::ValidationIssue| json!({ "severity": i.severity, "check": i.name, "object": i.object, "issue": i.description });
+        let mut size = 0;
+        let mut changes = Vec::new();
+        for entry in c.changes.iter().take(SHOWN).map(change_entry) {
+            size += entry.to_string().len();
+            if size > PAGE_BYTES && !changes.is_empty() {
+                break;
+            }
+            changes.push(entry);
+        }
+        Ok(json!({
+            "dryRun": true,
+            "version": state.version,
+            "label": self.label,
+            "counts": c.counts.iter()
+                .map(|n| json!({ "object": n.object, "added": n.added, "removed": n.removed, "changed": n.changed, "moved": n.moved }))
+                .collect::<Vec<_>>(),
+            "changes": changes,
+            "totalChanges": c.changes.len(),
+            "newIssues": found.iter().take(SHOWN).map(issue).collect::<Vec<_>>(),
+            "totalNewIssues": found.len(),
+            "solvedIssues": solved,
+        }))
+    }
+}
+
+fn change_entry(o: &ObjectChange) -> Value {
+    let state = o.after.as_ref().or(o.before.as_ref());
+    tidy(json!({
+        "id": o.id,
+        "object": o.object,
+        "change": o.change,
+        "type": state.and_then(|s| s.kind.as_deref()),
+        "name": state.and_then(|s| s.name.as_deref()),
+        "view": state.and_then(|s| s.view.as_deref()),
+        "fields": o.fields.iter()
+            .map(|f| tidy(json!({ "field": f.field, "key": f.key, "before": f.before, "after": f.after })))
+            .collect::<Vec<_>>(),
+    }))
+}
+
+/// May `user` change the model, as the account and the role are now?
+fn may_write(app: &App, user: &User, id: &str) -> Res<()> {
+    let user = app.active_user(&user.id)?.ok_or_else(unknown_token)?;
+    match role_on(app, &user, id)?.1 {
+        Role::Viewer => Err(problem("forbidden", "You are a viewer of this model. An owner of the model can make you an editor")),
+        Role::Editor | Role::Owner => Ok(()),
+    }
+}
+
+fn answer(tx: &str, version: u64, label: &str, created: &std::collections::BTreeMap<String, String>) -> Res<Response> {
+    Ok(json_response(to_json(&json!({ "tx": tx, "version": version, "label": label, "created": created }))?))
+}
+
+/// The answer to a request that was carried out before, if this is the same one.
+fn answered(app: &App, user: &User, id: &str, tx: &str, hash: &str) -> Res<Option<Response>> {
+    match app.store.answered(id, tx)? {
+        None => Ok(None),
+        Some(AnsweredRequest { version, author, label, request }) if author == user.id && request.hash == hash => {
+            answer(tx, version, &label, &request.created).map(Some)
+        }
+        Some(_) => Err(tx_reused()),
+    }
+}
+
+fn tx_reused() -> Problem {
+    problem(
+        "tx-reused",
+        "There is a transaction with this tx in the model, and it is another one. Every change needs a tx of its own; only a repeated request has the same",
+    )
+}
+
+/// `POST /models/{model}/transactions`: change the model, all or nothing, as one transaction.
+async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, headers: HeaderMap, body: Result<Bytes, BytesRejection>) -> Res<Response> {
+    let id = ids(id)?;
+    may_write(&app, &user, &id)?;
+    let kind = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).and_then(|v| v.split(';').next()).unwrap_or_default();
+    if !kind.trim().eq_ignore_ascii_case("application/json") {
+        return Err(problem("unsupported-media-type", "Send the body as 'Content-Type: application/json'"));
+    }
+    let limit = app.config.max_message_bytes;
+    let body = body.map_err(|e| match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => too_large(format!("A request has at most {limit} bytes; send the change in parts")),
+        _ => problem("invalid-body", "The body did not arrive as a whole"),
+    })?;
+    let size = body.len();
+    let (change, hash) = work(&app, move || Change::read(&body).map(|c| (Arc::new(c.0), c.1))).await?;
+    let (tx, commands) = (change.tx.clone().unwrap_or_default(), change.commands.len());
+
+    if change.dry_run {
+        let state = app.hub.state(&id).await?;
+        change.check_version(state.version)?;
+        let preview = work(&app, move || {
+            let batch = change.attempt(&state)?;
+            let command = change.command(&state, &batch, limit)?;
+            to_json(&change.preview(&state, &batch, command)?)
+        });
+        return Ok(json_response(preview.await?));
+    }
+
+    // As many commands as a connection may send.
+    let rate = app.config.submits_per_second;
+    let allowed = {
+        let mut buckets = app.api.commands.lock().unwrap_or_else(|e| e.into_inner());
+        buckets.entry(user.id.clone()).or_insert_with(|| Bucket::new(rate)).take(commands.max(size.div_ceil(COMMAND_BYTES)))
+    };
+    if !allowed {
+        return Err(Problem { retry_after: Some(1), ..problem("rate-limit", format!("More than {rate} commands per second; try again in 1 s")) });
+    }
+
+    let busy = |detail: &str| Problem { retry_after: Some(5), ..problem("unavailable", detail) };
+    let Ok(_writing) = tokio::time::timeout(PATIENCE, app.api.writing.lock()).await else {
+        return Err(busy("The server is busy with other changes. Send the same request again"));
+    };
+    for _ in 0..ATTEMPTS {
+        let state = app.hub.state(&id).await?;
+        // After the state: what is stored later than this look has made the state an old one.
+        let (store, who, model, key, same) = (app.clone(), user.clone(), id.clone(), tx.clone(), hash.clone());
+        if let Some(done) = work(&app, move || answered(&store, &who, &model, &key, &same)).await? {
+            return Ok(done);
+        }
+        change.check_version(state.version)?;
+        let (base, asked) = (state.version, change.clone());
+        let (command, created) = work(&app, move || {
+            let batch = asked.attempt(&state)?;
+            Ok((asked.command(&state, &batch, limit)?, batch.created().clone()))
+        })
+        .await?;
+        // That took a moment.
+        may_write(&app, &user, &id)?;
+        let request = ApiRequest { hash: hash.clone(), created: created.clone() };
+        match app.hub.write(&id, Write { author: user.id.clone(), tx: tx.clone(), base, command, request }).await? {
+            Written::Done(version) => {
+                tracing::info!(user = %user.id, model = %id, version, commands, "model changed over the API");
+                return answer(&tx, version, &change.label, &created);
+            }
+            Written::Moved => continue,
+            Written::Taken => return Err(tx_reused()),
+            Written::Refused(e) => return Err(refused_change(&e)),
+        }
+    }
+    Err(busy("Others change this model all the time. Send the same request again"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_has_no_token() {
+        let token = format!("beam_pat_{}", "0a".repeat(32));
+        assert_eq!(without_tokens(&format!("not found: {token}. Or '{token}'?")), "not found: beam_pat_…. Or 'beam_pat_…'?");
+        assert_eq!(without_tokens("not found: id-1"), "not found: id-1");
+    }
 }
