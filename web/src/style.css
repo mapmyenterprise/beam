@@ -523,7 +523,8 @@ header #settings { padding: 2px 8px; }
 .cmp-box { margin: 0; flex: none; }
 .cmp-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--accent); border: 1px solid currentcolor; border-radius: 8px; padding: 0 5px; }
 .cmp-row.not-taken > :not(.cmp-toggle, .cmp-box) { opacity: 0.6; }
-.cmp-fields tr.not-taken td { opacity: 0.6; text-decoration: line-through; }
+/* The value that is here stays: only the one of the file is struck out. */
+.cmp-fields tr.not-taken td:last-child { opacity: 0.6; text-decoration: line-through; }
 .app-dialog.import-review p { margin: 4px 0; }
 .import-review .q-note, .import-review .imp-text, .import-review .imp-nothing { overflow-wrap: anywhere; }
 .import-review .q-note p, .imp-why, .imp-part { color: var(--text) !important; }

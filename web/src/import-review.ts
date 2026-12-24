@@ -256,7 +256,13 @@ function openReview(host: ImportReviewHost, file: ImportFile, closed: () => void
   }
 
   /** Plan again with other options, or on the model as it is now. The decisions go on. */
-  async function planAgain(change: Partial<ReviewOptions> = {}): Promise<boolean> {
+  async function planAgain(change: Partial<ReviewOptions>): Promise<boolean> {
+    // The check that runs on its own blocks nothing on the page: what is clicked meanwhile comes after it.
+    await checking;
+    return planNow(change);
+  }
+
+  async function planNow(change: Partial<ReviewOptions> = {}): Promise<boolean> {
     if (running || !review) return false;
     const from = review;
     let next = { ...options, ...change };
@@ -441,7 +447,8 @@ function openReview(host: ImportReviewHost, file: ImportFile, closed: () => void
   /** Someone changed the model since the plan: plan again, and say what is different now. */
   async function movedOn() {
     const before = decisions.signatures();
-    if (!(await planAgain())) return;
+    // Not `planAgain`: the check that found it out is still going on.
+    if (!(await planNow())) return;
     const asked = new Set(decisions.asked.map((a) => a.id));
     different = decisions.differentFrom(before).filter((c) => !asked.has(c.id));
     differentIds = new Set(different.map((c) => c.id));

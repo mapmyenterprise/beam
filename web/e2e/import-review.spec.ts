@@ -97,6 +97,10 @@ test("a model: an object, a field and a drawing left out; what needs them is nam
     .click();
   const name = fields(page).filter({ hasText: "Name" }).locator("input");
   await name.uncheck();
+  // The name that is here stays: only the one of the file is struck out.
+  const nameValues = fields(page).filter({ hasText: "Name" }).locator("td");
+  await expect(nameValues.last()).toHaveCSS("text-decoration-line", "line-through");
+  await expect(nameValues.nth(-2)).toHaveCSS("text-decoration-line", "none");
   await expect(name).toBeFocused();
   await expect(row(page, /^Web Shop$/).first()).toHaveAttribute("aria-checked", "mixed");
   await page.screenshot({ path: `${SCREENS}/61-model.png` });
@@ -225,6 +229,25 @@ test("similar names: one confirmed, one refused, and decisions stay when the imp
   await expect(status(page)).toContainText("14 elements");
   await expect(page.locator("#tree")).toContainText("Custommer");
   await expect(page.locator("#tree")).not.toContainText("Elsewhere");
+});
+
+test("an option ticked while Beam checks a decision is not lost", async ({ page }) => {
+  await loadSample(page);
+  await pickImport(page, CSV, elements('"x1","BusinessActor","Customer","New text",""', '"x2","Node","Other","",""'));
+  await planned(page);
+  // The moment the check on its own begins.
+  await review(page).evaluate((dlg) => {
+    const seen = new MutationObserver(() => {
+      if (dlg.getAttribute("aria-busy") !== "true") return;
+      seen.disconnect();
+      dlg.querySelector<HTMLInputElement>('[data-field="byName"]')!.click();
+    });
+    seen.observe(dlg, { attributeFilter: ["aria-busy"] });
+  });
+  await box(page, "Other").click();
+  await expect(row(page, /^Customer$/)).toHaveAttribute("data-change", "changed");
+  await expect(option(page, "byName")).toBeChecked();
+  await expect(row(page, "Other")).toHaveAttribute("aria-checked", "false");
 });
 
 test("a decision about another change is asked for again before Apply", async ({ page }) => {

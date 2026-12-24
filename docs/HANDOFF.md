@@ -22,7 +22,10 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   (`web/src/query-panel.ts`), `beam.query` in scripts. Ideas for more: 23b.
 - **Compare (59):** `compare.rs` in the core, the Compare tab (`web/src/compare-panel.ts`) and the views side by side
   (`compare-views.ts`). Left for later: the HTML report (59b) and models on the server (59c).
-- **Next:** the 0.4.0 block, now import with conflict review (61); 148 the flaky
+- **Import with a review (61):** the core plans and applies (`import_review.rs`, `importer.rs`), the dialog is
+  `web/src/import-review.ts` with the decisions in `import-decisions.ts` and the list it shares with Compare
+  (`change-list.ts`). "Changed on both sides" waits for the three-way merge (60).
+- **Next:** the rest of the 0.4.0 block (56, 28, 66, 67, 50; "Next up"); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

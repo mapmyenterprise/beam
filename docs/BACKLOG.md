@@ -48,7 +48,8 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): import with conflict review **61**
+1. Release 0.4.0 (`docs/RELEASES.md`): releases (baselines) of a model
+   **56**, SQL **28**, MCP server **66** with the command-line tool **67**, script results as commands **50**
 
 ## Waiting for the user
 
