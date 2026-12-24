@@ -45,8 +45,13 @@ fn run_script(net: &mut Net, c: usize, script: impl FnOnce(&mut Editor), meanwhi
     let mut copy = Editor::new(from_archimate_xml(&base).unwrap(), 99);
     script(&mut copy);
     meanwhile(net);
-    let result = from_archimate_xml(&to_archimate_xml(copy.model())).unwrap();
-    net.local(c, |ed| ed.replace_since("Script", Some(&from_archimate_xml(&base).unwrap()), result))
+    let patch = sent(copy.changes().unwrap_or_default());
+    net.local(c, |ed| ed.apply_changes("Script", &copy.model().common.id, patch))
+}
+
+/// The patch as it comes out of the script's worker.
+fn sent(patch: Patch) -> Patch {
+    Patch::from_json(&serde_json::to_string(&patch).unwrap()).unwrap()
 }
 
 fn common<'a>(ed: &'a Editor, id: &str) -> &'a Common {
@@ -180,7 +185,7 @@ fn a_script_in_a_model_that_is_not_shared_keeps_edits_made_meanwhile() {
     copy.rename(&customer, "Scripted").unwrap();
     let mut ed = Editor::new(base.clone(), 6);
     ed.rename(&order, "Purchase").unwrap();
-    assert_eq!(ed.replace_since("Script", Some(&base), copy.model().clone()), Ok(0));
+    assert_eq!(ed.apply_changes("Script", &base.common.id, sent(copy.changes().unwrap())), Ok(0));
     assert_eq!((common(&ed, &customer).name.as_deref(), common(&ed, &order).name.as_deref()), (Some("Scripted"), Some("Purchase")));
     let last = ed.log().last().unwrap();
     assert_eq!((last.kind, last.command.is_none()), (TxKind::Replace, true), "logged as before");
@@ -191,8 +196,69 @@ fn a_script_in_a_model_that_is_not_shared_keeps_edits_made_meanwhile() {
 
     // Another model was opened while it ran: nothing happens to that one.
     let mut other = Editor::new(archimate_core::edit::empty_model(&mut archimate_core::edit::IdGen::new(3), None), 7);
-    assert!(matches!(other.replace_since("Script", Some(&base), copy.model().clone()), Err(EditError::Changed { .. })));
+    assert!(matches!(other.apply_changes("Script", &base.common.id, copy.changes().unwrap()), Err(EditError::Changed { .. })));
     assert_eq!(other.version(), 0);
+}
+
+/// Story 50: the same rules as in a shared model, one undo step, and the history shows what changed.
+#[test]
+fn a_script_in_a_model_that_is_not_shared_leaves_out_what_was_deleted_meanwhile() {
+    let base = from_archimate_xml(BASIC).unwrap();
+    let id = |name: &str| base.elements().find(|e| e.common.name.as_deref() == Some(name)).unwrap().common.id.clone();
+    let (customer, order) = (id("Customer"), id("Order"));
+    let mut copy = Editor::new(base.clone(), 5);
+    assert_eq!(copy.changes(), None);
+    let actor = copy.create_concept("BusinessActor", "By the script", None).unwrap();
+    copy.create_relationship("AssociationRelationship", "to Customer", &customer, &actor, None).unwrap();
+    copy.rename(&customer, "Scripted").unwrap();
+    copy.rename(&order, "Scripted order").unwrap();
+    let mut ed = Editor::new(base.clone(), 6);
+    ed.delete_from_model(std::slice::from_ref(&customer)).unwrap();
+    let meanwhile = to_archimate_xml(ed.model());
+
+    assert_eq!(ed.apply_changes("Script", &base.common.id, sent(copy.changes().unwrap())), Ok(2), "Customer and the relationship to it");
+    let done = to_archimate_xml(ed.model());
+    assert!(ed.indexed().kind(&customer).is_none() && ed.indexed().kind(&actor).is_some());
+    assert!(!ed.model().relationships().any(|r| r.common.name.as_deref() == Some("to Customer")));
+    let entry = &ed.object_history(&order)[0];
+    let change = &entry.changes[0];
+    assert_eq!((entry.label.as_str(), entry.changes.len()), ("Script", 1));
+    assert_eq!((change.before.as_deref(), change.after.as_deref()), (Some("Order"), Some("Scripted order")));
+
+    assert_eq!(ed.undo().as_deref(), Some("Script"));
+    assert_eq!(to_archimate_xml(ed.model()), meanwhile);
+    assert_eq!(ed.redo().as_deref(), Some("Script"));
+    assert_eq!(to_archimate_xml(ed.model()), done);
+    assert!(ed.index_mismatches().is_empty());
+}
+
+#[test]
+fn a_script_may_nest_deeper_in_a_model_that_is_not_shared_but_not_without_end() {
+    let base = from_archimate_xml(BASIC).unwrap();
+    let nest = |levels: usize| {
+        let mut copy = Editor::new(base.clone(), 5);
+        let mut parent = base.folders[0].common.id.clone();
+        for _ in 0..levels {
+            parent = copy.create_folder(&parent, "deeper").unwrap();
+        }
+        let mut ed = Editor::new(base.clone(), 6);
+        ed.apply_changes("Script", &base.common.id, sent(copy.changes().unwrap())).map(|_| ed)
+    };
+    let mut ed = nest(45).unwrap();
+    ed.undo();
+    ed.redo();
+    // The working copy's log can be read again.
+    let log = serde_json::to_string(ed.log()).unwrap();
+    assert!(serde_json::from_str::<Vec<archimate_core::edit::LoggedTransaction>>(&log).is_ok());
+    assert!(matches!(nest(60).err(), Some(EditError::InvalidPatch { .. })));
+}
+
+#[test]
+fn what_a_script_sends_is_read_with_care() {
+    let (deep, large) = ("[".repeat(100_000), " ".repeat(64_000_001));
+    for text in ["", "null", "[]", "{", r#"{"ops":[]}"#, r#"{"ops":[{"op":"bogus"}],"before":[]}"#, &deep, &large] {
+        assert!(matches!(Patch::from_json(text), Err(EditError::InvalidPatch { .. })), "{}", &text[..text.len().min(40)]);
+    }
 }
 
 // ───────────────────────── conflicts ─────────────────────────
@@ -631,6 +697,12 @@ fn hostile_patches_are_refused_and_change_nothing() {
         ("a note with an element", vec![figure("Note", Some(&customer))]),
     ];
     for (what, ops) in cases {
+        // From a script, in a model that is not shared.
+        let mut alone = Editor::new(model.clone(), 1);
+        let refused = alone.apply_changes("Script", &root, Patch { ops: ops.clone(), before: vec![] });
+        assert!(refused.is_err(), "{what}, not shared");
+        assert!(*alone.model() == model && alone.version() == 0 && alone.index_mismatches().is_empty(), "{what}, not shared: the model changed");
+
         let mut server = Authority::new(model.clone(), 0, 1);
         let refused = server.submit("eve", "tx", Command::ApplyPatch { label: "Script".into(), patch: Patch { ops, before: vec![] } });
         assert!(

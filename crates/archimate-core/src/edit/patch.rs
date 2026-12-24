@@ -20,7 +20,10 @@
 //! Undo and redo of a patch ([`Editor::revert`]) step its inverses through the same merge, so one
 //! object someone deleted meanwhile does not keep a whole import from being undone.
 //!
-//! A patch comes from a client, so it is checked first ([`check`]): only the kinds of ops a diff
+//! A script run is a patch from the start (story 50): the worker it ran in compares its copy with
+//! what it started from ([`Editor::changes`]) and sends only that ([`Editor::apply_changes`]).
+//!
+//! A patch comes from a client or from a script's worker, so it is checked first ([`check`]): only the kinds of ops a diff
 //! makes, one object per insert, usable ids, names that do not break the file, no change to the
 //! top-level folders' structure or the file version, and no endless nesting.
 
@@ -33,7 +36,7 @@ mod apply;
 mod check;
 mod lists;
 pub(super) use apply::MAX_DEPTH;
-use apply::{Merged, Step};
+use apply::{Merged, Step, MAX_DEPTH_ALONE};
 use check::check;
 pub(super) use check::{check_kept, xml_name};
 
@@ -104,6 +107,16 @@ impl Patch {
         let at = Indexed { model: base, index: &index };
         let before = ops.iter().filter_map(|op| value_before(at, op)).collect();
         Patch { ops, before }
+    }
+
+    /// Read what a script's worker sent.
+    pub fn from_json(text: &str) -> Result<Patch, EditError> {
+        /// Room for well over 100,000 changed objects.
+        const MAX_TEXT: usize = 64_000_000;
+        if text.len() > MAX_TEXT {
+            return Err(invalid(format!("larger than {} MB", MAX_TEXT / 1_000_000)));
+        }
+        serde_json::from_str(text).map_err(|e| invalid(e.to_string()))
     }
 
     fn steps(self) -> Vec<Step> {
@@ -179,7 +192,7 @@ impl Editor {
     /// Apply a patch someone made (see the module documentation).
     pub(crate) fn cmd_apply_patch(&mut self, label: &str, patch: Patch) -> Result<(), EditError> {
         check(label, &patch)?;
-        let merged = self.merge(&patch.steps(), true)?;
+        let merged = self.merge(&patch.steps(), Some(MAX_DEPTH))?;
         self.commit_merged(label, merged);
         Ok(())
     }
@@ -218,50 +231,76 @@ impl Editor {
         Ok(())
     }
 
-    /// Make the changes that turned `base` into `result` on the model as it is now, one undo step: a
-    /// script works on a copy while its user (and others) keep editing. Returns how many objects
-    /// were left out because they, or what they need, were deleted meanwhile. `base` = `None`: the
-    /// model as it is. In a shared model it is the command [`Command::ApplyPatch`], refused before
-    /// it changes anything if it is larger than the server takes. Nothing changed: no step.
-    pub fn replace_since(&mut self, label: &str, base: Option<&Model>, mut result: Model) -> Result<usize, EditError> {
-        // The difference goes by id. Two sound models can merge into one with an id twice: what was
-        // there comes first and keeps it.
-        ids::repair(&mut result, Keep::First);
-        let mut repaired = std::mem::take(&mut result.repaired.0);
-        let id = &self.model.common.id;
-        if base.is_some_and(|b| b.common.id != *id) || result.common.id != *id {
-            return Err(EditError::Changed { id: id.clone() });
-        }
-        // Images are not part of the XML, so a model read from XML (a script's result) has none: it
-        // keeps those there are (backlog 44). Saving writes only the referenced ones.
-        for (path, bytes) in &base.unwrap_or(&self.model).images {
-            result.images.entry(path.clone()).or_insert_with(|| bytes.clone());
-        }
-        let patch = match base {
-            Some(base) => Patch::between(base, &result),
-            None if self.is_collaborative() => Patch::indexed(&self.model, self.index.clone(), &result),
-            None => {
-                let ops = diff::diff_indexed(&self.model, self.index.clone(), &result);
-                if !ops.is_empty() {
-                    self.commit(label, ops)?;
-                    self.repaired.append(&mut repaired);
-                }
-                return Ok(0);
-            }
-        };
+    /// What was done in this editor since it took its model over, as a patch; `None`: nothing. (The
+    /// copy of the model a script works on.)
+    pub fn changes(&self) -> Option<Patch> {
+        let base = self.model_at(self.first_version())?;
+        Some(Patch::between(&base, &self.model)).filter(|p| !p.ops.is_empty())
+    }
+
+    /// Make the changes of a script run, one undo step, on the model as it is now: the script worked
+    /// on a copy while its user (and others) kept editing. `model` is the id of the model it started
+    /// from. Returns how many objects were left out because they, or what they need, were deleted
+    /// meanwhile. A script can send anything, so the patch is checked like one from another client. In
+    /// a shared model it is the command [`Command::ApplyPatch`], refused before it changes anything
+    /// if it is larger than the server takes.
+    pub fn apply_changes(&mut self, label: &str, model: &str, patch: Patch) -> Result<usize, EditError> {
+        self.check_same_model(model)?;
         if patch.ops.is_empty() {
             return Ok(0);
         }
         if self.is_collaborative() {
-            let command = Command::ApplyPatch { label: label.to_string(), patch };
-            self.check_size(&command)?;
-            self.execute(command)?;
+            return self.submit_patch(label, patch);
+        }
+        check(label, &patch)?;
+        let merged = self.merge(&patch.steps(), Some(MAX_DEPTH_ALONE))?;
+        self.commit_merged(label, merged);
+        Ok(self.left_out(self.version()))
+    }
+
+    fn check_same_model(&self, id: &str) -> Result<(), EditError> {
+        let own = &self.model.common.id;
+        (id == own).then_some(()).ok_or_else(|| EditError::Changed { id: own.clone() })
+    }
+
+    /// [`Command::ApplyPatch`], if the server takes a message that large.
+    fn submit_patch(&mut self, label: &str, patch: Patch) -> Result<usize, EditError> {
+        let command = Command::ApplyPatch { label: label.to_string(), patch };
+        self.check_size(&command)?;
+        self.execute(command)?;
+        Ok(self.left_out(self.version()))
+    }
+
+    /// Turn the model into `result` (the same model, so the same model id), one undo step with the
+    /// ops of the difference: imports, merges, going back to a release. In a shared model it is the
+    /// command [`Command::ApplyPatch`], refused before it changes anything if it is larger than the
+    /// server takes. Nothing changed: no step.
+    pub fn replace(&mut self, label: &str, mut result: Model) -> Result<(), EditError> {
+        // The difference goes by id. Two sound models can merge into one with an id twice: what was
+        // there comes first and keeps it.
+        ids::repair(&mut result, Keep::First);
+        let mut repaired = std::mem::take(&mut result.repaired.0);
+        self.check_same_model(&result.common.id)?;
+        // Images are not part of the XML, so a model read from XML has none: it keeps those there
+        // are (backlog 44). Saving writes only the referenced ones.
+        for (path, bytes) in &self.model.images {
+            result.images.entry(path.clone()).or_insert_with(|| bytes.clone());
+        }
+        if self.is_collaborative() {
+            let patch = Patch::indexed(&self.model, self.index.clone(), &result);
+            if patch.ops.is_empty() {
+                return Ok(());
+            }
+            self.submit_patch(label, patch)?;
         } else {
-            let merged = self.merge(&patch.steps(), false)?;
-            self.commit_merged(label, merged);
+            let ops = diff::diff_indexed(&self.model, self.index.clone(), &result);
+            if ops.is_empty() {
+                return Ok(());
+            }
+            self.commit(label, ops)?;
         }
         self.repaired.append(&mut repaired);
-        Ok(self.left_out(self.version()))
+        Ok(())
     }
 
     /// Did a patch make logged transaction `seq`, or is it the undo or redo of one?
@@ -300,7 +339,7 @@ impl Editor {
                 steps.push(Step { op: inverse.clone(), before: Some(op.clone()) });
             }
         }
-        let merged = self.merge(&steps, false)?;
+        let merged = self.merge(&steps, None)?;
         self.record(&label, kind, Some(seq), merged.applied, Arc::new(merged.inverses));
         self.left_out = (self.version(), merged.left_out.len());
         Ok(())

@@ -132,8 +132,9 @@ test("a restore from the history shows its mark to the others", () => {
 test("a script run in a shared model is one change, made on the model as it is when it ends", () => {
   const anna = joined("anna", 1n);
   const bob = joined("bob", 2n);
-  const base = anna.toXml();
-  const result = base.replace('name="Customer"', 'name="Scripted"');
+  const copy = ArchiModel.fromXml(anna.toXml(), 5n);
+  assert.equal(copy.changes(), undefined, "nothing yet");
+  copy.rename(CUSTOMER, "Scripted");
   // While it runs: an own change and one of Bob's.
   anna.execute({ type: "rename", id: ORDER, name: "Purchase" });
   const first = JSON.parse(anna.syncFlush().send[0]);
@@ -143,7 +144,7 @@ test("a script run in a shared model is one change, made on the model as it is w
   const second = JSON.parse(bob.syncFlush().send[0]);
   anna.syncReceive(text({ type: "applied", applied: committed(bob, second, 2, "bob") }));
 
-  assert.equal(anna.replaceWithXml(result, "Script", base), 0, "nothing left out");
+  assert.equal(anna.applyChanges(copy.changes(), "Script", copy.summary().id), 0, "nothing left out");
   const { send } = anna.syncFlush();
   assert.equal(send.length, 1);
   const submit = JSON.parse(send[0]);

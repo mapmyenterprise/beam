@@ -757,7 +757,7 @@ impl Editor {
     pub fn apply_import(&mut self, review: &ImportReview, selection: &ImportSelection) -> Result<ImportOutcome, ReviewError> {
         let Decided { model, outcome } = self.decide_now(review, selection)?;
         let before = self.version();
-        self.replace_since(&review.plan.label, None, model).map_err(ReviewError::Refused)?;
+        self.replace(&review.plan.label, model).map_err(ReviewError::Refused)?;
         if let ImportSource::Model(m) | ImportSource::OpenExchange(m) = &*review.source {
             self.note_repairs(m, before);
         }

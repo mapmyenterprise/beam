@@ -70,6 +70,8 @@ starts with one or two sentences saying what it is about.
   instead of importing them or ending with an error; **Import as Archi Does** works as before.
 - The undo step and the history name the imported file ("Import CSV: rows.csv").
 - A script no longer overwrites what was edited while it ran: only its own changes go into the model.
+- In large models the page no longer stands still for seconds when a script ends: with 50,000 elements a small change
+  goes in at once, and 10,000 new elements take about a tenth of a second (before: 2 to 4 seconds for any change).
 - Beam server: `max_message_bytes` is 8 MB by default (before: 1 MB), so that imports fit; a large message counts as
   several commands of `submits_per_second`.
 - Large models respond at once. With 50,000 elements and 50,000 relationships a model opens in about 2 seconds (before: 11),
@@ -81,8 +83,9 @@ starts with one or two sentences saying what it is about.
   seconds instead of minutes.
 
 ### Fixed
+- Long messages in the script console wrap instead of being cut off.
 - **Damaged files** in which two objects have the same id, or one has none, could stop editing ("Internal error"). Beam now
-  gives these objects ids of their own when it reads the file and lists them, when a file is opened or imported, for scripts,
+  gives these objects ids of their own when it reads the file and lists them, when a file is opened or imported, for
   uploads to a server, the command `beam` and MCP. Nothing is removed, and the file changes only when you save.
 - A release of such a model can be restored; it was refused before.
 - **Show View as It Was** cut off the images of figures that were elsewhere then.

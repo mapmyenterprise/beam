@@ -48,7 +48,7 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 (`docs/RELEASES.md`): script results as commands **50**, the last story before it
+1. Release 0.4.0 (`docs/RELEASES.md`): all its stories are done; publishing it needs the user's yes
 
 ## Waiting for the user
 
@@ -126,7 +126,7 @@ label or milestone, the fields below as labels).
 | 47 | Transaction log with author, time, version | E7 | NF | P1 | [x] |
 | 48 | One change funnel with change events | E7 | NF | P1 | [x] |
 | 49 | Model diff and patch | E7 | NF | P1 | [x] |
-| 50 | Script results as commands | E7 | NF | P2 | [ ] |
+| 50 | Script results as changes, not as a whole model | E7 | NF | P2 | [x] |
 | 51 | Typed WASM boundary, typed errors, panic hook | E7 | NF | P1 | [x] |
 | 52 | Autosave and a local model library | E7 | F | P2 | [x] |
 | 53 | Several models open at once | E2 | F | P2 | [ ] |

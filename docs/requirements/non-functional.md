@@ -48,7 +48,7 @@ current Chromium.
 | REL-1 | A transaction applies completely or not at all; a failed command leaves the model unchanged | Rust tests (rollback) | met | – |
 | REL-2 | Closing or crashing the tab loses at most 5 s of work; the next start offers to restore | Playwright: kill the page, reopen, compare XML | **met** (2026-10-24): written 0.5–2 s after a change and when the page is hidden; `autosave.spec.ts` crashes the tab (Chromium `Page.crash`) and restores in a new tab; large model: kept 0.17 s after the edit (`npm run bench`) | 52 |
 | REL-3 | A Rust panic never leaves the user editing a broken model: editing stops, the last autosave is offered | test with a forced panic | **met** (2026-10-24): editing stops (51, `session.test.mjs`); autosave writes nothing after the panic and the dialog's Reload opens the copy as it was before it (`autosave.test.mjs`); no UI test forces a real panic yet | 51, 52 |
-| REL-4 | Edits made while a script runs are never silently lost | UI test | **open** (the script result overwrites them) | 50 |
+| REL-4 | Edits made while a script runs are never silently lost | UI test | **met** (2026-12-24): only the script's own changes go into the model as it is when the script ends (`scripts.spec.ts`, `collab.spec.ts`, `tests/sync_patch.rs`) | 50, 144 |
 | REL-5 | Two browser tabs never write the same local working copy | Web Locks test | **met** (2026-10-24): one Web Lock per copy; `autosave.spec.ts` (a duplicated tab does not take the copy; it opens once the other tab is closed) | 52 |
 | REL-6 | A storage quota error is shown and the model can still be exported | UI test | **met** (2026-10-24): `autosave.spec.ts` (IndexedDB made to throw `QuotaExceededError`: message, "Autosave stopped", Save still writes the file); a release that finds no room is refused whole and can be saved as a file (`releases.spec.ts`, 2026-12-24) | 52, 56 |
 
@@ -138,7 +138,7 @@ current Chromium.
 | MAINT-2 | Every feature Archi has is checked against real Archi (oracle) | backlog proof column | met | – |
 | MAINT-3 | Every change passes CI: Rust tests, clippy, format, typecheck, lint, i18n check, UI tests, benchmark budgets | CI | **partly**: every check runs locally and is in `.github/workflows/ci.yml`; first run on GitHub when the branch is pushed | 77, 78 |
 | MAINT-4 | The Rust/TypeScript boundary is typed from one source (generated types) | `tsc`, CI regenerates the types | **partly** since 51: the data types (commands, errors, changes, render data, inspector, log) are generated from Rust; the WASM class's method results are cast once where they are called | 51 |
-| MAINT-5 | Every change to the model goes through one command path (UI, scripts, imports, API, MCP, sync) | architecture test: no other mutator is exported | **partly**: every edit is a `Command` through `Editor::execute` since 46; imports, merges and script runs still replace the whole model | 46, 48, 49, 50 |
+| MAINT-5 | Every change to the model goes through one command path (UI, scripts, imports, API, MCP, sync) | architecture test: no other mutator is exported | **partly**: every edit is a `Command` through `Editor::execute` since 46; imports, merges and script runs commit a patch, which is the command `applyPatch` in a shared model (144, 50) | 46, 48, 49, 50 |
 | MAINT-6 | No source file over ~1,000 lines without a reason recorded | CI script | **open** (`main.ts` 2,626 lines) | 55 |
 | MAINT-7 | Code, docs, decisions and UI source texts in English | review | met (some older German in `knowledge/`) | 30 |
 

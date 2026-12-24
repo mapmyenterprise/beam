@@ -2,7 +2,7 @@
 //! model by kind, and one random editor command.
 #![allow(dead_code)]
 
-use archimate_core::edit::{Command, Editor, FindQuery, NewImage, Order, Specialization};
+use archimate_core::edit::{Command, EditError, Editor, FindQuery, NewImage, Order, Specialization};
 use archimate_core::index::Kind;
 use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, DiagramObject, Item, Model};
 
@@ -184,11 +184,13 @@ pub fn step(ed: &mut Editor, rng: &mut Rng) -> String {
             for _ in 0..rng.below(4) {
                 step(ed, rng);
             }
-            let result = from_archimate_xml(&to_archimate_xml(copy.model())).unwrap();
-            format!("replace_since {:?}", ed.replace_since("Script", Some(&from_archimate_xml(&base).unwrap()), result))
+            let (id, patch) = (copy.model().common.id.clone(), copy.changes().unwrap_or_default());
+            let done = ed.apply_changes("Script", &id, patch);
+            assert!(!matches!(done, Err(EditError::InvalidPatch { .. })), "what a script does is never refused as invalid: {done:?}");
+            format!("apply_changes {done:?}")
         }
         26 => {
-            // A whole-model replacement (a script run): the index is rebuilt.
+            // A whole-model replacement: the index is rebuilt.
             let xml = to_archimate_xml(ed.model()).replacen("name=\"", "name=\"x", 1);
             ed.replace_with("Script", from_archimate_xml(&xml).unwrap());
             "replace_with".into()

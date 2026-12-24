@@ -181,8 +181,8 @@ export class ModelSession {
   }
 
   /**
-   * A change through a model method that is not a command yet: imports, merges and script runs,
-   * which replace the whole model (49, 50). Listeners hear about it like any other change.
+   * A change through a model method instead of a command: imports, merges and script runs, which
+   * commit a difference (49, 50). Listeners hear about it like any other change.
    */
   change<T>(f: (model: ArchiModel) => T): T {
     if (this.#broken !== null) throw new Error(this.#broken);

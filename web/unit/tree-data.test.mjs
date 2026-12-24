@@ -160,9 +160,11 @@ test("a script run and an import are taken over like any change", () => {
   tree.open(model, model.summary().id);
   tree.branch(null).forEach((f) => tree.items(f));
   session.subscribe((c) => tree.update(c.rows));
-  session.change((m) =>
-    m.replaceWithXml(m.toXml().replace('name="Customer"', 'name="Zebra"').replace('name="Order Service"', 'name="An Order Service"'), "Script"),
-  );
+  const copy = ArchiModel.fromXml(model.toXml(), 2n);
+  const idOf = (name) => copy.toXml().match(new RegExp(`name="${name}" id="([^"]+)"`))[1];
+  copy.rename(idOf("Customer"), "Zebra");
+  copy.rename(idOf("Order Service"), "An Order Service");
+  session.change((m) => m.applyChanges(copy.changes(), "Script", copy.summary().id));
   check(tree, model, collation, new Set(), "script");
   assert.ok(tree.items(tree.tops.find((f) => tree.row(f).name === "Relations")).some((e) => e.row.ends === " (Zebra - Buyer)"));
   session.change((m) => m.importCsv('"ID","Type","Name","Documentation","Specialization"\n"new-1","BusinessActor","Aaa","",""\n', undefined, undefined));
