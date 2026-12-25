@@ -19,8 +19,14 @@ starts with one or two sentences saying what it is about.
   reads: the models, elements, relationships and views with search and filters, one object with everything about it, a view, what
   changed since a version, and the whole model as an `.archimate`, Open Exchange or CSV file. The guide with examples is
   `docs/api.md`; the server describes the API at `/api/v1/openapi.json`.
-- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, only
-  reads, and never sees more than you do.
+- **Other programs can change shared models**, as safely as a person in the browser: `POST /api/v1/models/{model}/transactions`
+  takes a list of commands and carries out all of them or none, as one entry in the history with your name on it. Whoever has the
+  model open sees it at once. A repeated request changes nothing twice, also after a restart of the server; a dry run shows what
+  would change and what the validator says about it; with a version, the change only happens if nobody else was faster.
+- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, and
+  never sees more than you do. It only reads, unless you choose **Read and change models**.
+- **Undo Whole Change** in the History tab of a shared model takes back an import, a merge, a script run or a change by a program of
+  yours, all of it and not only for the object you look at, also when other changes came after it.
 - **Backups of the server.** It backs itself up every night while people work (`docker-compose.yml` turns this on; otherwise
   `backup_dir`): the whole database, and every model as an `.archimate` file with its history, which Archi opens without Beam.
   Every backup is read back and checked before older ones are deleted; 30 daily and 12 monthly ones are kept.
@@ -31,7 +37,7 @@ starts with one or two sentences saying what it is about.
 
 ### Changed
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
-- Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
+- Server: the storage gets a new format with the first start (schema 4 of `beam.db`, format 3 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 

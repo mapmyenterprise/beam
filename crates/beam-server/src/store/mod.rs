@@ -13,6 +13,8 @@
 //!
 //! The calls are blocking; the server runs them on tokio's blocking pool.
 
+use std::collections::BTreeMap;
+
 use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
 use serde::{Deserialize, Serialize};
@@ -101,12 +103,33 @@ pub struct Invite {
     pub uses: u64,
 }
 
-/// What a personal access token may do, at most what its user may. Writing (`model:write`) comes with
-/// `POST /api/v1/models/{id}/transactions`.
+/// What a personal access token may do, at most what its user may. A token that writes also reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Scope {
     #[serde(rename = "model:read")]
     Read,
+    /// `POST /api/v1/models/{id}/transactions`.
+    #[serde(rename = "model:write")]
+    Write,
+}
+
+/// What is kept with a transaction that came as a request to `/api/v1`, so that the same request again,
+/// however much later, gets the same answer and changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApiRequest {
+    /// Of what was asked for: the same `tx` with something else is a mistake.
+    pub hash: String,
+    /// The ids of what was created, by `ref`.
+    pub created: BTreeMap<String, String>,
+}
+
+/// A transaction with its [`ApiRequest`], as the answer needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnsweredRequest {
+    pub version: u64,
+    pub author: String,
+    pub label: String,
+    pub request: ApiRequest,
 }
 
 /// A personal access token for `/api/v1` (story 65). The token itself is random and kept only as a hash.
@@ -226,7 +249,13 @@ pub trait Store: Send + Sync {
     fn delete_tokens(&self, user: &str) -> Result<usize>;
 
     /// Store a committed transaction; durable when this returns. Its `seq` must follow the last one.
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()>;
+    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+        self.append_request(model, tx, None)
+    }
+    /// As [`Store::append`], and what belongs to a request of `/api/v1`, all or nothing.
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()>;
+    /// The transaction a request of `/api/v1` made under the id `tx`.
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>>;
     /// The stored transactions with `seq` > `version`, oldest first.
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>>;
 

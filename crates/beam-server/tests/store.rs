@@ -10,7 +10,7 @@ use std::time::Duration;
 use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
 use archimate_core::sync::{ClientMsg, Role, ServerMsg, SyncClient, SyncReport, SyncStatus};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
-use beam_server::store::{AccessToken, FileStore, Invite, MemoryStore, ModelInfo, Scope, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
+use beam_server::store::{AccessToken, ApiRequest, FileStore, Invite, MemoryStore, ModelInfo, Scope, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
 use beam_server::{Config, StoreKind};
 use common::*;
 use futures_util::SinkExt;
@@ -86,8 +86,16 @@ fn conformance(store: &dyn Store) {
 
     // The log: in order, read back exactly, nothing skipped.
     let log = transactions(6);
+    // The third came as a request of /api/v1 and keeps what its answer needs, a failed append nothing.
+    let request = ApiRequest { hash: "h".into(), created: [("a".to_string(), "id-1".to_string())].into() };
     for tx in &log[..5] {
-        store.append("m-1", tx).unwrap();
+        store.append_request("m-1", tx, (tx.seq == 3).then_some(&request)).unwrap();
+    }
+    let answered = store.answered("m-1", &log[2].id).unwrap().unwrap();
+    assert_eq!((answered.version, answered.author.as_str(), &answered.label, answered.request), (3, "u-anna", &log[2].label, request.clone()));
+    assert!(store.append_request("m-1", &log[2], Some(&request)).is_err());
+    for (model, tx) in [("m-1", &log[1].id), ("m-2", &log[2].id)] {
+        assert_eq!(store.answered(model, tx).unwrap(), None);
     }
     assert!(store.append("m-1", &log[5].clone()).is_ok());
     let mut gap = log[5].clone();

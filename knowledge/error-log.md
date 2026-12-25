@@ -2132,3 +2132,12 @@
 - **Fix / rule:** log the route (`MatchedPath`: `/api/me/tokens/{id}`) and ids the server has looked up, never the address of a
   request. The same for error messages: `StoreError::NotFound` names what was asked for, so it is not passed on.
 - **Tags:** #server #security #logging
+
+### 2026-12-24 — A browser test passed only after others, a server test only on a slow machine
+- **Context:** story 65, step 2. `tokens.spec.ts` alone failed at once with a 404; `a_wrong_command_changes_nothing_and_is_named`
+  got `rate-limit` in the full run and not before.
+- **Cause:** the first shared a model with Anna and Bob, whom another file creates. The second sent 65 commands, more than the 50 a
+  second a user may send, and the machine had been too slow for that until then.
+- **Fix / rule:** a spec calls `ensureUsers` itself before `newSharedModel`. A server test that sends many commands sets
+  `submits_per_second`; a limit is tested where it is the subject.
+- **Tags:** #tests #server

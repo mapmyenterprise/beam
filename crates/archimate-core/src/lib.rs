@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod anchors;
 pub mod archive;
 pub mod arm;
+pub mod batch;
 pub mod catalog;
 pub mod compare;
 pub mod csv;

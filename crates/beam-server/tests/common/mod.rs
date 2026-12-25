@@ -8,12 +8,14 @@ use std::time::Duration;
 
 use archimate_core::sync::{Applied, ClientMsg, ServerMsg, PROTOCOL};
 use beam_server::store::{MemoryStore, Store};
+use beam_server::v1::CODES;
 use beam_server::{Config, Running, StoreKind};
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::{HeaderMap, Request, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde_json::{json, Value};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
@@ -215,4 +217,44 @@ pub fn snapshot_model(msg: &ServerMsg) -> (u64, archimate_core::Model) {
 /// The id of the element called `name`.
 pub fn element(model: &archimate_core::Model, name: &str) -> String {
     model.elements().find(|e| e.common.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no element {name}")).common.id.clone()
+}
+
+// ───────────────────────── /api/v1 ─────────────────────────
+
+pub async fn call(addr: SocketAddr, cookie: &str, method: &str, path: &str, body: Value) -> Resp {
+    http(addr, method, path, &[("cookie", cookie), ("content-type", "application/json"), ("origin", &origin(addr))], body.to_string()).await
+}
+
+/// Make a token in the session `cookie`, without a word about scopes; returns (id, token).
+pub async fn make_token(addr: SocketAddr, cookie: &str) -> (String, String) {
+    made(call(addr, cookie, "POST", "/api/me/tokens", json!({ "name": "test" })).await)
+}
+
+pub async fn make_token_for(addr: SocketAddr, cookie: &str, scopes: &[&str]) -> (String, String) {
+    made(call(addr, cookie, "POST", "/api/me/tokens", json!({ "name": "test", "scopes": scopes })).await)
+}
+
+fn made(r: Resp) -> (String, String) {
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    (r.json()["id"].as_str().unwrap().into(), r.json()["token"].as_str().unwrap().into())
+}
+
+pub async fn api(addr: SocketAddr, token: &str, path: &str) -> Resp {
+    http(addr, "GET", &format!("/api/v1{path}"), &[("authorization", &format!("Bearer {token}"))], "").await
+}
+
+/// Status and code of a problem, whose form is checked, too.
+pub fn code(r: &Resp) -> (u16, String) {
+    assert_eq!(r.headers["content-type"], "application/problem+json", "{}", r.text());
+    let p = r.json();
+    let code = p["code"].as_str().unwrap().to_string();
+    let known = CODES.iter().find(|(c, ..)| *c == code).unwrap_or_else(|| panic!("{code} is not in CODES"));
+    assert_eq!((p["status"].as_u64(), p["title"].as_str(), r.status.as_u16()), (Some(known.1.into()), Some(known.2), known.1));
+    assert!(p["type"].as_str().unwrap().ends_with(&format!("docs/api.md#{code}")));
+    assert!(!p["detail"].as_str().unwrap().is_empty());
+    (known.1, code)
+}
+
+pub fn problem(status: u16, code: &str) -> (u16, String) {
+    (status, code.into())
 }

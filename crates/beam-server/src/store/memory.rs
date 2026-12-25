@@ -27,6 +27,8 @@ struct Data {
     /// (model, user) → role
     grants: BTreeMap<(String, String), Role>,
     log: HashMap<String, Vec<LoggedTransaction>>,
+    /// (model, transaction id)
+    requests: HashMap<(String, String), AnsweredRequest>,
     snapshots: HashMap<String, BTreeMap<u64, Vec<u8>>>,
 }
 
@@ -206,7 +208,7 @@ impl Store for MemoryStore {
         Ok(before - d.tokens.len())
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         self.check_writable()?;
         let mut d = self.data();
         let log = d.log.entry(model.to_string()).or_default();
@@ -216,7 +218,15 @@ impl Store for MemoryStore {
             }
         }
         log.push(tx.clone());
+        if let Some(request) = request {
+            let answered = AnsweredRequest { version: tx.seq, author: tx.author.clone(), label: tx.label.clone(), request: request.clone() };
+            d.requests.insert((model.to_string(), tx.id.clone()), answered);
+        }
         Ok(())
+    }
+
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        Ok(self.data().requests.get(&(model.to_string(), tx.to_string())).cloned())
     }
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {

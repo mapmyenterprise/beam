@@ -49,8 +49,8 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
-   **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading is
-   built, writing next), `/mcp` in the server (**66** step 2).
+   **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading and
+   writing are built, events next), `/mcp` in the server (**66** step 2).
    The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
 
 ## Waiting for the user
@@ -251,3 +251,5 @@ label or milestone, the fields below as labels).
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
+| 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
+| 182 | Undo over the REST API | E10 | F | P3 | [ ] |

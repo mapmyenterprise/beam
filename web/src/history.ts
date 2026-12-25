@@ -22,6 +22,8 @@ export interface HistoryHandlers {
   history(): { id: string; name: string; isView: boolean; entries: HistoryEntry[] } | null;
   /** Run a restore (a `restore` command from the core, naming the version it sets back). */
   restore(command: Command): void;
+  /** Undo the user's own change `seq` as a whole; `null` where only the newest change can be undone (no shared model). */
+  undoWhole: ((seq: number) => void) | null;
   /** Show the view as it was after `seq`, with `object` picked out. */
   showView(seq: number, object: string | null): void;
   /** Compare the model now with its state after `seq` (story 59). */
@@ -364,6 +366,13 @@ export function renderHistory(host: HTMLElement, handlers: HistoryHandlers, sele
     compare.title = t("What changed in the whole model since this version");
     compare.addEventListener("click", () => handlers.compare(e.seq));
     meta.append(" ", compare);
+    if (e.undoable && handlers.undoWhole) {
+      const undo = h("button", { className: "icon-btn", textContent: t("Undo Whole Change") });
+      undo.dataset.action = "undo-whole";
+      undo.title = t("Take back everything this change did, also to other objects");
+      undo.addEventListener("click", () => handlers.undoWhole?.(e.seq));
+      meta.append(" ", undo);
+    }
     const head = h("tr", { className: "hist-entry" }, meta);
     head.dataset.seq = String(e.seq);
     const body = h("tbody", {}, head, ...e.changes.map((c) => changeRow(c, e, ctx)));

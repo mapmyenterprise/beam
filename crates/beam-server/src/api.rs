@@ -370,11 +370,11 @@ async fn create_token(State(app): State<App>, Caller(user): Caller, headers: Hea
     if !(1..=MAX_TOKEN_DAYS).contains(&days) {
         return Err(ApiError::bad_request(format!("a token is valid for 1 to {MAX_TOKEN_DAYS} days")));
     }
-    let mut scopes = body.scopes.unwrap_or_else(|| vec![Scope::Read]);
-    scopes.dedup();
-    if scopes.is_empty() {
-        return Err(ApiError::bad_request("a token needs a scope"));
+    let asked = body.scopes.unwrap_or_else(|| vec![Scope::Read]);
+    if !asked.contains(&Scope::Read) {
+        return Err(ApiError::bad_request("a token needs the scope model:read, also one that writes"));
     }
+    let scopes: Vec<Scope> = [Scope::Read, Scope::Write].into_iter().filter(|s| asked.contains(s)).collect();
     // A password change ends the tokens: none may slip in while one happens, from a session it ends.
     let _accounts = app.accounts.lock().await;
     let user = app.user(&headers).filter(|now| now.id == user.id).ok_or_else(ApiError::unauthenticated)?;
@@ -394,7 +394,7 @@ async fn create_token(State(app): State<App>, Caller(user): Caller, headers: Hea
         last_used: None,
     };
     app.store.create_token(&info)?;
-    tracing::info!(user = %info.user, token = %info.id, days, "access token created");
+    tracing::info!(user = %info.user, token = %info.id, days, writes = info.scopes.contains(&Scope::Write), "access token created");
     Ok((StatusCode::CREATED, Json(NewTokenView { info: info.into(), token })).into_response())
 }
 
