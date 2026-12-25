@@ -105,7 +105,7 @@ fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<()
     };
     match command {
         ["backup"] => {
-            let made = backup::create(&config.data_dir, &dir()?, config.backup_keep_daily, config.backup_keep_monthly)?;
+            let made = backup::create_by_command(&config.data_dir, &dir()?, config.backup_keep_daily, config.backup_keep_monthly)?;
             println!("{}: {}, checked", made.path.display(), describe(&made.manifest));
             for name in &made.deleted {
                 println!("deleted {name}");
@@ -148,6 +148,9 @@ fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<()
             println!("restored: {}", describe(&restored.manifest));
             if let Some(aside) = restored.moved {
                 println!("the database that was there is in {}", aside.display());
+            }
+            if let Some(e) = restored.not_noted {
+                println!("this restore is not in the audit log: {e}");
             }
             println!("Accounts, passwords, roles, invite links and access tokens are again as they were in the backup, also those revoked since: check them.");
             println!("Open browser tabs show the restored models once the server runs; what was done since the backup is not in them.");
@@ -195,7 +198,9 @@ async fn run(config: Config) -> Result<(), String> {
     let app = beam_server::App::new(config, store)?;
     app.ensure_admin().await?;
     #[cfg(feature = "sqlite-system")]
-    beam_server::backup::start_schedule(&app.config);
+    beam_server::backup::start_schedule(&app);
+    beam_server::audit::start(&app);
+    beam_server::metrics::listen(&app).await?;
     beam_server::serve(app, listener, shutdown_signal()).await.map_err(|e| e.to_string())
 }
 

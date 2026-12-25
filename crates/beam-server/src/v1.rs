@@ -42,8 +42,8 @@ use serde_json::{json, Map, Value};
 
 use crate::api::{attachment, author_names, models_of, now_ms, role_on, ApiError, ClientIp};
 use crate::auth::{bearer, token_hash};
-use crate::hub::{seed, HubError, ModelState, Write, Written};
-use crate::store::{AnsweredRequest, ApiRequest, Scope, StoreError, User};
+use crate::hub::{refusal_code, seed, HubError, ModelState, Write, Written};
+use crate::store::{AnsweredRequest, ApiRequest, AuditEntry, Event, Scope, StoreError, User};
 use crate::ws::{Bucket, COMMAND_BYTES};
 use crate::App;
 
@@ -180,7 +180,18 @@ impl FromRequestParts<App> for Reader {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Res<Reader> {
-        caller(parts, app, Scope::Read).await.map(Reader)
+        caller(parts, app, Scope::Read).await.map(|(user, _)| Reader(user))
+    }
+}
+
+/// As [`Reader`], with the id of the token.
+struct TokenReader(User, String);
+
+impl FromRequestParts<App> for TokenReader {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> Res<TokenReader> {
+        caller(parts, app, Scope::Read).await.map(|(user, token)| TokenReader(user, token))
     }
 }
 
@@ -191,16 +202,16 @@ impl FromRequestParts<App> for Writer {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Res<Writer> {
-        caller(parts, app, Scope::Write).await.map(Writer)
+        caller(parts, app, Scope::Write).await.map(|(user, _)| Writer(user))
     }
 }
 
-async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<User> {
+async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<(User, String)> {
     let Some(token) = bearer(&parts.headers) else {
         return Err(problem("missing-token", "Send a personal access token as 'Authorization: Bearer beam_pat_…'"));
     };
-    let user = match token.map(|t| check_token(app, t, needs)) {
-        Some(Ok(user)) => user,
+    let (user, token) = match token.map(|t| check_token(app, t, needs)) {
+        Some(Ok(found)) => found,
         Some(Err(e)) if !matches!(e.code, "invalid-token" | "token-expired") => return Err(e),
         wrong => {
             // Tokens cannot be guessed. This only slows down a program that repeats a dead one, so
@@ -215,7 +226,7 @@ async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<User> {
         }
     };
     limited(app.api.requests.count(&format!("u:{}", user.id), app.config.api_requests_per_minute))?;
-    Ok(user)
+    Ok((user, token))
 }
 
 /// Mangled, revoked, or of a disabled account: one answer.
@@ -227,7 +238,7 @@ fn limited(count: Result<(), u64>) -> Res<()> {
     count.map_err(|seconds| Problem { retry_after: Some(seconds), ..problem("rate-limit", format!("Try again in {seconds} s")) })
 }
 
-fn check_token(app: &App, token: &str, needs: Scope) -> Res<User> {
+fn check_token(app: &App, token: &str, needs: Scope) -> Res<(User, String)> {
     let found = app.store.token_by_hash(&token_hash(token))?.ok_or_else(unknown_token)?;
     let user = app.active_user(&found.user)?.ok_or_else(unknown_token)?;
     let now = now_ms();
@@ -248,7 +259,7 @@ fn check_token(app: &App, token: &str, needs: Scope) -> Res<User> {
             tracing::warn!(token = %found.id, error = %e, "cannot note the use of an access token");
         }
     }
-    Ok(user)
+    Ok((user, found.id))
 }
 
 /// The query parameters of an endpoint.
@@ -636,7 +647,7 @@ impl Parameters for ExportQuery {
 }
 
 /// `GET /models/{model}/export?format=`: the whole model as a file, its version in `X-Beam-Version`.
-async fn export(State(app): State<App>, Reader(user): Reader, id: Ids<String>, Params(q): Params<ExportQuery>) -> Res<Response> {
+async fn export(State(app): State<App>, TokenReader(user, token): TokenReader, id: Ids<String>, Params(q): Params<ExportQuery>) -> Res<Response> {
     let id = ids(id)?;
     let (state, name, _) = state(&app, &user, &id).await?;
     let version = state.version;
@@ -657,6 +668,8 @@ async fn export(State(app): State<App>, Reader(user): Reader, id: Ids<String>, P
     })
     .await?;
     tracing::info!(user = %user.id, model = %id, version, extension, "model exported over the API");
+    let entry = AuditEntry::now(Event::ModelExported, Some(&user.id)).model(&id);
+    app.note(entry.with("version", version).with("format", extension).with("token", token)).await;
     Ok((
         [
             (CONTENT_TYPE, HeaderValue::from_static(kind)),
@@ -746,14 +759,9 @@ fn without_tokens(text: &str) -> String {
     out
 }
 
-/// The core's code for a refusal (`not-found`, `not-allowed`, …).
-fn reason(e: &EditError) -> String {
-    serde_json::to_value(e).ok().and_then(|v| v.get("error")?.as_str().map(String::from)).unwrap_or_else(|| "refused".into())
-}
-
 fn refused_command(place: usize, r: &Refusal) -> Problem {
     let detail = format!("Command {place}: {} Nothing was changed.", without_tokens(&r.message));
-    problem("invalid-command", detail).with("command", place).with("reason", r.error.as_ref().map_or("malformed".into(), reason))
+    problem("invalid-command", detail).with("command", place).with("reason", r.error.as_ref().map_or("malformed".into(), refusal_code))
 }
 
 /// The commands together were refused.
@@ -762,7 +770,7 @@ fn refused_change(e: &EditError) -> Problem {
         EditError::Empty => "These commands together change nothing".to_string(),
         e => without_tokens(&e.to_string()),
     };
-    problem("invalid-command", format!("{what}. Nothing was changed.")).with("reason", reason(e))
+    problem("invalid-command", format!("{what}. Nothing was changed.")).with("reason", refusal_code(e))
 }
 
 fn too_large(what: String) -> Problem {

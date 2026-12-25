@@ -28,8 +28,9 @@ use archimate_core::archive;
 use blake2::{Blake2b512, Digest};
 use serde::{Deserialize, Serialize};
 
-use crate::store::{copy_database, is_in_use, ModelInfo, SqliteStore, Store};
-use crate::{hub, Config};
+use crate::status::BackupState;
+use crate::store::{audit_in, copy_database, is_in_use, AuditEntry, Event, ModelInfo, SqliteStore, Store};
+use crate::{civil, hub, App};
 
 /// Format of `manifest.json`; a newer one is refused.
 const FORMAT: u32 = 1;
@@ -167,6 +168,26 @@ pub fn create(data_dir: &Path, backup_dir: &Path, daily: usize, monthly: usize) 
         }
     }
     Ok(made)
+}
+
+fn name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// [`create`] by command, beside a server or without one, with an entry in the audit log.
+pub fn create_by_command(data_dir: &Path, backup_dir: &Path, daily: usize, monthly: usize) -> Result<Made> {
+    let made = create(data_dir, backup_dir, daily, monthly);
+    let entry = match &made {
+        Ok(made) => made.entry("command"),
+        Err(_) => AuditEntry::now(Event::BackupFailed, None).with("by", "command"),
+    };
+    let db = data_dir.join(DATABASE);
+    if db.is_file() {
+        if let Err(e) = audit_in(&db, &[entry]) {
+            eprintln!("beam-server: this is not in the audit log: {e}");
+        }
+    }
+    made
 }
 
 /// The most a backup of `db` can take: a copy of the database, and its models and history once more
@@ -455,6 +476,8 @@ pub struct Restored {
     pub unreadable: Vec<String>,
     /// Where the database that was there is now.
     pub moved: Option<PathBuf>,
+    /// Why the restore is not in the audit log.
+    pub not_noted: Option<String>,
 }
 
 /// Put the database of the backup `backup` into `data_dir`. The backup must pass its check, and no
@@ -492,6 +515,13 @@ pub fn restore(backup: &Path, data_dir: &Path, replace: bool) -> Result<Restored
         fs::remove_file(&new).ok();
         return Err(e);
     }
+    // Into the database that is put back, before it is in its place. A restore does not fail for it.
+    let entry = AuditEntry::now(Event::BackupRestored, None).with("by", "command").with("backup", name(backup));
+    let not_noted = match audit_in(&new, &[entry]) {
+        Ok(true) => None,
+        Ok(false) => Some("the backup is from before there was one".into()),
+        Err(e) => Some(text(e)),
+    };
     // The write-ahead log and Litestream's notes belong to the old database, also when it is gone.
     let old: Vec<PathBuf> =
         ["beam.db", "beam.db-wal", "beam.db-shm", ".beam.db-litestream"].map(|n| data_dir.join(n)).into_iter().filter(|p| p.exists()).collect();
@@ -514,7 +544,7 @@ pub fn restore(backup: &Path, data_dir: &Path, replace: bool) -> Result<Restored
     }
     fs::rename(&new, &db).map_err(at(&db))?;
     sync_dir(data_dir)?;
-    Ok(Restored { manifest: report.manifest, unreadable: report.unreadable, moved })
+    Ok(Restored { manifest: report.manifest, unreadable: report.unreadable, moved, not_noted })
 }
 
 /// Why `db` is not overwritten: what it has that the backup does not.
@@ -543,35 +573,75 @@ fn refusal(db: &Path, unreadable: Option<String>, backup: Manifest) -> String {
 
 // ───────────────────────── the daily backup ─────────────────────────
 
-/// Make a backup every day at `backup_time` while the server runs, if a `backup_dir` is configured.
-/// Whether one is due is read from the folder, so a day the server was down is caught up on.
-pub fn start_schedule(config: &Config) {
+/// How long after a failed backup the next try is.
+const RETRY: Duration = Duration::from_secs(3600);
+
+/// Make a backup every day at `backup_time` while the server runs, if a `backup_dir` is configured, and
+/// keep [`App::backups`](crate::AppInner) up to date. Whether one is due is read from the folder, so a day the server was down is
+/// caught up on, and a backup made by command counts.
+pub fn start_schedule(app: &App) {
+    let (app, config) = (app.clone(), &app.config);
     let (Some(dir), Some(minute)) = (config.backup_dir.clone(), config.backup_minute()) else { return };
-    let (data, daily, monthly) = (config.data_dir.clone(), config.backup_keep_daily, config.backup_keep_monthly);
+    let (state, data) = (app.backups.clone(), config.data_dir.clone());
+    let (daily, monthly) = (config.backup_keep_daily, config.backup_keep_monthly);
     tracing::info!(dir = %dir.display(), time = %config.backup_time, daily, monthly, "a backup every day");
     // A thread, not a task: a backup takes as long as it takes, and stopping the server ends it.
-    std::thread::spawn(move || loop {
-        let run = || -> Result<Option<Made>> {
-            // No folder yet: no backup yet.
-            let times = if dir.exists() { list(&dir)?.iter().filter(|b| b.manifest.is_ok()).map(|b| b.time).collect() } else { Vec::new() };
-            match is_due(now(), minute, &times) {
-                true => create(&data, &dir, daily, monthly).map(Some),
-                false => Ok(None),
+    std::thread::spawn(move || {
+        let mut failed: Option<std::time::Instant> = None;
+        loop {
+            let waiting = failed.is_some_and(|t| t.elapsed() < RETRY);
+            let run = || -> Result<Option<Made>> {
+                let times = look(&dir, &state)?;
+                if waiting || !is_due(now(), minute, &times) {
+                    return Ok(None);
+                }
+                let made = create(&data, &dir, daily, monthly)?;
+                look(&dir, &state)?;
+                Ok(Some(made))
+            };
+            let started = std::time::Instant::now();
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| Err("the backup stopped unexpectedly".into())) {
+                Ok(Some(made)) => {
+                    failed = None;
+                    made.log(started.elapsed());
+                    app.note_now(&made.entry("schedule"));
+                }
+                Ok(None) => {}
+                // The folder still cannot be read: that is said once an hour.
+                Err(_) if waiting => {}
+                Err(e) => {
+                    tracing::error!(error = %e, "THE BACKUP FAILED; the earlier ones are untouched, the next try is in an hour");
+                    state.failed(now(), e);
+                    app.note_now(&AuditEntry::now(Event::BackupFailed, None).with("by", "schedule"));
+                    failed = Some(std::time::Instant::now());
+                }
             }
-        };
-        let started = std::time::Instant::now();
-        let result = std::panic::catch_unwind(run).unwrap_or_else(|_| Err("the backup stopped unexpectedly".into()));
-        let failed = result.is_err();
-        match result {
-            Ok(Some(made)) => made.log(started.elapsed()),
-            Ok(None) => {}
-            Err(e) => tracing::error!(error = %e, "THE BACKUP FAILED; the earlier ones are untouched, the next try is in an hour"),
+            std::thread::sleep(Duration::from_secs(60));
         }
-        std::thread::sleep(if failed { Duration::from_secs(3600) } else { Duration::from_secs(60) });
     });
 }
 
+/// The times of the usable backups in `dir`; the newest goes into `state`.
+fn look(dir: &Path, state: &BackupState) -> Result<Vec<i64>> {
+    // No folder yet: no backup yet.
+    let found = if dir.exists() { list(dir)? } else { Vec::new() };
+    let good: Vec<(i64, Manifest)> = found.into_iter().filter_map(|b| Some((b.time, b.manifest.ok()?))).collect();
+    // One from the future says nothing about today.
+    let newest = good.iter().rev().find(|(t, _)| *t <= now() + 3600);
+    state.found(newest.map(|(t, m)| (*t, m.models.iter().filter(|m| m.error.is_some()).map(|m| m.name.clone()).collect())));
+    Ok(good.into_iter().map(|(t, _)| t).collect())
+}
+
 impl Made {
+    /// For the audit log, which is not in this backup yet.
+    fn entry(&self, by: &str) -> AuditEntry {
+        let entry = AuditEntry::now(Event::BackupMade, None).with("by", by).with("backup", name(&self.path)).with("models", self.manifest.models.len());
+        if self.unreadable.is_empty() {
+            return entry;
+        }
+        entry.with("unreadable", self.unreadable.len())
+    }
+
     fn log(&self, took: Duration) {
         tracing::info!(backup = %self.path.display(), models = self.manifest.models.len(), bytes = self.manifest.size(), deleted = self.deleted.len(), ms = took.as_millis() as u64, "backup made and checked");
         for m in &self.unreadable {
@@ -745,19 +815,6 @@ fn time_of(name: &str) -> Option<i64> {
     let before = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334].get(usize::try_from(m - 1).ok()?)? + if m > 2 { leap } else { 0 };
     let time = (days + before + d - 1) * DAY + part(9..11)? * 3600 + part(11..13)? * 60 + part(13..15)?;
     (name_of(time) == name).then_some(time)
-}
-
-/// Year, month and day of a day since 1970 (the Gregorian calendar, after Howard Hinnant's
-/// `civil_from_days`).
-fn civil(day: i64) -> (i64, i64, i64) {
-    let z = day + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(month <= 2), month, doy - (153 * mp + 2) / 5 + 1)
 }
 
 #[cfg(test)]

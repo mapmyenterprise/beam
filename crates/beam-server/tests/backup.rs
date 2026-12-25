@@ -14,7 +14,7 @@ use archimate_core::archive;
 use archimate_core::edit::{Command, Editor};
 use archimate_core::sync::{ClientMsg, ServerMsg};
 use beam_server::backup::{self, Manifest};
-use beam_server::store::{SqliteStore, Store, User};
+use beam_server::store::{AuditEntry, AuditFilter, Event, SqliteStore, Store, User};
 use beam_server::{Config, StoreKind};
 use blake2::{Blake2b512, Digest};
 use common::*;
@@ -68,10 +68,10 @@ fn user(id: &str) -> User {
 /// A store with one user and a model per name, each with `changes` changes.
 fn store_with(dir: &Path, names: &[&str], changes: usize) -> SqliteStore {
     let store = SqliteStore::open(dir).unwrap();
-    store.create_user(&user("u-anna")).unwrap();
+    store.create_user(&user("u-anna"), &[]).unwrap();
     for (n, name) in names.iter().enumerate() {
         let info = beam_server::store::ModelInfo { id: format!("m-{n}"), name: name.to_string(), created: n as i64, created_by: "u-anna".into() };
-        store.create_model(&info, "u-anna", BASIC.as_bytes()).unwrap();
+        store.create_model(&info, "u-anna", BASIC.as_bytes(), &[]).unwrap();
         change(&store, &info.id, changes);
     }
     store
@@ -309,10 +309,16 @@ fn the_check_finds_every_kind_of_damage() {
     assert!(backup::restore(dir, &t.0.join("new"), false).is_err());
 }
 
+/// The audit log of the database in `dir`, the newest first.
+fn events(dir: &Path) -> Vec<Event> {
+    SqliteStore::open(dir).unwrap().audit_log(&AuditFilter::default(), 100).unwrap().into_iter().map(|r| r.entry.event).collect()
+}
+
 #[test]
 fn a_restore_never_costs_a_database() {
     let t = Temp::new("restore");
     let store = store_with(&t.data(), &["One"], 2);
+    store.audit(&[AuditEntry::now(Event::SignIn, Some("u-anna"))]).unwrap();
     let made = t.create().unwrap();
     change(&store, "m-0", 3);
     // Somebody has it open, also with --replace.
@@ -342,6 +348,10 @@ fn a_restore_never_costs_a_database() {
     // Replaced: the newer one is still there, next to it.
     let restored = backup::restore(&made.path, &t.data(), true).unwrap();
     assert_eq!((version(&t.data()), version(&restored.moved.unwrap())), (2, 5));
+    // The backup had the audit log, and the restore is in it.
+    assert_eq!(restored.not_noted, None);
+    let log = events(&t.data());
+    assert_eq!(log[..], [Event::BackupRestored, Event::SignIn]);
     // A damaged database can be replaced too.
     std::fs::write(t.data().join("beam.db"), "garbage, not a database at all").unwrap();
     assert!(backup::restore(&made.path, &t.data(), false).unwrap_err().contains("cannot be read"));
@@ -393,6 +403,8 @@ fn the_program_backs_up_checks_and_restores() {
     assert!(!ok && out.contains("in use by another beam-server"), "{out}");
     server.kill().unwrap();
     server.wait().unwrap();
+    // The server's own backup and the one by command.
+    assert_eq!(events(&t.data())[..2], [Event::BackupMade, Event::BackupMade]);
     let (ok, out) = run(&t, &[], &["restore", &name]);
     assert!(!ok && out.contains("no model in it is newer"), "{out}");
     let (ok, out) = run(&t, &[], &["restore", &name, "--replace"]);
@@ -437,7 +449,7 @@ fn measure_editing_during_a_backup() {
     let store = store_with(&t.data(), &[], 0);
     for n in 0..3 {
         let info = beam_server::store::ModelInfo { id: format!("m-{n}"), name: format!("Large {n}"), created: n, created_by: "u-anna".into() };
-        store.create_model(&info, "u-anna", &archive::save(&model)).unwrap();
+        store.create_model(&info, "u-anna", &archive::save(&model), &[]).unwrap();
     }
     let mut ed = Editor::new(model, 5);
     let mut times = |during: &dyn Fn() -> bool| {

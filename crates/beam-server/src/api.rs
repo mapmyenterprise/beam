@@ -24,8 +24,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::{new_access_token, random_hex, token_hash, Passwords};
 use crate::hub::HubError;
-use crate::store::{AccessToken, Invite, ModelInfo, Scope, StoreError, User, UserChange};
-use crate::{ws, App};
+use crate::metrics;
+use crate::store::{role_name, AccessToken, AuditEntry, Event, Invite, ModelInfo, Scope, StoreError, User, UserChange};
+use crate::{audit, status, ws, App};
 
 // ───────────────────────── errors ─────────────────────────
 
@@ -45,7 +46,7 @@ impl ApiError {
         ApiError::new(StatusCode::UNAUTHORIZED, "unauthenticated", "Sign in first")
     }
 
-    fn forbidden(message: &str) -> ApiError {
+    pub(crate) fn forbidden(message: &str) -> ApiError {
         ApiError::new(StatusCode::FORBIDDEN, "forbidden", message)
     }
 
@@ -53,7 +54,7 @@ impl ApiError {
         ApiError::new(StatusCode::NOT_FOUND, "not-found", format!("No such {what}"))
     }
 
-    fn bad_request(message: impl Into<String>) -> ApiError {
+    pub(crate) fn bad_request(message: impl Into<String>) -> ApiError {
         ApiError::new(StatusCode::BAD_REQUEST, "bad-request", message)
     }
 }
@@ -159,6 +160,9 @@ pub fn routes(app: &App) -> Router<App> {
         .route("/models/{id}/invites/accept", post(accept_invite))
         .route("/models/{id}/invites/{invite}", delete(revoke_invite))
         .route("/models/{id}/ws", get(ws::upgrade))
+        .route("/status", get(status::status))
+        .route("/audit", get(audit::list))
+        .route("/audit/export", get(audit::export))
         .fallback(|| async { ApiError::not_found("endpoint") })
         .layer(middleware::from_fn_with_state(app.clone(), origin_guard))
 }
@@ -213,7 +217,9 @@ fn check_limit(app: &App, username: &str, ip: Option<IpAddr>) -> ApiResult<()> {
     if app.limiter.allowed(username, ip) {
         return Ok(());
     }
-    tracing::warn!(username, ?ip, "password check refused: too many failures");
+    app.metrics.count(metrics::SIGN_INS, &[("result", "limited")]);
+    // Never what was typed as the name: sometimes it is the password.
+    tracing::warn!(?ip, "password check refused: too many failures");
     Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too-many-attempts", "Too many wrong passwords; try again in a minute"))
 }
 
@@ -242,9 +248,12 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
     let hash = user.as_ref().and_then(|u| u.password_hash.clone());
     let ok = verify_password(&app, body.password, hash).await;
     // A disabled account gets the answer of a wrong password.
+    let known = user.as_ref().map(|u| u.id.clone());
     let Some(user) = user.filter(|u| ok && !u.disabled) else {
         app.limiter.failed(&username, ip);
-        tracing::info!(username, ?ip, "sign-in failed");
+        app.metrics.count(metrics::SIGN_INS, &[("result", "failed")]);
+        tracing::info!(user = known.as_deref(), ?ip, "sign-in failed");
+        app.note_failed_sign_in(known.as_deref()).await;
         return Err(invalid_credentials());
     };
     // A new session for every sign-in; the one the browser had ends.
@@ -258,7 +267,13 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
         app.sessions.remove(&token);
         return Err(invalid_credentials());
     }
-    app.store.update_user(&user.id, &UserChange { last_sign_in: Some(now_ms()), ..UserChange::default() })?;
+    let entry = AuditEntry::now(Event::SignIn, Some(&user.id));
+    let change = UserChange { last_sign_in: Some(entry.time), ..UserChange::default() };
+    match app.store.update_user(&user.id, &change, std::slice::from_ref(&entry)) {
+        Err(e @ StoreError::Backend(_)) => app.not_noted(&entry, &e),
+        done => drop(done?),
+    }
+    app.metrics.count(metrics::SIGN_INS, &[("result", "ok")]);
     tracing::info!(user = %user.id, ?ip, "signed in");
     Ok(([(SET_COOKIE, app.sessions.set_cookie(&token))], Json(UserView::from(&user))).into_response())
 }
@@ -266,7 +281,11 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
 /// `POST /api/logout`: the session ends on the server and the cookie is removed.
 async fn logout(State(app): State<App>, headers: HeaderMap) -> Response {
     if let Some(token) = app.sessions.token(&headers) {
+        let user = app.sessions.lookup(&token);
         app.sessions.remove(&token);
+        if let Some(id) = user {
+            app.note(AuditEntry::now(Event::SignOut, Some(&id))).await;
+        }
     }
     (StatusCode::NO_CONTENT, [(SET_COOKIE, app.sessions.clear_cookie())]).into_response()
 }
@@ -299,7 +318,9 @@ async fn change_password(
     let same = body.current == body.new;
     if !verify_password(&app, body.current, user.password_hash.clone()).await {
         app.limiter.failed(&user.username, ip);
+        app.metrics.count(metrics::SIGN_INS, &[("result", "failed")]);
         tracing::info!(user = %user.id, ?ip, "password change refused: wrong current password");
+        app.note_failed_sign_in(Some(&user.id)).await;
         return Err(ApiError::new(StatusCode::FORBIDDEN, "wrong-password", "The current password is wrong"));
     }
     if same {
@@ -307,7 +328,8 @@ async fn change_password(
     }
     let hash = hash_password(&app, body.new).await?;
     app.store.delete_tokens(&user.id)?;
-    app.store.update_user(&user.id, &UserChange { password_hash: Some(hash), ..UserChange::default() })?;
+    let entry = AuditEntry::now(Event::PasswordChanged, Some(&user.id));
+    app.store.update_user(&user.id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&user.id, app.sessions.token(&headers).as_deref());
     tracing::info!(user = %user.id, "password changed; the user's other sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
@@ -393,14 +415,17 @@ async fn create_token(State(app): State<App>, Caller(user): Caller, headers: Hea
         expires: created + i64::from(days) * DAY_MS,
         last_used: None,
     };
-    app.store.create_token(&info)?;
-    tracing::info!(user = %info.user, token = %info.id, days, writes = info.scopes.contains(&Scope::Write), "access token created");
+    let writes = info.scopes.contains(&Scope::Write);
+    let entry = AuditEntry::now(Event::TokenCreated, Some(&info.user)).with("token", &info.id).with("days", days).with("writes", writes);
+    app.store.create_token(&info, &[entry])?;
+    tracing::info!(user = %info.user, token = %info.id, days, writes, "access token created");
     Ok((StatusCode::CREATED, Json(NewTokenView { info: info.into(), token })).into_response())
 }
 
 /// `DELETE /api/me/tokens/{id}` → `204`: the token stops working.
 async fn revoke_token(State(app): State<App>, Caller(user): Caller, Path(id): Path<String>) -> ApiResult<StatusCode> {
-    app.store.delete_token(&user.id, &id).map_err(|e| match e {
+    let entry = AuditEntry::now(Event::TokenRevoked, Some(&user.id)).with("token", &id);
+    app.store.delete_token(&user.id, &id, &[entry]).map_err(|e| match e {
         // Without the id: someone may have put the token there.
         StoreError::NotFound(_) => ApiError::not_found("token"),
         e => e.into(),
@@ -432,8 +457,8 @@ pub fn check_username(name: &str) -> Result<(), String> {
     ok.then_some(()).ok_or_else(|| "a user name has 1 to 64 of a–z, 0–9, '.', '-', '_' and '@'".to_string())
 }
 
-/// Create an account (with its password hashed).
-pub async fn new_user(app: &App, username: &str, password: String, name: Option<String>, admin: bool) -> ApiResult<User> {
+/// Create an account (with its password hashed); `by`: the administrator who does, none for the configuration.
+pub async fn new_user(app: &App, username: &str, password: String, name: Option<String>, admin: bool, by: Option<&str>) -> ApiResult<User> {
     let username = username.trim().to_lowercase();
     check_username(&username).map_err(ApiError::bad_request)?;
     let hash = hash_password(app, password).await?;
@@ -447,7 +472,8 @@ pub async fn new_user(app: &App, username: &str, password: String, name: Option<
         disabled: false,
         last_sign_in: None,
     };
-    app.store.create_user(&user)?;
+    let entry = AuditEntry::now(Event::UserCreated, by).user(&user.id).with("admin", admin);
+    app.store.create_user(&user, &[entry])?;
     Ok(user)
 }
 
@@ -456,7 +482,7 @@ async fn create_user(State(app): State<App>, Caller(caller): Caller, Json(body):
     if !caller.admin {
         return Err(ApiError::forbidden("Only an administrator can create users"));
     }
-    let user = new_user(&app, &body.username, body.password, body.name, body.admin).await?;
+    let user = new_user(&app, &body.username, body.password, body.name, body.admin, Some(&caller.id)).await?;
     tracing::info!(admin = %caller.id, user = %user.id, username = %user.username, "user created");
     Ok((StatusCode::CREATED, Json(AccountView::from(&user))).into_response())
 }
@@ -502,7 +528,16 @@ async fn change_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     if name.as_ref().is_some_and(String::is_empty) {
         return Err(ApiError::bad_request("the name is empty"));
     }
-    let changed = app.store.update_user(&id, &UserChange { name, admin: body.admin, disabled: body.disabled, ..UserChange::default() })?;
+    let entries: Vec<AuditEntry> = [
+        name.as_ref().filter(|n| **n != user.name).map(|_| Event::UserRenamed),
+        body.admin.filter(|a| *a != user.admin).map(|a| if a { Event::AdminGranted } else { Event::AdminRevoked }),
+        body.disabled.filter(|d| *d != user.disabled).map(|d| if d { Event::UserDisabled } else { Event::UserEnabled }),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|event| AuditEntry::now(event, Some(&caller.id)).user(&id))
+    .collect();
+    let changed = app.store.update_user(&id, &UserChange { name, admin: body.admin, disabled: body.disabled, ..UserChange::default() }, &entries)?;
     if changed.disabled && !user.disabled {
         app.sessions.remove_user(&id, None);
     }
@@ -528,7 +563,8 @@ async fn reset_password(State(app): State<App>, Caller(caller): Caller, Path(id)
     }
     let hash = hash_password(&app, body.password).await?;
     app.store.delete_tokens(&id)?;
-    app.store.update_user(&id, &UserChange { password_hash: Some(hash), ..UserChange::default() })?;
+    let entry = AuditEntry::now(Event::PasswordReset, Some(&caller.id)).user(&id);
+    app.store.update_user(&id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&id, None);
     tracing::info!(admin = %caller.id, user = %id, "password reset; the user's sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
@@ -542,7 +578,7 @@ async fn delete_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     if user.admin && !user.disabled {
         keep_an_admin(&app, &user)?;
     }
-    let number = app.store.delete_user(&id)?;
+    let number = app.store.delete_user(&id, &[AuditEntry::now(Event::UserDeleted, Some(&caller.id)).user(&id)])?;
     app.sessions.remove_user(&id, None);
     tracing::info!(admin = %caller.id, user = %id, number, "user deleted");
     Ok(StatusCode::NO_CONTENT)
@@ -609,7 +645,7 @@ async fn upload_model(State(app): State<App>, Caller(user): Caller, Query(q): Qu
     let name =
         q.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(model_name.filter(|n| !n.is_empty())).unwrap_or_else(|| "Untitled model".into());
     let info = ModelInfo { id: format!("m-{}", random_hex(16)), name, created: now_ms(), created_by: user.id.clone() };
-    app.store.create_model(&info, &user.id, &file)?;
+    app.store.create_model(&info, &user.id, &file, &[AuditEntry::now(Event::ModelCreated, Some(&user.id)).model(&info.id)])?;
     tracing::info!(user = %user.id, model = %info.id, bytes = file.len(), repaired = repaired.len(), "model uploaded");
     Ok((StatusCode::CREATED, Json(ModelView { id: info.id, name: info.name, created: info.created, role: Role::Owner, repaired })).into_response())
 }
@@ -632,6 +668,7 @@ async fn download(State(app): State<App>, Caller(user): Caller, Path(id): Path<S
     let (m, _) = role_on(&app, &user, &id)?;
     let (version, file) = app.hub.file(&id).await?;
     tracing::info!(user = %user.id, model = %id, version, "model downloaded");
+    app.note(AuditEntry::now(Event::ModelDownloaded, Some(&user.id)).model(&id).with("version", version)).await;
     Ok((
         [
             (CONTENT_TYPE, HeaderValue::from_static("application/octet-stream")),
@@ -688,7 +725,10 @@ async fn change_grant(app: &App, caller: &User, id: &str, username: &str, role: 
     if last_owner(app, id, &target.id, role)? {
         return Err(ApiError::new(StatusCode::CONFLICT, "last-owner", "A model keeps at least one owner"));
     }
-    app.store.set_grant(id, &target.id, role)?;
+    let was = app.store.role(id, &target.id)?;
+    let word = |role: Option<Role>| role.map_or("none", role_name);
+    let entry = AuditEntry::now(Event::RoleChanged, Some(&caller.id)).user(&target.id).model(id).with("role", word(role)).with("was", word(was));
+    app.store.set_grant(id, &target.id, role, if was == role { &[] } else { std::slice::from_ref(&entry) })?;
     app.follow_role(&target.id, id).await;
     tracing::info!(by = %caller.id, model = %id, user = %target.id, ?role, "role changed");
     Ok(StatusCode::NO_CONTENT)
@@ -744,7 +784,7 @@ async fn list_authors(State(app): State<App>, Caller(user): Caller, Path(id): Pa
 pub const INVITE_DAYS: u32 = 7;
 /// The longest an invite may be valid.
 pub const MAX_INVITE_DAYS: u32 = 365;
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+pub(crate) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -837,7 +877,9 @@ async fn create_invite(State(app): State<App>, Caller(user): Caller, Path(id): P
         once: body.once.unwrap_or(true),
         uses: 0,
     };
-    app.store.create_invite(&invite)?;
+    let entry = AuditEntry::now(Event::InviteCreated, Some(&user.id)).model(&invite.model).with("invite", &invite.id);
+    let entry = entry.with("role", role_name(invite.role)).with("days", days).with("once", invite.once);
+    app.store.create_invite(&invite, &[entry])?;
     tracing::info!(by = %user.id, model = %invite.model, invite = %invite.id, role = ?invite.role, days, once = invite.once, "invite created");
     let path = format!("m/{}#invite={token}", invite.model);
     Ok((StatusCode::CREATED, Json(NewInviteView { invite: invite_view(&invite, &user), token, path })).into_response())
@@ -846,7 +888,7 @@ async fn create_invite(State(app): State<App>, Caller(user): Caller, Path(id): P
 /// `DELETE /api/models/{id}/invites/{invite}` (owner) → `204`: the link no longer works.
 async fn revoke_invite(State(app): State<App>, Caller(user): Caller, Path((id, invite)): Path<(String, String)>) -> ApiResult<StatusCode> {
     owner_of(&app, &user, &id)?;
-    app.store.delete_invite(&id, &invite)?;
+    app.store.delete_invite(&id, &invite, &[AuditEntry::now(Event::InviteRevoked, Some(&user.id)).model(&id).with("invite", &invite)])?;
     tracing::info!(by = %user.id, model = %id, invite, "invite revoked");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -877,7 +919,8 @@ async fn accept_invite(State(app): State<App>, Caller(user): Caller, Path(id): P
     if invite.expires <= now_ms() {
         return Err(ApiError::new(StatusCode::GONE, "invite-expired", "This link has expired"));
     }
-    if used_up(&invite) || !app.store.use_invite(&invite.id, &user.id)? {
+    let entry = AuditEntry::now(Event::InviteAccepted, Some(&user.id)).model(&id).with("invite", &invite.id).with("role", role_name(invite.role));
+    if used_up(&invite) || !app.store.use_invite(&invite.id, &user.id, &[entry])? {
         return Err(used());
     }
     app.follow_role(&user.id, &id).await;

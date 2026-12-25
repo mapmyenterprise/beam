@@ -39,14 +39,15 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
 - **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it
   as one step on the model as it is (`Editor::apply_changes`).
-- **Backup and restore (72):** `crates/beam-server/src/backup.rs`, a backup every night and by command, tried in CI's Docker job. Open: an
-  alarm when backups fall behind (170). A tab that was ahead of the restored state notices by the
+- **Backup and restore (72):** `crates/beam-server/src/backup.rs`, a backup every night and by command, tried in CI's Docker job. A tab that was ahead of the restored state notices by the
   mark of its version (171, `Applied::mark` in `sync.rs`).
 - **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
   only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
   the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
 - **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
   Next: deciding conflicts in the browser (177).
+- **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
+  in the same transaction as the change), `status.rs` and `web/src/collab/health.ts` (administrators are warned when backups fall behind).
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

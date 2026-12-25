@@ -109,15 +109,15 @@ current Chromium.
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
 | PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; deleting a user removes the name at once and leaves "Former user #n" (`tests/accounts.rs`). Names in backups made before stay until those are deleted | 76 |
-| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout) | 76 |
-| PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | later | 74 |
+| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout). The audit log has no addresses, because backups keep it for a year; the server's log no longer has what was typed as the user name of a failed sign-in (2026-12-25, 74) | 76 |
+| PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | **met** (2026-12-25): 365 days (`audit_keep_days`), ids only, no secrets, addresses or typed text; a change of access and its entry are one write (`crates/beam-server/tests/audit.rs`, `store.rs`) | 74 |
 
 ## OPS · Operations
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
 | OPS-1 | One container plus a compose file is all an operator needs; install documented in under one page | install test on a clean VM | **partly** (2026-12-22): one image plus `docker-compose.yml`, install on one page of `docs/operations/server.md`; no test on a clean VM yet | 73 |
-| OPS-2 | Health, readiness and metrics endpoints; optional OpenTelemetry traces | test | **partly** (2026-12-22): `/healthz` and `/readyz` (the store can write); metrics and traces open (74) | 74 |
+| OPS-2 | Health, readiness and metrics endpoints; optional OpenTelemetry traces | test | **met** (2026-12-25): `/healthz`, `/readyz` (the store can write), `/metrics` on an address of its own, off by default (`crates/beam-server/tests/metrics.rs`). No OpenTelemetry: decided against in 74 | 74 |
 | OPS-3 | Upgrades are tested from each of the last two minor versions; a downgrade means restoring the pre-upgrade backup (documented) | CI | **partly** (2026-12-22): forward-only migrations with a backup first, a newer database refused, rollback documented; upgrade tests wait for a second server version | 70, 73 |
 | OPS-4 | The server is optional: everything that works without it today keeps working | UI tests in no-server mode | met | – |
 
@@ -125,7 +125,7 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | **partly** (2026-12-24): with the optional Litestream (tried on Windows with a file as the target: replicated each second, restored, all models loaded); without it the RPO is a day. RTO not measured. No alert (170) | 72, 170 |
+| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | **partly** (2026-12-24): with the optional Litestream (tried on Windows with a file as the target: replicated each second, restored, all models loaded); without it the RPO is a day. RTO not measured. Alerts (2026-12-25, 170): a warning in the app and metrics for the backups; for the replication Litestream's own metrics, which have no lag in seconds, so "> 60 s" is watched as "it goes on, without errors" | 72, 170 |
 | BAK-2 | Every model exported nightly as `.archimate` + history to a second target; 30 daily and 12 monthly copies, at least one encrypted and immutable | `tests/backup.rs`, drill | **partly** (2026-12-24): the export, the retention and a volume of its own; the encrypted, immutable copy on another machine is set up by the operator (`docs/operations/server.md`) | 72 |
 | BAK-3 | Monthly automated restore drill (integrity, load all models, compare hashes); quarterly a sample opened in real Archi | CI (Docker job), `verify-backup` | **partly** (2026-12-24): every backup is checked this way when it is made and by `verify-backup`; CI loses a volume and restores it; the operator's own drill is described, not automated. A model from a backup opened in Archi 5.10 without errors | 72 |
 | BAK-4 | Without a server, the user can always export everything (model, history, settings) as files | UI test | partly (model and settings files; each release (56) as an `.archimate` file, without its status and notes: 158; the history as JSON (24), which cannot be read back yet: 24b) | 24, 52, 56, 158 |

@@ -48,8 +48,8 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
-   **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading and
+1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
+   170, built), hardening **75**, privacy **76**, REST API **65** (reading and
    writing are built, events next), `/mcp` in the server (**66** step 2).
    Beside it: the merge in the browser **177** (its engine, 60, is built) and the bug **178**. The user confirms the order
 
@@ -156,7 +156,7 @@ label or milestone, the fields below as labels).
 | 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
 | 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
-| 74 | Observability and audit log | E11 | NF | P2 | [ ] |
+| 74 | Observability and audit log | E11 | NF | P2 | [x] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
@@ -247,7 +247,7 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
-| 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
+| 170 | An alarm when backups fall behind | E11 | NF | P2 | [x] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 176 | Merge texts line by line | E9 | F | P3 | [ ] |
@@ -256,3 +256,5 @@ label or milestone, the fields below as labels).
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
 | 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
 | 182 | Undo over the REST API | E10 | F | P3 | [ ] |
+| 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
+| 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
