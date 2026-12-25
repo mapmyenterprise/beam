@@ -185,7 +185,7 @@ fn asked(caller: &Caller, query: Asked) -> ApiResult<AuditQuery> {
     Ok(query.map_err(|_| ApiError::bad_request("a parameter is unknown or malformed; there are event, user, model, from, to, before, limit"))?.0)
 }
 
-async fn blocking<T: Send + 'static>(job: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(job: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
     tokio::task::spawn_blocking(job).await.map_err(|e| StoreError::Backend(e.to_string()))?
 }
 
@@ -234,25 +234,31 @@ pub async fn list(State(app): State<App>, caller: Caller, query: Asked) -> ApiRe
     .await
 }
 
+/// The newest [`MAX_EXPORT`] entries, and whether there are older ones.
+pub(crate) fn newest(app: &App, mut filter: AuditFilter) -> ApiResult<(Vec<AuditRecord>, bool)> {
+    let mut found: Vec<AuditRecord> = Vec::new();
+    while found.len() <= MAX_EXPORT {
+        let part = app.store.audit_log(&filter, CHUNK)?;
+        let last = part.len() < CHUNK;
+        filter.before = part.last().map(|r| r.seq);
+        found.extend(part);
+        if last {
+            break;
+        }
+    }
+    let more = found.len() > MAX_EXPORT;
+    found.truncate(MAX_EXPORT);
+    Ok((found, more))
+}
+
 /// `GET /api/audit/export` (admin) with the filters of [`list`]: a CSV file, the newest first. At most
 /// [`MAX_EXPORT`] entries: `X-Beam-More: true` says that there are older ones.
 pub async fn export(State(app): State<App>, caller: Caller, query: Asked) -> ApiResult<Response> {
-    let mut filter = asked(&caller, query)?.filter()?;
+    let filter = asked(&caller, query)?.filter()?;
     let exporter = app.clone();
     let (csv, count, more) = blocking(move || {
         let app = exporter;
-        let mut found: Vec<AuditRecord> = Vec::new();
-        while found.len() <= MAX_EXPORT {
-            let part = app.store.audit_log(&filter, CHUNK)?;
-            let last = part.len() < CHUNK;
-            filter.before = part.last().map(|r| r.seq);
-            found.extend(part);
-            if last {
-                break;
-            }
-        }
-        let more = found.len() > MAX_EXPORT;
-        found.truncate(MAX_EXPORT);
+        let (found, more) = newest(&app, filter)?;
         let names = names(&app)?;
         let user = |id: &Option<String>| id.as_deref().and_then(|id| (names.user)(id)).map(|(name, _)| name).unwrap_or_default();
         let model = |id: &Option<String>| id.as_ref().and_then(|id| names.models.get(id)).cloned().unwrap_or_default();
@@ -293,7 +299,7 @@ fn cell(text: &str) -> String {
 }
 
 /// `2026-12-25T10:15:00.123Z`
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     let (y, m, d) = crate::civil(ms.div_euclid(DAY_MS));
     let t = ms.rem_euclid(DAY_MS);
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", t / 3_600_000, t / 60_000 % 60, t / 1000 % 60, t % 1000)

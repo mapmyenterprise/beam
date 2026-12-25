@@ -179,6 +179,7 @@ jobs:
           # The optional replication is a valid addition.
           printf 'LITESTREAM_URL=file:///tmp/replica\n' > secrets/litestream.env
           docker compose -f docker-compose.yml -f deploy/litestream.compose.yml config --quiet
+          docker compose -f docker-compose.yml -f deploy/journald.compose.yml config --quiet
       - name: Keep the session's export for Archi
         uses: actions/upload-artifact@v7.0.1
         with:

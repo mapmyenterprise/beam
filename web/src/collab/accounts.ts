@@ -1,6 +1,6 @@
 // The account dialogs of the Beam server (stories 137, 138): change the own password, and for
 // administrators the list of users (create, reset a password, disable, grant or revoke admin,
-// delete). The server decides everything; the dialogs only ask and show its answers in words.
+// export what the server has about them, delete). The server decides everything; the dialogs only ask and show its answers in words.
 
 import { t } from "../i18n";
 import { ApiError, type ServerApi, type UserAccount } from "./api";
@@ -117,7 +117,7 @@ function resetDialog(api: ServerApi, user: UserAccount): Promise<boolean> {
 }
 
 /** "Users…" (administrators): the accounts of the server. */
-export function usersDialog(api: ServerApi, me: string): Promise<void> {
+export function usersDialog(api: ServerApi, me: string, download: (name: string, bytes: Uint8Array) => void): Promise<void> {
   const table = el("table", "users");
   const head = el("thead");
   const headRow = el("tr");
@@ -226,18 +226,30 @@ export function usersDialog(api: ServerApi, me: string): Promise<void> {
           u.disabled ? t("{name} can sign in again.", { name: u.name }) : t("{name} is signed out and cannot sign in.", { name: u.name }),
         ),
     );
+    const save = button(t("Export Data"), () => void exportData(u));
+    save.title = t("Everything the server has about {name}, as a JSON file to give to them", { name: u.name });
     const del = button(t("Delete…"), () => void remove(u));
     if (you) {
       toggle.disabled = del.disabled = true;
       toggle.title = del.title = t("You cannot do this to your own account.");
     }
-    actions.append(toggle, del);
+    actions.append(toggle, save, del);
     tr.append(name, cell(u.name), cell(flag), cell(u.lastSignIn === null ? t("never") : when(u.lastSignIn)), cell(state), actions);
     return tr;
   }
 
   async function reset(u: UserAccount) {
     if (await resetDialog(api, u)) say(t("{name} has a new password and is signed out everywhere.", { name: u.name }));
+  }
+
+  async function exportData(u: UserAccount) {
+    try {
+      const { name, bytes } = await api.exportUserData(u.id);
+      download(name, bytes);
+      say(t("The data of {name} was exported. The audit log has an entry for it.", { name: u.name }));
+    } catch (e) {
+      fail(e);
+    }
   }
 
   async function remove(u: UserAccount) {

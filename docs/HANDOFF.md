@@ -47,7 +47,8 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   mark of its version (171, `Applied::mark` in `sync.rs`).
 - **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
   only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
-  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
+  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Events (step 3): `v1/events.rs`; a stream knows only its
+  place in the history and reads the store, so it needs no loaded model. A `position` is a version with a mark (restored backups).
 - **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
   Next: deciding conflicts in the browser (177).
 - **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
@@ -57,6 +58,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Security hardening (75):** the threat model is `docs/architecture/threat-model.md`. The Content Security Policy is in `web/index.html`
   and, the same, in `web.rs`; scripts run in `script-sandbox.html` (`web/src/jarchi/sandbox.ts`); a model's size is checked in `hub.rs`
   for people and programs. UI specs import `test` from `e2e/test.ts`, which fails on a violation. Left: 184, 185, 186.
+- **Privacy (76):** `docs/operations/privacy.md` says what is stored where and how long. The export of a user's data is `privacy.rs`; a
+  restore deletes accounts again that were deleted since the backup (`backup.rs`). New places that store something about a person
+  belong in the guide and in the export. Left: deleting a shared model (194).
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

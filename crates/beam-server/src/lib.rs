@@ -35,6 +35,7 @@ pub mod backup;
 pub mod config;
 pub mod hub;
 pub mod metrics;
+pub mod privacy;
 pub mod status;
 pub mod store;
 pub mod v1;
@@ -217,11 +218,11 @@ impl App {
             self.store.delete_tokens(&user.id).map_err(|e| e.to_string())?;
             let entry = |event| AuditEntry::now(event, None).user(&user.id).with("by", "configuration");
             self.store.update_user(&user.id, &change, &[entry(Event::AdminGranted), entry(Event::PasswordReset)]).map_err(|e| e.to_string())?;
-            tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
+            tracing::warn!(user = %user.id, "no active administrator: this account is one again, with the configured password");
             return Ok(());
         }
         let user = api::new_user(self, &username, password, None, true, None).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
-        tracing::info!(user = %user.id, username = %user.username, "administrator created");
+        tracing::info!(user = %user.id, "administrator created");
         Ok(())
     }
 }

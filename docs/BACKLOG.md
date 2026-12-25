@@ -49,8 +49,7 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
-   170, built), hardening (75, built), privacy **76**, REST API **65** (reading and
-   writing are built, events next), `/mcp` in the server (**66** step 2).
+   170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (**66** step 2).
    Beside it: the merge in the browser **177** (its engine, 60, is built). The user confirms the order
 
 ## Waiting for the user
@@ -158,7 +157,7 @@ label or milestone, the fields below as labels).
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [x] |
 | 75 | Security hardening | E11 | NF | P2 | [~] |
-| 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
+| 76 | Privacy (GDPR) | E11 | NF | P2 | [x] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
 | 78 | Lint and formatting | E12 | NF | P1 | [x] |
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
@@ -264,4 +263,5 @@ label or milestone, the fields below as labels).
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
 | 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
+| 194 | Delete a shared model from the server | E11 | F | P2 | [ ] |
 | 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |

@@ -137,6 +137,8 @@ impl SqliteStore {
         conn.pragma_update(None, "journal_mode", "WAL").map_err(backend)?;
         conn.pragma_update(None, "synchronous", "FULL").map_err(backend)?;
         conn.pragma_update(None, "foreign_keys", "ON").map_err(backend)?;
+        // What is deleted or replaced in a page is overwritten, where that costs no extra write.
+        conn.pragma_update(None, "secure_delete", "FAST").map_err(backend)?;
         conn.busy_timeout(BUSY).map_err(backend)?;
         migrate(&conn, path, migrations)?;
         Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)), path: path.into() })
@@ -215,6 +217,22 @@ impl SqliteStore {
         Ok(out)
     }
 
+    /// A connection of its own for reading what can be long: in WAL mode a reader holds up nobody.
+    fn reader(&self) -> Result<Connection> {
+        let conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(backend)?;
+        conn.busy_timeout(BUSY).map_err(backend)?;
+        Ok(conn)
+    }
+
+    /// Empty the write-ahead log, which still has what was just deleted. Does not wait: when somebody reads
+    /// (a backup, Litestream), the log is written over later, as always.
+    fn empty_wal(&self) {
+        let conn = self.conn();
+        conn.busy_timeout(std::time::Duration::ZERO).ok();
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).ok();
+        conn.busy_timeout(BUSY).ok();
+    }
+
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -240,6 +258,56 @@ pub fn audit_in(path: &Path, entries: &[AuditEntry]) -> Result<bool> {
     conn.pragma_update(None, "synchronous", "FULL").map_err(backend)?;
     add_audit(&conn, entries)?;
     Ok(true)
+}
+
+/// Delete the row of the user `id` and what goes with it; `false`: there is none.
+fn delete_account(conn: &Connection, id: &str) -> Result<bool> {
+    // The user's grants and tokens go with the row (foreign keys).
+    if conn.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
+        return Ok(false);
+    }
+    conn.execute("DELETE FROM invites WHERE created_by = ?1", [id]).map_err(backend)?;
+    Ok(true)
+}
+
+/// Make `id` a former user, with the number `wanted` unless somebody has it; the number.
+fn add_former(conn: &Connection, id: &str, wanted: Option<u64>) -> Result<u64> {
+    let number = conn.query_row(
+        "INSERT INTO former_users (id, number)
+         SELECT ?1, CASE WHEN ?2 IS NULL OR EXISTS (SELECT 1 FROM former_users WHERE number = ?2)
+                    THEN (SELECT COALESCE(MAX(number), 0) + 1 FROM former_users) ELSE ?2 END
+         RETURNING number",
+        params![id, wanted.map(|n| n as i64)],
+        |r| r.get::<_, i64>(0),
+    );
+    number.map(|n| n as u64).map_err(backend)
+}
+
+/// Delete from the database `path`, which was put back from a backup, whoever is in `former` (id, n of
+/// "former user #n"), each with the same number. Returns the ones it still had.
+pub fn delete_again(path: &Path, former: &[(String, u64)]) -> Result<Vec<(String, u64)>> {
+    let mut conn = open_existing(path)?;
+    for (pragma, value) in [("foreign_keys", "ON"), ("secure_delete", "ON"), ("synchronous", "FULL")] {
+        conn.pragma_update(None, pragma, value).map_err(backend)?;
+    }
+    let tx = conn.transaction().map_err(backend)?;
+    let mut deleted = Vec::new();
+    for (id, number) in former {
+        if tx.query_row("SELECT EXISTS (SELECT 1 FROM former_users WHERE id = ?1)", [id], |r| r.get(0)).map_err(backend)? {
+            continue;
+        }
+        // Also for an account made after the backup: its number is not given to somebody else.
+        let number = add_former(&tx, id, Some(*number))?;
+        if delete_account(&tx, id)? {
+            deleted.push((id.clone(), number));
+        }
+    }
+    if schema_version(&tx)? >= AUDIT_SCHEMA {
+        let entry = |(id, _): &(String, u64)| AuditEntry::now(Event::UserDeleted, None).user(id).with("by", "restore");
+        add_audit(&tx, &deleted.iter().map(entry).collect::<Vec<_>>())?;
+    }
+    tx.commit().map_err(backend)?;
+    Ok(deleted)
 }
 
 fn audit_from_row(r: &rusqlite::Row<'_>) -> Result<AuditRecord> {
@@ -501,18 +569,17 @@ impl Store for SqliteStore {
     }
 
     fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64> {
-        self.change(audit, |tx| {
-            // The user's grants and tokens go with the row (foreign keys).
-            if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
-                return Err(StoreError::NotFound(id.into()));
-            }
-            let number: i64 = tx
-                .query_row("INSERT INTO former_users (id, number) SELECT ?1, COALESCE(MAX(number), 0) + 1 FROM former_users RETURNING number", [id], |r| {
-                    r.get(0)
-                })
-                .map_err(backend)?;
-            Ok(number as u64)
-        })
+        // Freed pages, too: the name shall not stay readable in the file.
+        self.conn().pragma_update(None, "secure_delete", "ON").map_err(backend)?;
+        let number = self.change(audit, |tx| match delete_account(tx, id)? {
+            true => add_former(tx, id, None),
+            false => Err(StoreError::NotFound(id.into())),
+        });
+        self.conn().pragma_update(None, "secure_delete", "FAST").ok();
+        if number.is_ok() {
+            self.empty_wal();
+        }
+        number
     }
 
     fn former_users(&self) -> Result<Vec<(String, u64)>> {
@@ -749,6 +816,23 @@ impl Store for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
     }
 
+    fn contributions(&self, model: &str, user: &str) -> Result<Vec<Contribution>> {
+        let conn = self.reader()?;
+        let mut stmt =
+            conn.prepare("SELECT version, time, label, kind FROM transactions WHERE model = ?1 AND author = ?2 ORDER BY version").map_err(backend)?;
+        let mut rows = stmt.query([model, user]).map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            out.push(Contribution {
+                version: r.get::<_, i64>(0).map_err(backend)? as u64,
+                time: r.get(1).map_err(backend)?,
+                label: r.get(2).map_err(backend)?,
+                kind: parse_kind(&r.get::<_, String>(3).map_err(backend)?)?,
+            });
+        }
+        Ok(out)
+    }
+
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(backend)?;
@@ -783,10 +867,8 @@ impl Store for SqliteStore {
     }
 
     fn audit_log(&self, filter: &AuditFilter, limit: usize) -> Result<Vec<AuditRecord>> {
-        // A connection of its own: the search can go through the whole log, and in WAL mode a reader
-        // holds up nobody.
-        let conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(backend)?;
-        conn.busy_timeout(BUSY).map_err(backend)?;
+        // The search can go through the whole log.
+        let conn = self.reader()?;
         let events: Vec<String> = filter.events.iter().map(|e| e.name()).collect();
         let events = (!events.is_empty()).then(|| serde_json::to_string(&events)).transpose().map_err(backend)?;
         let mut stmt = conn
