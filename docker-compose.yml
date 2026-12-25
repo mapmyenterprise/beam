@@ -17,6 +17,10 @@ services:
     build: .
     image: beam-server:local
     restart: unless-stopped
+    # By size only; for an age (they have addresses): docs/operations/privacy.md, "The logs".
+    logging: &logs
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
     read_only: true
     tmpfs:
       - /tmp
@@ -48,6 +52,7 @@ services:
     image: caddy:2
     profiles: [tls]
     restart: unless-stopped
+    logging: *logs
     depends_on: [beam]
     ports:
       - "80:80"

@@ -300,6 +300,18 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | Size limit of a shared model (75) | 256 MB unpacked, **checked with an estimate**: the size when it was loaded plus the JSON of each change; measured again only when the sum reaches the limit. Over it only deleting commands and undo go | Writing the large model out takes a few tenths of a second, too much for each command. So a model can get over the limit by a hundredth and one change. A resent change that was committed gets its answer in any case, or the client would drop what others have |
 | A sign-in try counts before the password is checked (75) | It is taken back when the password was right. Four passwords are hashed at once, the others wait | The limit is the same however the tries arrive, and what sign-in may cost is known |
 
+## Decided 2026-12-25 (privacy, story 76)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Changes to models in a user's export (76) | **Listed, not repeated:** model, version, time, kind and label of each. Of a model they can no longer open only its id, without the labels, also when an administrator makes the file | What was changed belongs to a model others wrote, too. Names and labels (what a program calls its change) can say what is in it, and taking a role away must hold |
+| Other people in the export (76) | An entry of the audit log says that somebody else did it, not who | The request is for one's own data. The administrator has the audit log |
+| Way to the export (76) | The user in the account menu, an administrator under Users…; `GET` with the session, never an access token. No library, no job: one JSON file, a few at a time | A token is for models. The file of a team's member is small |
+| A restore and users deleted since (76) | **`restore` deletes them again, with the same numbers.** It takes them from the database it replaces and from the newest backup in the same folder, and warns when there was no readable database. `--with-deleted-users` brings them back | The operator should not have to keep a list for the worst day. Ids and numbers are all it needs, and both places have them already. A file of its own with the deletions would have to be copied along with the backups and gains at most the last day |
+| Backups and a deleted user (76) | Backups are **not changed**; they end by age, a year with the defaults | A backup that is rewritten cannot be told from one that was tampered with, and copies with an object lock cannot be changed at all. The guide says how to keep them for a shorter time |
+| Traces in the database file (76) | SQLite overwrites what it deletes (`secure_delete`): in pages always, whole pages when a user is deleted; then the write-ahead log is emptied if nobody reads it | Always overwriting whole pages would write each old snapshot of a model twice. With Litestream the log is written over a little later |
+| Age of the logs (76) | Beam writes to standard output as before. `docker-compose.yml` limits the size; the age is set in the systemd journal (`deploy/journald.compose.yml`) | Docker's own log files know no age, and a log kept by Beam would need rotation and a place of its own. The default stays with Docker's driver, because the journal is not on every machine |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

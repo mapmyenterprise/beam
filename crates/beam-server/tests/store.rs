@@ -223,7 +223,12 @@ fn accounts_and_invites(store: &dyn Store) {
     assert_eq!(store.transactions_page("m-1", 1, 2).unwrap(), transactions(6)[1..3].to_vec());
     assert_eq!(store.authors("m-1").unwrap(), ["u-anna"]);
     assert_eq!(store.authors("m-2").unwrap(), Vec::<String>::new());
+    let own: Vec<_> = store.contributions("m-1", "u-anna").unwrap().into_iter().map(|c| (c.version, c.time, c.label, c.kind)).collect();
+    assert_eq!(own, transactions(6).into_iter().map(|t| (t.seq, t.time, t.label, t.kind)).collect::<Vec<_>>());
+    assert_eq!((store.contributions("m-1", "u-bob").unwrap(), store.contributions("m-2", "u-anna").unwrap()), (vec![], vec![]));
+    store.create_invite(&Invite { created_by: "u-carl".into(), ..invite("i-3", Role::Viewer, false) }, &[]).unwrap();
     assert_eq!(store.delete_user("u-carl", &[]).unwrap(), 1);
+    assert_eq!(store.invites("m-1").unwrap().iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["i-2"], "his links go with him");
     assert!(matches!(store.delete_user("u-carl", &[]), Err(StoreError::NotFound(_))));
     assert_eq!((store.user_by_id("u-carl").unwrap(), store.user_by_name("carl").unwrap()), (None, None));
     assert_eq!(store.role("m-1", "u-carl").unwrap(), None);

@@ -19,6 +19,7 @@
 //   POST api/me/password {current, new}    204 | 403 wrong-password | 400 rules | 429 too-many-attempts
 //   GET/POST api/users, PATCH/DELETE api/users/<id>, POST api/users/<id>/password   (administrators;
 //                                   409 last-admin, 409 exists)
+//   GET api/me/export, api/users/<id>/export (administrators)   what the server has about a user, as JSON (76)
 // The server itself, for administrators (stories 74, 170):
 //   GET api/status                  how the backups and the audit log are doing
 //   GET api/audit?event=&user=&model=&from=&to=&before=   a page of the audit log; api/audit/export: as CSV
@@ -413,6 +414,13 @@ export class ServerApi {
   /** The history keeps the user as "Former user #n". */
   async deleteUser(id: string): Promise<void> {
     await this.#call(`users/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  /** What the server has about the user `id`, without one about the caller: a JSON file. */
+  async exportUserData(id?: string): Promise<{ name: string; bytes: Uint8Array }> {
+    const response = await this.#call(id === undefined ? "me/export" : `users/${encodeURIComponent(id)}/export`);
+    const name = dispositionName(response.headers.get("content-disposition")) ?? "beam-data.json";
+    return { name, bytes: new Uint8Array(await response.arrayBuffer()) };
   }
 
   // ───── the server itself, for administrators (stories 74, 170) ─────

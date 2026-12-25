@@ -29,7 +29,7 @@ use blake2::{Blake2b512, Digest};
 use serde::{Deserialize, Serialize};
 
 use crate::status::BackupState;
-use crate::store::{audit_in, copy_database, is_in_use, AuditEntry, Event, ModelInfo, SqliteStore, Store};
+use crate::store::{audit_in, copy_database, delete_again, is_in_use, AuditEntry, Event, ModelInfo, SqliteStore, Store};
 use crate::{civil, hub, App};
 
 /// Format of `manifest.json`; a newer one is refused.
@@ -478,12 +478,19 @@ pub struct Restored {
     pub moved: Option<PathBuf>,
     /// Why the restore is not in the audit log.
     pub not_noted: Option<String>,
+    /// Accounts of the backup that were deleted since, and are again: id and n of "Former user #n".
+    pub deleted_again: Vec<(String, u64)>,
+    /// Why accounts deleted since the backup may be back.
+    pub deletions_unknown: Option<String>,
 }
 
 /// Put the database of the backup `backup` into `data_dir`. The backup must pass its check, and no
 /// server may be using the folder. A database that is there is never deleted: without `replace` this
 /// refuses and says what it has that the backup does not; with it, it is moved aside.
-pub fn restore(backup: &Path, data_dir: &Path, replace: bool) -> Result<Restored> {
+///
+/// Accounts deleted since the backup are deleted again, with the same number, unless `with_deleted_users`:
+/// who they are is in the database that is there and in the newest backup beside this one.
+pub fn restore(backup: &Path, data_dir: &Path, replace: bool, with_deleted_users: bool) -> Result<Restored> {
     create_private_dir(data_dir)?;
     let _lock = lock_data(data_dir)?;
     let db = data_dir.join(DATABASE);
@@ -522,6 +529,17 @@ pub fn restore(backup: &Path, data_dir: &Path, replace: bool) -> Result<Restored
         Ok(false) => Some("the backup is from before there was one".into()),
         Err(e) => Some(text(e)),
     };
+    // Nor for this: in an emergency the models come first, and the operator is told.
+    let (deleted_again, deletions_unknown) = match with_deleted_users {
+        true => (Vec::new(), None),
+        false => {
+            let (former, unknown) = deleted_since(there.then_some(&db), backup);
+            match delete_again(&new, &former) {
+                Ok(deleted) => (deleted, unknown),
+                Err(e) => (Vec::new(), Some(text(e))),
+            }
+        }
+    };
     // The write-ahead log and Litestream's notes belong to the old database, also when it is gone.
     let old: Vec<PathBuf> =
         ["beam.db", "beam.db-wal", "beam.db-shm", ".beam.db-litestream"].map(|n| data_dir.join(n)).into_iter().filter(|p| p.exists()).collect();
@@ -544,7 +562,29 @@ pub fn restore(backup: &Path, data_dir: &Path, replace: bool) -> Result<Restored
     }
     fs::rename(&new, &db).map_err(at(&db))?;
     sync_dir(data_dir)?;
-    Ok(Restored { manifest: report.manifest, unreadable: report.unreadable, moved, not_noted })
+    Ok(Restored { manifest: report.manifest, unreadable: report.unreadable, moved, not_noted, deleted_again, deletions_unknown })
+}
+
+/// Everyone known as deleted to the database `there` that is replaced and to the newest usable backup
+/// beside `backup`; and why somebody can be missing.
+fn deleted_since(there: Option<&PathBuf>, backup: &Path) -> (Vec<(String, u64)>, Option<String>) {
+    let former = |db: &Path| SqliteStore::open_read_only(db).and_then(|s| s.former_users()).map_err(text);
+    let (mut known, unknown) = match there.map(|db| former(db)) {
+        Some(Ok(former)) => (former, None),
+        Some(Err(e)) => (Vec::new(), Some(format!("the database that was there cannot be read: {e}"))),
+        None => (Vec::new(), Some("there was no database here".into())),
+    };
+    let folder = fs::canonicalize(backup).ok().and_then(|p| Some(p.parent()?.to_path_buf()));
+    let beside = folder.and_then(|dir| {
+        let found = list(&dir).ok()?;
+        found.iter().rev().filter(|b| b.manifest.is_ok()).find_map(|b| former(&dir.join(&b.name).join(DATABASE)).ok())
+    });
+    for (id, number) in beside.into_iter().flatten() {
+        if known.iter().all(|(k, _)| *k != id) {
+            known.push((id, number));
+        }
+    }
+    (known, unknown)
 }
 
 /// Why `db` is not overwritten: what it has that the backup does not.

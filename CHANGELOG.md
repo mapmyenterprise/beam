@@ -44,6 +44,10 @@ starts with one or two sentences saying what it is about.
   one is older than two days. **Server Status…** in the account menu has the reason and what to do.
 - **Metrics for Prometheus** (`metrics_listen`, off by default, on an address of their own): changes and refusals, time to store,
   requests, sign-ins, backups, disk space. Example alert rules are in `docs/operations/server.md`, "Watching the server".
+- **Export My Data** in the account menu: what the server has about you as a JSON file. Administrators can make it for
+  a user under **Users…**; both are in the audit log. It has no secrets and no contents of models.
+- **A guide to personal data on a server** for whoever runs one, `docs/operations/privacy.md`: what is stored where and for how long, and
+  what to do when somebody wants to see their data or be deleted.
 
 ### Security
 - **A Content Security Policy.** The browser runs only the scripts Beam itself consists of and connects to no other server, also when
@@ -54,6 +58,10 @@ starts with one or two sentences saying what it is about.
   framing or embedding them. What is protected against whom, and what is open: `docs/architecture/threat-model.md`.
 
 ### Changed
+- Restoring a backup does not bring back users who were deleted after it was made, unless you say `--with-deleted-users`. Deleting a
+  user now also removes the invite links they made and leaves no trace of the name in the free space of the database.
+- `docker-compose.yml` limits the size of the logs; `deploy/journald.compose.yml` gives them to the journal of the machine, which can
+  delete them by age. The server's log no longer has user names.
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
 - Server: the storage gets a new format with the first start (schema 5 of `beam.db`, format 4 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.

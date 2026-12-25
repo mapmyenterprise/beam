@@ -158,7 +158,7 @@ label or milestone, the fields below as labels).
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [x] |
 | 75 | Security hardening | E11 | NF | P2 | [~] |
-| 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
+| 76 | Privacy (GDPR) | E11 | NF | P2 | [x] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
 | 78 | Lint and formatting | E12 | NF | P1 | [x] |
 | 79 | Unit tests for the TypeScript side | E12 | NF | P2 | [~] |
@@ -264,3 +264,4 @@ label or milestone, the fields below as labels).
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
 | 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
+| 194 | Delete a shared model from the server | E11 | F | P2 | [ ] |
