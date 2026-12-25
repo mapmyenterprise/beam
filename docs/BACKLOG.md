@@ -43,15 +43,13 @@ label or milestone, the fields below as labels).
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API and `/mcp` built |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
-| [E13 A better user interface](backlog/E13-user-interface.md) | a first view without help, Archi users find everything; release 0.6.0 | open; begins after 0.5.0 |
+| [E13 A better user interface](backlog/E13-user-interface.md) | a first view without help, Archi users find everything; release 0.6.0 | open; next |
 
 ## Next up
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
-   170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (66, built).
-   Built besides: the merge in the browser (177, step 1) and save back to the opened file (63). **Left: the check of 63 by hand, then the release, with the user's yes.**
+1. Release 0.5.0 is out (2026-12-25). Left from it: the check of saving (63) by hand in Chrome and Edge.
 2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; branches move to 0.7.0.
 
 ## Waiting for the user

@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+Beam saves into the file you opened and merges two versions of a model in the browser. The Beam server is ready for daily use: it
+backs itself up, keeps an audit log, and opens shared models to other programs and to language models.
+
 ### Added
 - **Save writes into the file you opened**, in Chrome and Edge: no more downloads to move to the right place, so a model in a Git
   folder can be saved there and committed with any Git program. **Save As…** (Export ▾, the context menu, Ctrl+Shift+S) asks for
@@ -494,7 +499,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mapmyenterprise/beam/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2

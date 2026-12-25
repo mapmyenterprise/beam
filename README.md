@@ -13,7 +13,7 @@ its reference implementation and test oracle.
 
 **Website and app to try: <https://mapmyenterprise.github.io/beam/>** (English and German)
 
-> Status: version 0.4.1 ([notes](docs/releases/0.4.1.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
+> Status: version 0.5.0 ([notes](docs/releases/0.5.0.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
 
@@ -43,12 +43,12 @@ flowchart LR
 | You need | a browser | a browser, and Git or a shared folder | a machine with Docker |
 | Sign-in | none | none in Beam | an account on your server |
 
-- **Saving** writes into the file you opened, in Chrome and Edge (on `main`, in the next release); if somebody else changed the file
-  meanwhile, Beam asks and can merge. In other browsers, and in the released version, you get the file as a download.
+- **Saving** writes into the file you opened, in Chrome and Edge; if somebody else changed the file
+  meanwhile, Beam asks and can merge. In other browsers you get the file as a download.
 - **A working copy** stays in this browser, so that a crash loses nothing; it is gone when you clear the browser's
   data, which you should do on a computer you share.
-- **Git** works with the tools you use today: the model is an ordinary file. **Compare** shows what somebody else changed, and
-  `beam merge3` (on `main`, in the next release) [merges two versions, also as Git's merge driver](docs/cli.md). Beam in the browser does
+- **Git** works with the tools you use today: the model is an ordinary file. **Compare** shows what somebody else changed, **Merge
+  Versions…** brings two versions together, and so does [`beam merge3`, also as Git's merge driver](docs/cli.md). Beam in the browser does
   not talk to Git itself yet ([story 195](docs/backlog/E03-files-import-export.md)).
 - **Nothing is measured:** Beam has no telemetry and loads nothing from other servers.
 
