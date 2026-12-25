@@ -56,6 +56,8 @@ export class SharedSession {
   #opened = false;
   #opening = false;
   #state: SyncState = { status: "offline", version: 0, pending: 0 };
+  /** The mark of the snapshot's version, for the next join (without the core's sync client, which keeps its own). */
+  #mark: string | undefined;
   #role: Role | null = null;
   #link: LinkStatus;
   #stop: (() => void)[] = [];
@@ -129,7 +131,7 @@ export class SharedSession {
     if (status.state === "open" && before === "open") return this.#o.changed();
     if (status.state === "open") {
       if (this.#following) this.#o.link.sendRaw(this.#core().syncJoin(this.model));
-      else this.#o.link.send({ type: "join", model: this.model, protocol: PROTOCOL, version: this.#opened ? this.#state.version : null });
+      else this.#o.link.send({ type: "join", model: this.model, protocol: PROTOCOL, version: this.#opened ? this.#state.version : null, mark: this.#mark });
       this.#state = { ...this.#state, status: "joining" };
     } else {
       if (this.#following) this.#core().syncDisconnected();
@@ -181,6 +183,7 @@ export class SharedSession {
       const model = this.#o.fromSnapshot(msg.file);
       model.markSaved();
       this.#open(model);
+      this.#mark = msg.mark;
       this.#state = { status: "synced", version: msg.version, pending: 0 };
     } else if (msg.type === "catchup" && this.#opened) this.#state = { ...this.#state, status: "synced" };
     if (this.joined) this.#o.link.healthy();

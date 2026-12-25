@@ -146,7 +146,7 @@ async fn a_reconnect_catches_up_and_a_resend_gets_the_same_answer() {
     }
 
     // Anna comes back at version 1: the two transactions she missed.
-    let (mut a, _, state) = joined(addr, &model, &anna, Some(1)).await;
+    let (mut a, _, state) = joined_after(addr, &model, &anna, &first).await;
     match state {
         ServerMsg::Catchup { transactions } => {
             assert_eq!(transactions.iter().map(|t| t.version).collect::<Vec<_>>(), [2, 3]);
@@ -162,6 +162,9 @@ async fn a_reconnect_catches_up_and_a_resend_gets_the_same_answer() {
     // A client ahead of the server (or without a version) gets a snapshot.
     let (_c, _, state) = joined(addr, &model, &anna, Some(99)).await;
     assert_eq!(snapshot_model(&state).0, 3);
+    // So does one that does not say which version 1 it has (a tab from before 0.5.0).
+    let (_e, _, state) = joined(addr, &model, &anna, Some(1)).await;
+    assert_eq!(snapshot_model(&state).0, 3);
     let (_d, _, state) = joined(addr, &model, &anna, Some(0)).await;
     assert!(matches!(state, ServerMsg::Catchup { transactions } if transactions.len() == 3));
     server.stop().await;
@@ -176,7 +179,7 @@ async fn wrong_protocol_unknown_model_no_access_and_bad_messages_are_refused() {
     let refused = |reason: &str| ServerMsg::Refused { reason: reason.into() };
 
     let mut ws = connect(addr, &model, Some(&anna), Some(&o)).await.unwrap();
-    send(&mut ws, &ClientMsg::Join { model: model.clone(), protocol: 99, version: None }).await;
+    send(&mut ws, &ClientMsg::Join { model: model.clone(), protocol: 99, version: None, mark: None }).await;
     assert_eq!(recv(&mut ws).await, refused("protocol"));
     assert!(closed(&mut ws).await);
 

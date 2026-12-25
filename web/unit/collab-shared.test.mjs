@@ -254,7 +254,7 @@ test("without the core's sync client the model comes from the snapshot and edits
   shared.start();
   sockets.last().accept();
   assert.deepEqual(sockets.last().sent, [{ type: "join", model: "m-1", protocol: 1, version: null }]);
-  sockets.last().deliver({ type: "snapshot", version: 5, file: "eA==" });
+  sockets.last().deliver({ type: "snapshot", version: 5, file: "eA==", mark: "tx-5@1" });
   assert.equal(session.model, core);
   assert.equal(session.following, false);
   assert.equal(shared.state.version, 5);
@@ -267,5 +267,5 @@ test("without the core's sync client the model comes from the snapshot and edits
   sockets.last().drop();
   shared.start();
   sockets.last().accept();
-  assert.deepEqual(sockets.last().sent[0], { type: "join", model: "m-1", protocol: 1, version: 5 });
+  assert.deepEqual(sockets.last().sent[0], { type: "join", model: "m-1", protocol: 1, version: 5, mark: "tx-5@1" });
 });

@@ -3,7 +3,7 @@
 // tabs never write the same copy (REL-5), a full storage stops autosave with a message (REL-6).
 // The journal and restore logic itself: unit/autosave.test.mjs and crates/archimate-core/tests/restore.rs.
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 const SCREENS = "test-results/screens";
 
@@ -33,22 +33,31 @@ const autosaved = (page: Page, version: number) =>
     timeout: page.context().browser()?.browserType().name() === "firefox" ? 45_000 : 5000,
   });
 
+/**
+ * End the page's renderer process at once, as a crash does: no pagehide, no last write. Not with CDP's
+ * `Page.crash` (story 148): for a crash, Windows first writes an error report and keeps the process
+ * until that is done, up to 30 s on a busy machine. The browser of this worker has no other page open.
+ */
+async function crash(page: Page, browser: Browser) {
+  const crashed = page.waitForEvent("crash");
+  const session = await browser.newBrowserCDPSession();
+  const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+  for (const p of processInfo) if (p.type === "renderer") process.kill(p.id, "SIGKILL");
+  await crashed;
+}
+
 async function savedXml(page: Page) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   return readFile(await download.path(), "utf8");
 }
 
-test("a crashed tab loses nothing autosaved: a new tab offers it, with its undo steps", async ({ page, context, browserName }) => {
+test("a crashed tab loses nothing autosaved: a new tab offers it, with its undo steps", async ({ page, context, browser, browserName }) => {
   await loadSample(page);
   await rename(page, "Customer", "Client");
   await rename(page, "Buyer", "Purchaser");
   await autosaved(page, 2);
-  if (browserName === "chromium") {
-    // A real crash of the renderer: no pagehide, no last write.
-    const crashed = page.waitForEvent("crash");
-    void (await context.newCDPSession(page)).send("Page.crash").catch(() => undefined);
-    await crashed;
-  } else await page.close({ runBeforeUnload: false });
+  if (browserName === "chromium") await crash(page, browser);
+  else await page.close({ runBeforeUnload: false });
 
   const again = await context.newPage();
   await again.goto("/");

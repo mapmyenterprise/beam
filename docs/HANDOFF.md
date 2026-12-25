@@ -40,9 +40,11 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it
   as one step on the model as it is (`Editor::apply_changes`).
 - **Backup and restore (72):** `crates/beam-server/src/backup.rs`, a backup every night and by command, tried in CI's Docker job. Open: an
-  alarm when backups fall behind (170), tabs that are ahead after a restore (171).
-- **REST API (65, step 1):** `/api/v1` for reading, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
-  only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. Next: writing.
+  alarm when backups fall behind (170). A tab that was ahead of the restored state notices by the
+  mark of its version (171, `Applied::mark` in `sync.rs`).
+- **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
+  only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
+  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 148 the flaky
   crash test and 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author

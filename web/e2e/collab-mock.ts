@@ -109,7 +109,7 @@ export class MockServer {
     if (msg.model !== this.o.model) return this.sendTo(ws, { type: "refused", reason: "not-found" });
     this.sendTo(ws, { type: "joined", you: this.o.you, peers: [{ peer: this.o.you, presence: presence({}) }, ...this.o.peers], maxMessage: this.o.maxMessage });
     if (msg.version === this.o.version) this.sendTo(ws, { type: "catchup", transactions: [] });
-    else this.sendTo(ws, { type: "snapshot", version: this.o.version, file: this.o.file.toString("base64") });
+    else this.sendTo(ws, { type: "snapshot", version: this.o.version, file: this.o.file.toString("base64"), mark: `tx-${this.o.version}@1` });
   }
 
   sendTo(ws: WebSocketRoute, msg: ServerMsg) {

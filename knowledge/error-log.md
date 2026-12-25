@@ -1724,10 +1724,15 @@
 ### 2026-12-22 — UI test "a crashed tab loses nothing autosaved" times out when the machine is busy
 - **Context:** full e2e run of the collab-core lane while other lanes used the machine (`e2e/autosave.spec.ts`)
 - **Symptom:** `page.waitForEvent("crash")`: test timeout of 30 s; repeated with several workers it failed 2 of 8 times.
-- **Cause:** not proven. The trace shows `Page.crash` alone takes 2–4 s on this machine (Windows ends the renderer);
-  under load that wait seems to use up the test's 30 s. Alone it passed 6 of 6, and the next full run was green.
-- **Fix / rule:** run it alone (`--workers=1 --trace=on`) and look at the step times before looking for a bug in the
-  autosave. If it comes back, give this test `test.slow()`.
+- **Cause (found 2026-12-24, story 148):** Windows Error Reporting. `Page.crash` makes the renderer stop with a breakpoint exception
+  (0x80000003). Windows then writes a dump and a report and keeps the process until it is done; Chromium sees no crash before.
+  The event log ("Application Error" 1000, "Windows Error Reporting" 1001) shows 13 to 29 s between the two while four workers
+  ran, and only for 4 of 20 crashes, since Windows does not report each of many equal ones. Those are the runs that failed:
+  their processes were still alive after 25 s. Not the autosave, and not the event.
+- **Fix / rule:** do not crash a page with `Page.crash` or `chrome://crash` in a test. Ask the browser for its renderer's process id
+  (`SystemInfo.getProcessInfo` over `browser.newBrowserCDPSession()`) and kill it: the crash event came after 30 to 90 ms, every
+  time, and no `pagehide` ran. `chrome://kill` writes no report either, but its event took up to 7 s. When a step takes long
+  only sometimes, look at the times in the trace and in the system's event log before giving it more time.
 - **Tags:** #playwright #flaky #windows
 
 ### 2026-12-22 — A lane's worktree started at `main`, not at the branch it was meant to build on

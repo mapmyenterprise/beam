@@ -116,8 +116,8 @@ generation.
 
 | Direction | Message | Content |
 |---|---|---|
-| C→S | `join` | model id, auth token, last known version (for reconnect) |
-| S→C | `snapshot` | full model XML + version N (on first join, or if too far behind) |
+| C→S | `join` | model id, auth token, last known version and its mark (for reconnect) |
+| S→C | `snapshot` | full model XML + version N and its mark (on first join, if too far behind, or if the client's version is of another history) |
 | S→C | `catchup` | ops for versions N+1…M (on reconnect, if the log still has them) |
 | C→S | `submit` | transaction as above |
 | S→C | `ack` | tx id, assigned version, resulting ops (the sender also needs them, e.g. for server-adjusted values) |

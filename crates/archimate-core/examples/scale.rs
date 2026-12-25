@@ -191,7 +191,7 @@ fn main() {
     let mut client = Editor::new(ed.model().clone(), 2);
     let mut sync = SyncClient::new(&mut client, 3, Some(0));
     sync.join("large");
-    sync.receive(&mut client, server.join(Some(0)));
+    sync.receive(&mut client, server.join(Some(0), None));
     let rename = |id: &str, name: String| Command::Rename { id: id.to_string(), name };
     // Elements the delete phase above left alone, and figures showing them.
     let deleted: std::collections::HashSet<usize> = (0..100).map(|i| (i * 499) % n).collect();

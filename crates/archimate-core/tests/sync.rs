@@ -95,7 +95,7 @@ fn catchup_lists_what_came_after_a_version() {
 #[test]
 fn messages_travel_as_json() {
     let join: ClientMsg = serde_json::from_str(r#"{ "type": "join", "model": "m1", "protocol": 1, "version": null }"#).unwrap();
-    assert_eq!(join, ClientMsg::Join { model: "m1".into(), protocol: PROTOCOL, version: None });
+    assert_eq!(join, ClientMsg::Join { model: "m1".into(), protocol: PROTOCOL, version: None, mark: None });
 
     let submit: ClientMsg =
         serde_json::from_str(r#"{ "type": "submit", "tx": "tx-1", "base": 4, "command": { "type": "rename", "id": "id-1", "name": "X" } }"#).unwrap();

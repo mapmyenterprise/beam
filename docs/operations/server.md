@@ -55,7 +55,9 @@ is used only while the server has no administrator; changing the file later chan
 
 **Rollback:** stop the server, `restore` the backup of step 1 with `--replace` (or unpack the copy, or use
 the `.bak` the migration made, as `beam.db`), start the previous image. A server never opens a database
-newer than itself; it stops with a message instead.
+newer than itself; it stops with a message instead. When the previous image is 0.4.0 or older, everyone
+closes the browser tabs with a model and opens it again: those servers cannot tell a tab that was ahead of
+the restored model.
 
 ## Run without Docker
 
@@ -150,8 +152,10 @@ A backup can also be given as a path, for example a copy that was brought back.
 5. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
    since are the old ones, invite links and access tokens revoked since work again. Go through them; a new password for a user ends all
    their tokens.
-6. **Everyone closes the browser tabs** in which a model was open, and opens it again. A tab that is ahead
-   of the restored model could otherwise mix the two (story 171).
+6. Browser tabs in which a model was open need nothing: they connect again by themselves and show the restored
+   model. Changes that were still waiting in a tab are made on it; for one that no longer fits, the tab says so.
+   This does not depend on how the database was put back (this command, Litestream, a copy of the folder), only on
+   the server being stopped meanwhile.
 
 **Practise it.** Once a month, on another machine or under another project name, so that nothing of the
 running server is touched:
@@ -217,7 +221,7 @@ has to be moved away first with its files `beam.db-wal`, `beam.db-shm` and `.bea
 - Give `LITESTREAM_URL` **a new path** (`…/beam-2`) before Litestream starts again, also after a `restore` of
   Beam's own: the old copy stays whole, and two histories never meet in one place.
 - Start, and run `beam-server backup`: it loads every model and so checks what came back.
-- Steps 5 and 6 of "Restore" apply here, too.
+- Steps 5 and 6 of "Restore" hold here, too.
 
 ### Without SQLite
 
