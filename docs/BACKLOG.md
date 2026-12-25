@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 194) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 201) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -144,7 +144,7 @@ label or milestone, the fields below as labels).
 | 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [~] |
 | 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
-| 63 | Save back to the opened file | E3 | F | P3 | [ ] |
+| 63 | Save back to the opened file | E3 | F | P2 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
 | 65 | Public REST API | E10 | F | P2 | [x] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
@@ -264,4 +264,6 @@ label or milestone, the fields below as labels).
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
 | 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
 | 194 | Delete a shared model from the server | E11 | F | P2 | [ ] |
+| 195 | Work on a model in a Git repository from the browser | E3 | F | P2 | [ ] |
+| 196 | Leave nothing behind in this browser | E3 | F | P2 | [ ] |
 | 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |
