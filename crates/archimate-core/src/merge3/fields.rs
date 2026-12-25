@@ -10,6 +10,7 @@ use crate::edit::{connection_shell, entries, folder_shell, item_shell, object_sh
 use crate::ids::{self, Keep};
 use crate::importer::item_common_mut;
 use crate::model::*;
+use crate::nesting;
 use crate::xml::{self, Node as Xml};
 
 use super::nodes::{same_data, Engine, Links, Work, BASE, OURS, ROOT, THEIRS};
@@ -577,30 +578,6 @@ impl<'m> Engine<'m> {
         [OURS, THEIRS, BASE].into_iter().find_map(|side| self.thing(side, n)?.kind())
     }
 
-    /// Connections of a figure in the order of the file: each with those that start at it right behind it.
-    fn behind_their_sources(&self, w: &Work<'m>, list: Vec<u32>) -> Vec<u32> {
-        let here: HashSet<u32> = list.iter().copied().collect();
-        let mut starting: HashMap<u32, Vec<u32>> = HashMap::new();
-        let mut todo = Vec::new();
-        for &c in list.iter().rev() {
-            match w.links[c as usize].source.map(|id| self.node(id)).filter(|source| here.contains(source)) {
-                Some(source) => starting.entry(source).or_default().push(c),
-                None => todo.push(c),
-            }
-        }
-        let mut out = Vec::with_capacity(list.len());
-        while let Some(c) = todo.pop() {
-            out.push(c);
-            todo.extend(starting.remove(&c).unwrap_or_default());
-        }
-        if out.len() < list.len() {
-            // In a circle, in a damaged file.
-            let placed: HashSet<u32> = out.iter().copied().collect();
-            out.extend(list.into_iter().filter(|c| !placed.contains(c)));
-        }
-        out
-    }
-
     pub fn build(&mut self, w: &mut Work<'m>) -> Model {
         let mut model = self.model_shell(w);
         let kept: HashSet<String> = profiles(&model).map(|(id, _)| id.to_string()).collect();
@@ -655,10 +632,7 @@ impl<'m> Engine<'m> {
                 }
             };
             let first = ordered(0, if sort == ComparedKind::Folder || n == ROOT { "folders" } else { "figures" });
-            let mut second = ordered(1, if sort == ComparedKind::Folder { "contents" } else { "connections" });
-            if sort == ComparedKind::Figure && second.iter().any(|c| w.links[*c as usize].source != Some(self.nodes[i].id)) {
-                second = self.behind_their_sources(w, second);
-            }
+            let second = ordered(1, if sort == ComparedKind::Folder { "contents" } else { "connections" });
             lists.push([first, second]);
             if !incoming[i].is_empty() {
                 let targets = [BASE, OURS, THEIRS].map(|side| {
@@ -716,6 +690,7 @@ fn figures(shells: &mut [Option<Shell>], lists: &[[Vec<u32>; 2]], of: u32) -> Ve
                     o.source_connections.push(c);
                 }
             }
+            nesting::sort(&mut o.source_connections);
             out.push(o);
         }
     }

@@ -1,0 +1,127 @@
+/*
+ * What does Archi do with connections that end at each other in a circle (backlog 178)? Run WITHOUT --loadModel:
+ *   tools/run-jarchi.ps1 -Script tests/probe-connection-circles.ajs -TimeoutSec 180
+ *
+ * 1. A relationship that starts or ends at itself: jArchi `rel.source = rel`, and the GUI's own check
+ *    (ArchimateDiagramConnectionPolicy.isValidConnection, called by reflection) for a connection dropped on
+ *    another connection of the same relationship.
+ * 2. Two connections that start at each other: serving C1, association C2 from C1; then the source of C1 onto C2 with
+ *    the command the GUI runs (ReconnectDiagramConnectionCommand). Is it refused, and what is in the saved file?
+ * 3. The files tests/models/circle-*.archimate, if they are there (Beam writes them: `cargo test --test
+ *    connection_circles -- --ignored`): does Archi open them, with which connections, and does it draw them? One
+ *    without a circle, one with, and the circle only between the relationships or only between the connections.
+ *
+ * Prints OUT| lines. Writes only to the sandbox tests/models/.
+ */
+console.log("=== probe-connection-circles ===");
+var dir = __DIR__ + "models/";
+var getEO = (function () {
+  var m = Java.type("com.archimatetool.script.dom.model.EObjectProxy").class.getDeclaredMethod("getEObject");
+  m.setAccessible(true);
+  return function (p) { return m.invoke(p); };
+})();
+var IConnection = Java.type("com.archimatetool.model.IDiagramModelConnection");
+var Reconnect = Java.type("com.archimatetool.editor.diagram.commands.ReconnectDiagramConnectionCommand");
+var Policy = Java.type("com.archimatetool.editor.diagram.policies.ArchimateDiagramConnectionPolicy").class;
+var IConnectable = Java.type("com.archimatetool.model.IConnectable").class;
+var EClassC = Java.type("org.eclipse.emf.ecore.EClass").class;
+var valid = Policy.getDeclaredMethod("isValidConnection", IConnectable, IConnectable, EClassC);
+valid.setAccessible(true);
+var JFile = Java.type("java.io.File");
+function msg(e) { return String(e && e.message ? e.message : e).split("\n")[0]; }
+function attempt(name, f) {
+  try { console.log("OUT|" + name + "|" + f()); } catch (e) { console.log("OUT|" + name + "|EXCEPTION " + msg(e)); }
+}
+function connections(view) {
+  var out = [], it = getEO(view).eAllContents();
+  while (it.hasNext()) {
+    var o = it.next();
+    if (o instanceof IConnection) out.push(o);
+  }
+  return out;
+}
+function firstView(m) {
+  var v = null;
+  $(m).find("archimate-diagram-model").each(function (x) { v = v || x; });
+  return v;
+}
+
+function build(name) {
+  var m = $.model.create(name);
+  var v = m.createArchimateView("View");
+  var s = m.createElement("node", "Server"), p = m.createElement("application-component", "Portal"), g = m.createElement("goal", "Goal");
+  var ds = v.add(s, 40, 40, 120, 55), dp = v.add(p, 400, 40, 120, 55), dg = v.add(g, 220, 240, 120, 55);
+  var r1 = m.createRelationship("association-relationship", "R1", s, p);
+  var c1 = v.add(r1, ds, dp), again = v.add(r1, ds, dp);
+  var r2 = m.createRelationship("association-relationship", "R2", r1, g);
+  var c2 = v.add(r2, c1, dg);
+  return { m: m, v: v, r1: r1, r2: r2, c1: c1, again: again, c2: c2, dp: dp, dg: dg, ds: ds };
+}
+function saved(name, x) {
+  var before = connections(x.v).length;
+  var path = dir + "circle-by-archi-" + name + ".archimate";
+  x.m.save(path);
+  var text = new java.lang.String(java.nio.file.Files.readAllBytes(new JFile(path).toPath()), "UTF-8");
+  var relationships = $(x.m).find("relationship").size();
+  return "in the view " + before + ", in the file " + (String(text).split("<sourceConnection").length - 1) + ", relationships " + relationships;
+}
+
+// 1
+var one = build("Circle 1");
+attempt("jarchi source = itself", function () { one.r1.source = one.r1; return "accepted"; });
+attempt("jarchi target = itself", function () { one.r1.target = one.r1; return "accepted"; });
+var assoc = getEO(one.r1).eClass();
+attempt("gui source onto another connection of the relationship", function () { return valid.invoke(null, getEO(one.again), getEO(one.dp), assoc); });
+attempt("gui target onto another connection of the relationship", function () { return valid.invoke(null, getEO(one.ds), getEO(one.again), assoc); });
+
+// 2
+attempt("gui source of C1 onto C2, which starts at C1", function () { return valid.invoke(null, getEO(one.c2), getEO(one.dp), assoc); });
+attempt("gui target of C1 onto C2, which starts at C1", function () { return valid.invoke(null, getEO(one.ds), getEO(one.c2), assoc); });
+attempt("before", function () { return saved("before", one); });
+attempt("command source of C1 onto C2", function () {
+  var c = new Reconnect(getEO(one.c1));
+  c.setNewSource(getEO(one.c2));
+  var can = c.canExecute();
+  c.execute();
+  return "canExecute " + can + ", executed";
+});
+attempt("after", function () { return saved("source", one); });
+var two = build("Circle 2");
+attempt("jarchi r1.source = r2", function () { two.r1.source = two.r2; return "accepted"; });
+attempt("after jarchi", function () { return saved("jarchi", two); });
+var three = build("Circle 3");
+attempt("command target of C1 onto C2", function () {
+  var c = new Reconnect(getEO(three.c1));
+  c.setNewTarget(getEO(three.c2));
+  var can = c.canExecute();
+  c.execute();
+  return "canExecute " + can + ", executed";
+});
+attempt("after target", function () { return saved("target", three); });
+
+// 3
+["none", "pair", "relationships", "connections"].forEach(function (name) {
+  var path = dir + "circle-" + name + ".archimate";
+  if (!new JFile(path).exists()) return;
+  attempt("open " + name, function () {
+    var m = $.model.load(path), v = firstView(m);
+    if (!v) return "no view, " + $(m).find("relationship").size() + " relationships";
+    var list = connections(v).map(function (c) {
+      return c.getId() + " " + (c.getSource() ? c.getSource().getId() : "null") + " -> " + (c.getTarget() ? c.getTarget().getId() : "null");
+    });
+    m.save(dir + "circle-" + name + "-resaved.archimate");
+    return list.length + " connections: " + list.join(", ");
+  });
+  attempt("draw " + name, function () {
+    var v = firstView($.model.load(path));
+    if (!v) return "no view";
+    $.model.renderViewToFile(v, dir + "circle-" + name + ".png", "PNG");
+    return "ok";
+  });
+});
+["source", "target", "jarchi"].forEach(function (name) {
+  attempt("open again " + name, function () {
+    return connections(firstView($.model.load(dir + "circle-by-archi-" + name + ".archimate"))).length + " connections";
+  });
+});
+console.log("=== done ===");

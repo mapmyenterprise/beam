@@ -252,7 +252,9 @@ label or milestone, the fields below as labels).
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 176 | Merge texts line by line | E9 | F | P3 | [ ] |
 | 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
-| 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [ ] |
+| 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [x] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
 | 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
 | 182 | Undo over the REST API | E10 | F | P3 | [ ] |
+| 188 | Bug: a list of incoming connections can differ from the connections in the open model | E1 | Bug | P3 | [ ] |
+| 189 | Bug: a connection can stay with the figure its source connection left | E1 | Bug | P3 | [ ] |

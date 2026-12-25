@@ -97,18 +97,38 @@ source and are checked against real Archi (oracle).
 - **Why:** Archi clips the text to the figure.
 - **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
 
-### 178 · Bug: connections that end at each other in a circle are missing in the saved file · Bug · P2 · [ ]
-- **What happens:** a connection can be drawn from or to another connection. Reconnecting one so that it starts at a connection
-  that starts at it again (directly or over others) works in Beam. Archi's file nests connections in the one they start at, so
-  such a circle has no place in it: the connections are in the open model and on the view, but not in the saved file.
-- **Found** by the random tests of 60 (2026-12-24): about 1 in 80 sessions of 150 random commands (`tests/common`, `step`), always
-  after `Editor::reconnect`.
-- **Probably the same cause:** after some sessions the connections of a figure are in another order in the editor than in its
-  file (each right behind the one it starts at). `edit/diff.rs` then compares the fields of two different connections; a debug
-  build stops at its assertion, a release build would set the fields of the wrong one. Seen once in about 9,000 sessions, in the
-  difference a script run makes: `BEAM_SEEDS=1026-1026 cargo test -p archimate-core --test merge3_random`.
-- **Acceptance:** `reconnect` refuses such an end; look at what Archi does (GEF's reconnect request) first. A random test checks
-  that every connection of the model is in the file, in the same order.
+### 178 · Bug: connections that end at each other in a circle are missing in the saved file · Bug · P2 · [x]
+- **What happened:** a connection can start at another connection. When one came to start at itself, directly or over others, Archi's
+  file had no place for it (it nests connections in the one they start at): the connections were in the open model, but neither on the
+  view nor in the saved file. Found by the random tests of 60; in every version up to 0.4.0.
+- **How it could be made:** a view that shows one relationship twice, and an end of the one dragged onto the other or onto a relationship
+  that starts at it (`reconnect` checked only the connection dragged, not the others of the relationship that go along); the same command
+  from a script, the API or MCP; the undo of a reconnect in a shared model after someone else's (it was not checked at all). Not by a new
+  connection (canvas, Magic Connector), copy and paste, or a merge.
+- **The order of the connections** was the same cause: only a circle had no order in the file, so a script's copy had another one.
+- **Built (2026-12-25):** `edit/circles.rs` looks at the model after every change and takes back one that closes a circle
+  (`EditError::Circle`). `nesting.rs` is the one place that knows the order of the file; the file has every connection of a circle that
+  is there, and the view shows them. What Archi does: `knowledge/archi-internals/commands-and-editing.md` §4.3; decisions in
+  `docs/DECISIONS.md`.
+- **Proof:** `connection_circles.rs`, `connection_order.rs` (6,000 random sessions of 150 changes: every connection in the file, in the same order, the same
+  model again), `tests/probe-connection-circles.ajs` (real Archi), `web/e2e/connection-circles.spec.ts`.
+
+### 188 · Bug: a list of incoming connections can differ from the connections in the open model · Bug · P3 · [ ]
+- **What happens:** in the open model only. After an undo in a shared model the list can still name a connection that is gone or ends
+  elsewhere by now; after a script run on a model that changed meanwhile it can lack one. The file is right (the writer takes the
+  connections themselves and only the order from the list), so nothing is lost and nothing shows it.
+- **Found** by the random test of 178: seeds 377 and 860 of `connection_order.rs`, when `comparable` keeps the lists.
+- **One cause:** `view_removal_ops` passes over a connection in the list of a removed figure when the connection it starts at is gone
+  already. **Careful:** a stored log runs its commands again and has to come to the same ops (`load` in `hub.rs`), so a change there
+  must not reach old logs.
+
+### 189 · Bug: a connection can stay with the figure its source connection left · Bug · P3 · [ ]
+- **What happens:** a script run or an import in a shared model gives connection A another figure to start at, while someone else has
+  drawn a connection that starts at A. A is taken out and put in again (`edit/patch/apply.rs`), and the other one stays in the list of
+  the old figure. It is drawn right and it is in the file, but in the wrong figure: deleting that figure would take it along.
+- **Found** by the random test of 178: `BEAM_SEEDS=1154-1154`, `strays` in `connection_order.rs`. The undo of a single change had the
+  same fault; that is fixed.
+- **Careful:** like 188, a stored log runs `ApplyPatch` again and has to come to the same ops.
 
 ## Done
 

@@ -262,6 +262,15 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | A command of its own: `beam merge3` (60) | Not a form of `beam merge`, which is an import. **The output is written with conflicts, too**, exit code 1 until all are decided; 2 leaves the file alone. Replacing ours needs `--force` and leaves no `.bak`. A side that is the result already is written byte for byte | Git takes the driver's result from the file of our side, wants another code than 0 for a conflict and below 129 for all it should go on after. If nothing were written, `git add` after a conflict would commit ours and lose all of theirs. A `.bak` would lie next to Git's temporary file; Git has the old state |
 | The validator looks at a junction once (60) | `rules::validate` collects the types at a junction instead of comparing each of its relationships with all others; the same results, checked against the old way on random models | A junction with n relationships cost n² there, and the merge validates three models |
 
+## Decided 2026-12-25 (connections in a circle, story 178)
+
+| Topic | Decision | Reason |
+|---|---|---|
+| A relationship that starts or ends at itself | **Refused, directly and over others**, for the relationship and for its connections. Archi refuses only the direct case | Archi allows the longer one and breaks: jArchi's `rel.source = x` leaves no connection on the view and a file Archi cannot open again; the command of the canvas ends in a stack overflow. Beam cannot copy that without losing data |
+| Where it is refused | **After the change, on the result**, which is then taken back; not in each command. Covers commands, scripts, the API, a rebase, the undo in a shared model, imports and scripts merged into one | A check per command had missed two ways in. In a shared model each half can come from another person, and only the model as it is then shows it |
+| What is not checked | A log that runs again (a working copy, a model on a server), and a whole model that replaces the open one (an import, an older state) | An earlier version accepted those commands. Refusing them now would mean that the model cannot be opened any more |
+| A model that has a circle | **Nothing is removed or repaired.** The file has every connection: one of the circle stands directly in the figure, the others nested as always, each with its own `source`. The view shows them all. Another end for one of them resolves it | Which end is wrong only the user knows. Archi opens and saves such a file with all connections (it cannot draw that view); removing one would be the loss this story is about |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
