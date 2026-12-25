@@ -122,7 +122,7 @@ backlog as epics and stories. **Not to implement them.** Results:
   command → ops → transaction), technology proposals, roadmap (phases A–D), decisions D1–D8 for the
   user. Behind it: `review-2026-10-16-web.md` (web UI review with `file:line` evidence) and two
   research reports with sources (`research-2026-10-16-*.md`).
-- `docs/BACKLOG.md` + `docs/backlog/E01…E12`: 12 epics; old items 1–43 kept their numbers; new
+- `docs/BACKLOG.md` + `docs/backlog/E01…E13`: 13 epics; old items 1–43 kept their numbers; new
   stories 44–90. `docs/requirements/non-functional.md`: testable quality requirements with status.
 - `docs/DECISIONS.md`: the backlog organisation and D1–D8 (accepted by the user the same day).
 - Found: **bug 44** (a script run that changes a model drops its archive images; Save then writes

@@ -7,15 +7,9 @@ languages.
 **Status:** done for one model at a time. Next: several models, models kept in the browser
 (depends on E7), accessibility.
 
-## Open
+The rework of the whole interface is [E13](E13-user-interface.md); 163 and 83 go with it into 0.6.0.
 
-### 201 · The user interface, reworked · F · P1 · [ ]
-- **Why:** the user on 2026-12-25: the interface has to get better. It grew feature by feature. A release of its own, 0.6.0, before branches and
-  comments (0.7.0), which need much new interface and should build on it. Small annoyances can still go into 0.5.0.
-- **First:** collect what bothers the user (to come). Seen so far: a full header with buttons of the same weight; nine tabs side by side at the
-  bottom; an almost empty start that does not help newcomers; narrow windows (163); keyboard and screen readers not checked throughout (83).
-- **Then:** two or three designs to look at before anything is built; the user chooses; built step by step, each step usable.
-- **Acceptance:** whoever knows Archi still finds everything; the first view of a new model without help; English and German; light and dark.
+## Open
 
 ### 193 · Bug: why something is refused cannot be read · Bug · P2 · [ ]
 - **What happens:** Beam says why a change is not possible, and what to do next with a tool, in one line at the right of the view's
@@ -31,7 +25,7 @@ languages.
   module variables in `main.ts` and the per-module singletons (tabs, analysis, visualiser,
   validator, inspector) assume one model (`docs/architecture/review-2026-10-16-web.md` §A).
 
-### 83 · Accessibility · NF · P3 · [ ]
+### 83 · Accessibility · NF · P2 · [ ]
 - **Why:** an open-source tool for organisations is often required to meet WCAG 2.2 AA (public
   sector).
 - **Acceptance:** every function reachable by keyboard (tree, tabs, menus, dialogs, canvas
@@ -73,7 +67,7 @@ languages.
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
-### 163 · The workbench in windows narrower than about 800 pixels · F · P3 · [ ]
+### 163 · The workbench in windows narrower than about 800 pixels · F · P2 · [ ]
 - Found with story 28. The model tree (280 pixels) and the palette (196) keep their width, so in a window of 400 pixels
   nothing is left for the view and the tabs below it: they cannot be reached. The tabs themselves work at 400 pixels.
 - **Acceptance:** in a narrow window tree and palette can be folded away, or are by themselves.

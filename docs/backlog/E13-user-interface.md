@@ -1,0 +1,68 @@
+# E13 · A better user interface (release 0.6.0)
+
+**Goal:** somebody new to Beam draws a first view without help, and somebody who knows Archi finds everything at once. The interface
+grew feature by feature; this epic looks at it as a whole. Decided by the user on 2026-12-25: a release of its own, before
+branches and comments (0.7.0), which need much new interface and should build on it.
+
+**Status:** open; begins after 0.5.0. Small annoyances can still go into 0.5.0.
+
+**Order:** 201 first. Nothing of 202–205 and 212 is built before the user has chosen a design; what they say here is the problem, not
+the solution. Each story leaves an interface that can be used.
+
+**Stories of other epics that belong to 0.6.0:** 163 (narrow windows, E2) and 83 (accessibility, E2). To be decided with the designs:
+130 (dark theme, E2), 14b (Property Workbench, E6), 117 (search and filter, E2), 118 (outline, E2).
+
+## What bothers the user
+
+Collected as it comes, each with its date and the story that solves it.
+
+| Date | What | Story |
+|---|---|---|
+| – | (nothing yet) | |
+
+## Open
+
+### 201 · Interface review and designs to choose from · F · P1 · [ ]
+- **Why:** changes one by one made the interface what it is. A picture of the whole comes first.
+- **Acceptance:** the list above is filled with the user; every screen and dialog looked at, with screenshots, in English and German; the
+  most frequent tasks counted in clicks (open a file, new view, draw and connect three elements, find an element, change a
+  property, save, share); two or three designs that can be looked at in the browser; the user's choice, with reasons, in
+  `docs/DECISIONS.md`. Stories 202–205 and 212 are then written anew where the design says so.
+
+### 202 · Header and view toolbar: what is needed often comes first · F · P1 · [ ]
+- **Why:** the header is full, and its buttons all have the same weight: New, Open, Load sample, Recent, Save, Import, Export, Undo, Redo, account,
+  language, settings. The view's toolbar has buttons for deleting that cannot be used most of the time.
+- **Acceptance:** the frequent commands are seen at once, the others are found where one looks for them; it fits at 1,200 pixels in
+  German, the longer language; every command can still be reached by keyboard.
+- **Depends on:** 201; 63 adds Save As, 193 changes the line for hints.
+
+### 203 · The panel at the bottom: fewer things side by side · F · P1 · [ ]
+- **Why:** nine tabs in one row (Properties, Scripts, Hints, Analysis, Query, History, Compare, Releases, Validator). What belongs to the selected object
+  stands beside what belongs to the whole model.
+- **Acceptance:** the tabs are arranged by what they are about; whoever only edits properties is not kept busy by the others; tabs, sizes and
+  positions are remembered.
+- **Depends on:** 201; related: 14b.
+
+### 204 · A start that helps · F · P1 · [ ]
+- **Why:** without a model, Beam shows an almost empty workbench with one sentence ("Open an Archi model to start."), and greyed-out buttons.
+- **Acceptance:** at the start one can open a file, begin a new model, take a sample or template, and go on with a recent model or, on a
+  server, a shared one; one sentence says where the models are kept (as on the website); a new model leads to its first view.
+  Somebody who has never seen Beam draws a view with two connected elements in five minutes, tried with at least three people.
+- **Depends on:** 201; related: 131 (help), 133 (template gallery).
+
+### 205 · One look: buttons, dialogs, colours, spacing · NF · P1 · [ ]
+- **Why:** dialogs and panels were made one after the other, each with its own small rules.
+- **Acceptance:** one set of colours, sizes, spacing and parts (button, field, table, dialog, menu, notice) in one place, used by all screens; colours
+  as variables, so that a dark theme (130) needs no second round; contrast AA (83); the bundle does not grow by more than a tenth.
+- **Depends on:** 201. The basis of 202–204: build it with the first of them, not before them on its own.
+
+### 212 · Dialogs: the same steps in the same place · F · P2 · [ ]
+- **Why:** import with a review, comparing, merging, exporting, releases and sharing are many dialogs with much text in them.
+- **Acceptance:** the same order everywhere (what it is about, choices, result, buttons), the main button in one place and named after what it does;
+  texts gone through in both languages, shorter where possible; Escape and Enter do the same everywhere.
+- **Depends on:** 201, 205; after 177, which adds the largest dialog.
+
+## Done
+
+| # | Story | Proof |
+|---|---|---|
