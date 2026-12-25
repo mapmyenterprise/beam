@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 213) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 219) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -50,8 +50,8 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
-   170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (**66** step 2).
-   Built besides: the merge in the browser (177, step 1) and save back to the opened file (63).
+   170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (66, built).
+   Built besides: the merge in the browser (177, step 1) and save back to the opened file (63). **Left: the check of 63 by hand, then the release, with the user's yes.**
 2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; branches move to 0.7.0.
 
 ## Waiting for the user
