@@ -7,13 +7,9 @@ languages.
 **Status:** done for one model at a time. Next: several models, models kept in the browser
 (depends on E7), accessibility.
 
-## Open
+The rework of the whole interface is [E13](E13-user-interface.md); 163 and 83 go with it into 0.6.0.
 
-### 193 · Bug: why something is refused cannot be read · Bug · P2 · [ ]
-- **What happens:** Beam says why a change is not possible, and what to do next with a tool, in one line at the right of the view's
-  toolbar (`#hint`). In a window 1,400 pixels wide only the first letters of it are left ("T…"). Found with 178, whose refusal is there.
-- **Acceptance:** at every width the whole text can be read, in English and German, for as long as it matters; the view does not move
-  when it comes and goes; screen readers hear it. The UI tests check that a refusal is visible as a whole, not only that it is in the page.
+## Open
 
 ### 53 · Several models open at once · F · P2 · [ ]
 - **Why:** Archi keeps several models in its tree; comparing and copying between models needs it.
@@ -23,7 +19,7 @@ languages.
   module variables in `main.ts` and the per-module singletons (tabs, analysis, visualiser,
   validator, inspector) assume one model (`docs/architecture/review-2026-10-16-web.md` §A).
 
-### 83 · Accessibility · NF · P3 · [ ]
+### 83 · Accessibility · NF · P2 · [ ]
 - **Why:** an open-source tool for organisations is often required to meet WCAG 2.2 AA (public
   sector).
 - **Acceptance:** every function reachable by keyboard (tree, tabs, menus, dialogs, canvas
@@ -65,7 +61,7 @@ languages.
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
-### 163 · The workbench in windows narrower than about 800 pixels · F · P3 · [ ]
+### 163 · The workbench in windows narrower than about 800 pixels · F · P2 · [ ]
 - Found with story 28. The model tree (280 pixels) and the palette (196) keep their width, so in a window of 400 pixels
   nothing is left for the view and the tabs below it: they cannot be reached. The tabs themselves work at 400 pixels.
 - **Acceptance:** in a narrow window tree and palette can be folded away, or are by themselves.
@@ -84,3 +80,4 @@ languages.
 | 103 | Model tree order and labels like Archi | Tree order and labels = Archi's `TreeModelViewer` (folders first, user folders and items by label with Java's collation, stable; "name (source - target)", default names; unused concepts italic, live). `archimate_core::tree`, `web/src/tree-model.ts`; oracle `build-fixture-tree-order.ajs` (Java's Collator) in `web/unit/tree-model.test.mjs`; `tree.spec.ts` |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | Several rows (Ctrl/Shift+click, Shift+arrows, Ctrl+A); drag onto a folder (all-or-nothing) and Cut/Paste (per object) in one step (`MoveItemsToFolder`, oracle `build-fixture-tree-move.ajs` in `tree_oracle.rs`); Delete takes the selection; arrows, Left/Right, Home/End, Enter opens views, F2. `web/src/tree-select.ts`, `web/src/tree-actions.ts`, `tree.spec.ts`. Drop of several rows on a view: story 98; Change Type: 97; Generate View: 116 |
 | 150 | Bug: the header is cut off in narrow windows | 2026-12-23: header and view toolbar wrap; the width of the status text no longer depends on its content, so a message adds no row; notices open below the header. `narrow-window.spec.ts` (1024 pixels, English and German, local and shared) |
+| 193 | Bug: why something is refused cannot be read | 2026-12-25: the hint line lies over the lower edge of the view (`#hint-line` in `index.html`), breaks into lines and lets clicks through, so the view keeps its place and size. A tool's hint stays as long as the tool; a message (a refusal, "Copied…") until the user does something else, then the tool's hint is back; "Cut … select a folder and paste" until the next message. A `status` region that is always in the page, so screen readers tell every text, also the same refusal twice. `e2e/hint.spec.ts` (English and German at 1400, 1024 and 700 pixels: every line in the window and not covered, the view does not move), `connection-circles.spec.ts` |

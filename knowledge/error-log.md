@@ -2172,3 +2172,10 @@
 - **Fix / rule:** text from a file is taken apart step by step with `startsWith` and `indexOf`; a unit test gives it an
   endless beginning.
 - **Tags:** #security #regex
+
+### 2026-12-25 — A merge that takes an image away, or a file of another Archi version, was refused as a patch
+- **Context:** `Merged::changes` for `apply_changes` (story 177); found by reading `edit/patch/check.rs`, before release.
+- **Cause:** a patch may neither remove an image nor change the version of the file format, but the merged model can differ in both.
+- **Rule:** `Merged::within` keeps the images and the version of the open model; saving leaves unused images out. What becomes a patch
+  has to hold to the rules of `check` (test: `merge3.rs`, `images_and_what_beam_only_keeps`).
+- **Tags:** #merge #patch #images

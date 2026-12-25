@@ -49,6 +49,8 @@ export interface ChangeListOptions {
   /** Begins the ids of the rows; each list on the page has its own. */
   prefix: string;
   viewpointName(id: string): string;
+  /** The heading of the values there were; without it “Before”. */
+  before?: string;
   /** The heading of the values that a change brings. */
   after: string;
   /** A row was selected; `follow`: by the user. Called before the fields are drawn. */
@@ -446,7 +448,10 @@ export class ChangeList {
     const sidesShown = both ? (["before", "after"] as const) : c.change === "added" ? (["after"] as const) : (["before"] as const);
     const table = h("table", { className: "cmp-fields" });
     const head = table.createTHead().insertRow();
-    head.append(h("th", { scope: "col" }, t("Field")), ...sidesShown.map((s) => h("th", { scope: "col" }, s === "before" ? t("Before") : this.options.after)));
+    head.append(
+      h("th", { scope: "col" }, t("Field")),
+      ...sidesShown.map((s) => h("th", { scope: "col" }, s === "before" ? (this.options.before ?? t("Before")) : this.options.after)),
+    );
     const rows = table.createTBody();
     for (const f of c.fields) {
       const tr = rows.insertRow();

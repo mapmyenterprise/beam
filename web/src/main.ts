@@ -16,6 +16,7 @@ import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { RULE_TEXT } from "./rule-texts";
 import { initImportReviews } from "./import-review";
+import { initMergeReviews } from "./merge-review";
 import { Releases } from "./releases";
 import { idbReleaseStore } from "./releases-browser";
 import { initReleasesPanel, type ReleasesPanel } from "./releases-panel";
@@ -152,6 +153,8 @@ function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $("status");
 const hint = $("hint");
+/** A hint that is about what comes next: the user's next action leaves it. */
+let lastingHint = "";
 const treeEl = $("tree");
 const resultsEl = $("results");
 const canvas = $("canvas");
@@ -471,7 +474,7 @@ initTreeActions({
   rename: editInTree,
   delete: () => void deleteFromTree(),
   duplicate: duplicateInTree,
-  hint: (text) => (hint.textContent = text),
+  hint: (text) => (hint.textContent = lastingHint = text),
 });
 
 initViewActions({
@@ -1002,12 +1005,14 @@ function openComparePanel() {
   });
 }
 
+const releases = new Releases(idbReleaseStore(), { newId: randomId, now: () => Date.now() });
+
 /** The Releases tab (story 56). */
 let releasesPanel: ReleasesPanel | null = null;
 
 function openReleasesPanel() {
   releasesPanel = initReleasesPanel($("releases"), {
-    releases: new Releases(idbReleaseStore(), { newId: randomId, now: () => Date.now() }),
+    releases,
     model: () => model,
     fileName: () => session.fileName,
     shared: () => collab.shared,
@@ -1425,6 +1430,19 @@ function setTool(next: Tool, redraw = true) {
   closeMenu();
   if (redraw) draw();
 }
+
+// A message can be read until the user does something else; then the active tool's hint is back. Before
+// the action itself runs, so that the same refusal again is a new message, also for screen readers.
+for (const type of ["pointerdown", "keydown"] as const)
+  document.addEventListener(
+    type,
+    (ev) => {
+      if (ev instanceof KeyboardEvent && ["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(ev.key)) return;
+      const text = hint.textContent;
+      if (text && text !== lastingHint && text !== toolHint(tool)) hint.textContent = toolHint(tool);
+    },
+    true,
+  );
 
 /** What to do next with the active tool (the hint line). */
 function toolHint(tool: Tool): string {
@@ -2262,6 +2280,7 @@ function commonEntries(): MenuEntry[] {
     { label: t("Specializations Manager…"), action: () => manageSpecializations(), disabled: !model },
     { label: t("Validate Model"), action: validateModel, disabled: !model },
     { label: t("Compare with File…"), action: () => void comparePanel?.compareWithFile(), disabled: !model },
+    { label: t("Merge Versions…"), action: () => void mergeReviews.open(), disabled: !model },
     { label: t("New Release…"), action: () => void releasesPanel?.create(), disabled: !model },
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
@@ -2304,6 +2323,18 @@ const importReviews = initImportReviews({
   explain: describeError,
   inspect: inspectNow,
   viewpointName,
+});
+
+/** Two versions of the open model made into one (story 177). */
+const mergeReviews = initMergeReviews({
+  model: () => model,
+  fileName: () => session.fileName,
+  shared: () => collab.shared,
+  read: (f) => session.read(f),
+  change: (f) => session.change(f),
+  explain: describeError,
+  viewpointName,
+  releases,
 });
 
 // ── table export (CSV, Excel) and Settings ──
@@ -3702,10 +3733,12 @@ function onChange(change: Change) {
   else {
     queryPanel?.modelChanged();
     comparePanel?.modelChanged();
+    mergeReviews.modelChanged();
   }
   if (change.kind === "open") {
     waiting = null;
     importReviews.reset();
+    mergeReviews.reset();
     showOpenedModel();
     // Last: closing a comparison closes its editor tab, which needs the new model.
     comparePanel?.reset();
@@ -3869,6 +3902,7 @@ async function main() {
   openComparePanel();
   openReleasesPanel();
   importCommands.push({ label: t("Compare with File…"), needsModel: true, run: () => comparePanel?.compareWithFile() });
+  importCommands.push({ label: t("Merge Versions…"), needsModel: true, run: () => mergeReviews.open() });
   const scripts = initScriptConsole($("scripts"), {
     model: () => (model ? { xml: model.toXml(), id: (model.summary() as { id: string }).id } : null),
     applyChanges: (changes, id) => (model ? session.change((m) => m.applyChanges(changes, "Script", id)) : 0),

@@ -15,6 +15,10 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **Merge two versions of a model in the browser:** Import ▾, **Merge Versions…**. Two people worked on copies of one model: open one,
+  pick the other and the state both began with (a file, a release, or the model as you opened it). Beam brings in what only one of
+  them changed and asks about the rest: before, here, there, for each question, an object, a kind or everywhere. Objects both added
+  can be made one. The merge is one undo step, also in a shared model that others change meanwhile.
 - **Merge two versions of a model:** `beam merge3 <base> <ours> <theirs>` brings together what two people did to one
   `.archimate` file, object by object and field by field. What both changed differently is listed as a conflict that can be decided;
   the result is always a whole, valid model. Git can use it for its own merges: the setup is in `docs/cli.md`.
@@ -80,6 +84,8 @@ starts with one or two sentences saying what it is about.
   `script-sandbox.html`, or scripts do not start.
 
 ### Fixed
+- Why a change is refused, and what a tool waits for, can be read at every window width: the text is shown as a whole over the lower
+  edge of the view instead of being cut off in the toolbar. It stays until you do something else; screen readers tell it.
 - SVG images of a model are in exported pictures, SVG and PDF files and prints, too.
 - After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
   that nobody else had, once others had made enough changes.

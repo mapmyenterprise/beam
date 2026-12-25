@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 201) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 213) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -43,6 +43,7 @@ label or milestone, the fields below as labels).
 | [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API, `/mcp` open |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
+| [E13 A better user interface](backlog/E13-user-interface.md) | a first view without help, Archi users find everything; release 0.6.0 | open; begins after 0.5.0 |
 
 ## Next up
 
@@ -50,7 +51,8 @@ label or milestone, the fields below as labels).
 
 1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
    170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (**66** step 2).
-   Beside it: the merge in the browser **177** (its engine, 60, is built). The user confirms the order
+   Beside it: **63**, save back to the opened file (first; the merge in the browser, 177 step 1, is built).
+2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; branches move to 0.7.0.
 
 ## Waiting for the user
 
@@ -164,7 +166,7 @@ label or milestone, the fields below as labels).
 | 80 | Scale benchmarks and performance budgets | E12 | NF | P1 | [~] |
 | 81 | Dependency and supply-chain hygiene | E12 | NF | P2 | [ ] |
 | 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
-| 83 | Accessibility | E2 | NF | P3 | [ ] |
+| 83 | Accessibility | E2 | NF | P2 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [x] |
 | 85 | Comments and threads | E8 | F | P3 | [ ] |
 | 86 | Architecture documentation | E12 | NF | P2 | [ ] |
@@ -243,14 +245,14 @@ label or milestone, the fields below as labels).
 | 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [x] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
-| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
+| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P2 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [x] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 176 | Merge texts line by line | E9 | F | P3 | [ ] |
-| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
+| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [~] |
 | 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [x] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
 | 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
@@ -262,8 +264,15 @@ label or milestone, the fields below as labels).
 | 189 | Bug: a connection can stay with the figure its source connection left | E1 | Bug | P3 | [ ] |
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
-| 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
+| 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [x] |
 | 194 | Delete a shared model from the server | E11 | F | P2 | [ ] |
 | 195 | Work on a model in a Git repository from the browser | E3 | F | P2 | [ ] |
 | 196 | Leave nothing behind in this browser | E3 | F | P2 | [ ] |
 | 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |
+| 201 | Interface review and designs to choose from | E13 | F | P1 | [ ] |
+| 202 | Header and view toolbar: what is needed often comes first | E13 | F | P1 | [ ] |
+| 203 | The panel at the bottom: fewer things side by side | E13 | F | P1 | [ ] |
+| 204 | A start that helps | E13 | F | P1 | [ ] |
+| 205 | One look: buttons, dialogs, colours, spacing | E13 | NF | P1 | [ ] |
+| 206 | Merging large models faster | E9 | NF | P3 | [ ] |
+| 212 | Dialogs: the same steps in the same place | E13 | F | P2 | [ ] |

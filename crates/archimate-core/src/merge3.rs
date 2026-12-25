@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::compare::{ComparedField, ComparedKind};
+use crate::compare::{compare, ComparedField, ComparedKind, Comparison};
 use crate::edit::{walk_objects, Patch};
 use crate::ids::{self, Keep};
 use crate::import_review::matching::{candidates, match_up};
@@ -51,6 +51,7 @@ const ROUNDS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum MergeConflictKind {
     /// Both changed the same field differently (or added the same object with different data).
     UpdateUpdate,
@@ -93,6 +94,7 @@ impl MergeConflictKind {
 /// Whose state counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum MergeChoice {
     Ours,
     Theirs,
@@ -122,6 +124,7 @@ impl MergeChoice {
 /// A value of one of the three states, as a text to read; for a reference with its id.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MergeValue {
     /// `None`: not there.
     pub text: Option<String>,
@@ -130,6 +133,7 @@ pub struct MergeValue {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MergeConflict {
     /// Kind, object, field and key: the same in every merge of the same three models.
     pub id: String,
@@ -162,6 +166,7 @@ pub struct MergeConflict {
 /// What the user decided. The most exact one counts: for the conflict, its object, its kind, all.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields = nullable))]
 pub struct MergeDecisions {
     /// By [`MergeConflict::id`].
     pub conflicts: BTreeMap<String, MergeChoice>,
@@ -207,13 +212,41 @@ impl Merged {
     /// The merge as a change of `ours`, for [`Editor::apply_changes`](crate::edit::Editor::apply_changes)
     /// or [`Command::ApplyPatch`](crate::edit::Command::ApplyPatch).
     pub fn changes(&self, ours: &Model) -> Patch {
-        Patch::between(ours, &self.model)
+        Patch::between(ours, &self.within(ours))
+    }
+
+    /// The result as it can become of the open model `ours`: a patch takes no image away (saving leaves
+    /// unused ones out) and does not change the version of the file format.
+    fn within(&self, ours: &Model) -> Cow<'_, Model> {
+        let kept: Vec<_> = ours.images.iter().filter(|(path, _)| !self.model.images.contains_key(*path)).collect();
+        if kept.is_empty() && self.model.version == ours.version {
+            return Cow::Borrowed(&self.model);
+        }
+        let mut model = self.model.clone();
+        model.images.extend(kept.into_iter().map(|(path, bytes)| (path.clone(), bytes.clone())));
+        model.version.clone_from(&ours.version);
+        Cow::Owned(model)
+    }
+
+    /// What to show of it before it goes into `ours`.
+    pub fn plan<'a>(&'a self, ours: &Model) -> MergePlan<'a> {
+        MergePlan { comparison: compare(ours, &self.within(ours), true), conflicts: Cow::Borrowed(&self.conflicts) }
     }
 
     /// How many conflicts nobody has decided.
     pub fn open(&self) -> usize {
         self.conflicts.iter().filter(|c| !c.information && !c.decided).count()
     }
+}
+
+/// A merge as its review shows it (backlog 177).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct MergePlan<'a> {
+    /// From ours to the result.
+    pub comparison: Comparison,
+    pub conflicts: Cow<'a, [MergeConflict]>,
 }
 
 /// `m` with ids that tell its objects apart: reading a file sees to that, a model from elsewhere may not.

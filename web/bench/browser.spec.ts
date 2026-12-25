@@ -213,6 +213,36 @@ test("the large model in the browser", async ({ page }) => {
   const deciding = await slowestEvent(page, () => review.locator(".cmp-box").first().click());
   checks.push({ id: "PERF-10", what: "import review: a decision and what follows from it", ms: deciding, budget: 1000, enforced: false });
 
+  // Merging with a version in which 1 in 100 elements has another name, also the one renamed above (story 177). A worker merges, so
+  // what counts is how long the page stands still: once to hand the model over, then to draw.
+  page.on("dialog", (d) => void d.accept());
+  await review.locator('[data-action="cancel"]').click();
+  const other = fs.readFileSync(FILE, "utf8").replace(/name="Element (\d|\d*[1-9]00)"/g, 'name="Theirs $1"');
+  await page.click("#import-menu");
+  await page.locator(".menu").getByRole("menuitem", { name: "Merge Versions…" }).click();
+  const versions = page.locator("dialog.merge-versions");
+  await versions.locator('[data-field="other"]').setInputFiles({ name: "theirs.archimate", mimeType: "application/xml", buffer: Buffer.from(other) });
+  await versions.locator('[data-field="base"]').selectOption({ index: 1 });
+  const merge = page.locator("dialog.merge-review");
+  const merging = Date.now();
+  const handing = await slowestEvent(page, async () => {
+    await versions.locator("button.primary").click();
+    await expect(merge.locator(".imp-tabs")).toBeVisible({ timeout: 60_000 });
+  });
+  console.log(`merge: ${await merge.locator(".imp-tabs").innerText()} after ${Date.now() - merging} ms`);
+  checks.push({ id: "PERF-11", what: "merge review: the page stands still at the start", ms: handing, budget: 1000, enforced: false });
+  const question = merge.locator('input[type="radio"]').first();
+  if (await question.count()) {
+    const again = Date.now();
+    const answering = await slowestEvent(page, async () => {
+      await question.click();
+      await page.waitForTimeout(300);
+      await expect(merge).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
+    });
+    console.log(`merge: a decision merged after ${Date.now() - again} ms`);
+    checks.push({ id: "PERF-11", what: "merge review: a decision", ms: answering, budget: 100, enforced: false });
+  }
+
   const lines = checks.map((c) => {
     const limit = c.budget * factor;
     const value = c.ms === null ? "< 16 ms" : `${Math.round(c.ms)} ms`;

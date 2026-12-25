@@ -136,7 +136,6 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 #tool-format.primed { box-shadow: inset 0 -4px 0 var(--format-color); }
 #canvas.tool-format svg .node, #canvas.tool-format svg .conn-hit { cursor: cell; }
 .toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
-.toolbar .hint { padding: 0; margin-left: auto; }
 
 /* ── inspector ── */
 #inspector-resize { height: 5px; cursor: ns-resize; background: var(--border); flex: none; }
@@ -331,8 +330,15 @@ header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-
 header button, header .button, .toolbar button, #bottom-tabs button { white-space: nowrap; }
 /* Its width does not follow its text, so a new message never adds or removes a header row. */
 #status { flex: 1 1 160px; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The tool hint shortens rather than wrapping the toolbar, so the canvas never jumps. */
-.toolbar #hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What a tool waits for and why something is refused (bug 193): whole at every width, over the lower edge of
+   the view, which therefore never moves and still gets every click. It stays in the page while it is empty:
+   screen readers only tell changes of what was there. */
+#hint-line { flex: none; position: relative; height: 0; z-index: 6; pointer-events: none; }
+#hint {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100% - 24px));
+  max-height: 70vh; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4;
+}
+#hint:not(:empty) { padding: 6px 12px; border-radius: 6px; background: var(--text); color: var(--bg); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
 
 /* Table export (CSV, Excel) and Settings. */
 .app-dialog [hidden] { display: none !important; }
@@ -542,6 +548,26 @@ header #settings { padding: 2px 8px; }
 .imp-asked { padding: 1px 0; }
 .q-note .imp-entries { max-height: 110px; overflow: auto; }
 .q-note button.imp-link { border: 0; background: none; padding: 0 2px; color: var(--accent); text-decoration: underline; text-align: left; overflow-wrap: anywhere; }
+/* Merge of two versions (story 177): one question after the other in the dialog of the import. */
+.app-dialog.merge-versions { max-width: min(560px, calc(100vw - 32px)); }
+.merge-versions label.opt.row { flex-wrap: wrap; }
+.merge-versions input[type=file] { max-width: 100%; }
+.mrg-base { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.mrg-base select { max-width: 100%; }
+.merge-review .mrg-versions, .merge-review .mrg-lead, .merge-review .mrg-all, .merge-review .mrg-object { color: var(--text); overflow-wrap: anywhere; }
+.imp-text h4 .q-actions, .mrg-all .q-actions, .mrg-object .q-actions { flex-wrap: wrap; font-weight: 400; }
+.imp-text h4 .q-actions button, .mrg-all button, .mrg-object button { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-dialog .mrg-question { border: 0; margin: 0; padding: 0; min-width: 0; }
+.app-dialog .mrg-question legend { padding: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.mrg-choice { display: flex; gap: 8px; align-items: baseline; padding: 1px 4px; border-radius: 4px; }
+label.mrg-choice { cursor: pointer; }
+label.mrg-choice:hover, label.mrg-choice:has(:checked) { background: var(--accent-soft); }
+.mrg-choice > :first-child { flex: 0 0 34%; min-width: 0; overflow-wrap: anywhere; }
+.mrg-choice > :first-child:last-child { flex: 1; }
+.mrg-choice > span.muted { padding-left: 20px; }
+.mrg-value { flex: 1; min-width: 0; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mrg-value.none { color: var(--muted); font-style: italic; }
+.merge-review .cmp-badge { white-space: nowrap; }
 .imp-left-out { background: #fffbeb; border-left: 3px solid #b45309; padding: 3px 8px; }
 .imp-left-out summary { cursor: pointer; font-weight: 600; }
 .imp-left-out .imp-entries { max-height: 130px; overflow: auto; margin-top: 4px; }

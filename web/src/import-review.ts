@@ -68,7 +68,7 @@ type Tab = "changes" | "conflicts" | "suggestions" | "matches";
 type Problem = { error: string; id?: string; message?: string };
 
 /** An error of the review as the core sends it, `null` if it is another one. */
-function problemOf(e: unknown): Problem | null {
+export function problemOf(e: unknown): Problem | null {
   try {
     const p = JSON.parse(e instanceof Error ? e.message : String(e)) as Problem | null;
     return typeof p?.error === "string" ? p : null;
@@ -78,7 +78,7 @@ function problemOf(e: unknown): Problem | null {
 }
 
 /** A long list of entries, a part at a time. */
-function paged<T>(tag: "ul" | "div", items: readonly T[], make: (item: T) => HTMLElement, part = PART): HTMLElement {
+export function paged<T>(tag: "ul" | "div", items: readonly T[], make: (item: T) => HTMLElement, part = PART): HTMLElement {
   const list = h(tag, { className: "imp-entries" });
   let shown = 0;
   const more = button("", "more", () => {
@@ -95,6 +95,15 @@ function paged<T>(tag: "ul" | "div", items: readonly T[], make: (item: T) => HTM
   more.hidden = shown >= items.length;
   more.textContent = t("Show {n} More", { n: count(Math.min(part, items.length - shown)) });
   return h("div", {}, list, more);
+}
+
+/** "3 added, 2 changed" */
+export function tally(changes: ObjectChange[]): string {
+  const words: Record<ObjectChangeKind, string> = { added: t("added"), removed: t("removed"), changed: t("changed"), moved: t("moved") };
+  return CHANGES.map((c) => [c, changes.filter((x) => x.change === c).length] as const)
+    .filter(([, n]) => n)
+    .map(([c, n]) => `${count(n)} ${words[c]}`)
+    .join(", ");
 }
 
 function checkbox(label: string, name: string, checked: boolean, change: (on: boolean) => void, title = "") {
@@ -477,15 +486,6 @@ function openReview(host: ImportReviewHost, file: ImportFile, closed: () => void
       [{ label: t("OK"), value: "ok", primary: true }],
       "status-dialog",
     );
-  }
-
-  /** "3 added, 2 changed" */
-  function tally(changes: ObjectChange[]): string {
-    const words: Record<ObjectChangeKind, string> = { added: t("added"), removed: t("removed"), changed: t("changed"), moved: t("moved") };
-    return CHANGES.map((c) => [c, changes.filter((x) => x.change === c).length] as const)
-      .filter(([, n]) => n)
-      .map(([c, n]) => `${count(n)} ${words[c]}`)
-      .join(", ");
   }
 
   // ── closing ──

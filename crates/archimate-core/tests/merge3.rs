@@ -443,6 +443,17 @@ fn images_and_what_beam_only_keeps() {
     assert_eq!(merged.model.images["images/x.png"], [1]);
     assert!(to_archimate_xml(&merged.model).contains("Sketch 2"));
 
+    // One side takes the image out, in a file of another version of Archi: the open model still takes the merge.
+    let mut newer = canvas(&s.model, "Sketch");
+    newer.version = Some("9.9.9".into());
+    let merged = run(&ours, &edit(&ours, 13, |ed| ed.rename(&s.a, "A").unwrap()), &newer, &undecided());
+    assert!(merged.model.images.is_empty());
+    let mut ed = Editor::new(edit(&ours, 13, |ed| ed.rename(&s.a, "A").unwrap()), 14);
+    let changes = merged.changes(ed.model());
+    ed.apply_changes("Merge", &s.model.common.id, changes).unwrap();
+    assert_eq!((name(ed.model(), &s.a), ed.model().version == ours.version), (Some("A"), true));
+    assert!(!to_archimate_xml(ed.model()).contains("images/x.png"));
+
     let theirs = edit(&base, 11, |ed| image(ed, &[2, 3]));
     let [o, t] = both_ways(&base, &ours, &theirs, Kind::UpdateUpdate);
     assert_eq!((&o.images["images/x.png"], &t.images["images/x.png"]), (&vec![1], &vec![2, 3]));
