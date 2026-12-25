@@ -9,10 +9,12 @@
 //! relationships. [`validate`] reports them instead of rejecting the file.
 //! See knowledge/archi-internals/relationship-rules.md.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::index::{Indexed, ModelIndex};
-use crate::model::Model;
+use crate::model::{Model, Relationship};
 
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/relationships_generated.rs"));
@@ -268,11 +270,12 @@ pub fn validate(model: &Model) -> Vec<Issue> {
 
 /// As [`validate`], with rules that already have an index (the editor's).
 pub fn validate_with(rules: &Rules) -> Vec<Issue> {
+    let mut junctions = HashMap::new();
     rules
         .model
         .relationships()
         .filter_map(|r| {
-            rules.check_ignoring(&r.source, &r.target, &r.kind, Some(&r.common.id)).err().map(|violation| Issue {
+            check_existing(rules, r, &mut junctions).err().map(|violation| Issue {
                 relationship_id: r.common.id.clone(),
                 relationship_kind: r.kind.clone(),
                 source: r.source.clone(),
@@ -281,6 +284,73 @@ pub fn validate_with(rules: &Rules) -> Vec<Issue> {
             })
         })
         .collect()
+}
+
+/// What the junction rules ask about the relationships of a junction: the first one of each sort.
+/// Without it every relationship of a junction would be compared with all others there.
+struct Junction<'r> {
+    /// By type, but for those the junction rules exempt; two types say it all.
+    types: Vec<Rel<'r>>,
+    /// By the type of the concept they come from, and of the one they go to.
+    from: Vec<(&'r str, &'r str)>,
+    to: Vec<(&'r str, &'r str)>,
+}
+
+impl<'r> Junction<'r> {
+    fn new(rules: &'r Rules, id: &str) -> Self {
+        let mut j = Junction { types: Vec::new(), from: Vec::new(), to: Vec::new() };
+        let mut incoming = false;
+        for ids in [rules.at().outgoing(id).collect::<Vec<_>>(), rules.at().incoming(id).collect()] {
+            for r in rules.rels(ids.into_iter(), None) {
+                let source = rules.kind_or_empty(r.source);
+                if !grouping_or_location_structural(source, r.kind) && j.types.len() < 2 && !j.types.iter().any(|t| t.kind == r.kind) {
+                    j.types.push(r);
+                }
+                let (list, other) = if incoming { (&mut j.from, source) } else { (&mut j.to, rules.kind_or_empty(r.target)) };
+                if !list.iter().any(|(kind, _)| concept_index(kind) == concept_index(other)) {
+                    list.push((other, r.id));
+                }
+            }
+            incoming = true;
+        }
+        j
+    }
+
+    fn same_type(&self, id: &str, kind: &str) -> Result<(), Violation> {
+        match self.types.iter().find(|t| t.kind != kind) {
+            Some(t) => Err(Violation::JunctionMixedTypes { junction: id.to_string(), other: t.id.to_string() }),
+            None => Ok(()),
+        }
+    }
+}
+
+/// [`Rules::check_ignoring`] for a relationship of the model that ignores itself.
+fn check_existing<'r>(rules: &'r Rules, r: &'r Relationship, junctions: &mut HashMap<&'r str, Junction<'r>>) -> Result<(), Violation> {
+    let (source, target) = (rules.kind_or_empty(&r.source), rules.kind_or_empty(&r.target));
+    let known = |kind: &str| concept_index(kind).is_some() && !is_relationship_kind(kind);
+    if (source != JUNCTION && target != JUNCTION) || r.source == r.target || !known(source) || !known(target) || relationship_bit(&r.kind).is_none() {
+        return rules.check_ignoring(&r.source, &r.target, &r.kind, Some(&r.common.id));
+    }
+    let indirect = |junction: &str, via: &str| Err(Violation::JunctionIndirect { junction: junction.to_string(), via: via.to_string() });
+    if source == JUNCTION {
+        let j = junctions.entry(&r.source).or_insert_with(|| Junction::new(rules, &r.source));
+        if let Some((_, via)) = j.from.iter().find(|(kind, _)| !is_allowed(kind, target, &r.kind)) {
+            return indirect(&r.source, via);
+        }
+        j.same_type(&r.source, &r.kind)?;
+    }
+    if target == JUNCTION && !grouping_or_location_structural(source, &r.kind) {
+        let j = junctions.entry(&r.target).or_insert_with(|| Junction::new(rules, &r.target));
+        if let Some((_, via)) = j.to.iter().find(|(kind, _)| !is_allowed(source, kind, &r.kind)) {
+            return indirect(&r.target, via);
+        }
+        j.same_type(&r.target, &r.kind)?;
+    }
+    if is_allowed(source, target, &r.kind) {
+        Ok(())
+    } else {
+        Err(Violation::NotAllowed)
+    }
 }
 
 #[cfg(test)]
@@ -303,5 +373,43 @@ mod tests {
         // Relationship pseudo concept: association to a relationship.
         assert!(is_allowed("BusinessActor", "ServingRelationship", "AssociationRelationship"));
         assert!(!is_allowed("ServingRelationship", "Junction", "AssociationRelationship"));
+    }
+
+    /// Looking at a junction once finds what comparing each of its relationships with all others does.
+    #[test]
+    fn the_junction_rules_are_the_same_for_a_whole_model() {
+        use crate::model::{Common, Element, Folder, Item};
+        const KINDS: [&str; 5] = ["Junction", "Grouping", "BusinessActor", "Node", "Nonsense"];
+        const TYPES: [&str; 4] = ["AssociationRelationship", "FlowRelationship", "CompositionRelationship", "NonsenseRelationship"];
+        let mut n = 7u64;
+        let mut below = |max: usize| {
+            n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (n >> 33) as usize % max
+        };
+        let mut found = 0;
+        for _ in 0..300 {
+            let common = |id: String| Common { id, ..Default::default() };
+            let mut items: Vec<Item> =
+                (0..5).map(|i| Item::Element(Box::new(Element { common: common(format!("e{i}")), kind: KINDS[below(KINDS.len())].into() }))).collect();
+            for i in 0..8 {
+                let mut end = || if below(9) == 0 { format!("r{}", below(8)) } else { format!("e{}", below(6)) };
+                let (source, target) = (end(), end());
+                items.push(Item::Relationship(Box::new(Relationship {
+                    common: common(format!("r{i}")),
+                    kind: TYPES[below(TYPES.len())].into(),
+                    source,
+                    target,
+                })));
+            }
+            let model = Model { folders: vec![Folder { items, ..Default::default() }], ..Default::default() };
+            let rules = Rules::new(&model);
+            let mut junctions = HashMap::new();
+            for r in model.relationships() {
+                let expected = rules.check_ignoring(&r.source, &r.target, &r.kind, Some(&r.common.id));
+                assert_eq!(check_existing(&rules, r, &mut junctions), expected, "{r:?}");
+                found += usize::from(matches!(expected, Err(Violation::JunctionMixedTypes { .. } | Violation::JunctionIndirect { .. })));
+            }
+        }
+        assert!(found > 100, "{found}");
     }
 }

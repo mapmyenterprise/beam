@@ -10,9 +10,9 @@ use crate::xml::Node;
 use super::*;
 
 /// An entry's name in a list: its key, and the how-many-eth with that key it is.
-type Entry<K> = (Rc<K>, usize);
+pub(crate) type Entry<K> = (Rc<K>, usize);
 
-fn entries<'t, T, K: Eq + Hash>(list: &'t [T], key: &impl Fn(&T) -> K) -> Vec<(Entry<K>, &'t T)> {
+pub(crate) fn entries<'t, T, K: Eq + Hash>(list: &'t [T], key: &impl Fn(&T) -> K) -> Vec<(Entry<K>, &'t T)> {
     let mut count: HashMap<Rc<K>, usize> = HashMap::new();
     let mut out = Vec::with_capacity(list.len());
     for t in list {

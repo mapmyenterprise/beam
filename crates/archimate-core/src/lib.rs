@@ -21,6 +21,7 @@ pub mod legend;
 pub mod magic;
 pub mod manhattan;
 pub mod markdown;
+pub mod merge3;
 pub mod model;
 pub mod oef;
 pub mod query;

@@ -141,7 +141,7 @@ label or milestone, the fields below as labels).
 | 59 | Compare two states | E9 | F | P2 | [x] |
 | 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
 | 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
-| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
+| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [~] |
 | 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
@@ -246,3 +246,6 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
+| 176 | Merge texts line by line | E9 | F | P3 | [ ] |
+| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
+| 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [ ] |

@@ -1,0 +1,33 @@
+/*
+ * Does Archi read a model Beam wrote as it is meant? Loads it, prints what Archi reports about it and saves a copy with
+ * Archi's own writer. The two files must then be the same model for Beam (story 60: a merged model):
+ *   tools/run-jarchi.ps1 -Script tests/probe-resave.ajs -Model tests/models/merge3-merged.archimate -TimeoutSec 180
+ *   beam diff tests/models/merge3-merged.archimate tests/models/resaved-by-archi.archimate     (exit code 0)
+ *
+ * Prints OUT| lines: the counts, ModelChecker's verdict and each relationship Archi's rules do not allow.
+ * Headless-safe; writes only the copy in the sandbox tests/models/.
+ */
+console.log("=== probe-resave ===");
+if (!model) { console.error("no model: run with -Model"); exit(); }
+
+var EObjectProxy = Java.type("com.archimatetool.script.dom.model.EObjectProxy");
+var getEObjectMethod = EObjectProxy.class.getDeclaredMethod("getEObject");
+getEObjectMethod.setAccessible(true);
+var ModelChecker = Java.type("com.archimatetool.editor.model.ModelChecker");
+var checker = new ModelChecker(getEObjectMethod.invoke(model));
+
+console.log("OUT|model|" + model.name + "|" + model.id);
+console.log("OUT|elements|" + $("element").size());
+console.log("OUT|relationships|" + $("relationship").size());
+console.log("OUT|views|" + $("view").size());
+console.log("OUT|check|" + checker.checkAll());
+$("relationship").each(function (r) {
+  // A relationship can end at another one; isAllowedRelationship takes that as the type "relationship".
+  var kind = function (c) { return /-relationship$/.test(c.type) ? "relationship" : c.type; };
+  if (kind(r.source) !== "relationship" && kind(r.target) !== "relationship" && !$.model.isAllowedRelationship(r.type, r.source.type, r.target.type)) {
+    console.log("OUT|not allowed|" + r.type + "|" + r.id);
+  }
+});
+var copy = __DIR__ + "models/resaved-by-archi.archimate";
+model.save(copy);
+console.log("OUT|saved|" + copy);

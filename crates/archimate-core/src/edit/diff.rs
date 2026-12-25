@@ -132,12 +132,12 @@ fn same_connection(a: &Connection, b: &Connection) -> bool {
 }
 
 /// A folder without its contents (they are placed one by one).
-pub(super) fn folder_shell(f: &Folder) -> Folder {
+pub(crate) fn folder_shell(f: &Folder) -> Folder {
     Folder { common: f.common.clone(), kind: f.kind.clone(), folders: Vec::new(), items: Vec::new() }
 }
 
 /// An item as inserted: a view without its figures (placed in step 3).
-pub(super) fn item_shell(item: &Item) -> Item {
+pub(crate) fn item_shell(item: &Item) -> Item {
     match item {
         Item::Diagram(d) => Item::Diagram(Box::new(Diagram { common: d.common.clone(), viewpoint: d.viewpoint.clone(), children: Vec::new() })),
         other => other.clone(),
@@ -145,11 +145,11 @@ pub(super) fn item_shell(item: &Item) -> Item {
 }
 
 /// A figure as inserted: without children and connections (placed in steps 3 and 4).
-pub(super) fn object_shell(o: &DiagramObject) -> DiagramObject {
+pub(crate) fn object_shell(o: &DiagramObject) -> DiagramObject {
     DiagramObject { children: Vec::new(), source_connections: Vec::new(), target_connections: Vec::new(), ..o.clone() }
 }
 
-pub(super) fn connection_shell(c: &Connection) -> Connection {
+pub(crate) fn connection_shell(c: &Connection) -> Connection {
     Connection { target_connections: Vec::new(), ..c.clone() }
 }
 

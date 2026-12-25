@@ -25,11 +25,12 @@ use archimate_core::edit::{empty_model, Command, Editor, IdGen};
 use archimate_core::graph_query::{run_indexed, GraphQueryOptions};
 use archimate_core::import_review::{ImportSelection, ImportSource, ReviewOptions};
 use archimate_core::importer::{import_model, ImportOptions};
+use archimate_core::merge3::{merge, MergeDecisions};
 use archimate_core::query::{search_indexed, SearchQuery};
 use archimate_core::sync::{Authority, ServerMsg, SyncClient};
 use archimate_core::validator::validate_indexed;
 use archimate_core::visualiser::{visualise_indexed, VisualQuery};
-use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Model, Property};
+use archimate_core::{from_archimate_xml, to_archimate_xml, Bounds, Item, Model, Property, Relationship};
 
 const ELEMENT_TYPES: [&str; 6] = ["BusinessActor", "BusinessProcess", "ApplicationComponent", "ApplicationService", "Node", "Requirement"];
 const PER_VIEW: usize = 60;
@@ -145,6 +146,57 @@ fn imports(phases: &mut Vec<Phase>, model: &Model, n: usize) {
     let empty = empty_model(&mut ids, None);
     once(phases, "import: the model as CSV, empty one", || import_csv(&empty, &files, &mut ids).unwrap());
     once(phases, "import: the model as CSV, same one", || import_csv(model, &files, &mut ids).unwrap());
+}
+
+/// Three-way merge (60): the large model with 1,000 changes on each side, some of them conflicts, and as a
+/// change of the open model. Then what would show work that grows with the square: one junction with n
+/// relationships and one folder in another order, changed on both sides.
+fn merges(phases: &mut Vec<Phase>, model: &Model, n: usize) {
+    let some: Vec<String> = model.elements().step_by((n / 1000).max(1)).map(|e| e.common.id.clone()).collect();
+    let side = |seed: u64, skip: usize| {
+        let mut ed = Editor::new(model.clone(), seed);
+        for (i, id) in some.iter().enumerate().skip(skip) {
+            match i % 5 {
+                0 => ed.rename(id, &format!("Side {seed}, {i}")).unwrap(),
+                1 => ed.set_documentation(id, &format!("Side {seed}")).unwrap(),
+                2 if seed == 32 && i % 20 == 2 => ed.delete_from_model(std::slice::from_ref(id)).unwrap(),
+                _ => drop(ed.create_concept("Node", &format!("Added {seed}, {i}"), None).unwrap()),
+            }
+        }
+        ed.model().clone()
+    };
+    let (ours, theirs) = (side(32, 0), side(34, some.len() / 2));
+    let merged = once(phases, "merge: 1,000 and 500 changes", || merge(model, &ours, &theirs, &MergeDecisions::default()).unwrap());
+    println!("merge: {} conflicts to decide", merged.open());
+    let changes = once(phases, "merge: as a change of ours", || merged.changes(&ours));
+    let mut ed = Editor::new(ours.clone(), 35);
+    once(phases, "merge: that change applied", || ed.apply_changes("Merge", &ours.common.id, changes).unwrap());
+    drop((ed, merged, ours, theirs));
+
+    let mut ed = Editor::new(empty_model(&mut IdGen::new(36), None), 38);
+    let junction = ed.create_concept("Junction", "", None).unwrap();
+    let ends: Vec<String> = (0..n).map(|i| ed.create_concept("BusinessProcess", &format!("P{i}"), None).unwrap()).collect();
+    let base = ed.model().clone();
+    let hub = |kind: &str, half: usize| {
+        let mut m = base.clone();
+        let relationships = m.folders.iter_mut().find(|f| f.kind.as_deref() == Some("relations")).unwrap();
+        for (i, end) in ends.iter().enumerate().skip(half * n / 2).take(n / 2) {
+            let common = archimate_core::Common { id: format!("r-{kind}-{i}"), ..Default::default() };
+            let r = Relationship { common, kind: kind.into(), source: junction.clone(), target: end.clone() };
+            relationships.items.push(Item::Relationship(Box::new(r)));
+        }
+        for f in m.folders.iter_mut().filter(|f| !f.items.is_empty()) {
+            if half == 0 {
+                f.items.reverse();
+            } else {
+                f.items.rotate_left(1);
+            }
+        }
+        m
+    };
+    let (ours, theirs) = (hub("FlowRelationship", 0), hub("TriggeringRelationship", 1));
+    let merged = once(phases, "merge: a junction and an order, both sides", || merge(&base, &ours, &theirs, &MergeDecisions::default()).unwrap());
+    println!("merge: one junction with {n} relationships of two types: {} conflict to decide, {} left", merged.open(), merged.model.relationships().count());
 }
 
 fn main() {
@@ -284,6 +336,7 @@ fn main() {
     once(&mut phases, "compare: the whole model is new", || compare(&nothing, ed.model(), false));
     drop((before, other, small, all));
     imports(&mut phases, ed.model(), n);
+    merges(&mut phases, ed.model(), n);
 
     let xml = once(&mut phases, "write XML", || to_archimate_xml(ed.model()));
     let bytes = once(&mut phases, "save file", || archive::save(ed.model()));

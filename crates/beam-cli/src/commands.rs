@@ -23,18 +23,18 @@ use crate::{text, Answer, Csv, Delimiter, Done, Encoding, Exchange, ExportFormat
 /// Texts longer than this are cut in the readable output; `--json` has them whole.
 const SHOWN: usize = 200;
 
-fn to_json(out: &mut dyn Write, value: &impl Serialize) -> Result<(), Trouble> {
+pub(crate) fn to_json(out: &mut dyn Write, value: &impl Serialize) -> Result<(), Trouble> {
     serde_json::to_writer_pretty(&mut *out, value).map_err(|e| Trouble::Output(e.into()))?;
     writeln!(out)?;
     Ok(())
 }
 
-fn say(message: &str) {
+pub(crate) fn say(message: &str) {
     eprintln!("beam: {}", text::lines(message));
 }
 
 /// The name a serde enum has in JSON, for the readable output.
-fn word(value: &impl Serialize) -> String {
+pub(crate) fn word(value: &impl Serialize) -> String {
     let camel = serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
     camel.chars().flat_map(|c| if c.is_uppercase() { vec![' ', c.to_ascii_lowercase()] } else { vec![c] }).collect()
 }

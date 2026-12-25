@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Added
+- **Merge two versions of a model:** `beam merge3 <base> <ours> <theirs>` brings together what two people did to one
+  `.archimate` file, object by object and field by field. What both changed differently is listed as a conflict that can be decided;
+  the result is always a whole, valid model. Git can use it for its own merges: the setup is in `docs/cli.md`.
+
 ## [0.4.0] - 2026-12-24
 
 Beam answers questions about a model (graph queries and SQL), compares versions, checks imports with you before they go in, and
