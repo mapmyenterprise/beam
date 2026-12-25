@@ -1,5 +1,8 @@
-//! Texts from a model on a terminal. A name can hold anything, also the control sequences that move
-//! the cursor, recolour or retitle a terminal, or turn the reading direction round.
+//! Texts from a model in a message: on a terminal, in a log, in an answer to a program or a language model.
+//! A name can hold anything, also the control sequences that move the cursor, recolour or retitle a
+//! terminal, or turn the reading direction round.
+
+use serde::Serialize;
 
 /// Not for a terminal: control characters, and the marks that change the direction of what follows.
 fn hidden(c: char) -> bool {
@@ -30,6 +33,12 @@ pub fn clip(text: &str, max: usize) -> String {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_string(),
     }
+}
+
+/// The name a serde enum has in JSON, for the readable output.
+pub fn word(value: &impl Serialize) -> String {
+    let camel = serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    camel.chars().flat_map(|c| if c.is_uppercase() { vec![' ', c.to_ascii_lowercase()] } else { vec![c] }).collect()
 }
 
 /// `1 element`, `2 elements`.

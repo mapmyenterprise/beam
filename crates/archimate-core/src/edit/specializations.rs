@@ -91,31 +91,35 @@ pub(crate) fn without_missing(c: &Common, there: &std::collections::HashSet<Stri
     (kept.len() < named.len()).then(|| with_profiles(c, &kept))
 }
 
-impl Editor {
-    /// The model's specializations in their order, with their usage.
-    pub fn specializations(&self) -> Vec<SpecializationInfo> {
-        let m = &self.model;
-        if profiles(m).next().is_none() {
-            return Vec::new();
+/// The model's specializations in their order, with their usage.
+pub fn specializations(m: &Model) -> Vec<SpecializationInfo> {
+    if profiles(m).next().is_none() {
+        return Vec::new();
+    }
+    let mut usage: HashMap<&str, usize> = HashMap::new();
+    for c in m.elements().map(|e| &e.common).chain(m.relationships().map(|r| &r.common)) {
+        for p in concept_profiles(c) {
+            *usage.entry(p).or_default() += 1;
         }
-        let mut usage: HashMap<&str, usize> = HashMap::new();
-        for c in m.elements().map(|e| &e.common).chain(m.relationships().map(|r| &r.common)) {
-            for p in concept_profiles(c) {
-                *usage.entry(p).or_default() += 1;
+    }
+    profiles(m)
+        .map(|n| {
+            let id = n.attr("id").unwrap_or_default().to_string();
+            SpecializationInfo {
+                usage: usage.get(id.as_str()).copied().unwrap_or(0),
+                id,
+                name: n.attr("name").unwrap_or_default().to_string(),
+                concept_type: n.attr("conceptType").unwrap_or_default().to_string(),
+                image_path: n.attr("imagePath").map(str::to_string),
             }
-        }
-        profiles(m)
-            .map(|n| {
-                let id = n.attr("id").unwrap_or_default().to_string();
-                SpecializationInfo {
-                    usage: usage.get(id.as_str()).copied().unwrap_or(0),
-                    id,
-                    name: n.attr("name").unwrap_or_default().to_string(),
-                    concept_type: n.attr("conceptType").unwrap_or_default().to_string(),
-                    image_path: n.attr("imagePath").map(str::to_string),
-                }
-            })
-            .collect()
+        })
+        .collect()
+}
+
+impl Editor {
+    /// See [`specializations`].
+    pub fn specializations(&self) -> Vec<SpecializationInfo> {
+        specializations(&self.model)
     }
 
     /// A concept's specialization: the first entry of its `profiles` (Archi's primary profile).

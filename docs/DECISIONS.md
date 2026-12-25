@@ -346,6 +346,20 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | Save As… elsewhere | Not shown without the API | It would be the same download as Save |
 | Line ends | A file with CRLF keeps it | Archi on Windows writes CRLF, Beam LF: without this, Git could show every line as changed |
 
+## Decided 2026-12-25 (`/mcp` on the server, story 66, step 2)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| What is shared (66) | **A crate of its own, `beam-mcp`**: the definitions and answers of the tools that look, the parameters and preview of a proposal, the limits. The texts for messages (`text.rs`) and the summary of a comparison went into the core. Each side keeps where the model comes from, who may do what and how a change is made | The core must not know `rmcp` and its schemas, it is also the WASM module; the server must not depend on a program. What differs (a file with `.bak`, a shared model with roles) differs for good reasons and would only be hidden behind a trait |
+| Sessions (66) | **None**, for the revision 2026-07-28 (which has none) and the older ones (where they may be left out). One JSON answer for each POST; `GET` is `405` | Nothing to keep, to limit or to clean up, and nothing that outlives a revoked token |
+| Proposals (66) | In memory, as bytes: 20 a user, together at most `max_message_bytes`, an hour, found only by user and model | A proposal inside the handle would send megabytes through the language model; in the database it would be personal data with a period of its own. A restart costs a second proposal |
+| Others change the model meanwhile (66) | The commands run again on the newest state. **It must come to the same change** (ops and their inverse, without places among siblings), otherwise it is refused | "The model moved on" for every change of anybody would make committing impossible in a model several people work on. Making whatever the commands come to now would not be what the person agreed to. The inverse is needed: "rename to Client" is the same op also when somebody else gave it a new name before |
+| Trace (66) | The `tx` is `mcp-` and the handle | The log of a model has an id for each transaction already, and `/api/v1` shows it: no new field. The same id makes a repeated commit safe |
+| `Origin` (66) | Refused unless `allowed_origins` names it, also if it is like the `Host` | The specification asks for a check against DNS rebinding, where both are the attacker's. No client of ours is a web page |
+| On or off (66) | **On**, with `mcp = false` to switch it off | Nothing is open that a token does not open at `/api/v1` already. Where models may not go to a language model, the operator can take the easy way there away |
+| Sign-in (66) | The access tokens of `/api/v1`; OAuth is story 217 | Claude Code, VS Code and Claude can send them. ChatGPT cannot |
+| New packages (66) | `rmcp`'s HTTP server brings `async-trait`, `rand` (with `chacha20`, `rand_core`), `sse-stream`, `tokio-stream` into the server (MIT or Apache-2.0). Its client is used in tests, over a small HTTP layer of ours | Writing the transport ourselves would mean following each revision ourselves. The SDK's own HTTP client would have brought `reqwest` |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

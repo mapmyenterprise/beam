@@ -14,7 +14,6 @@ mod commands;
 mod files;
 mod mcp;
 mod merge3;
-mod text;
 
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
@@ -362,7 +361,7 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Ok(Err(Trouble::Message(m))) => {
-            eprintln!("beam: {}", text::lines(&m));
+            eprintln!("beam: {}", archimate_core::text::lines(&m));
             ExitCode::from(2)
         }
         // The panic is on standard error already.

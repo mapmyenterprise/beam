@@ -23,6 +23,7 @@ archimate-core = { workspace = true }
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws", "tracing"] }
 base64 = "0.23"
+beam-mcp = { workspace = true }
 # Hashes of invite tokens; argon2 brings it anyway.
 blake2 = "0.11"
 # Free disk space: a backup must not fill the disk the models are on (story 72).
@@ -30,6 +31,8 @@ fs4 = { version = "1.1", optional = true }
 # The event streams of the API as a body.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
+# MCP over HTTP; no OAuth, no client.
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 rusqlite = { version = "0.44", optional = true }
 serde = { workspace = true }
 serde_json = "1"
@@ -41,6 +44,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 
 [dev-dependencies]
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+sse-stream = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }

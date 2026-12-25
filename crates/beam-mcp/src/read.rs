@@ -1,5 +1,5 @@
 //! The tools that only look. Every object comes with its id, type and name, so that the next question
-//! can name it; long texts and lists are cut and say so ([`page`](super::page)).
+//! can name it; long texts and lists are cut and say so ([`page`](crate::page)).
 
 use std::collections::BTreeMap;
 
@@ -8,20 +8,18 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use archimate_core::analysis::{neighbourhood_indexed, NeighbourQuery};
-use archimate_core::compare::{compare, FieldDifference, ObjectChange};
-use archimate_core::edit::specialization;
+use archimate_core::compare::{compare, summary, FieldDifference, ObjectChange};
+use archimate_core::edit::{specialization, specializations};
 use archimate_core::graph_query::{self, GraphCell, GraphQueryOptions};
 use archimate_core::index::{Direction, Indexed};
 use archimate_core::listing::{self, search_within, view_contents, OnView};
 use archimate_core::query::{inspect_indexed, property_keys, Hit, SearchQuery};
+use archimate_core::text::clip;
 use archimate_core::validator::{validate_indexed, Severity, ValidationIssue};
-use archimate_core::Folder;
+use archimate_core::{Folder, Model};
 
-use super::page::{first, limit, short, snippet, Cursor};
-use super::session::Session;
-use super::{Tool, ToolError};
-use crate::commands::{only_meaning, summary};
-use crate::text::clip;
+use crate::page::{first, limit, short, snippet, Cursor};
+use crate::{Look, ToolError};
 
 /// Characters of one documentation that `get_object` gives at a time.
 const DOCUMENTATION: usize = 6_000;
@@ -75,9 +73,9 @@ fn no_object(id: &str) -> ToolError {
 #[serde(deny_unknown_fields)]
 pub struct ModelOverview {}
 
-impl Tool for ModelOverview {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let (at, model) = (session.editor.indexed(), session.editor.model());
+impl Look for ModelOverview {
+    fn look(self, at: Indexed, _version: u64) -> Result<Value, ToolError> {
+        let model = at.model;
         let mut elements = BTreeMap::new();
         for e in model.elements() {
             *elements.entry(short(&e.kind).as_str().unwrap_or_default().to_string()).or_insert(0) += 1;
@@ -87,7 +85,7 @@ impl Tool for ModelOverview {
             *relationships.entry(short(&r.kind).as_str().unwrap_or_default().to_string()).or_insert(0) += 1;
         }
         let views: Vec<_> = model.diagrams().collect();
-        let specializations = session.editor.specializations();
+        let specializations = specializations(model);
         fn all(f: &Folder) -> usize {
             f.items.len() + f.folders.iter().map(all).sum::<usize>()
         }
@@ -104,9 +102,7 @@ impl Tool for ModelOverview {
             })
             .take(20)
             .collect();
-        let mut overview = json!({
-            "file": short(&session.name),
-            "read_only": session.settings.read_only,
+        Ok(json!({
             "id": model.common.id,
             "name": short(model.common.name.as_deref().unwrap_or_default()),
             "purpose": snippet(model.purpose.as_deref().unwrap_or_default()),
@@ -116,14 +112,7 @@ impl Tool for ModelOverview {
             "views": first(&views, 40, |v| json!({ "id": v.common.id, "name": named(at, &v.common.id)["name"] })),
             "property_keys": first(&property_keys(model), 40, |k| short(k)),
             "specializations": first(&specializations, 30, |s| json!({ "id": s.id, "name": short(&s.name), "type": short(&s.concept_type), "used": s.usage })),
-        });
-        if !session.repaired.is_empty() {
-            overview["repaired_ids"] = json!({
-                "note": "The file is damaged: these objects had no id, or that of another object. They have new ids here; the file gets them with the next change.",
-                "objects": first(&session.repaired, 40, |r| json!({ "id": r.id, "was": r.was, "type": short(&r.kind), "name": short(&r.name) })),
-            });
-        }
-        Ok(overview)
+        }))
     }
 }
 
@@ -162,10 +151,9 @@ pub struct Search {
     cursor: Option<String>,
 }
 
-impl Tool for Search {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let at = session.editor.indexed();
+impl Look for Search {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
         let kind = self.kind.as_deref().map(concept_type).transpose()?;
         if let Some(f) = self.folder.as_deref().filter(|f| at.folder(f).is_none()) {
             return Err(no_object(f));
@@ -215,10 +203,9 @@ pub struct GetObject {
     cursor: Option<String>,
 }
 
-impl Tool for GetObject {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let at = session.editor.indexed();
+impl Look for GetObject {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
         let i = inspect_indexed(at, &self.id).ok_or_else(|| no_object(&self.id))?;
         let from = self.documentation_from.unwrap_or(0) as usize;
         let rest: String = i.documentation.chars().skip(from).collect();
@@ -295,10 +282,9 @@ pub struct Traverse {
     cursor: Option<String>,
 }
 
-impl Tool for Traverse {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let at = session.editor.indexed();
+impl Look for Traverse {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
         if !at.is_concept(&self.id) {
             return Err(no_object(&self.id));
         }
@@ -347,10 +333,9 @@ pub struct GetView {
     cursor: Option<String>,
 }
 
-impl Tool for GetView {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let at = session.editor.indexed();
+impl Look for GetView {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
         let view = at.diagram(&self.id).ok_or_else(|| no_object(&self.id))?;
         let all = view_contents(view);
         let page = cursor.page("contents", &all, limit(self.limit, 100, 200), |x| match x {
@@ -413,11 +398,11 @@ pub struct Query {
 /// Rows a query may have in all, over all pages.
 const ROWS: usize = 5_000;
 
-impl Tool for Query {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
+impl Look for Query {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
         let options = GraphQueryOptions { max_rows: ROWS, ..Default::default() };
-        let result = graph_query::run_indexed(session.editor.indexed(), &self.query, &options).map_err(|e| {
+        let result = graph_query::run_indexed(at, &self.query, &options).map_err(|e| {
             let near = clip(self.query.get(e.bytes.start..).unwrap_or_default(), 40);
             let place = if near.is_empty() { "at the end".to_string() } else { format!("at \"{near}\"") };
             ToolError::new(format!("The query has a mistake {place}: {e}"))
@@ -472,10 +457,10 @@ pub fn issue_entry(i: &ValidationIssue) -> Value {
     json!({ "severity": i.severity, "check": i.name, "object": i.object, "issue": snippet(&i.description) })
 }
 
-impl Tool for Validate {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let mut issues = validate_indexed(session.editor.indexed());
+impl Look for Validate {
+    fn look(self, at: Indexed, version: u64) -> Result<Value, ToolError> {
+        let cursor = Cursor::read(self.cursor.as_deref(), version)?;
+        let mut issues = validate_indexed(at);
         let of = |s: Severity| issues.iter().filter(|i| i.severity == s).count();
         let counts = json!({ "errors": of(Severity::Error), "warnings": of(Severity::Warning), "advice": of(Severity::Advice) });
         let wanted = self.severity.map(|s| match s {
@@ -489,37 +474,6 @@ impl Tool for Validate {
 }
 
 // ───────────────────────── diff ─────────────────────────
-
-/// The two states to compare.
-#[derive(Clone, Copy, Default, Deserialize, JsonSchema)]
-#[schemars(crate = "rmcp::schemars", inline)]
-#[serde(rename_all = "snake_case")]
-enum Since {
-    /// From when this server started to now.
-    #[default]
-    SessionStart,
-    /// From the base file the person gave when starting the server (--base) to now.
-    Base,
-    /// From now to what the proposal would make of it.
-    Proposal,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[schemars(crate = "rmcp::schemars")]
-#[serde(deny_unknown_fields)]
-pub struct Diff {
-    #[serde(default)]
-    compare: Since,
-    /// The handle from propose_changes, for compare = proposal.
-    proposal: Option<String>,
-    /// Also positions, colours and orders. false if left out.
-    #[serde(default)]
-    layout: bool,
-    /// 1 to 100, 25 if left out.
-    limit: Option<u32>,
-    /// next_cursor of the page before.
-    cursor: Option<String>,
-}
 
 pub fn change_entry(o: &ObjectChange) -> Value {
     let state = o.after.as_ref().or(o.before.as_ref());
@@ -541,25 +495,21 @@ pub fn change_entry(o: &ObjectChange) -> Value {
     }))
 }
 
-impl Tool for Diff {
-    fn run(self, session: &mut Session, _client: &str) -> Result<Value, ToolError> {
-        let cursor = Cursor::read(self.cursor.as_deref(), session.version)?;
-        let mut c = match (self.compare, &self.proposal) {
-            (Since::Proposal, Some(handle)) => {
-                let (_, after) = session.proposed(handle)?;
-                compare(session.editor.model(), &after, true)
-            }
-            (Since::Proposal, None) => return Err(ToolError::new("Give the handle of the proposal, too.")),
-            (_, Some(_)) => return Err(ToolError::new("A proposal goes with compare = proposal.")),
-            (Since::SessionStart, None) => compare(&session.at_start()?, session.editor.model(), true),
-            (Since::Base, None) => {
-                let base = session.base.as_ref().ok_or_else(|| ToolError::new("This server was started without a base file (--base)."))?;
-                compare(base, session.editor.model(), true)
-            }
-        };
-        if !self.layout {
-            only_meaning(&mut c);
-        }
-        Ok(with(cursor.page("changes", &c.changes, limit(self.limit, 25, 100), change_entry), json!({ "summary": summary(&c.counts) })))
+/// Which part of a comparison to show.
+#[derive(Default)]
+pub struct Shown {
+    /// Also positions, colours and orders.
+    pub layout: bool,
+    pub limit: Option<u32>,
+    pub cursor: Option<String>,
+}
+
+/// One page of what is different from `before` to `after`. `version` is that of the model, for the cursor.
+pub fn differences(before: &Model, after: &Model, version: u64, shown: Shown) -> Result<Value, ToolError> {
+    let cursor = Cursor::read(shown.cursor.as_deref(), version)?;
+    let mut c = compare(before, after, true);
+    if !shown.layout {
+        c.only_meaning();
     }
+    Ok(with(cursor.page("changes", &c.changes, limit(shown.limit, 25, 100), change_entry), json!({ "summary": summary(&c.counts) })))
 }

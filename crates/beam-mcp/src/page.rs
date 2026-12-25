@@ -2,10 +2,10 @@
 //! in pages, and a page is full when it has enough entries **or** enough text.
 
 use archimate_core::listing::{self, CursorError};
+use archimate_core::text::clip;
 use serde_json::{json, Map, Value};
 
-use super::ToolError;
-use crate::text::clip;
+use crate::ToolError;
 
 /// Text of the entries of one page, in bytes of JSON. 20,000 tokens are the limit for a whole result,
 /// and ids, being random, take a token for less than two bytes.

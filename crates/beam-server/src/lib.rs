@@ -6,6 +6,7 @@
 //! - [`ws`]: the sync protocol (`archimate_core::sync::{ClientMsg, ServerMsg}`) as JSON frames.
 //! - [`api`]: REST for sign-in, accounts, models (upload, download, list) and sharing.
 //! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
+//!   [`v1::mcp`]: `/mcp`, the same for language models.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
 //! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
 //! - [`audit`]: who did what to accounts, access and data; for administrators.
@@ -84,6 +85,8 @@ pub struct ApiLimits {
     pub writing: tokio::sync::Mutex<()>,
     /// Commands per second by user id, as the connections count them.
     pub(crate) commands: std::sync::Mutex<std::collections::HashMap<String, ws::Bucket>>,
+    /// Changes over MCP that wait for their commit.
+    pub(crate) proposals: v1::mcp::Proposals,
 }
 
 impl std::ops::Deref for App {
@@ -121,6 +124,7 @@ impl App {
                 work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)),
                 writing: tokio::sync::Mutex::default(),
                 commands: std::sync::Mutex::default(),
+                proposals: v1::mcp::Proposals::default(),
             },
             accounts: tokio::sync::Mutex::new(()),
             rights: tokio::sync::watch::Sender::new(()),
@@ -267,7 +271,12 @@ async fn readyz(axum::extract::State(app): axum::extract::State<App>) -> impl In
 
 /// Every route of the server.
 pub fn router(app: App) -> Router {
-    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes(&app)).nest("/api", api::routes(&app));
+    let mut r = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .nest("/api/v1", v1::routes(&app))
+        .nest("/api", api::routes(&app))
+        .merge(v1::mcp::routes(&app));
     if let Some(dir) = &app.config.web_dir {
         r = r.merge(web::router(dir));
     }

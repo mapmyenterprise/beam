@@ -360,7 +360,7 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `store` | `sqlite` if built with it, else `file` | `sqlite`, `file` or `memory` (nothing kept) |
 | `web_dir` | none (image: `/app/web`) | the built web app (`web/dist`); none: API only |
 | `admin_user`, `admin_password` | none | the first administrator, set up at start while the server has no active administrator; give the password as `BEAM_ADMIN_PASSWORD_FILE` |
-| `allowed_origins` | empty | origins allowed to open the WebSocket and send changing requests (comma-separated in the environment); empty: the `Origin` must be the host the request went to |
+| `allowed_origins` | empty | origins allowed to open the WebSocket, send changing requests and use `/mcp` (comma-separated in the environment); empty: the `Origin` must be the host the request went to |
 | `behind_proxy` | `false` | the client address is the last `X-Forwarded-For` entry (set it behind Caddy) |
 | `cookie_secure` | `true` | `false` only for development over plain HTTP from another host: cookie `beam` without `Secure` instead of `__Host-beam` |
 | `session_idle_minutes`, `session_absolute_hours` | 30, 12 | session timeouts |
@@ -370,10 +370,12 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
 | `max_model_bytes` | 268435456 | largest model unpacked (its XML and images). A larger upload is refused; a shared model that has grown to it takes only deletions and undo until it is smaller. Models that are larger already still open |
 | `max_connections_per_user` | 50 | windows with a shared model and [event streams](../api.md#events) one user may have open at the same time, together |
-| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun. Also the commands per second one user may send to `/api/v1`, over all their access tokens; more get `429` |
+| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun. Also the commands per second one user may send to `/api/v1` and `/mcp`, over all their access tokens; more get `429` |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
-| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens, reads and changes |
+| `api_requests_per_minute` | 600 | requests to `/api/v1` and `/mcp` per minute and user, over all their access tokens, reads and changes |
+| `mcp` | `true` | `/mcp`, where language models work on the shared models ("Language models"); `false`: not there |
+| `mcp_max_objects` | 500 | objects one change over `/mcp` may add, change or remove |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
 | `audit_keep_days` | 365 | how long the audit log keeps an entry, 30 to 3650 |
 | `backup_dir` | none (`docker-compose.yml`: `/backups`) | the folder for backups; set: one every day ("Backup and restore"); needs `store = "sqlite"` |
@@ -508,6 +510,23 @@ committed, stored and answered like a `submit`; someone else's transaction is re
 Every `index.html` the server sends carries `<meta name="beam-server" content="1">`. The web app asks
 for a server only when it finds the marker, so the static build makes no request (bug 140). Below the
 root (`/m/<id>`) the page also gets a relative `<base>`, so its assets load from the root.
+
+## Language models
+
+`/mcp` lets a language model work on the models of a user who gives it an access token ([`mcp.md`](../mcp.md#on-a-beam-server)).
+
+- **What it means for your data:** contents of the models go to the provider of whatever language model a user connects. The server
+  cannot see or prevent that, only `mcp = false` (`BEAM_MCP=false`) takes the endpoint away. A program with a token can still read
+  the same over `/api/v1`. If your rules allow only certain providers, tell your users.
+- **Proxy:** nothing to set. Each request gets one short answer; there are no streams and no sessions, so several addresses or a
+  restart do not matter, except that open proposals are only in the server's memory. The proxy must pass on the
+  `Authorization` header, and should not write it into its log (Caddy's leaves it out).
+- **Web pages cannot use it.** A request with an `Origin` is refused unless `allowed_origins` names it. The MCP Inspector works through
+  its proxy.
+- **Watching:** the requests are in `beam_http_requests_total` with the route `/mcp`, changes in `beam_transactions_total`. A change
+  is in the server's log as `model changed over MCP`, and its id in the history begins with `mcp-`.
+- The MCP library only logs warnings, whatever `log` says. `log = "info,rmcp=trace"` shows everything it does, **with the contents of
+  the models**, but never the tokens.
 
 ## Event streams behind a proxy
 

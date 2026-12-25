@@ -9,6 +9,8 @@ license = "MIT"
 
 [workspace.dependencies]
 archimate-core = { path = "crates/archimate-core" }
+beam-mcp = { path = "crates/beam-mcp" }
+rmcp = { version = "3.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]

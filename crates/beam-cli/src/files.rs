@@ -11,9 +11,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::text;
 use archimate_core::csv_import::CsvFiles;
 use archimate_core::edit::IdGen;
+use archimate_core::text;
 use archimate_core::{archive, oef, to_archimate_xml, Model};
 
 /// Larger files are refused: the parsed model takes several times as much memory.

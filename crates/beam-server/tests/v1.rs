@@ -270,6 +270,11 @@ async fn a_token_is_never_in_the_log() {
             let r = http(addr, "POST", &format!("/api/v1/models/{model}/transactions"), &headers, body).await;
             assert!(r.status.is_client_error() && !r.text().contains(t.as_str()), "{}", r.text());
         }
+        // The same over MCP, whose library writes down what it gets.
+        let headers = [("authorization", &*format!("Bearer {t}")), ("content-type", "application/json"), ("accept", "application/json, text/event-stream")];
+        let ask = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_models", "arguments": {} } }).to_string();
+        let r = http(addr, "POST", "/mcp", &headers, ask).await;
+        assert_eq!(r.status.is_success(), *t == token, "{}", r.text());
         let headers = [("cookie", admin.as_str()), ("origin", "https://evil.example")];
         http(addr, "DELETE", &format!("/api/me/tokens/{t}"), &headers, "").await;
         call(addr, &admin, "DELETE", &format!("/api/me/tokens/{t}"), json!(null)).await;

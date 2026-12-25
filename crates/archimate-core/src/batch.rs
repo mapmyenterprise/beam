@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::edit::{Command, EditError, Editor, Outcome};
+use crate::text::{clip, line};
 use crate::visualiser::{visualise_indexed, VisualQuery};
 use crate::Model;
 
@@ -123,16 +124,6 @@ impl Batch {
     }
 }
 
-/// A text of the caller's in a message: one line, at most `max` characters.
-fn short(text: &str, max: usize) -> String {
-    let hidden = |c: char| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}');
-    let mut out: String = text.chars().take(max).map(|c| if hidden(c) { ' ' } else { c }).collect();
-    if text.chars().nth(max).is_some() {
-        out.push('…');
-    }
-    out
-}
-
 /// The one command whose work grows faster than what it is about.
 fn check_size(editor: &Editor, command: &Command) -> Result<(), String> {
     let Command::GenerateView { query, .. } = command else { return Ok(()) };
@@ -164,11 +155,12 @@ fn parse(mut fields: Map<String, Value>, created: &BTreeMap<String, String>) -> 
         put_ids(field, value, created)?;
     }
     let sent: Vec<String> = fields.keys().cloned().collect();
-    let command: Command = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("{}. The fields are {signature}.", short(&e.to_string(), 200)))?;
+    let command: Command =
+        serde_json::from_value(Value::Object(fields)).map_err(|e| format!("{}. The fields are {signature}.", clip(&line(&e.to_string()), 200)))?;
     // Serde passes over what it does not know: a mistyped field would get lost without a word.
     let known = serde_json::to_value(&command).map_err(|e| e.to_string())?;
     if let Some(unknown) = sent.iter().find(|f| known.get(f.as_str()).is_none()) {
-        return Err(format!("There is no field \"{}\". The fields are {signature}.", short(unknown, 40)));
+        return Err(format!("There is no field \"{}\". The fields are {signature}.", clip(&line(unknown), 40)));
     }
     Ok((command, name))
 }
@@ -178,7 +170,7 @@ fn put_ids(field: &str, value: &mut Value, created: &BTreeMap<String, String>) -
     match value {
         Value::String(text) if ID_FIELDS.contains(&field) => {
             if let Some(name) = text.strip_prefix('$') {
-                *text = created.get(name).cloned().ok_or_else(|| format!("Nothing created before is called \"${}\".", short(name, 60)))?;
+                *text = created.get(name).cloned().ok_or_else(|| format!("Nothing created before is called \"${}\".", clip(&line(name), 60)))?;
             }
         }
         Value::Array(items) => {
@@ -231,6 +223,6 @@ fn explain(editor: &Editor, command: &Command, e: &EditError) -> String {
             format!("ArchiMate does not allow this relationship. From {} to {} it allows: {allowed}.", kind(&source), kind(&target))
         }
         (EditError::Empty, _) => "This would change nothing.".into(),
-        _ => format!("{}.", short(&e.to_string(), 300)),
+        _ => format!("{}.", clip(&line(&e.to_string()), 300)),
     }
 }

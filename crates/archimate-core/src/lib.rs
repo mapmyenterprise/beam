@@ -33,6 +33,7 @@ pub mod snap;
 pub mod sync;
 pub mod tables;
 pub mod template;
+pub mod text;
 pub mod tree;
 pub mod validator;
 pub mod view;

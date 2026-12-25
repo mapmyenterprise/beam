@@ -4,6 +4,10 @@ For whoever runs a server: what it stores about people, where, for how long, and
 their data or wants it deleted. This describes the program. It is no legal advice: what you have to tell your
 users and which periods are right for you, you decide.
 
+**One thing leaves the server because a user wants it:** whoever connects a language model ([`mcp.md`](../mcp.md)) sends contents of the
+models they can open to its provider, with everything people wrote into them. That is between your users and the provider;
+Beam cannot limit it to parts of a model. `mcp = false` switches the endpoint off.
+
 Beam sends nothing to its makers or to anybody else: no telemetry, no mail, nothing loaded from other servers. The
 address of the server is the only one the web app talks to.
 
@@ -22,8 +26,9 @@ roles, the server's log) has an id like `u-3f9a…`, which means nothing without
 | History: who changed what and when, with the label of the change | `transactions`, by id | as long as the model |
 | Audit log: sign-ins, accounts, access, downloads ([what exactly](server.md#audit-log)) | `audit`, by id; no addresses, nothing anybody typed | 365 days (`audit_keep_days`, 30 to 3650) |
 | Former users: id and number | `former_users` | stays, so that the number is always the same |
-| Requests that changed a model over the API: a hash and the ids of what they made | in the history | as long as the model |
+| Requests that changed a model over the API or MCP: a hash and the ids of what they made | in the history | as long as the model |
 | Who is signed in; how often a password was wrong in the last minute, by user name and address | memory only | until the server restarts, at the latest |
+| Changes a language model proposed and nobody committed yet, by id | memory only | an hour; until the next proposal of anybody after that, or the restart |
 | Presence: name, colour, pointer, selection, open view | memory only, sent to whoever has the same model open | until the tab is closed |
 | The server's own log: ids and, for sign-ins, **addresses**; no names | standard output | **you decide**: "The logs" below |
 | Backups: all of the above that is in `beam.db` | `backup_dir` and your copies | 30 days and 12 months (`backup_keep_daily`, `backup_keep_monthly`) |
@@ -128,6 +133,6 @@ The proxy in front of Beam, if it is not this Caddy, has a log of its own; so ha
 |---|---|
 | Whose data | people with an account; whoever tries to sign in (address, in the server's log) |
 | What for | to let people work on models together, to show who changed what, to find misuse |
-| Who gets it | nobody, unless you send backups, replicas or logs to a service |
+| Who gets it | nobody, unless you send backups, replicas or logs to a service, or a user connects a language model |
 | Protection | [`threat-model.md`](../architecture/threat-model.md); **backups are not encrypted** ([`server.md`](server.md#copies-elsewhere)) |
 | Settings about time | `audit_keep_days`, `backup_keep_daily`, `backup_keep_monthly`, `session_absolute_hours`; Litestream's `retention`; the age of your logs |

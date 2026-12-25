@@ -37,8 +37,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Damaged files (159):** ids that are there twice or missing are repaired where a model is read or an editor is made
   (`ids.rs`), and listed to the user (`web/src/repaired-ids.ts`). Lost ids that references still name: 166.
 - **Command line and MCP (67, 66 step 1):** the program `beam` in `crates/beam-cli` (`docs/cli.md`, `docs/mcp.md`). Files are
-  written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). Left: `/mcp` in
-  the server (66 step 2), signed programs (81), pictures of views (161).
+  written whole or not at all (`files.rs`); a language model proposes, `commit_changes` saves (`mcp/changes.rs`). The same tools on a
+  server's shared models are `/mcp` (66 step 2, `v1/mcp.rs`; shared tools in `crates/beam-mcp`), tried with Claude Code 2.1.355. Left: OAuth (217),
+  signed programs (81), pictures of views (161).
 - **SQL (28):** the second language of the Query tab, SQLite in a worker (`web/src/sql/`), loaded with the first query; the
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
 - **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it

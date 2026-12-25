@@ -41,6 +41,11 @@ starts with one or two sentences saying what it is about.
 - **Programs notice that a backup was restored:** the answers of the API have a `position` next to the version; sent as `since` it
   is refused when the history is another one now, also when the model has reached the same version again.
 - The description of the API for machines is attached to every release (`beam-openapi-X.Y.Z.json`).
+- **Language models can work on shared models:** the Beam server speaks the Model Context Protocol at `/mcp`. Connect Claude Code,
+  Claude, VS Code or another client with an access token, and ask about the models you can open or have them changed: a change is
+  proposed first, and made only when you agree, as one entry in the history that everyone sees at once and you can undo. If others
+  changed the same things meanwhile, nothing is overwritten. With a token that only reads, nothing can be changed. What the language
+  model reads goes to its provider; an administrator can switch this off (`mcp = false`). See `docs/mcp.md`.
 - **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, and
   never sees more than you do. It only reads, unless you choose **Read and change models**.
 - **Undo Whole Change** in the History tab of a shared model takes back an import, a merge, a script run or a change by a program of

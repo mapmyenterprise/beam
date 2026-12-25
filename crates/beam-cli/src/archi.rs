@@ -13,10 +13,11 @@ use archimate_core::edit::{empty_model, IdGen};
 use archimate_core::importer::{import_model, ImportOptions};
 use archimate_core::oef::{export_oef, OefExportOptions};
 use archimate_core::tables::{self, Scope};
+use archimate_core::text;
 use archimate_core::Model;
 
 use crate::files::{self, Content, ModelFile};
-use crate::{text, Answer, Csv, Delimiter, Done, Encoding, Trouble};
+use crate::{Answer, Csv, Delimiter, Done, Encoding, Trouble};
 
 /// The beginnings of Archi's options.
 const FAMILIES: [&str; 11] = [
