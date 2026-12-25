@@ -53,6 +53,13 @@ starts with one or two sentences saying what it is about.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 
 ### Fixed
+- **Connections could be missing in the saved file** when a relationship came to start at itself, directly or over others. That could
+  happen where a view shows one relationship twice and an end of it was dragged onto the other one or onto a relationship that
+  starts at it, or by an undo in a shared model. Beam now says that this is not possible. A model that has such a circle, in a
+  working copy or on a server, keeps all its connections, also in the file; the view shows them, and giving one of them another
+  end resolves the circle.
+- In a shared model, a connection that came back with an undo could belong to a figure it no longer starts at.
+- A connection behind more than 64 others, each starting at the one before, was missing in the saved file.
 - After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
   that nobody else had, once others had made enough changes.
 - An undo made while offline was dropped without a word when the server no longer had the change in its history; now a

@@ -1345,6 +1345,8 @@ function describeRefusal(r: Refusal): string {
       return t("Top-level folders keep their names");
     case "invalid-parent":
       return t("That object cannot be connected here");
+    case "circle":
+      return t("That would make a circle: the relationship would start or end at itself, directly or over others");
     case "changed":
       return t("This was changed meanwhile; your edit was not applied");
     case "invalid-restore":

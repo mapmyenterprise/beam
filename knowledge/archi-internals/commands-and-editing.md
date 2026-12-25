@@ -119,6 +119,22 @@ Reparent details (`DiagramLayoutPolicy.createAddCommand` / `AddObjectCommand`, r
 - jArchi's `container.add(diagramObject, x, y)` (`ModelFactory.moveDiagramModelObject`) does the
   same move headless, so it serves as the oracle; it rejects "already a child", "self", other views.
 
+#### A connection that ends at itself: probe (2026-12-25)
+`tests/probe-connection-circles.ajs` (Archi 5.10.0, jArchi 1.12.0). Connections that start at a connection are nested in it in the
+file, so one that starts at itself has no place there. `ArchimateModelUtils.isValidRelationship` begins with `hasDirectRelationship`:
+
+| Case | Archi |
+|---|---|
+| R starts or ends at R: `rel.source = rel`, or on the canvas an end of R dropped on another connection of R | refused (jArchi: `ArchiScriptException`; `isValidConnection` is false) |
+| R1's source set to R2, which starts at R1: `isValidConnection` | **true**, `ReconnectDiagramConnectionCommand.canExecute` too |
+| … the command runs, then `model.save` | `StackOverflowError`, nothing is saved |
+| … jArchi `r1.source = r2` | accepted. The view has **no connection left**, `eAllContents` does not find them; the file has the two relationships and `targetConnections` with ids that are gone, and **cannot be opened again** ("This model is incompatible") |
+| A file with such a circle as Beam writes it (one connection directly in the figure, the others nested, each with its `source`) | opens with every connection and can be saved; drawing the view ends in a `StackOverflowError` |
+| Such relationships that no view shows | open |
+
+So the containment tree has to be whole in the file, while `source` may say anything. Beam refuses every circle
+(`crates/archimate-core/src/edit/circles.rs`) and writes one that is there as in the last but one row.
+
 #### Reconnecting a relationship end: oracle (2026-10-14)
 `tests/build-fixture-reconnect.ajs` → `tests/fixtures/expected/reconnect-before.archimate` (start
 state) and `reconnect.archimate` (after scenarios A–D). jArchi `rel.source = x` / `rel.target = x`

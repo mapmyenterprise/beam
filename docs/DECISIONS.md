@@ -279,6 +279,15 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | When the app warns (170) | Failed, older than two days, or incomplete; asked when an administrator signs in or comes back to the window, at most once an hour. The notice stays until it is closed | A timer in the page would keep a session alive that nobody uses. Two days: one missed night is not yet an alarm, a failed attempt is, at once |
 | Replication lag (170) | **Not shown.** The guide points to Litestream's metrics | Beam sees at most the time of files beside the database, which says nothing about the target. A number that looks right and is not is worse than none |
 
+## Decided 2026-12-25 (connections in a circle, story 178)
+
+| Topic | Decision | Reason |
+|---|---|---|
+| A relationship that starts or ends at itself | **Refused, directly and over others**, for the relationship and for its connections. Archi refuses only the direct case | Archi allows the longer one and breaks: jArchi's `rel.source = x` leaves no connection on the view and a file Archi cannot open again; the command of the canvas ends in a stack overflow. Beam cannot copy that without losing data |
+| Where it is refused | **After the change, on the result**, which is then taken back; not in each command. Covers commands, scripts, the API, a rebase, the undo in a shared model, imports and scripts merged into one | A check per command had missed two ways in. In a shared model each half can come from another person, and only the model as it is then shows it |
+| What is not checked | A log that runs again (a working copy, a model on a server), and a whole model that replaces the open one (an import, an older state) | An earlier version accepted those commands. Refusing them now would mean that the model cannot be opened any more |
+| A model that has a circle | **Nothing is removed or repaired.** The file has every connection: one of the circle stands directly in the figure, the others nested as always, each with its own `source`. The view shows them all. Another end for one of them resolves it | Which end is wrong only the user knows. Archi opens and saves such a file with all connections (it cannot draw that view); removing one would be the loss this story is about |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

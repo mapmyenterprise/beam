@@ -19,11 +19,9 @@ fn seeds() -> std::ops::RangeInclusive<u64> {
     range.unwrap_or(1..=100)
 }
 
-/// A model as its file has it. An editor can hold what no file does: connections that end at each other in a
-/// circle (backlog 178), and their ids in the lists of figures, which are gone after the second time.
+/// A model as its file has it.
 fn as_file(m: &Model) -> Model {
-    let again = |m: &Model| from_archimate_xml(&to_archimate_xml(m)).unwrap();
-    Model { images: m.images.clone(), ..again(&again(m)) }
+    Model { images: m.images.clone(), ..from_archimate_xml(&to_archimate_xml(m)).unwrap() }
 }
 
 /// The file with every list of incoming connections sorted. A patch that takes a figure out and puts it in
@@ -49,25 +47,6 @@ fn incoming_sorted(m: &Model) -> Model {
     let mut m = m.clone();
     walk(&mut m.folders);
     m
-}
-
-/// Does a connection end at itself, directly or over others (backlog 178)? A merge keeps one that is there,
-/// a patch does not bring it.
-fn has_circle(m: &Model) -> bool {
-    let mut figures = Vec::new();
-    m.diagrams().for_each(|d| objects(&d.children, &mut figures));
-    let connections = figures.iter().flat_map(|o| &o.source_connections);
-    let mut ends: BTreeMap<&str, [&str; 2]> = connections.map(|c| (c.common.id.as_str(), [c.source.as_str(), c.target.as_str()])).collect();
-    // Take away what ends at no connection, again and again.
-    loop {
-        let free: Vec<&str> = ends.iter().filter(|(_, e)| !e.iter().any(|e| ends.contains_key(e))).map(|(id, _)| *id).collect();
-        if free.is_empty() {
-            return !ends.is_empty();
-        }
-        for id in free {
-            ends.remove(id);
-        }
-    }
 }
 
 /// A base and what two sides made of it.
@@ -193,9 +172,7 @@ fn assert_sound(sides: &[Model; 3], merged: &Merged, context: &str) {
         known.extend(renamed);
     }
     let merged = &merged.model;
-    if !has_circle(merged) {
-        assert_same(merged, &as_file(merged), &format!("{context}: as it is and as its file"));
-    }
+    assert_same(merged, &as_file(merged), &format!("{context}: as it is and as its file"));
     // Archi: "Object is in wrong folder type".
     fn misplaced(folders: &[Folder], top: &str, out: &mut Vec<String>) {
         for f in folders {
@@ -330,7 +307,7 @@ fn whatever_two_sides_did_and_is_decided_the_result_is_sound() {
             // As a change of ours: one step, there and back.
             let mut ed = Editor::new(ours.clone(), 3);
             let changes = merged.changes(&ours);
-            if !changes.ops.is_empty() && !has_circle(&merged.model) {
+            if !changes.ops.is_empty() {
                 let left_out = ed.apply_changes("Merge", &ours.common.id, changes).unwrap_or_else(|e| panic!("{context}: {e}"));
                 assert_eq!(left_out, 0, "{context}");
                 assert_same(&incoming_sorted(ed.model()), &incoming_sorted(&merged.model), &format!("{context}, as ops"));

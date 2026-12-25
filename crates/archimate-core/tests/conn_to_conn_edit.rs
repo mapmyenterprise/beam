@@ -161,17 +161,3 @@ fn moving_a_source_end_onto_another_connection_takes_its_nested_connections_alon
     ed.undo().unwrap();
     assert!(same_xml(&to_archimate_xml(ed.model()), FROM));
 }
-
-/// Found by the property tests of story 144: with a relationship as its own source, its connection
-/// became its own source, too, and was gone when the file was read again.
-#[test]
-fn a_relationship_that_starts_on_itself_loses_its_connection() {
-    let mut ed = Editor::new(from_archimate_xml(FIXTURE).unwrap(), 5);
-    let actor = ed.indexed().connection(ASSIGNMENT_CONN).unwrap().1.common.id.clone();
-    let made = ed.create_connection(VIEW, &actor, RULE_FIGURE, "AssociationRelationship").unwrap();
-    let association = made.concept.unwrap();
-    ed.set_relationship_end(&association, &association, true).unwrap();
-    assert_eq!(ed.indexed().relationship(&association).unwrap().source, association);
-    assert!(ed.indexed().connection(&made.diagram).is_none());
-    assert!(from_archimate_xml(&to_archimate_xml(ed.model())).unwrap() == *ed.model());
-}

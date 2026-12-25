@@ -48,6 +48,8 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   Next: deciding conflicts in the browser (177).
 - **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
   in the same transaction as the change), `status.rs` and `web/src/collab/health.ts` (administrators are warned when backups fall behind).
+- **Connections in a circle (178):** refused on the result of every change (`edit/circles.rs`); the order of a figure's connections
+  comes from `nesting.rs` alone. Left: 188, 189, both careful with stored logs.
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61

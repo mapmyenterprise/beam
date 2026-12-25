@@ -108,6 +108,8 @@ export function droppedReason(d: Dropped, t: Translate, explain: (e: EditError) 
       return d.by ? t("changed meanwhile by {name}", { name: d.by }) : t("it was changed meanwhile");
     case "invalid-parent":
       return d.by ? t("its place was changed by {name}", { name: d.by }) : t("its place was changed meanwhile");
+    case "circle":
+      return t("a relationship would then start or end at itself, directly or over others");
     case "forbidden":
       return t("you can view this model but not change it");
     case "empty":

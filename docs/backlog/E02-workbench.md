@@ -9,6 +9,12 @@ languages.
 
 ## Open
 
+### 193 · Bug: why something is refused cannot be read · Bug · P2 · [ ]
+- **What happens:** Beam says why a change is not possible, and what to do next with a tool, in one line at the right of the view's
+  toolbar (`#hint`). In a window 1,400 pixels wide only the first letters of it are left ("T…"). Found with 178, whose refusal is there.
+- **Acceptance:** at every width the whole text can be read, in English and German, for as long as it matters; the view does not move
+  when it comes and goes; screen readers hear it. The UI tests check that a refusal is visible as a whole, not only that it is in the page.
+
 ### 53 · Several models open at once · F · P2 · [ ]
 - **Why:** Archi keeps several models in its tree; comparing and copying between models needs it.
 - **Acceptance:** two models open in the tree; tabs of both; copy/paste between them; each has its

@@ -537,7 +537,10 @@ fn object_fields(wl: &[DiagramObject], bl: &[DiagramObject], ops: &mut Vec<Op>) 
             ops.push(Op::SetTargetConnections { id: bo.common.id.clone(), ids: bo.target_connections.clone() });
         }
         for (wc, bc) in wo.source_connections.iter().zip(&bo.source_connections) {
+            // The same order on both sides (`nesting.rs`); never the fields of one on another, should it not be.
             debug_assert_eq!(wc.common.id, bc.common.id);
+            let is_it = |c: &&Connection| c.common.id == bc.common.id;
+            let Some(wc) = Some(wc).filter(is_it).or_else(|| wo.source_connections.iter().find(is_it)) else { continue };
             common_ops(&bc.common.id, &wc.common, &bc.common, ops);
             if wc.bendpoints != bc.bendpoints {
                 ops.push(Op::SetBendpoints { id: bc.common.id.clone(), bendpoints: bc.bendpoints.clone() });

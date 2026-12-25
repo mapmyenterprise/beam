@@ -12,8 +12,10 @@
 //!
 //! `DiagramModelConnection.connect()` is disconnect + reconnect: the connection is taken out at
 //! BOTH ends and appended again at both, even at the end that stays (list order changes).
+//! A relationship never ends at itself, directly or over others (`circles.rs`), so no connection of it does.
 //! A connection that ends up on one object at both ends gets Archi's three "circular" bendpoints.
 
+use super::circles::reaches;
 use super::*;
 
 impl Editor {
@@ -26,7 +28,12 @@ impl Editor {
         let (target_view, dropped_concept, dropped_plain) = match at.object(object) {
             Some((d, o)) => (d, o.archimate_element.clone(), matches!(o.kind.as_str(), "Note" | "Group" | "DiagramModelReference")),
             None => match at.connection(object) {
-                Some((d, _, c)) if c.archimate_relationship.is_some() && !self.attached_to(connection, object) => (d, c.archimate_relationship.clone(), false),
+                Some((d, _, c)) if c.archimate_relationship.is_some() => {
+                    if reaches(at, object, connection) {
+                        return Err(EditError::Circle { id: object.to_string() });
+                    }
+                    (d, c.archimate_relationship.clone(), false)
+                }
                 _ => return Err(EditError::NotFound { id: object.to_string() }),
             },
         };
@@ -73,6 +80,9 @@ impl Editor {
         let (src, tgt) = if source_end { (new_concept, rel.target.as_str()) } else { (rel.source.as_str(), new_concept) };
         self.rules().check_ignoring(src, tgt, &rel.kind, Some(&rel.common.id)).map_err(|violation| EditError::NotAllowed { violation })?;
         let concept_changes = (if source_end { &rel.source } else { &rel.target }) != new_concept;
+        if concept_changes && !self.trusting && reaches(at, new_concept, rel_id) {
+            return Err(EditError::Circle { id: rel_id.to_string() });
+        }
 
         // The views showing the relationship, in model order.
         let mut views: Vec<_> = at.shown_by(rel_id).filter_map(|c| at.diagram_of(c)).map(|d| (at.route(&d.common.id), d)).collect();
@@ -105,9 +115,9 @@ impl Editor {
                                     o.source_connections.iter().find(|c| c.archimate_relationship.as_deref() == Some(new_concept)).map(|c| c.common.id.clone());
                             }
                         });
-                        // A relationship between itself and something else: its connection cannot end
-                        // on itself (the file has no place for it), so it goes, too.
-                        match first.filter(|f| !self.attached_to(&m.common.id, f)) {
+                        // Never one that is attached to it: only a relationship that ends at itself has that
+                        // here (`circles.rs`), in a log of an earlier version that runs again.
+                        match first.filter(|f| !reaches(at, f, &m.common.id)) {
                             Some(f) => {
                                 if concept_changes && *end != f {
                                     ops.extend(self.connect_ops(&m, source_end, &f));
@@ -138,26 +148,6 @@ impl Editor {
         ];
         ops.extend(self.circular_bendpoints(c, s, t));
         ops
-    }
-
-    /// Is `object` the connection itself, or a connection that ends on it (directly or through
-    /// other connections)? Attaching to those would make a connection end on itself.
-    fn attached_to(&self, connection: &str, object: &str) -> bool {
-        let mut visited = std::collections::HashSet::new();
-        let mut todo = vec![object.to_string()];
-        while let Some(id) = todo.pop() {
-            if id == connection {
-                return true;
-            }
-            if !visited.insert(id.clone()) {
-                continue;
-            }
-            if let Some((_, _, c)) = self.indexed().connection(&id) {
-                todo.push(c.source.clone());
-                todo.push(c.target.clone());
-            }
-        }
-        false
     }
 
     /// The view holding `id` and a copy of the connection.

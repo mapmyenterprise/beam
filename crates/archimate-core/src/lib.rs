@@ -42,6 +42,7 @@ pub mod xlsx;
 pub mod xml;
 
 mod io;
+mod nesting;
 
 pub use io::{from_archimate_xml, to_archimate_xml};
 pub use model::*;
