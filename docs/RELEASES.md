@@ -62,7 +62,8 @@ Between MINOR releases: PATCH releases for fixes (`0.2.1`, …) when a fix matte
 7. **Publish:** the tag starts `.github/workflows/release.yml`: the full CI on the tagged commit, then
    the GitHub Release with the notes (without their first heading) and `beam-web-X.Y.Z.zip` + its
    `.sha256`, packed from the web app the UI tests ran against, and the programs from `programs.yml`, each with its
-   `.sha256`. Check the release page, the ZIP and a program.
+   `.sha256`, and the description of the REST API, `beam-openapi-X.Y.Z.json` + its `.sha256`. Check the release page, the
+   ZIP, a program, and that the description is the one a server of this version has at `/api/v1/openapi.json`.
 8. **After:** the handoff and the backlog point to the next release.
 
 ## Decisions (accepted by the user on 2026-10-19, `docs/DECISIONS.md`)

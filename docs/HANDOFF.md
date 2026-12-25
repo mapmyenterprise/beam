@@ -47,7 +47,8 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   mark of its version (171, `Applied::mark` in `sync.rs`).
 - **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
   only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
-  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
+  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Events (step 3): `v1/events.rs`; a stream knows only its
+  place in the history and reads the store, so it needs no loaded model. A `position` is a version with a mark (restored backups).
 - **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
   Next: deciding conflicts in the browser (177).
 - **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written

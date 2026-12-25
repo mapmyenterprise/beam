@@ -263,7 +263,7 @@ scrape_configs:
 | `beam_store_seconds` | histogram: time to store a change, before anyone sees it |
 | `beam_store_failures_total` | changes that could not be stored |
 | `beam_audit_failures_total` | entries the audit log could not take |
-| `beam_connections`, `beam_models_loaded` | open tabs with a model, models in memory |
+| `beam_connections`, `beam_event_streams`, `beam_models_loaded` | open tabs with a model, event streams of programs, models in memory |
 | `beam_http_requests_total{route,method,status}` | requests; the route as in the tables of this guide and `docs/api.md`, `other` for the web app |
 | `beam_sign_ins_total{result}` | `ok`, `failed`, `limited` (refused after too many failures) |
 | `beam_backup_configured` | 1 if there is a `backup_dir`; only then the next three |
@@ -369,7 +369,7 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `max_message_bytes` | 8388608 | largest WebSocket message from a client; it limits an import into a shared model (about 260 bytes per element or relationship without documentation). The client is told and refuses a larger import before it changes anything |
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
 | `max_model_bytes` | 268435456 | largest model unpacked (its XML and images). A larger upload is refused; a shared model that has grown to it takes only deletions and undo until it is smaller. Models that are larger already still open |
-| `max_connections_per_user` | 50 | windows with a shared model one user may have open at the same time |
+| `max_connections_per_user` | 50 | windows with a shared model and [event streams](../api.md#events) one user may have open at the same time, together |
 | `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun. Also the commands per second one user may send to `/api/v1`, over all their access tokens; more get `429` |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
@@ -508,6 +508,21 @@ committed, stored and answered like a `submit`; someone else's transaction is re
 Every `index.html` the server sends carries `<meta name="beam-server" content="1">`. The web app asks
 for a server only when it finds the marker, so the static build makes no request (bug 140). Below the
 root (`/m/<id>`) the page also gets a relative `<base>`, so its assets load from the root.
+
+## Event streams behind a proxy
+
+The [events](../api.md#events) of the API are one answer that goes on for hours. The proxy must pass on each part as it comes and
+must not end a connection on which something comes every 15 seconds.
+
+- **Caddy** (`deploy/Caddyfile`) does both without a setting: it passes on `text/event-stream` at once, also with `encode`.
+- **nginx** collects answers, but not these: the server sends `X-Accel-Buffering: no` with them. Do not switch that off with
+  `proxy_ignore_headers`; `proxy_read_timeout` must be longer than 15 seconds (it is 60 unless you changed it), and
+  `proxy_http_version 1.1` is needed, as for the WebSocket.
+- Others: switch buffering off for `/api/v1/models/*/events`. To see whether it works, run the `curl -N` of the guide through the
+  proxy and change the model: the event must be there within a second.
+
+A stream does not keep its model in memory. When the server stops, streams end at once; clients that do not take their answers get
+5 seconds.
 
 ## Security headers
 

@@ -55,6 +55,7 @@ struct Data {
     stored: [u64; BOUNDS.len() + 1],
     stored_seconds: f64,
     connections: i64,
+    streams: i64,
 }
 
 #[derive(Debug)]
@@ -83,12 +84,12 @@ fn labels(pairs: &[(&str, &str)]) -> String {
     }
 }
 
-/// An open connection to a model; it counts until this is dropped.
-pub struct Connected(Arc<Metrics>);
+/// An open connection to a model or an event stream; it counts until this is dropped.
+pub struct Connected(Arc<Metrics>, fn(&mut Data) -> &mut i64);
 
 impl Drop for Connected {
     fn drop(&mut self) {
-        self.0.data().connections -= 1;
+        *self.1(&mut self.0.data()) -= 1;
     }
 }
 
@@ -112,8 +113,17 @@ impl Metrics {
     }
 
     pub fn connected(self: &Arc<Metrics>) -> Connected {
-        self.data().connections += 1;
-        Connected(self.clone())
+        self.open(|d| &mut d.connections)
+    }
+
+    /// An event stream of `/api/v1`.
+    pub fn streaming(self: &Arc<Metrics>) -> Connected {
+        self.open(|d| &mut d.streams)
+    }
+
+    fn open(self: &Arc<Metrics>, gauge: fn(&mut Data) -> &mut i64) -> Connected {
+        *gauge(&mut self.data()) += 1;
+        Connected(self.clone(), gauge)
     }
 
     fn write(&self, out: &mut String) {
@@ -134,6 +144,7 @@ impl Metrics {
         sum += data.stored[BOUNDS.len()];
         let _ = writeln!(out, "{name}_bucket{{le=\"+Inf\"}} {sum}\n{name}_sum {}\n{name}_count {sum}", data.stored_seconds);
         gauge(out, "beam_connections", "Open connections to models, one per browser tab.", data.connections as f64);
+        gauge(out, "beam_event_streams", "Open event streams of programs.", data.streams as f64);
     }
 }
 

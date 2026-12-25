@@ -167,7 +167,7 @@ async fn a_token_may_what_its_user_may_at_that_moment() {
     let model = upload(addr, &anna, BASIC).await;
     let (_, token) = make_token(addr, &bob).await;
     let paths = |model: &str| {
-        ["", "/objects", "/objects/id-1", "/views/id-1", "/export?format=oef", "/transactions?since=0", "/objects?folder=nope"]
+        ["", "/objects", "/objects/id-1", "/views/id-1", "/export?format=oef", "/transactions?since=0", "/events", "/objects?folder=nope"]
             .map(|p| format!("/models/{model}{p}"))
     };
     // Without a role every endpoint answers as for a model that does not exist, to the letter.
@@ -474,12 +474,13 @@ async fn reads_see_the_live_model_and_changes_since_a_version() {
     assert_eq!((&one["name"], &one["version"]), (&json!("Client 5"), &json!(5)));
     assert_eq!(code(&get(&format!("objects?cursor={next}")).await), problem(409, "stale-cursor"));
 
-    let (mut since, mut seen) = (0, Vec::new());
+    let (mut since, mut seen, mut position) = (0, Vec::new(), Value::Null);
     loop {
         let r = get(&format!("transactions?since={since}&limit=2")).await.json();
         for t in r["transactions"].as_array().unwrap() {
             assert_eq!((&t["author"]["name"], &t["kind"]), (&json!(ADMIN.0), &json!("do")));
             assert!(!t["ops"].as_array().unwrap().is_empty());
+            position = t["position"].clone();
             seen.push((t["version"].as_u64().unwrap(), t["id"].as_str().unwrap().to_string()));
         }
         since = r["next"].as_u64().unwrap();
@@ -489,7 +490,7 @@ async fn reads_see_the_live_model_and_changes_since_a_version() {
     }
     assert_eq!(seen, (0..5).map(|i| (i + 1, format!("tx-{i}"))).collect::<Vec<_>>());
     let idle = get("transactions?since=5").await.json();
-    assert_eq!(idle, json!({ "transactions": [], "next": 5, "more": false, "version": 5 }));
+    assert_eq!(idle, json!({ "transactions": [], "next": 5, "position": position, "more": false, "version": 5 }));
     server.stop().await;
 }
 
@@ -627,6 +628,18 @@ async fn the_openapi_document_describes_the_real_routes_and_answers() {
             let objects = if path.contains("{object}") || path.contains("{view}") { objects } else { vec![String::new()] };
             for (object, query) in objects.iter().flat_map(|o| queries.iter().map(move |q| (o, q))) {
                 let path = path.replace("{model}", &model).replace("{object}", object).replace("{view}", object);
+                if operation["operationId"] == "streamEvents" {
+                    if query.is_empty() {
+                        continue;
+                    }
+                    let headers = [("authorization", &*format!("Bearer {token}"))];
+                    let (kind, text) = stream_until(addr, &format!("/api/v1{path}?{query}"), &headers, "}\n\n").await;
+                    assert!(operation["responses"]["200"]["content"].get(&kind).is_some(), "{path}: {kind} is not described");
+                    let data = text.lines().find_map(|l| l.strip_prefix("data: ")).unwrap();
+                    check(&doc, &json!({ "$ref": "#/components/schemas/Transaction" }), &serde_json::from_str(data).unwrap(), &path);
+                    checked.insert("streamEvents".to_string());
+                    continue;
+                }
                 let r = api(addr, &token, &format!("{path}?{query}")).await;
                 assert_eq!(r.status, StatusCode::OK, "{path}?{query}: {}", r.text());
                 let content = operation["responses"]["200"]["content"].as_object().unwrap();

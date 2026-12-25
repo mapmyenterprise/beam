@@ -218,6 +218,13 @@ impl Applied {
     }
 }
 
+impl LoggedTransaction {
+    /// [`Applied::mark`] of it.
+    pub fn mark(&self) -> String {
+        mark(&self.id, self.time)
+    }
+}
+
 fn mark(tx: &str, time: i64) -> String {
     format!("{tx}@{time}")
 }
@@ -423,7 +430,7 @@ impl Authority {
 
     /// The mark of `version` (see [`Applied::mark`]), if the log has it.
     pub fn mark(&self, version: u64) -> Option<String> {
-        self.editor.logged(version).map(|t| mark(&t.id, t.time))
+        self.editor.logged(version).map(|t| t.mark())
     }
 
     /// The transactions a client at `version` with the mark `mark` has missed. `None` when it needs

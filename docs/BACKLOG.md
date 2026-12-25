@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 200) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 201) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -49,8 +49,7 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
-   170, built), hardening (75, built), privacy (76, built), REST API **65** (reading and
-   writing are built, events next), `/mcp` in the server (**66** step 2).
+   170, built), hardening (75, built), privacy (76, built), REST API (65, built), `/mcp` in the server (**66** step 2).
    Beside it: the merge in the browser **177** (its engine, 60, is built). The user confirms the order
 
 ## Waiting for the user
@@ -147,7 +146,7 @@ label or milestone, the fields below as labels).
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P2 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
-| 65 | Public REST API | E10 | F | P2 | [~] |
+| 65 | Public REST API | E10 | F | P2 | [x] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
@@ -267,3 +266,4 @@ label or milestone, the fields below as labels).
 | 194 | Delete a shared model from the server | E11 | F | P2 | [ ] |
 | 195 | Work on a model in a Git repository from the browser | E3 | F | P2 | [ ] |
 | 196 | Leave nothing behind in this browser | E3 | F | P2 | [ ] |
+| 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |

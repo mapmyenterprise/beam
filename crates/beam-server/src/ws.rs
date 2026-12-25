@@ -7,7 +7,8 @@
 //! Limits per connection: `max_message_bytes` per message (told in `joined`), `submits_per_second`
 //! commands (more closes the connection with `refused: rate-limit`; a large one, an import, counts as
 //! one per [`COMMAND_BYTES`]), `presence_per_second` presence updates (the
-//! rest is merged into the next one). A user has at most `max_connections_per_user` of them.
+//! rest is merged into the next one). A user has at most `max_connections_per_user` of them, the event
+//! streams of `/api/v1` included.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -34,12 +35,12 @@ const SILENCE: Duration = Duration::from_secs(90);
 /// A command message counts as one command per this many bytes, begun ones too.
 pub(crate) const COMMAND_BYTES: usize = 1 << 20;
 
-/// The open connections by user.
+/// The open connections and event streams by user.
 #[derive(Default)]
 pub struct Connections(Mutex<HashMap<String, usize>>);
 
 /// One of them, until it is dropped.
-struct Open {
+pub(crate) struct Open {
     app: App,
     user: String,
 }
@@ -52,7 +53,7 @@ impl Connections {
 
 impl Open {
     /// `None`: the user has as many as one may have.
-    fn new(app: &App, user: &str) -> Option<Open> {
+    pub(crate) fn new(app: &App, user: &str) -> Option<Open> {
         let mut map = app.connections.map();
         let n = map.entry(user.to_string()).or_default();
         if *n >= app.config.max_connections_per_user {

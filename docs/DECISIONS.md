@@ -312,6 +312,18 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | Traces in the database file (76) | SQLite overwrites what it deletes (`secure_delete`): in pages always, whole pages when a user is deleted; then the write-ahead log is emptied if nobody reads it | Always overwriting whole pages would write each old snapshot of a model twice. With Litestream the log is written over a little later |
 | Age of the logs (76) | Beam writes to standard output as before. `docker-compose.yml` limits the size; the age is set in the systemd journal (`deploy/journald.compose.yml`) | Docker's own log files know no age, and a log kept by Beam would need rotation and a place of its own. The default stays with Docker's driver, because the journal is not on every machine |
 
+## Decided 2026-12-25 (events of the REST API, story 65, step 3)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Where the events come from (65) | **The store is the queue.** A stream knows only its version; the hub says what was stored last (`Hub::news`), everything else is read from the store | No gap and nothing twice without any bookkeeping, and nothing piles up for a slow reader: the next event is made when the last one was taken. So a slow reader is not cut off, it catches up. The queue of the WebSocket (1,024 messages) would have needed exactly that |
+| Unloading a model (65) | **Streams do not keep a model loaded** | They need nothing from its actor. A program that listens for months would otherwise hold every model in memory |
+| When a stream ends (65) | Every change of a token, an account or a role wakes all streams, and each looks into the store as a request does. **At once**; an expiry to the moment; and a look every 15 s in any case. Not `SessionWatch`: it names what ended, and every cause would have to be named right | One signal without content cannot miss a cause that is added later, as long as it is sent; the look every 15 s covers one that forgets it. Such changes are rare, so waking all is cheap |
+| How a program notices a restored backup (65) | **A `position`, `<version>-<mark>`**, as `since`, `Last-Event-ID` and `id` of an event, and in the answers. The mark is 64 bits of a hash of `Applied::mark`. If the history does not have it: `409 unknown-version`, the code that already meant this. A plain version still works | One value to remember, the same both ways, and it fits into an event's `id`. A field of its own for the mark would be a second value to carry along, and `Last-Event-ID` has room for one only. `next` stays a number, so programs written for it go on. Hashed, because clients choose the ids of transactions |
+| Name of the event (65) | `transaction`, not the nameless default | Releases or merges can come in the same stream later; programs ignore what they do not know |
+| `futures-util` in the server (65) | Moved from the tests to the server | Makes the body from the stream; axum brings it anyway, so nothing new is built. No `async-stream`, no `tokio-stream` |
+| A stopping server (65) | Waits 5 s for clients that do not take their answers, then ends | One stuck client held up the stop until Docker killed the server. The models are stored before that |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

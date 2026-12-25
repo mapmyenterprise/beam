@@ -686,7 +686,7 @@
       "get": {
         "operationId": "listTransactions",
         "summary": "What changed since a version",
-        "description": "`unknown-version` if the model is not at `since` yet, for example because a backup was restored.",
+        "description": "`unknown-version` if the model's history does not have `since`, for example because a backup was restored: read the model again.",
         "parameters": [
           {
             "name": "model",
@@ -700,13 +700,13 @@
           {
             "name": "since",
             "in": "query",
-            "description": "The version you know; 0 for all.",
+            "description": "Where you are: a `position` of an earlier answer, or a version; 0 for all. Only a position tells for sure that a backup was restored.",
             "required": true,
             "schema": {
-              "type": "integer",
-              "minimum": 0
+              "type": "string",
+              "pattern": "^[0-9]+(-[0-9a-f]{16})?$"
             },
-            "example": 0
+            "example": "0"
           },
           {
             "name": "limit",
@@ -738,7 +738,11 @@
                     },
                     "next": {
                       "type": "integer",
-                      "description": "`since` for the next request."
+                      "description": "The version after the last of these transactions. `position` is the better `since` for the next request."
+                    },
+                    "position": {
+                      "type": "string",
+                      "description": "`since` for the next request, or `Last-Event-ID` for the events: `next` with a mark of the history."
                     },
                     "more": {
                       "type": "boolean",
@@ -752,6 +756,7 @@
                   "required": [
                     "transactions",
                     "next",
+                    "position",
                     "more",
                     "version"
                   ]
@@ -1085,6 +1090,80 @@
           }
         }
       }
+    },
+    "/models/{model}/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "summary": "What changes, as it happens",
+        "description": "Server-sent events: first what came after the position given, then every change once it is stored. The first block has only an `id`, the position the stream begins at. An event is called `transaction`, its `id` is a position and its `data` one line of JSON, a `Transaction` as `/transactions` has it. Ignore events with other names. A comment comes when nothing else did for 15 seconds. The stream ends when the token, the account or the role does, and when the server stops: connect again with the last `id` as `Last-Event-ID`. `unknown-version` if the model's history does not have the position, for example because a backup was restored: read the model again. A stream counts as an open browser tab of the user (`too-many-connections`).",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "description": "The id of the model, `m-…`, from `/models`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Where to begin: a `position`, or a version. Without it, and without `Last-Event-ID`, now.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(-[0-9a-f]{16})?$"
+            },
+            "example": "0"
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "The `id` of the last event, sent by event-stream clients when they connect again. Counts more than `since`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(-[0-9a-f]{16})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: 41-3f0a9b27c1d5e846\n\nid: 42-90ac51be77d2f013\nevent: transaction\ndata: {\"version\":42,\"position\":\"42-90ac51be77d2f013\",\"id\":\"tx-1\",\"time\":1798112340000,\"author\":{\"id\":\"u-1\",\"name\":\"Anna\"},\"label\":\"Rename\",\"kind\":\"do\",\"ops\":[]}\n\n"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1178,7 +1257,7 @@
         }
       },
       "429": {
-        "description": "Too many requests; `Retry-After` says when to try again (`rate-limit`)",
+        "description": "Too many requests (`rate-limit`) or open streams (`too-many-connections`); `Retry-After` says when to try again",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1245,6 +1324,7 @@
               "unsupported-media-type",
               "invalid-command",
               "rate-limit",
+              "too-many-connections",
               "internal",
               "unavailable"
             ]
@@ -1652,6 +1732,10 @@
             "type": "integer",
             "description": "The version of the model after it."
           },
+          "position": {
+            "type": "string",
+            "description": "The version with a mark that tells this transaction from any other that ever had this version. Take it as it is."
+          },
           "id": {
             "type": "string"
           },
@@ -1703,6 +1787,7 @@
         },
         "required": [
           "version",
+          "position",
           "id",
           "time",
           "author",
