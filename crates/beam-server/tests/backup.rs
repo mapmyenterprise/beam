@@ -14,7 +14,7 @@ use archimate_core::archive;
 use archimate_core::edit::{Command, Editor};
 use archimate_core::sync::{ClientMsg, ServerMsg};
 use beam_server::backup::{self, Manifest};
-use beam_server::store::{AuditEntry, AuditFilter, Event, SqliteStore, Store, User};
+use beam_server::store::{AuditEntry, AuditFilter, Event, SqliteStore, Store, User, UserChange};
 use beam_server::{Config, StoreKind};
 use blake2::{Blake2b512, Digest};
 use common::*;
@@ -156,7 +156,7 @@ async fn a_running_server_is_backed_up_while_someone_edits() {
     server.stop().await;
     let (version, path) = &versions[2];
     let new = t.0.join("new");
-    let restored = backup::restore(path, &new, false).unwrap();
+    let restored = backup::restore(path, &new, false, false).unwrap();
     assert!(restored.moved.is_none());
     let c = sqlite(new);
     let server = beam_server::spawn(c.clone(), beam_server::open_store(&c).unwrap()).await.unwrap();
@@ -237,7 +237,7 @@ fn a_model_that_cannot_be_read_costs_neither_the_others_nor_the_old_backups() {
     assert!(made.unreadable[0].contains("Broken"));
     assert!(has(&made.path.join(&made.manifest.models[1].file), "v2"));
     // The rest can be restored.
-    assert_eq!(backup::restore(&made.path, &t.0.join("new"), false).unwrap().unreadable.len(), 1);
+    assert_eq!(backup::restore(&made.path, &t.0.join("new"), false, false).unwrap().unreadable.len(), 1);
     // Once every model can be read again, old backups go.
     let conn = rusqlite::Connection::open(t.data().join("beam.db")).unwrap();
     conn.execute("UPDATE snapshots SET file = ?1 WHERE model = 'm-0'", [BASIC.as_bytes()]).unwrap();
@@ -306,7 +306,7 @@ fn the_check_finds_every_kind_of_damage() {
     // Half a manifest is no backup.
     std::fs::write(dir.join("manifest.json"), "{\"beamBackup\": 1,").unwrap();
     assert!(backup::verify(dir).is_err());
-    assert!(backup::restore(dir, &t.0.join("new"), false).is_err());
+    assert!(backup::restore(dir, &t.0.join("new"), false, false).is_err());
 }
 
 /// The audit log of the database in `dir`, the newest first.
@@ -323,16 +323,16 @@ fn a_restore_never_costs_a_database() {
     change(&store, "m-0", 3);
     // Somebody has it open, also with --replace.
     for replace in [false, true] {
-        let e = backup::restore(&made.path, &t.data(), replace).unwrap_err();
+        let e = backup::restore(&made.path, &t.data(), replace, false).unwrap_err();
         assert!(e.contains("in use"), "{e}");
     }
     drop(store);
     // A server that runs holds the folder, whatever its database looks like.
     let lock = backup::lock_data(&t.data()).unwrap();
-    assert!(backup::restore(&made.path, &t.data(), true).unwrap_err().contains("another beam-server"));
+    assert!(backup::restore(&made.path, &t.data(), true, false).unwrap_err().contains("another beam-server"));
     drop(lock);
     // Newer: refused, and it says what would be lost.
-    let e = backup::restore(&made.path, &t.data(), false).unwrap_err();
+    let e = backup::restore(&made.path, &t.data(), false, false).unwrap_err();
     assert!(e.contains("\"One\" has 3 later changes") && e.contains("--replace"), "{e}");
     let version = |dir: &Path| SqliteStore::open(dir).unwrap().version("m-0").unwrap();
     assert_eq!(version(&t.data()), 5);
@@ -343,10 +343,10 @@ fn a_restore_never_costs_a_database() {
         std::fs::copy(made.path.join(f), bad.join(f)).unwrap();
     }
     std::fs::write(bad.join("beam.db"), "cut off").unwrap();
-    assert!(backup::restore(&bad, &t.data(), true).unwrap_err().contains("not usable"));
+    assert!(backup::restore(&bad, &t.data(), true, false).unwrap_err().contains("not usable"));
     assert_eq!(version(&t.data()), 5);
     // Replaced: the newer one is still there, next to it.
-    let restored = backup::restore(&made.path, &t.data(), true).unwrap();
+    let restored = backup::restore(&made.path, &t.data(), true, false).unwrap();
     assert_eq!((version(&t.data()), version(&restored.moved.unwrap())), (2, 5));
     // The backup had the audit log, and the restore is in it.
     assert_eq!(restored.not_noted, None);
@@ -354,9 +354,79 @@ fn a_restore_never_costs_a_database() {
     assert_eq!(log[..], [Event::BackupRestored, Event::SignIn]);
     // A damaged database can be replaced too.
     std::fs::write(t.data().join("beam.db"), "garbage, not a database at all").unwrap();
-    assert!(backup::restore(&made.path, &t.data(), false).unwrap_err().contains("cannot be read"));
-    backup::restore(&made.path, &t.data(), true).unwrap();
+    assert!(backup::restore(&made.path, &t.data(), false, false).unwrap_err().contains("cannot be read"));
+    backup::restore(&made.path, &t.data(), true, false).unwrap();
     assert_eq!(version(&t.data()), 2);
+}
+
+/// Who has an account, and who had one, in the database in `dir`.
+fn people(dir: &Path) -> (Vec<String>, Vec<(String, u64)>) {
+    let store = SqliteStore::open(dir).unwrap();
+    (store.users().unwrap().into_iter().map(|u| u.id).collect(), store.former_users().unwrap())
+}
+
+fn former(list: &[(&str, u64)]) -> Vec<(String, u64)> {
+    list.iter().map(|(id, n)| (id.to_string(), *n)).collect()
+}
+
+#[test]
+fn who_was_deleted_after_a_backup_does_not_come_back_with_it() {
+    let t = Temp::new("deleted");
+    let store = store_with(&t.data(), &["One"], 2);
+    for id in ["u-bob", "u-carl", "u-dora"] {
+        store.create_user(&user(id), &[]).unwrap();
+    }
+    store.delete_user("u-bob", &[]).unwrap();
+    let old = t.create().unwrap().path;
+    // Later: Eve comes and goes, then Carl.
+    store.create_user(&user("u-eve"), &[]).unwrap();
+    store.delete_user("u-eve", &[]).unwrap();
+    store.delete_user("u-carl", &[]).unwrap();
+    drop(store);
+
+    // The database that is there knows.
+    let restored = backup::restore(&old, &t.data(), true, false).unwrap();
+    assert_eq!((restored.deleted_again, restored.deletions_unknown), (former(&[("u-carl", 3)]), None));
+    assert_eq!(people(&t.data()), (vec!["u-anna".into(), "u-dora".into()], former(&[("u-bob", 1), ("u-eve", 2), ("u-carl", 3)])));
+    assert_eq!(events(&t.data())[..2], [Event::UserDeleted, Event::BackupRestored]);
+    // The next one gets the next number.
+    SqliteStore::open(&t.data()).unwrap().delete_user("u-dora", &[]).unwrap();
+    assert_eq!(people(&t.data()).1.last(), Some(&("u-dora".to_string(), 4)));
+
+    // That database is lost: the newest backup knows, except what came after it, and the operator is told.
+    t.create().unwrap();
+    std::fs::remove_dir_all(t.data()).unwrap();
+    let restored = backup::restore(&old, &t.data(), false, false).unwrap();
+    assert_eq!(restored.deleted_again, former(&[("u-carl", 3), ("u-dora", 4)]));
+    assert!(restored.deletions_unknown.unwrap().contains("no database"));
+    assert_eq!(people(&t.data()).0, ["u-anna"]);
+
+    // On purpose, for somebody deleted by mistake.
+    let restored = backup::restore(&old, &t.data(), true, true).unwrap();
+    assert_eq!((restored.deleted_again, restored.deletions_unknown), (vec![], None));
+    assert_eq!(people(&t.data()), (vec!["u-anna".into(), "u-carl".into(), "u-dora".into()], former(&[("u-bob", 1)])));
+}
+
+#[test]
+fn a_deleted_name_is_not_left_in_the_files() {
+    let t = Temp::new("traces");
+    let store = store_with(&t.data(), &["One"], 1);
+    for n in 0..60 {
+        let u = User { username: format!("somebody{n}@example.org"), name: format!("Zacharias Quill {n}"), ..user(&format!("u-{n}")) };
+        store.create_user(&u, &[]).unwrap();
+        let name = Some(format!("Zacharias Quill the Longer {n}"));
+        store.update_user(&u.id, &UserChange { name, ..UserChange::default() }, &[]).unwrap();
+    }
+    let traces = || {
+        let there = |bytes: &[u8], word: &str| bytes.windows(word.len()).any(|w| w == word.as_bytes());
+        let files = ["beam.db", "beam.db-wal"].map(|f| std::fs::read(t.data().join(f)).unwrap());
+        files.iter().any(|f| there(f, "Quill") || there(f, "@example.org"))
+    };
+    assert!(traces());
+    for n in 0..60 {
+        store.delete_user(&format!("u-{n}"), &[]).unwrap();
+    }
+    assert!(!traces());
 }
 
 fn run(t: &Temp, vars: &[(&str, &str)], args: &[&str]) -> (bool, String) {
@@ -408,7 +478,13 @@ fn the_program_backs_up_checks_and_restores() {
     let (ok, out) = run(&t, &[], &["restore", &name]);
     assert!(!ok && out.contains("no model in it is newer"), "{out}");
     let (ok, out) = run(&t, &[], &["restore", &name, "--replace"]);
-    assert!(ok && out.contains("before-restore-"), "{out}");
+    assert!(ok && out.contains("before-restore-") && !out.contains("deleted again") && !out.contains("CAN BE BACK"), "{out}");
+    SqliteStore::open(&t.data()).unwrap().delete_user("u-anna", &[]).unwrap();
+    let (ok, out) = run(&t, &[], &["restore", &name, "--replace"]);
+    assert!(ok && out.contains("Former user #1 (u-anna)"), "{out}");
+    let (ok, out) = run(&t, &[], &["restore", &name, "--replace", "--with-deleted-users"]);
+    assert!(ok && !out.contains("deleted again"), "{out}");
+    assert_eq!(people(&t.data()), (vec!["u-anna".into()], vec![]));
 
     std::fs::write(t.backups().join(&name).join("beam.db"), "x").unwrap();
     let (ok, out) = run(&t, &[], &["verify-backup", &name]);

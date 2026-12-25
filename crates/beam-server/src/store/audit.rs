@@ -44,6 +44,8 @@ pub enum Event {
     BackupFailed,
     BackupRestored,
     AuditExported,
+    /// What the server has about `user`; `actor`: they themselves or an administrator.
+    UserDataExported,
 }
 
 impl Event {

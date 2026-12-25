@@ -12,7 +12,18 @@ const groups = (): [string, string[]][] => [
   [t("Sign-ins"), ["signIn", "signInFailed", "signOut"]],
   [
     t("Accounts"),
-    ["userCreated", "userRenamed", "userDisabled", "userEnabled", "userDeleted", "adminGranted", "adminRevoked", "passwordChanged", "passwordReset"],
+    [
+      "userCreated",
+      "userRenamed",
+      "userDisabled",
+      "userEnabled",
+      "userDeleted",
+      "adminGranted",
+      "adminRevoked",
+      "passwordChanged",
+      "passwordReset",
+      "userDataExported",
+    ],
   ],
   [t("Roles and invite links"), ["roleChanged", "inviteCreated", "inviteRevoked", "inviteAccepted"]],
   [t("Access tokens"), ["tokenCreated", "tokenRevoked"]],
@@ -82,6 +93,8 @@ export function describeAudit(e: AuditEntry): string {
       return t("Exported “{model}” with an access token (version {version}, .{format})", { model, version: d.version, format: d.format });
     case "auditExported":
       return t("Exported this log ({n} entries)", { n: d.entries });
+    case "userDataExported":
+      return e.actor?.id === e.user?.id ? t("Exported the own data") : t("Exported the data of {name}", { name: user });
     case "backupMade":
       return d.unreadable
         ? t("Made the backup {name}; {n} models could not be read", { name: d.backup, n: d.unreadable })

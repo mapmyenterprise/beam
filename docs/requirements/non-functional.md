@@ -108,8 +108,8 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; deleting a user removes the name at once and leaves "Former user #n" (`tests/accounts.rs`). Names in backups made before stay until those are deleted | 76 |
-| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout). The audit log has no addresses, because backups keep it for a year; the server's log no longer has what was typed as the user name of a failed sign-in (2026-12-25, 74) | 76 |
+| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **met** (2026-12-25): history and audit log have the user id (`u-…`), names are only in the users table; deleting a user removes the name at once, also from the free space of the database, and leaves "Former user #n" (`tests/privacy.rs`, `tests/backup.rs`). Backups are not changed: the name stays in them until they are deleted (a year by default), and a restore deletes the user again | 76 |
+| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-25): presence is kept in memory only and never stored; the audit log has no addresses, the server's log no names. The age of the server's log is the operator's to set (standard output): `docker-compose.yml` limits only its size, `deploy/journald.compose.yml` with `docs/operations/privacy.md` gives it an age | 76 |
 | PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | **met** (2026-12-25): 365 days (`audit_keep_days`), ids only, no secrets, addresses or typed text; a change of access and its entry are one write (`crates/beam-server/tests/audit.rs`, `store.rs`) | 74 |
 
 ## OPS · Operations

@@ -87,7 +87,8 @@ meanwhile. If the server was off at that time, it makes the backup when it start
 > Whoever can read it can read every model and try to guess passwords. Beam makes the
 > folders and files readable for its own user only (`0700`, `0600`); that is lost on most copies, and
 > the files are **not encrypted**. Keep copies encrypted, and as few people as possible near them.
-> Accounts you delete stay in the older backups until those are deleted, by default for up to a year.
+> Accounts you delete stay in the older backups until those are deleted, by default for up to a year; a restore
+> deletes them again. More about personal data: [`privacy.md`](privacy.md).
 >
 > **`beam-backups` is on the same machine as the server.** It helps against mistakes and a damaged
 > database, not against a broken disk, a break-in or `docker compose down -v`, which deletes both
@@ -129,7 +130,7 @@ They run next to the server (`docker compose exec`) and use its settings. Exit c
 | `docker compose exec beam /app/beam-server backup` | a backup now, for example before an upgrade |
 | `docker compose exec beam /app/beam-server backups` | the backups there are |
 | `docker compose exec beam /app/beam-server verify-backup [<backup>]` | the check from above again, for the latest or a named one |
-| `docker compose run --rm beam restore <backup> [--replace]` | put one back, with the server stopped |
+| `docker compose run --rm beam restore <backup> [--replace] [--with-deleted-users]` | put one back, with the server stopped |
 
 A backup can also be given as a path, for example a copy that was brought back.
 
@@ -153,8 +154,9 @@ A backup can also be given as a path, for example a copy that was brought back.
 4. `docker compose up -d`. Sign in, open a model.
 5. The audit log is the one of the backup, too, with an entry for the restore. What was logged since is in the database
    that was moved aside; keep it if you may need it.
-6. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
-   since are the old ones, invite links and access tokens revoked since work again. Go through them; a new password for a user ends all
+6. **Accounts are as they were then:** passwords changed since are the old ones; roles, invite links and access tokens taken
+   away since work again. Only **deleted accounts stay deleted**: `restore` deletes them again and lists them, or warns when
+   it cannot know all of them ([`privacy.md`](privacy.md#after-a-restore)). `--with-deleted-users` brings them back. Go through the accounts; a new password for a user ends all
    their tokens.
 7. Browser tabs in which a model was open need nothing: they connect again by themselves and show the restored
    model. Changes that were still waiting in a tab are made on it; for one that no longer fits, the tab says so.
@@ -316,7 +318,7 @@ watch that it goes on, and its errors:
 ### Audit log
 
 **Audit Log…** in the account menu, for administrators: who signed in or failed to, signed out, changed or set a password;
-created, renamed, disabled, enabled or deleted a user; gave or took administrator rights, roles and invite links; made and
+created, renamed, disabled, enabled or deleted a user, or exported what is stored about one; gave or took administrator rights, roles and invite links; made and
 revoked access tokens; put a model on the server, downloaded or exported it; and every backup, failed backup and
 restore. It can be filtered and exported as CSV; an export is an entry, too. There is no entry for deleting a model, because
 the server cannot do that yet.
@@ -331,7 +333,8 @@ the server cannot do that yet.
   export has the names of the moment it is made: delete such files yourself. No addresses, no passwords, no tokens, no names of
   tokens, nothing that was typed as a user name (sometimes that is the password).
 - **Addresses** are only in the server's own log (`signed in`, `sign-in failed`), at the same time as the entry. Keep that
-  log for 30 days at most (requirement PRIV-2): Docker's `max-size` limits the size only, so set the age where your logs are collected.
+  log for 30 days at most (requirement PRIV-2): `docker-compose.yml` limits its size only; how to set an age is in
+  [`privacy.md`](privacy.md#the-logs).
 - **Failed sign-ins:** at most 20 a minute get an entry, the others are counted in one, so that nobody fills the disk from
   outside.
 - **When an entry cannot be written** (a full disk): changes of accounts, roles, links and tokens are refused, because entry and change
@@ -391,8 +394,8 @@ Only one server can use a data folder: a second one stops with a message (`beam.
   a model keeps at least one owner. Viewers follow every change but cannot change anything.
   **Administrators act as owners of every model** (decision 2026-12-22).
 - **Disabling** an account signs the user out at once; roles and name stay, and it can be enabled
-  again. **Deleting** removes the name, the password and every role; the history keeps the
-  pseudonymous id, shown as "Former user #n". A model whose only owner is deleted stays with the
+  again. **Deleting** removes the name, the password, every role, access token and invite link; the history keeps the
+  pseudonymous id, shown as "Former user #n" ([`privacy.md`](privacy.md) has the details and what is left to do). A model whose only owner is deleted stays with the
   administrators. The user name can then be used for somebody else, who gets a new id.
 - The server keeps at least one administrator who can sign in (`409 last-admin`).
 - A user changes their own password with the current one; their other sessions end, and so do their
@@ -435,6 +438,7 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `POST /api/logout` | signed in | `204`, the session ends on the server, the cookie is cleared |
 | `GET /api/me` | signed in | the user |
 | `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end and their access tokens stop working, this session stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
+| `GET /api/me/export` | signed in | what the server has about the user, as a JSON file ([what is in it](privacy.md#somebody-wants-to-know-what-is-stored-about-them)) |
 | `GET /api/me/tokens` | signed in | the user's access tokens: `[{id, name, scopes, created, expires, lastUsed}]` (`lastUsed` to the hour, null before the first use) |
 | `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; the other choice is `["model:read", "model:write"]`; `409 too-many-tokens` above 50 |
 | `DELETE /api/me/tokens/{id}` | signed in | `204`, the token is revoked |
@@ -442,6 +446,7 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `POST /api/users {username, password, name?, admin?}` | admin | `201` the account |
 | `PATCH /api/users/{id} {name?, admin?, disabled?}` | admin | `200` the account; open connections follow at once; `409 last-admin` |
 | `POST /api/users/{id}/password {password}` | admin | `204`; the user's sessions and access tokens end; not for your own account (`400`) |
+| `GET /api/users/{id}/export` | admin | the same file about that user |
 | `DELETE /api/users/{id}` | admin | `204`; `409 last-admin` |
 | `GET /api/status` | admin | `{backup: {configured, lastGood, failure: {time, message}, unreadable, warning}, auditLost}`; `warning`: `failed`, `old` (two days), `unreadable` or null; `auditLost`: when an entry could last not be written, since the start |
 | `GET /api/audit?event=&user=&model=&from=&to=&before=&limit=` | admin | `{entries: [{seq, time, event, actor, user, model, detail}], next, keepDays}`, the newest first, 100 by default, 500 at most; `event`: names separated by commas (`crates/beam-server/src/store/audit.rs`), `user`: who did it or whom it was done to, `next`: the `before` of the next page |
