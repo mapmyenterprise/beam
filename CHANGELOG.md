@@ -15,6 +15,10 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **Merge two versions of a model in the browser:** Import ▾, **Merge Versions…**. Two people worked on copies of one model: open one,
+  pick the other and the state both began with (a file, a release, or the model as you opened it). Beam brings in what only one of
+  them changed and asks about the rest: before, here, there, for each question, an object, a kind or everywhere. Objects both added
+  can be made one. The merge is one undo step, also in a shared model that others change meanwhile.
 - **Merge two versions of a model:** `beam merge3 <base> <ours> <theirs>` brings together what two people did to one
   `.archimate` file, object by object and field by field. What both changed differently is listed as a conflict that can be decided;
   the result is always a whole, valid model. Git can use it for its own merges: the setup is in `docs/cli.md`.

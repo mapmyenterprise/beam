@@ -177,12 +177,25 @@ model; the History tab is a per-object view of it, and **Save History…** alrea
   conflict, with the default for those lines alone. Swapped sides give the same text where there is no conflict. Bounded work for
   long texts. Decide then whether `diffy` is worth a dependency.
 
-### 177 · Merge review: decide the conflicts of a three-way merge in the browser · F · P2 · [ ]
+### 177 · Merge review: decide the conflicts of a three-way merge in the browser · F · P2 · [~]
 - **Why:** `beam merge3` lists conflicts on the command line; most users want to see both versions and choose.
-- **Acceptance:** open three files (or a base from a release or the history and one file), see what comes in with the list of
-  the comparison (`change-list.ts`) and the conflicts by kind; decide per conflict, object, kind or all, with a preview of the
-  views; apply as one undo step, also in a shared model (`Merged::changes`). Duplicates are offered as one. The file written by
-  `beam merge3` can be finished here.
+- **Done, step 1 (2026-12-25):** Import ▾ **Merge Versions…**: the open model, another version as a file, and the state both were made
+  from (a file, a release, the model as opened or last saved). What both changed is asked by kind, with the value before and on both
+  sides; decided one by one, for an object, a kind or everywhere, the last click counts; likely duplicates are offered as one. "What
+  Comes In" is the list of the comparison. One undo step, also in a shared model; if somebody changes that meanwhile, it is merged
+  again and only what is another question now is asked again. A worker merges (`merge-worker.ts`), the page is `merge-review.ts`, the
+  decisions are `merge-decisions.ts`. A merge begun with `beam merge3` is finished from the three versions (`docs/cli.md`).
+  Tests: `unit/merge-decisions.test.mjs` (with the real core), `e2e/merge-review.spec.ts`, `bench/browser.spec.ts` (PERF-11).
+- **Left, step 2:** a preview of the views in the review, side by side with `compare-views.ts`: the result is only in the worker, so the
+  drawing and the images of the other version have to come from there; from a question to the view it is about. The base from any
+  entry of the History tab. Decisions already made with `beam merge3 --choose`, read from its `--json` list (the ids of the
+  conflicts are the same; the merged file alone has neither the list nor the other two versions).
+
+### 206 · Merging large models faster · NF · P3 · [ ]
+- **Why:** a merge of the large model (50,000 elements) takes 3 to 5 s in WASM, and every decision is a whole new merge. The page is not
+  blocked, but the result of a decision is seen late (measured with 177).
+- **Acceptance:** a decision on the large model is merged in < 1 s, for example by keeping the three lists between two merges; the results
+  stay the same (`merge3_random.rs`).
 
 ## Done
 

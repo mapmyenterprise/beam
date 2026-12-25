@@ -251,7 +251,7 @@ label or milestone, the fields below as labels).
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 176 | Merge texts line by line | E9 | F | P3 | [ ] |
-| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
+| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [~] |
 | 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [x] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
 | 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
@@ -264,3 +264,4 @@ label or milestone, the fields below as labels).
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
 | 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [x] |
+| 206 | Merging large models faster | E9 | NF | P3 | [ ] |

@@ -16,6 +16,7 @@ import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { RULE_TEXT } from "./rule-texts";
 import { initImportReviews } from "./import-review";
+import { initMergeReviews } from "./merge-review";
 import { Releases } from "./releases";
 import { idbReleaseStore } from "./releases-browser";
 import { initReleasesPanel, type ReleasesPanel } from "./releases-panel";
@@ -1004,12 +1005,14 @@ function openComparePanel() {
   });
 }
 
+const releases = new Releases(idbReleaseStore(), { newId: randomId, now: () => Date.now() });
+
 /** The Releases tab (story 56). */
 let releasesPanel: ReleasesPanel | null = null;
 
 function openReleasesPanel() {
   releasesPanel = initReleasesPanel($("releases"), {
-    releases: new Releases(idbReleaseStore(), { newId: randomId, now: () => Date.now() }),
+    releases,
     model: () => model,
     fileName: () => session.fileName,
     shared: () => collab.shared,
@@ -2277,6 +2280,7 @@ function commonEntries(): MenuEntry[] {
     { label: t("Specializations Manager…"), action: () => manageSpecializations(), disabled: !model },
     { label: t("Validate Model"), action: validateModel, disabled: !model },
     { label: t("Compare with File…"), action: () => void comparePanel?.compareWithFile(), disabled: !model },
+    { label: t("Merge Versions…"), action: () => void mergeReviews.open(), disabled: !model },
     { label: t("New Release…"), action: () => void releasesPanel?.create(), disabled: !model },
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
@@ -2319,6 +2323,18 @@ const importReviews = initImportReviews({
   explain: describeError,
   inspect: inspectNow,
   viewpointName,
+});
+
+/** Two versions of the open model made into one (story 177). */
+const mergeReviews = initMergeReviews({
+  model: () => model,
+  fileName: () => session.fileName,
+  shared: () => collab.shared,
+  read: (f) => session.read(f),
+  change: (f) => session.change(f),
+  explain: describeError,
+  viewpointName,
+  releases,
 });
 
 // ── table export (CSV, Excel) and Settings ──
@@ -3717,10 +3733,12 @@ function onChange(change: Change) {
   else {
     queryPanel?.modelChanged();
     comparePanel?.modelChanged();
+    mergeReviews.modelChanged();
   }
   if (change.kind === "open") {
     waiting = null;
     importReviews.reset();
+    mergeReviews.reset();
     showOpenedModel();
     // Last: closing a comparison closes its editor tab, which needs the new model.
     comparePanel?.reset();
@@ -3884,6 +3902,7 @@ async function main() {
   openComparePanel();
   openReleasesPanel();
   importCommands.push({ label: t("Compare with File…"), needsModel: true, run: () => comparePanel?.compareWithFile() });
+  importCommands.push({ label: t("Merge Versions…"), needsModel: true, run: () => mergeReviews.open() });
   const scripts = initScriptConsole($("scripts"), {
     model: () => (model ? { xml: model.toXml(), id: (model.summary() as { id: string }).id } : null),
     applyChanges: (changes, id) => (model ? session.change((m) => m.applyChanges(changes, "Script", id)) : 0),

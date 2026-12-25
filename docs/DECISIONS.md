@@ -262,6 +262,16 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | A command of its own: `beam merge3` (60) | Not a form of `beam merge`, which is an import. **The output is written with conflicts, too**, exit code 1 until all are decided; 2 leaves the file alone. Replacing ours needs `--force` and leaves no `.bak`. A side that is the result already is written byte for byte | Git takes the driver's result from the file of our side, wants another code than 0 for a conflict and below 129 for all it should go on after. If nothing were written, `git add` after a conflict would commit ours and lose all of theirs. A `.bak` would lie next to Git's temporary file; Git has the old state |
 | The validator looks at a junction once (60) | `rules::validate` collects the types at a junction instead of comparing each of its relationships with all others; the same results, checked against the old way on random models | A junction with n relationships cost n² there, and the merge validates three models |
 
+### Merging versions in the browser (story 177, step 1, 2026-12-25)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Where it merges (177) | **In a worker with its own copy of the core.** The page gives it the open model as a file, gets the plan, and at the end the changes as a patch, which it makes like those of a script (`applyChanges`) | A merge of the large model takes seconds, and every decision is a new merge. The page stands still only while it writes and draws. The patch path exists, is checked and works in shared models |
+| Words (177) | "Here" is the open model, the other version is called by its file name, "Before" is what both were made from. Never ours, theirs or base | For people who have never used a version control system |
+| Suggested is not chosen (177) | What Beam would take is marked, no answer is ticked. Merging with open questions asks once and says how many | A ticked default looks like a decision somebody made |
+| The last click counts (177) | A decision for an object, a kind or everywhere replaces the single ones before it (the core alone lets the most exact one win). "Everywhere" never makes two objects one | A button that says "everywhere" and leaves some as they were surprises |
+| The open model changes meanwhile (177) | Merged again with the next decision or with Merge. Decisions stay, but a question whose values are others now, or that is new, is asked again; if there is none, the merge goes on | As the import review. Nobody's work is overwritten unseen, and a busy shared model does not hold a merge up |
+
 ### Metrics, audit log and the backup alarm (stories 74 and 170, 2026-12-25)
 
 | Topic | Decision | Reason / consequences |

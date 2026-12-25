@@ -246,6 +246,24 @@ impl ImportReview {
     }
 }
 
+/// Two versions of a model made into one (backlog 177), by `ArchiModel.mergeVersions`. It holds the
+/// result, not the versions; free it after use.
+#[wasm_bindgen]
+pub struct MergedVersions(archimate_core::merge3::Merged);
+
+#[wasm_bindgen]
+impl MergedVersions {
+    /// `MergePlan` as JSON text. `ours`: the version it was merged into.
+    pub fn plan(&self, ours: &ArchiModel) -> Result<String, JsError> {
+        to_json(&self.0.plan(ours.editor.model()))
+    }
+
+    /// The merge as a change of `ours` (a `Patch` as JSON text) for `applyChanges`.
+    pub fn changes(&self, ours: &ArchiModel) -> Result<String, JsError> {
+        to_json(&self.0.changes(ours.editor.model()))
+    }
+}
+
 /// `ReviewError` as JSON, as [`edit_err`].
 fn review_err(e: ReviewError) -> JsError {
     match e {
@@ -487,6 +505,17 @@ impl ArchiModel {
     /// changes also of two models with (nearly) nothing in common. Neither model is changed.
     pub fn compare(before: &ArchiModel, after: &ArchiModel, anyway: bool) -> Result<String, JsError> {
         to_json(&archimate_core::compare::compare(before.editor.model(), after.editor.model(), anyway))
+    }
+
+    /// Merge what `ours` and `theirs` made of `base` (backlog 177); none of them is changed.
+    /// `decisions`: `MergeDecisions` as JSON text. The error `different-models` (JSON): they are not
+    /// versions of one model.
+    #[wasm_bindgen(js_name = mergeVersions)]
+    pub fn merge_versions(base: &ArchiModel, ours: &ArchiModel, theirs: &ArchiModel, decisions: &str) -> Result<MergedVersions, JsError> {
+        let decisions = serde_json::from_str(decisions).map_err(|e| JsError::new(&e.to_string()))?;
+        let [base, ours, theirs] = [base, ours, theirs].map(|m| m.editor.model());
+        let merged = archimate_core::merge3::merge(base, ours, theirs, &decisions).map_err(|_| JsError::new(r#"{"error":"different-models"}"#))?;
+        Ok(MergedVersions(merged))
     }
 
     /// This model as it was after version `version`, as a model of its own to read (free it after

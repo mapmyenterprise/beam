@@ -167,6 +167,11 @@ beam merge3 base.tmp ours.tmp theirs.tmp --choose "updateUpdate:id-50a15649:name
 git add model.archimate
 ```
 
+Or decide in the browser: write the three files as above, with the ending `.archimate`. Open yours in Beam, choose Import ▾, **Merge
+Versions…** with theirs as the other version and the base as the file both were made from, and save the result as the model's
+file. Start from your version, not from the file `beam merge3` wrote: that has neither the list of conflicts nor your `--choose`
+decisions, and merging it once more only asks where yours was taken.
+
 On Windows run these lines in Git Bash: PowerShell's `>` can change the text it writes.
 
 In a rebase, "ours" is the branch you rebase onto and "theirs" your own commit; that is Git's way. If `beam` cannot read one of
