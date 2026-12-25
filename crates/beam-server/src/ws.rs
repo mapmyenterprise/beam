@@ -7,8 +7,10 @@
 //! Limits per connection: `max_message_bytes` per message (told in `joined`), `submits_per_second`
 //! commands (more closes the connection with `refused: rate-limit`; a large one, an import, counts as
 //! one per [`COMMAND_BYTES`]), `presence_per_second` presence updates (the
-//! rest is merged into the next one).
+//! rest is merged into the next one). A user has at most `max_connections_per_user` of them.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use archimate_core::sync::{ClientMsg, Presence, ServerMsg, PROTOCOL};
@@ -32,6 +34,47 @@ const SILENCE: Duration = Duration::from_secs(90);
 /// A command message counts as one command per this many bytes, begun ones too.
 const COMMAND_BYTES: usize = 1 << 20;
 
+/// The open connections by user.
+#[derive(Default)]
+pub struct Connections(Mutex<HashMap<String, usize>>);
+
+/// One of them, until it is dropped.
+struct Open {
+    app: App,
+    user: String,
+}
+
+impl Connections {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, usize>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Open {
+    /// `None`: the user has as many as one may have.
+    fn new(app: &App, user: &str) -> Option<Open> {
+        let mut map = app.connections.map();
+        let n = map.entry(user.to_string()).or_default();
+        if *n >= app.config.max_connections_per_user {
+            return None;
+        }
+        *n += 1;
+        Some(Open { app: app.clone(), user: user.to_string() })
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let mut map = self.app.connections.map();
+        if let Some(n) = map.get_mut(&self.user) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.user);
+            }
+        }
+    }
+}
+
 pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let watch = app.sessions.watch(&headers);
     let Some(user) = app.user(&headers) else {
@@ -42,7 +85,13 @@ pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers:
         return ApiError::new(StatusCode::FORBIDDEN, "origin", "This origin may not connect").into_response();
     }
     let limit = app.config.max_message_bytes;
-    ws.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| connection(app, model, user, watch, socket))
+    ws.max_message_size(limit).max_frame_size(limit).on_upgrade(move |mut socket| async move {
+        let Some(_open) = Open::new(&app, &user.id) else {
+            tracing::warn!(user = %user.id, "WebSocket refused: too many are open");
+            return refuse(&mut socket, reason::TOO_MANY_CONNECTIONS).await;
+        };
+        connection(app, model, user, watch, socket).await;
+    })
 }
 
 async fn send(socket: &mut WebSocket, msg: &ServerMsg) -> bool {

@@ -1,5 +1,5 @@
 // Names edited in place (story 94), as in Archi: over the figure, at a connection's label, in the tree.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

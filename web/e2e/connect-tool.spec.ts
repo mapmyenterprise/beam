@@ -1,6 +1,6 @@
 // UI tests for the creation tools on the canvas: when Archi gives the Select tool back (story 82)
 // and the Magic Connector (story 90a). The model logic is oracle-tested in Rust.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

@@ -29,13 +29,29 @@ starts with one or two sentences saying what it is about.
   Litestream (optional): `docs/operations/server.md`, "Backup and restore". Browser tabs that were open meanwhile show the
   restored model by themselves.
 
+### Security
+- **A Content Security Policy.** The browser runs only the scripts Beam itself consists of and connects to no other server, also when
+  Beam comes from a plain web server.
+- **jArchi scripts run in a sandbox.** They work on the model as before and reach nothing else: no network, no server, nothing the
+  browser keeps. A script that used the browser's own `fetch` no longer can; jArchi has no such function.
+- **Images** in a model are recognised by their content, not by their name; what is no image is not shown, and not taken when you
+  choose one. SVG images stay, and are pictures only.
+- Server: stricter counting of sign-in attempts. All answers carry headers that keep other sites from
+  framing or embedding them. What is protected against whom, and what is open: `docs/architecture/threat-model.md`.
+
 ### Changed
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
 - Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
+- Server: a model may have at most 256 MB, unpacked and with its images (`max_model_bytes`). A larger file is refused with the limit
+  in the message; a shared model that has grown to it takes only changes that make it smaller. A user may have 50 windows with shared
+  models open (`max_connections_per_user`).
+- If your web server sends a Content Security Policy or `X-Frame-Options` of its own for the web app, take it out for
+  `script-sandbox.html`, or scripts do not start.
 
 ### Fixed
+- SVG images of a model are in exported pictures, SVG and PDF files and prints, too.
 - After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
   that nobody else had, once others had made enough changes.
 - An undo made while offline was dropped without a word when the server no longer had the change in its history; now a

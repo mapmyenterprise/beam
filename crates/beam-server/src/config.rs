@@ -65,6 +65,11 @@ pub struct Config {
     pub max_message_bytes: usize,
     /// Largest `.archimate` upload.
     pub max_upload_bytes: usize,
+    /// Largest model, unpacked (its XML and images): an upload above it is refused, a shared model that
+    /// has grown to it takes only changes that make it smaller.
+    pub max_model_bytes: usize,
+    /// WebSocket connections one user may have open at the same time (tabs with a shared model).
+    pub max_connections_per_user: usize,
     /// Commands (submit, undo, redo) per second and connection; more closes the connection.
     pub submits_per_second: u32,
     /// Presence updates relayed per second and connection; the rest is merged into the next one.
@@ -108,6 +113,8 @@ impl Default for Config {
             idle_unload_seconds: 600,
             max_message_bytes: 8 << 20,
             max_upload_bytes: 64 << 20,
+            max_model_bytes: 256 << 20,
+            max_connections_per_user: 50,
             submits_per_second: 50,
             presence_per_second: 10,
             login_failures_per_minute: 5,
@@ -206,6 +213,8 @@ impl Config {
         set!(idle_unload_seconds, parse);
         set!(max_message_bytes, parse);
         set!(max_upload_bytes, parse);
+        set!(max_model_bytes, parse);
+        set!(max_connections_per_user, parse);
         set!(submits_per_second, parse);
         set!(presence_per_second, parse);
         set!(login_failures_per_minute, parse);
@@ -230,6 +239,9 @@ impl Config {
         }
         if self.snapshot_every == 0 || self.submits_per_second == 0 || self.presence_per_second == 0 {
             return Err("snapshot_every, submits_per_second and presence_per_second must be at least 1".into());
+        }
+        if self.max_model_bytes == 0 || self.max_connections_per_user == 0 {
+            return Err("max_model_bytes and max_connections_per_user must be at least 1".into());
         }
         if self.session_idle_minutes == 0 || self.session_absolute_hours == 0 {
             return Err("session timeouts must be at least 1".into());

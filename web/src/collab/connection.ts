@@ -71,10 +71,10 @@ export const MAX_DELAY = 30_000;
 
 /**
  * Refusals that trying again cannot change (beam-server's `hub::reason`): another protocol version,
- * an unknown model, no access, a message it could not read. The others (`rate-limit`, `timeout`,
+ * an unknown model, no access, a message it could not read, too many connections of this user. The others (`rate-limit`, `timeout`,
  * `unavailable`, `storage`, `shutdown`) pass: the link is tried again after the backoff.
  */
-export const FINAL_REFUSALS = new Set(["protocol", "not-found", "no-access", "bad-request"]);
+export const FINAL_REFUSALS = new Set(["protocol", "not-found", "no-access", "bad-request", "too-many-connections"]);
 
 /** Delay before try `attempt` (1, 2, …): exponential, capped, with jitter in [½, 1) of it. */
 export function backoff(attempt: number, random: number, first = FIRST_DELAY, max = MAX_DELAY): number {

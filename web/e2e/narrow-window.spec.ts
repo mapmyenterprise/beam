@@ -1,6 +1,6 @@
 // Narrow windows (bug 150): at 1024 pixels every control of the header and the view toolbar can be
 // reached, in both languages, with and without a server.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, MockServer, presence } from "./collab-mock";
 
 const SCREENS = "test-results/screens";

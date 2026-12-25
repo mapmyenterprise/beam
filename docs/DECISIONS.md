@@ -233,6 +233,20 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | The OpenAPI document (65) | **Written by hand** (`crates/beam-server/src/openapi.json`), served by each server, and kept true by a test: same paths, parameters and error codes as the router, and every field of real answers must be described and fit. No `utoipa` | The answers are built from the core's lists, not from types made for them; `utoipa` would mean such types and two more crates, and would still only describe what someone annotated |
 | What the API shares with MCP (65, 66) | `archimate_core::listing`: pages with a cursor, names of types, search in a folder, the contents of a view. The entries themselves differ | A language model needs short texts and few fields, a program whole ones |
 
+## 2026-12-25
+
+### Security hardening (story 75)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Where the Content Security Policy is (75) | **In the pages themselves (`<meta>`), and the same as a header from `beam-server`**, with `frame-ancestors` added | The release ZIP runs on any web server and the website on GitHub Pages: neither lets Beam send headers. The header covers what has no page (workers) and what a page cannot say. A test compares the two |
+| What it allows (75) | `script-src 'self' 'wasm-unsafe-eval'` and the hash of one inline script; connections, workers and frames to `'self'`; images also `blob:` and `data:`; **inline styles stay allowed** | Styles: the SVG, PDF and print exports put `<style>` into the document, and SVG markup carries `style`. A style can load nothing from elsewhere under this policy. The script sets the `<base>` for `/m/<id>` where no Beam server does. It cannot be a file, because that would be looked for below the wrong folder; the hash allows this text and no other |
+| How jArchi scripts run code (75) | **In a worker inside a frame without origin** (`script-sandbox.html`: `sandbox="allow-scripts"`, its own policy with `'unsafe-eval'` and no network). The page loads the worker's program and the WebAssembly and hands them in | jArchi scripts are text that has to be evaluated, which the page must not do. Without an origin it is nobody's session and nobody's storage, and the worker inherits the frame's policy. The browser draws that line, not a list of functions Beam takes away, and it needs no header from the web server. Cost: one more small file and 0.1 s or less a run |
+| Not in the development server (75) | `npm run dev` runs scripts in a plain worker | Vite serves modules there, which a frame without origin may not load. The UI tests use the build |
+| SVG images (75) | **They stay, drawn as images only, behind a `data:` address.** The story wanted raster types only | Archi lets its users choose SVG files, and its models hold them. Drawn as an image an SVG runs no script and loads nothing. Opened in a tab a `blob:` would be one of Beam's pages, a `data:` URL has no origin. The type comes from the bytes, never from the name |
+| Size limit of a shared model (75) | 256 MB unpacked, **checked with an estimate**: the size when it was loaded plus the JSON of each change; measured again only when the sum reaches the limit. Over it only deleting commands and undo go | Writing the large model out takes a few tenths of a second, too much for each command. So a model can get over the limit by a hundredth and one change. A resent change that was committed gets its answer in any case, or the client would drop what others have |
+| A sign-in try counts before the password is checked (75) | It is taken back when the password was right. Four passwords are hashed at once, the others wait | The limit is the same however the tries arrive, and what sign-in may cost is known |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

@@ -1,5 +1,5 @@
 // Copy, cut and paste (Archi's CopySnapshot rules; core tests in crates/archimate-core/tests/clipboard.rs).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

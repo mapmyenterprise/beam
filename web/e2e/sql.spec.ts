@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, MockServer, peer, presence } from "./collab-mock";
 import { unzip } from "./unzip";
 

@@ -1,6 +1,6 @@
 // Validator tab: Archi's model Validator. Rules and texts: crates/archimate-core/tests/validator.rs
 // (and the Archi oracle in tests/fixtures/expected/validator-*.txt when present).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 const SCREENS = "test-results/screens";
 

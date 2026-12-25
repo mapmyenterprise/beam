@@ -1,7 +1,7 @@
 // Reconnecting a connection end by dragging its handle (Archi: ReconnectDiagramConnectionCommand).
 // The model side, including the propagation to other views, is oracle-tested in
 // crates/archimate-core/tests/reconnect_oracle.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

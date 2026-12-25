@@ -31,12 +31,12 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 1100 } } },
-    // Browser storage differs most between engines (backlog 52): the autosave tests also run in
-    // Firefox and WebKit (Safari) when BEAM_ALL_ENGINES is set (CI; `npx playwright install firefox webkit`).
+    // Browser storage and what a policy means differ most between engines (backlog 52, 75): the
+    // autosave and CSP tests also run in Firefox and WebKit (Safari) when BEAM_ALL_ENGINES is set (CI; `npx playwright install firefox webkit`).
     ...(process.env.BEAM_ALL_ENGINES
       ? ["Desktop Firefox", "Desktop Safari"].map((d) => ({
           name: d === "Desktop Firefox" ? "firefox" : "webkit",
-          testMatch: /autosave\.spec\.ts/,
+          testMatch: /(autosave|csp)\.spec\.ts/,
           // Firefox on the Windows CI machines sometimes stands still for up to 30 s (dialogs, closing).
           ...(d === "Desktop Firefox" ? { timeout: 90_000 } : {}),
           use: { ...devices[d], viewport: { width: 1400, height: 1100 } },

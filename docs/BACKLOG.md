@@ -157,7 +157,7 @@ label or milestone, the fields below as labels).
 | 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
-| 75 | Security hardening | E11 | NF | P2 | [ ] |
+| 75 | Security hardening | E11 | NF | P2 | [~] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
 | 78 | Lint and formatting | E12 | NF | P1 | [x] |
@@ -251,3 +251,6 @@ label or milestone, the fields below as labels).
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
+| 184 | Limits on disk and memory for shared models | E11 | NF | P2 | [ ] |
+| 185 | Time limits for slow requests | E11 | NF | P3 | [ ] |
+| 186 | Bug: SVG images on figures are drawn 32 × 32 | E1 | Bug | P3 | [ ] |

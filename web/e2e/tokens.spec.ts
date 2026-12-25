@@ -1,6 +1,6 @@
 // "Access Tokens…" against the real `beam-server` (story 65): make a token, see it once, use it with
 // the REST API, revoke it. The server's rules are tested in Rust (crates/beam-server/tests/v1.rs).
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { ADMIN, SERVER, newSharedModel, signIn } from "./server";
 
 const SCREENS = "test-results/screens";

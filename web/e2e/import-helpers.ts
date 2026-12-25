@@ -1,5 +1,5 @@
 // The import review (story 61.2) as the tests drive it: pick files, look at the plan, apply it.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page } from "./test";
 
 export type Upload = { name: string; mimeType: string; buffer: Buffer };
 export type Entry = "CSV into this Model…" | "Model into this Model (merge)…" | "Open Exchange File into this Model…";

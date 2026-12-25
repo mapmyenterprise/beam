@@ -453,6 +453,11 @@ impl Authority {
     }
 
     /// A transaction already committed under `tx`, as it was answered.
+    /// Was `tx` committed? Then sending it again gets the same answer, whatever holds for new ones.
+    pub fn knows(&self, tx: &str) -> bool {
+        self.committed.contains_key(tx)
+    }
+
     fn resent(&self, tx: &str) -> Option<Applied> {
         let version = *self.committed.get(tx)?;
         self.editor.log().iter().find(|t| t.seq == version).map(Applied::from)

@@ -1,6 +1,6 @@
 // Label expressions in the UI: Archi's Label tab for figures, connections and folders. The
 // rendering rules are tested in crates/archimate-core/tests/labels.rs (and the Archi oracle).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

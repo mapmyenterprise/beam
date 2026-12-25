@@ -3,7 +3,7 @@
 // blocked storage, hostile names, a shared model, German, a narrow window. The rules without a browser:
 // unit/releases.test.mjs; going back to a state: crates/archimate-core/tests/releases.rs.
 import fs from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, MockServer, peer, presence } from "./collab-mock";
 
 const SCREENS = "test-results/screens";

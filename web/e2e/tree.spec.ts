@@ -1,7 +1,7 @@
 // The model tree like Archi's (stories 93, 102, 103): Delete acts on the model, order and labels,
 // several selected rows, cut and paste, keys. The core commands are oracle-tested in
 // crates/archimate-core/tests/tree_oracle.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

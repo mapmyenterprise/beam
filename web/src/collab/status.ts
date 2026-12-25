@@ -44,6 +44,8 @@ export function refusalText(reason: string, t: Translate): string {
       return t("You have no access to this model. Its owner can give you a role.");
     case "bad-request":
       return t("The server could not read a message from this window. Reload the page.");
+    case "too-many-connections":
+      return t("You have too many windows with shared models open. Close some and reload this page.");
     default:
       return t("The server refused the connection: {reason}", { reason });
   }

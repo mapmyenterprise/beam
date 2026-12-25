@@ -1,6 +1,6 @@
 // UI test for Archi's Format Painter (story 90b). What is copied is oracle-tested in Rust
 // (crates/archimate-core/tests/format_painter_oracle.rs); this checks that the tool drives it.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

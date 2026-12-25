@@ -1,6 +1,6 @@
 // UI tests for viewing and editing. The model logic itself is oracle-tested against real Archi in
 // Rust (crates/archimate-core/tests); these check that the canvas drives it correctly.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

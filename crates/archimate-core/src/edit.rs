@@ -119,6 +119,10 @@ pub enum EditError {
     /// The change's message would be larger than the shared model's server takes (bytes).
     #[error("too large for the server: {size} bytes, at most {limit}")]
     TooLarge { size: usize, limit: usize },
+    /// The shared model itself is as large as its server lets one become (bytes): only what makes it
+    /// smaller still goes.
+    #[error("the model is too large for the server: {size} bytes, at most {limit}")]
+    ModelTooLarge { size: usize, limit: usize },
 }
 
 /// Primitive, invertible model change. Serialisable, so a transaction's ops can be logged and sent

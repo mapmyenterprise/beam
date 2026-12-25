@@ -5,6 +5,7 @@
 // specialization in use keeps its type, only elements (not Junctions) can have an image, deleting
 // one takes it off the concepts that use it.
 
+import { imageUrl } from "./image-type";
 import type { NewImage } from "./generated/NewImage";
 import type { Specialization } from "./generated/Specialization";
 import type { SpecializationInfo } from "./generated/SpecializationInfo";
@@ -182,7 +183,8 @@ export function openSpecializationsManager(host: SpecializationsHost, modelName:
       if (!chosen) return;
       if (chosen.image) {
         images.push(chosen.image);
-        localUrls.set(chosen.path, URL.createObjectURL(new Blob([new Uint8Array(chosen.image.bytes)])));
+        const url = imageUrl(new Uint8Array(chosen.image.bytes));
+        if (url) localUrls.set(chosen.path, url);
       }
       for (const r of targets) r.image_path = chosen.path;
       sync();

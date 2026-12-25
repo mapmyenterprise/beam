@@ -249,6 +249,8 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `idle_unload_seconds` | 600 | a model nobody has open is unloaded after this time |
 | `max_message_bytes` | 8388608 | largest WebSocket message from a client; it limits an import into a shared model (about 260 bytes per element or relationship without documentation). The client is told and refuses a larger import before it changes anything |
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
+| `max_model_bytes` | 268435456 | largest model unpacked (its XML and images). A larger upload is refused; a shared model that has grown to it takes only deletions and undo until it is smaller. Models that are larger already still open |
+| `max_connections_per_user` | 50 | windows with a shared model one user may have open at the same time |
 | `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
@@ -303,7 +305,7 @@ is `/api/v1`, stable and with access tokens: [`docs/api.md`](../api.md).** An ac
 JSON in camelCase. Errors: `{ "error": "<code>", "message": "…" }` with a fitting status
 (`unauthenticated` 401, `invalid-credentials` 401, `forbidden` 403, `origin` 403, `not-found` 404,
 `wrong-password` 403, `invalid-invite` 404, `exists` 409, `last-owner` 409, `last-admin` 409, `too-many-tokens` 409,
-`invite-expired` 410, `invite-used` 410, `too-many-attempts` 429, `invalid-model` 422, `bad-request` 400,
+`invite-expired` 410, `invite-used` 410, `too-many-attempts` 429, `invalid-model` 422, `too-large` 413, `bad-request` 400,
 `unavailable` 503, `storage` 500). Requests that change something are refused (`403 origin`) when
 they carry an `Origin` header that is not allowed; requests without one (tools) are accepted.
 
@@ -367,7 +369,7 @@ model), `no-access` (no role, or the role was taken away), `signed-out` (the ses
 again, a `401` then means: sign in), `bad-request` (first message not a join,
 unreadable JSON, a second join, another model than the URL), `rate-limit`, `timeout` (no join in
 30 s, or no sign of life for 90 s; the server pings every 30 s), `unavailable` (the model cannot be
-loaded), `storage` (the store failed; join again), `shutdown`. A message over `max_message_bytes`
+loaded), `storage` (the store failed; join again), `too-many-connections` (of this user), `shutdown`. A message over `max_message_bytes`
 closes the connection.
 
 Undo and redo are per user (backlog 19.6): `undo {tx, base, of}` takes back the sender's own
@@ -380,6 +382,22 @@ committed, stored and answered like a `submit`; someone else's transaction is re
 Every `index.html` the server sends carries `<meta name="beam-server" content="1">`. The web app asks
 for a server only when it finds the marker, so the static build makes no request (bug 140). Below the
 root (`/m/<id>`) the page also gets a relative `<base>`, so its assets load from the root.
+
+## Security headers
+
+The server sends them itself; a proxy in front should add only HSTS (`deploy/Caddyfile` does) and must not
+replace them. Why each is there: [`threat-model.md`](../architecture/threat-model.md).
+
+- The web app: a Content Security Policy (scripts, connections, workers and frames from this server only, no
+  `eval`), the same one that is in `index.html`, and `frame-ancestors 'none'` besides.
+- `script-sandbox.html`, the frame jArchi scripts run in: `sandbox allow-scripts` and `X-Frame-Options: SAMEORIGIN`.
+  **A proxy that sets `X-Frame-Options: DENY` or a policy of its own for all files stops the scripts.**
+- Everything else (API, downloads, health): `default-src 'none'`.
+- All: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and
+  `Cross-Origin-Resource-Policy` with `same-origin`, `Permissions-Policy` without camera, microphone, location and the like.
+
+The web app on a plain web server has the policy in its pages. Such a server should send
+`X-Frame-Options: SAMEORIGIN` or `Content-Security-Policy: frame-ancestors 'self'`: that alone cannot be said in a page.
 
 ## How the server keeps models
 

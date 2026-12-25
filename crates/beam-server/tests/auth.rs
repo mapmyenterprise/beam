@@ -52,6 +52,20 @@ async fn too_many_failed_sign_ins_lock_the_account_for_a_minute() {
     server.stop().await;
 }
 
+/// Tries sent at the same time count like tries one after the other.
+#[tokio::test]
+async fn parallel_sign_ins_count_too() {
+    let (server, _) = start().await;
+    let addr = server.addr;
+    let tries: Vec<_> = (0..15).map(|_| tokio::spawn(try_login(addr, ADMIN.0, "guess"))).collect();
+    let mut checked = 0;
+    for t in tries {
+        checked += usize::from(t.await.unwrap().status == StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(checked, 5);
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn too_many_failures_from_one_address_are_limited_too() {
     let (server, _) = start_with(Config { login_failures_per_ip_per_minute: 3, ..config() }).await;

@@ -1,6 +1,6 @@
 // Editor tabs (backlog 43): several views and the visualiser as tabs, close, reorder, split into
 // two panes to compare; and Expand / Collapse in the model tree.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

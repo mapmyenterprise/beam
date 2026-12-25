@@ -1,6 +1,6 @@
 // Analysis tab: Archi's Navigator (Down/Up, pin) and the depth analysis (N1…Nk, direction,
 // filters, select on view). Traversal rules: crates/archimate-core/tests/analysis.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

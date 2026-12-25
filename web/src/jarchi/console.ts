@@ -1,5 +1,5 @@
 // Script console (bottom panel, "Scripts" tab): open .ajs files or a script folder, run against
-// the open model in a worker, show console output. A run works on the model as it was when it
+// the open model in a worker without network (sandbox.ts), show console output. A run works on the model as it was when it
 // started; what it changed goes into the model as it is when it ends (story 144), one undo step
 // "Script", as in jArchi; `model.save(path)` offers the saved model as a download, and the files
 // written with `$.fs.writeFile` are offered after the run (one as itself, several as a ZIP).
@@ -7,6 +7,7 @@
 import { t } from "../i18n";
 import { ArchiModel } from "../pkg/archimate";
 import { isWorkerMessage, type RunRequest } from "./messages";
+import { Sandbox } from "./sandbox";
 
 export interface ScriptHost {
   /** The open model as XML and its id, or null if none is open. */
@@ -79,7 +80,7 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
   /** Virtual files for load(): "/scripts/<relative path>". */
   let files: Record<string, string> = {};
   let current = "/scripts/script.ajs";
-  let worker: Worker | null = null;
+  let sandbox: Sandbox | null = null;
   list.hidden = true;
 
   const print = (text: string, kind: "log" | "error" | "info" = "log") => {
@@ -133,8 +134,8 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
   $<HTMLButtonElement>("[data-clear]", panel).addEventListener("click", () => output.replaceChildren());
 
   const finish = () => {
-    worker?.terminate();
-    worker = null;
+    sandbox?.end();
+    sandbox = null;
     runBtn.disabled = false;
     stopBtn.disabled = true;
   };
@@ -186,18 +187,18 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
       print("Open a model first.", "error");
       return;
     }
-    if (worker) return;
+    if (sandbox) return;
     files[current] = code.value;
     runBtn.disabled = true;
     stopBtn.disabled = false;
     print(t("Running {script}…", { script: current.replace(/^\/scripts\//, "") }), "info");
     const started = performance.now();
-    const own = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker = own;
-    own.onmessage = (ev: MessageEvent<unknown>) => {
-      const msg = ev.data;
+    const req: RunRequest = { xml: model.xml, code: code.value, file: current, files: { ...files }, selection: host.selection() };
+    const own = new Sandbox(req);
+    sandbox = own;
+    own.onmessage = (msg) => {
       // Stopped, or finished already.
-      if (worker !== own || !isWorkerMessage(msg)) return;
+      if (sandbox !== own || !isWorkerMessage(msg)) return;
       if (msg.type === "console") {
         print(msg.text, msg.kind);
         return;
@@ -216,13 +217,11 @@ export function initScriptConsole(panel: HTMLElement, host: ScriptHost) {
         msg.ok ? "info" : "error",
       );
     };
-    own.onerror = (e) => {
-      if (worker !== own) return;
+    own.onerror = (error) => {
+      if (sandbox !== own) return;
       finish();
-      print(t("Script worker failed: {error}", { error: e.message }), "error");
+      print(t("Script worker failed: {error}", { error }), "error");
     };
-    const req: RunRequest = { xml: model.xml, code: code.value, file: current, files: { ...files }, selection: host.selection() };
-    own.postMessage(req);
   }
 
   runBtn.addEventListener("click", run);

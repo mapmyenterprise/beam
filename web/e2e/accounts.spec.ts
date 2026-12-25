@@ -4,7 +4,7 @@
 // (crates/beam-server/tests/accounts.rs, invites.rs); this checks that the dialogs drive them and
 // say the refusals in words. Every test makes its own user names (a run id in them) and never
 // touches Anna's or Bob's passwords.
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "./test";
 import { ADMIN, ANNA, SERVER, ensureUsers, newSharedModel, signIn } from "./server";
 
 const SCREENS = "test-results/screens";

@@ -2,7 +2,7 @@
 // are compared with Archi's in Node (web/unit/figure-image.test.mjs), the file in Rust (figure_images_oracle.rs).
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures");

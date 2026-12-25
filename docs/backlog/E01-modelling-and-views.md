@@ -97,6 +97,10 @@ source and are checked against real Archi (oracle).
 - **Why:** Archi clips the text to the figure.
 - **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
 
+### 186 · Bug: SVG images on figures are drawn 32 × 32 · Bug · P3 · [ ]
+- Found while building 75. `view.rs::image_size` reads the size of PNG, GIF and JPEG files only, so an SVG, BMP, ICO or TIFF
+  image gets the default of 32 × 32 pixels. What Archi draws for them is to be checked with the oracle of story 107.
+
 ## Done
 
 | # | Story | Proof |

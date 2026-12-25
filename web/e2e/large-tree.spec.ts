@@ -1,7 +1,7 @@
 // The model tree of a large model (story 54): folders are filled when they are opened, and only the
 // rows near the shown part are in the page. Everything that works on rows has to work on those
 // that are not there: scrolling, reveal, ranges, keys, rename, undo, search, Find/Replace.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 const N = 3000;

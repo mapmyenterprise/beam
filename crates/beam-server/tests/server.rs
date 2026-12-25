@@ -20,6 +20,20 @@ async fn health_readiness_and_security_headers() {
     assert_eq!((r.status, r.text().as_str()), (StatusCode::OK, "ok"));
     assert_eq!(r.headers["x-content-type-options"], "nosniff");
     assert_eq!(r.headers["x-frame-options"], "DENY");
+    for (name, value) in [
+        ("content-security-policy", "default-src 'none'"),
+        ("content-security-policy", "frame-ancestors 'none'"),
+        ("cross-origin-opener-policy", "same-origin"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("referrer-policy", "same-origin"),
+        ("permissions-policy", "camera=()"),
+    ] {
+        // Errors, both APIs and the health checks alike.
+        for path in ["/healthz", "/api/me", "/api/v1/models", "/api/nothing"] {
+            let r = http(addr, "GET", path, &[], "").await;
+            assert!(r.headers[name].to_str().unwrap().contains(value), "{path}: {name}");
+        }
+    }
     assert_eq!(http(addr, "GET", "/readyz", &[], "").await.status, StatusCode::OK);
     // Not ready when the store cannot write.
     store.set_failing(true);
@@ -60,6 +74,68 @@ async fn the_web_app_is_served_with_client_routes() {
     assert_eq!(http(addr, "GET", "/healthz", &[], "").await.text(), "ok");
     server.stop().await;
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// The policy in the page (for plain web servers) and the header are the same one; the header adds who
+/// may frame it. Only the frame of the scripts may evaluate code, and it has no origin.
+#[tokio::test]
+async fn the_app_has_a_content_security_policy() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let policy_of = |file: &str| {
+        let html = std::fs::read_to_string(web.join(file)).unwrap();
+        let start = html.find("http-equiv=\"Content-Security-Policy\"").expect("a policy in the page");
+        html[start..].split('"').nth(3).unwrap().to_string()
+    };
+    let (page, frame) = (policy_of("index.html"), policy_of("public/script-sandbox.html"));
+    let dir = std::env::temp_dir().join(format!("beam-web-csp-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    for file in ["index.html", "script-sandbox.html", "assets/worker.js"] {
+        std::fs::write(dir.join(file), "<!doctype html><head></head>").unwrap();
+    }
+    let (server, _) = start_with(Config { web_dir: Some(dir.clone()), ..config() }).await;
+    for path in ["/", "/index.html", "/m/m-123", "/assets/worker.js", "/assets/missing.js"] {
+        let r = http(server.addr, "GET", path, &[], "").await;
+        assert_eq!(r.headers["content-security-policy"], format!("{page}; frame-ancestors 'none'").as_str(), "{path}");
+        assert_eq!(r.headers["x-frame-options"], "DENY");
+        assert_eq!(r.headers["x-content-type-options"], "nosniff");
+    }
+    assert!(!page.contains("'unsafe-eval'") && page.contains("script-src 'self' 'wasm-unsafe-eval' 'sha256-"), "{page}");
+    let r = http(server.addr, "GET", "/script-sandbox.html", &[], "").await;
+    assert_eq!(r.headers["content-security-policy"], "sandbox allow-scripts; frame-ancestors 'self'");
+    assert_eq!(r.headers["x-frame-options"], "SAMEORIGIN");
+    assert!(frame.starts_with("default-src 'none'; script-src 'sha256-") && !frame.contains("connect-src"), "{frame}");
+    server.stop().await;
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Too large a file, or one that unpacks to too large a model: refused with the limit in the answer.
+#[tokio::test]
+async fn models_over_the_size_limits_are_not_taken() {
+    let (server, _) = start_with(Config { max_upload_bytes: 200_000, max_model_bytes: 100_000, ..config() }).await;
+    let addr = server.addr;
+    let admin = login(addr, ADMIN.0, ADMIN.1).await;
+    let headers = [("cookie", admin.as_str()), ("origin", &origin(addr))];
+    let with_image = |bytes: usize| {
+        let mut model = archimate_core::from_archimate_xml(BASIC).unwrap();
+        model.images.insert("images/a.png".into(), vec![0; bytes]);
+        archimate_core::archive::save_with_all_images(&model)
+    };
+    let r = http(addr, "POST", "/api/models", &headers, vec![b' '; 200_001]).await;
+    assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::PAYLOAD_TOO_LARGE, Some("too-large")));
+    assert_eq!(r.json()["message"], "The file is too large: at most 200000 bytes");
+    // Packed small, unpacked large.
+    let packed = with_image(100_000);
+    assert!(packed.len() < 20_000);
+    let r = http(addr, "POST", "/api/models", &headers, packed).await;
+    assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::PAYLOAD_TOO_LARGE, Some("too-large")));
+    assert_eq!(r.json()["message"], "The model is too large: at most 100000 bytes unpacked");
+    assert_eq!(http(addr, "POST", "/api/models", &headers, with_image(10_000)).await.status, StatusCode::CREATED);
+    // The other bodies are small.
+    let r =
+        http(addr, "POST", "/api/users", &[("cookie", &admin), ("content-type", "application/json")], format!("{{\"username\":\"{}\"}}", "x".repeat(70_000)))
+            .await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    server.stop().await;
 }
 
 /// The acceptance of story 69: start, open a model, run commands, stop.

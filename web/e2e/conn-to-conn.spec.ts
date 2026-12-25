@@ -1,7 +1,7 @@
 // Relationships to relationships on the canvas (backlog 38): the Connect tool takes a connection as
 // target, and a connection's target end can be dragged onto another connection. The model side is
 // checked against Archi's own file in crates/archimate-core/tests/conn_to_conn_edit.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

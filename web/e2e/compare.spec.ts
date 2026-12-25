@@ -3,7 +3,7 @@
 // two different models, broken files, export. What a comparison finds is tested in Rust
 // (crates/archimate-core/tests/compare.rs), the rows in unit/compare-rows.test.mjs.
 import fs from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, MockServer, peer, presence } from "./collab-mock";
 
 const SCREENS = "test-results/screens";
