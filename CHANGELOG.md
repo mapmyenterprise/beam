@@ -37,11 +37,19 @@ starts with one or two sentences saying what it is about.
   use, and moves an older one aside instead of deleting it. Restoring, encrypted copies elsewhere and continuous replication with
   Litestream (optional): `docs/operations/server.md`, "Backup and restore". Browser tabs that were open meanwhile show the
   restored model by themselves.
+- **An audit log of the server** for administrators, **Audit Log…** in the account menu: who signed in, changed accounts, roles, invite
+  links and access tokens, downloaded or exported a model, and every backup and restore. With filters and an export as CSV. It is
+  kept for a year (`audit_keep_days`), holds ids instead of names, and no addresses or secrets.
+- **A warning when backups fall behind:** administrators see it in the app when the last backup of the server failed or the last good
+  one is older than two days. **Server Status…** in the account menu has the reason and what to do.
+- **Metrics for Prometheus** (`metrics_listen`, off by default, on an address of their own): changes and refusals, time to store,
+  requests, sign-ins, backups, disk space. Example alert rules are in `docs/operations/server.md`, "Watching the server".
 
 ### Changed
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
-- Server: the storage gets a new format with the first start (schema 4 of `beam.db`, format 3 of `store.json`). The old one is
+- Server: the storage gets a new format with the first start (schema 5 of `beam.db`, format 4 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.
+- The server's log no longer has what was typed as the user name of a failed sign-in: sometimes that is the password.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 
 ### Fixed

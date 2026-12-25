@@ -54,14 +54,7 @@ NFR-BAK, NFR-PRIV).
   database that is in use and moves an older one aside; Litestream as an optional compose file; the runbook, the
   monthly drill by hand and copies elsewhere described. Tests: `crates/beam-server/tests/backup.rs`; the
   drill in the real container is a step of CI's Docker job.
-  **Open:** an alarm when backups or the replication fall behind (170). An encrypted, immutable copy and a second machine for the drill are the operator's part.
-
-### 170 · An alarm when backups fall behind · NF · P2 · [ ]
-- Found while building 72. A failed backup is an `ERROR` in the log, and nobody may read it; Litestream's lag
-  is not looked at at all (BAK-1: alert above 60 s).
-- **Acceptance:** the age of the last good backup, the last failure and the replication lag are metrics (74);
-  administrators see a warning in the app when the last good backup is older than two days. `/readyz` stays
-  "can the store write": an orchestrator must not take a working server down for a missing backup.
+  The alarm when backups fall behind: 170, done. **Open:** An encrypted, immutable copy and a second machine for the drill are the operator's part.
 
 ### 73 · Deployment and upgrades · NF · P2 · [~]
 - One container image (distroless, non-root, read-only root filesystem, `/data` volume, no shell,
@@ -71,12 +64,6 @@ NFR-BAK, NFR-PRIV).
 - **Done for the MVP (2026-12-22, PR #32, see "Done"):** the image, the compose file with Caddy,
   install / upgrade / rollback in `docs/operations/server.md`, a CI job that builds and runs the image.
   **Open:** Litestream (72), the image scan, signed images and SBOM (81), an install test on a clean VM.
-
-### 74 · Observability and audit log · NF · P2 · [ ]
-- `/healthz`, `/readyz` (database writable, replication lag acceptable); metrics (transactions per
-  second, latency, rejects by code, snapshot age, replication lag) for Prometheus; optional
-  OpenTelemetry traces. An **audit log** separate from the model history: logins, role changes,
-  tokens, exports, admin actions; append-only, kept 12 months, never secrets.
 
 ### 75 · Security hardening · NF · P2 · [ ]
 - Threat model (STRIDE) for browser, server, API and MCP; Content Security Policy for a WASM app
@@ -113,6 +100,18 @@ NFR-BAK, NFR-PRIV).
 - **Server side done 2026-12-22** (`tests/accounts.rs`); the menu entry is open.
 - **Done 2026-12-23:** **Change Password…** in the account menu (`web/src/collab/accounts.ts`); wrong password, the length rule and too many tries in words. `web/e2e/accounts.spec.ts`.
 
+### 190 · Who read a model, in the audit log · NF · P3 · [ ]
+- Found while building 74. The audit log says who took the file of a model. Opening it in the browser hands over the whole model as
+  well, and so does reading it object by object over the API; today only the server's log has that (`joined`).
+- **Acceptance:** an entry when a user opens a model, at most one per user, model and day, or a tab that reconnects
+  all day fills the log; the same for reads over the API with the token's id. Can be switched off: for a team of
+  five it may be more watching than anyone wants.
+
+### 191 · Beam tells somebody by itself when something is wrong · F · P3 · [ ]
+- Found while building 170. The warning is seen by an administrator who opens Beam; everybody else needs Prometheus.
+- **Acceptance:** a web address the server calls when a backup failed or is old, when the audit log has a gap, and
+  when it is good again; without names or models in it. No mail from the server itself.
+
 ### 145 · Server sessions survive a restart · F · P3 · [ ]
 - Found while building the MVP (2026-12-23).
 - **Why:** sessions live in memory (decided 2026-12-22), so a restart signs everyone out.
@@ -126,4 +125,6 @@ NFR-BAK, NFR-PRIV).
 | 70 (MVP part) | Storage: one `Store` trait; SQLite in WAL mode (cargo feature `sqlite`; forward-only migrations by `PRAGMA user_version` with a `VACUUM INTO` backup first; a newer database refused), a file store for builds without a C compiler, a memory store for tests. A transaction is durable before its `ack`; a store failure closes the model, which loads again from the store. Snapshots every `snapshot_every` transactions, when the last user leaves and at shutdown (version 0 and the latest three kept). Load = latest snapshot + the stored transactions after it, compared with the stored ops; up to 1,000 transactions before the snapshot kept for catchup. REST upload (XML or Archi's ZIP), download (as Archi saves it), list | `tests/store.rs`: one conformance test for all three stores; restart and replay give the same XML (file and SQLite); stored before ack; no ack when the store fails; snapshots every K; migration backup and refusal of a newer database; a cut-off last log line; upload/download/list. Oracle: `tests/archi_session.rs` (three users on a model with images), the export probed in Archi 5.10 with `tests/probe-release-check.ajs`: ZIP, no load errors or warnings, ModelChecker OK, every change read back. CI job "Server (SQLite)" |
 | 71 step 1 | Local accounts: argon2id (19 MiB, 2 iterations, 1 lane), the first administrator from `BEAM_ADMIN_USER` / `BEAM_ADMIN_PASSWORD_FILE`, administrators create users, sign-in and sign-out, cookie `__Host-beam` (`Secure; HttpOnly; SameSite=Lax; Path=/`, 256 bits, new at every sign-in, 30 min idle, 12 h absolute; `cookie_secure = false` for plain-HTTP development), 5 failures per account and 20 per address per minute, then `429`; one generic error for unknown user and wrong password (a dummy hash keeps the time equal). The `Authenticator` trait is all the sync and REST code see. Roles owner / editor / viewer per model (19.7): owners share (`PUT`/`DELETE /api/models/{id}/grants/{user}`), the last owner stays, administrators act as owners of every model, role changes reach open connections. `Origin` checked on the WebSocket upgrade and on changing requests. Sessions in memory (decision 2026-12-22) | `tests/auth.rs`: generic errors, account and address limits, cookie flags, rotation, sign-out on the server, development cookie, WebSocket without a session (401) or with a foreign `Origin` (403), changing requests from a foreign `Origin` (403), only admins create users, viewer submits rejected (`forbidden`), sharing and role changes on open connections; unit tests for sessions, passwords, limits and the `Origin` rule |
 | 171 | Bug: after a restore, a tab that was ahead mixed two histories (reproduced: a tab at version 5, the model put back to 2 and taken to 7 by others). Every version has a mark, the id and the time of its transaction: `snapshot` and `applied` give it, `join` sends it back, and with another mark or none the server answers with the whole model. Nothing is stored for it, so it also works when Litestream or a copied folder brought the database back. An undo that waited for a change that is gone is told now, not dropped without a word | `crates/archimate-core/tests/sync_put_back.rs`; on the disk stores `store.rs` (`a_tab_open_over_a_restore_gets_the_restored_model`); in the browser `collab.spec.ts` |
+| 74 | Observability and audit log. **Metrics** for Prometheus on an address of their own (`metrics_listen`, off by default), written by hand (`src/metrics.rs`): changes, refusals by code, time to store, requests by route and status, sign-ins, connections, loaded models, the last backup, size and free space; labels only from lists of ours. **Audit log** (`src/audit.rs`, `store/audit.rs`; schema 5 of `beam.db`, `audit.jsonl` and format 4 of the file store): 25 kinds of events with ids, no names, addresses or secrets; a change of access and its entry are one write, what changes nothing goes on without its entry and says so; triggers refuse changes; 365 days (`audit_keep_days`); at most 20 failed sign-ins a minute with an entry of their own. **Audit Log…** in the account menu with filters, pages and CSV, English and German. No entry for deleting a model: the server cannot. **OpenTelemetry is left out:** it is not nearly free (an SDK, an exporter, gRPC or HTTP with protobuf: dozens of crates for one process that calls no other service); the JSON log and the histogram say where time goes. Decisions 2026-12-25 | `tests/metrics.rs`, `tests/audit.rs`, `tests/store.rs` (the same rules for all three stores, migration from the schema of 0.3.0), `tests/backup.rs` (the log is in a backup and names the restore); `web/e2e/audit.spec.ts`. Measured: `cargo test --release -p beam-server --features sqlite --test audit -- --ignored --nocapture` |
+| 170 | An alarm when backups fall behind: administrators get a notice when they open Beam or come back to it (failed, older than two days, or a model could not be read), and **Server Status…** with the reason and what to do; `GET /api/status`; the same as metrics, with example alert rules in `docs/operations/server.md`. A backup made by command ends the alarm. `/readyz` is unchanged. The lag of the replication is not shown: Beam cannot know it, and Litestream has metrics of its own | `src/status.rs`, `tests/metrics.rs`, `web/e2e/audit.spec.ts` |
 | 73 (MVP part) | `Dockerfile` (web app with WASM, server with SQLite, distroless `cc-debian13:nonroot`, UID 65532, no shell, `/data` volume, read-only root filesystem, `HEALTHCHECK` with the binary), `.dockerignore`, `docker-compose.yml` (read-only, `cap_drop: ALL`, `no-new-privileges`, admin password as a secret, published on 127.0.0.1 only; profile `tls` adds Caddy with HSTS, `deploy/Caddyfile`), `docs/operations/server.md` (install, configuration, upgrade, rollback, API) | CI job "Docker image": builds the image, runs it read-only and non-root, checks `/healthz`, `/readyz`, the web app, the session cookie, an upload, Docker's health status and the data after a restart |

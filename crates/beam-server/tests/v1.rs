@@ -135,7 +135,7 @@ async fn only_a_live_token_opens_the_api() {
         let token = new_access_token();
         let info =
             AccessToken { id: id.into(), user: owner.clone(), name: id.into(), scopes, token_hash: token_hash(&token), created: 0, expires, last_used: None };
-        store.create_token(&info).unwrap();
+        store.create_token(&info, &[]).unwrap();
         token
     };
     let old = put("t-old", vec![Scope::Read], 7 * DAY);

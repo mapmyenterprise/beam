@@ -34,6 +34,8 @@ pub enum LogFormat {
 pub struct Config {
     /// Address and port to listen on.
     pub listen: String,
+    /// Address and port for `/metrics` (Prometheus); none: there are no metrics. Not for the internet.
+    pub metrics_listen: Option<String>,
     /// Folder for the store (database or files).
     pub data_dir: PathBuf,
     /// The built web app (`web/dist`); none: only the API is served.
@@ -79,6 +81,8 @@ pub struct Config {
     pub argon2_memory_kib: u32,
     pub argon2_iterations: u32,
     pub argon2_parallelism: u32,
+    /// How long the audit log keeps an entry (story 74).
+    pub audit_keep_days: u32,
     /// Where backups go (story 72, needs the SQLite store); set: the server makes one every day.
     pub backup_dir: Option<PathBuf>,
     /// When the daily backup is due, `HH:MM` in UTC.
@@ -92,6 +96,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             listen: "127.0.0.1:8080".into(),
+            metrics_listen: None,
             data_dir: PathBuf::from("data"),
             web_dir: None,
             store: if cfg!(feature = "sqlite-system") { StoreKind::Sqlite } else { StoreKind::File },
@@ -116,6 +121,7 @@ impl Default for Config {
             argon2_memory_kib: 19 * 1024,
             argon2_iterations: 2,
             argon2_parallelism: 1,
+            audit_keep_days: 365,
             backup_dir: None,
             backup_time: "02:00".into(),
             backup_keep_daily: 30,
@@ -190,6 +196,7 @@ impl Config {
             }
         };
         set!(listen, text);
+        set!(metrics_listen, some_text);
         set!(data_dir, path);
         set!(web_dir, some_path);
         set!(store, store);
@@ -214,6 +221,7 @@ impl Config {
         set!(argon2_memory_kib, parse);
         set!(argon2_iterations, parse);
         set!(argon2_parallelism, parse);
+        set!(audit_keep_days, parse);
         set!(backup_dir, some_path);
         set!(backup_time, text);
         set!(backup_keep_daily, parse);
@@ -231,8 +239,15 @@ impl Config {
         if self.snapshot_every == 0 || self.submits_per_second == 0 || self.presence_per_second == 0 {
             return Err("snapshot_every, submits_per_second and presence_per_second must be at least 1".into());
         }
+        if self.metrics_listen.as_ref() == Some(&self.listen) {
+            return Err("metrics_listen must be another address than listen".into());
+        }
         if self.session_idle_minutes == 0 || self.session_absolute_hours == 0 {
             return Err("session timeouts must be at least 1".into());
+        }
+        // Below 30, the database would refuse (`store/sqlite.rs`).
+        if !(30..=3650).contains(&self.audit_keep_days) {
+            return Err("audit_keep_days must be 30 to 3650".into());
         }
         if self.backup_keep_daily == 0 {
             return Err("backup_keep_daily must be at least 1".into());
@@ -281,7 +296,8 @@ mod tests {
         assert_eq!((c.argon2_memory_kib, c.argon2_iterations, c.argon2_parallelism), (19456, 2, 1));
         assert_eq!((c.session_idle_minutes, c.session_absolute_hours), (30, 12));
         assert_eq!(c.max_message_bytes, 8 << 20);
-        assert_eq!(c.listen, "127.0.0.1:8080");
+        assert_eq!((c.listen.as_str(), c.metrics_listen), ("127.0.0.1:8080", None));
+        assert!(Config::load(None, &env(&[("BEAM_METRICS_LISTEN", "127.0.0.1:8080")])).unwrap_err().contains("another address"));
     }
 
     #[test]
@@ -325,6 +341,7 @@ mod tests {
             assert!(with(&[("BEAM_BACKUP_TIME", bad)]).unwrap_err().contains("backup_time"), "{bad}");
         }
         assert!(with(&[("BEAM_BACKUP_KEEP_DAILY", "0")]).is_err());
+        assert_eq!((c.audit_keep_days, with(&[("BEAM_AUDIT_KEEP_DAYS", "29")]).is_err()), (365, true));
     }
 
     #[test]

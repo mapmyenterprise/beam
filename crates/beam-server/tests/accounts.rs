@@ -245,7 +245,7 @@ async fn a_deleted_first_administrator_does_not_return_at_a_restart() {
     // The rescue in docs/operations/server.md: nobody is an administrator any more, so the
     // configured account becomes one, with the configured password.
     let change = beam_server::store::UserChange { admin: Some(false), ..Default::default() };
-    beam_server::store::Store::update_user(&*store, &annas, &change).unwrap();
+    beam_server::store::Store::update_user(&*store, &annas, &change, &[]).unwrap();
     let rescue = Config { admin_user: Some("anna".into()), admin_password: Some("rescued-password".into()), ..config() };
     let third = beam_server::spawn(rescue, store).await.unwrap();
     let anna = login(third.addr, "anna", "rescued-password").await;

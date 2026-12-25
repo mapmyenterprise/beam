@@ -100,13 +100,21 @@ export class Notices {
     document.body.appendChild(this.el);
   }
 
-  /** Show `text` for a while; `warn` for a change that was lost. */
-  show(text: string, kind: "warn" | "info" = "warn") {
+  /** Show `text` for a while; `warn` for a change that was lost. With something to do about it, it stays until it is closed. */
+  show(text: string, kind: "warn" | "info" = "warn", action?: { label: string; run: () => void }): HTMLElement {
     const n = document.createElement("div");
     n.className = `notice ${kind}`;
     n.setAttribute("role", kind === "warn" ? "alert" : "status");
     const body = span("body");
     body.textContent = text;
+    if (action) {
+      const act = document.createElement("button");
+      act.className = "link";
+      act.textContent = action.label;
+      act.addEventListener("click", action.run);
+      body.append(" ", act);
+      n.dataset.stays = "";
+    }
     const close = document.createElement("button");
     close.className = "close";
     close.textContent = "×";
@@ -119,8 +127,9 @@ export class Notices {
     if (header) this.el.style.top = `${header.getBoundingClientRect().bottom + 8}px`;
     this.el.appendChild(n);
     // At most five at a time: the oldest go first.
-    while (this.el.children.length > 5) this.el.firstElementChild?.remove();
-    window.setTimeout(() => n.remove(), this.#timeout);
+    while (this.el.children.length > 5) (this.el.querySelector(":scope > :not([data-stays])") ?? this.el.firstElementChild)?.remove();
+    if (!action) window.setTimeout(() => n.remove(), this.#timeout);
+    return n;
   }
 }
 

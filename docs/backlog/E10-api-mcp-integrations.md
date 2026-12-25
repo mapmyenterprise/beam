@@ -71,7 +71,7 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   see which tokens there are.
 - **Acceptance:** a token can be limited to chosen models when it is made, and answers for the others as if they did not exist;
   administrators see name, owner, expiry and last use of every token (never the token) and can revoke it; the audit log (74) has
-  both.
+  both (since 74 it has every token made and revoked by its user, by id; the administrator's part is open).
 
 ### 161 · Pictures of views without a browser · F · P3 · [ ]
 - **Why:** views in the documentation a pipeline builds, and a picture for the language model in `get_view`.

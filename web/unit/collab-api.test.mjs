@@ -257,3 +257,17 @@ test("access tokens: listed without the token, made to read, revoked by their id
   await api.revokeToken("t-1");
   assert.equal(calls.length, 4);
 });
+
+test("the audit log is asked with the filters that are set, and exported as bytes (74)", async () => {
+  const page = { entries: [], next: 7, keepDays: 365 };
+  const { f } = fakeFetch({
+    "GET /api/audit": { json: page },
+    "GET /api/audit?event=signIn%2CsignOut&user=u-1&from=0&before=7": { json: { ...page, next: null } },
+    "GET /api/audit/export?model=m-1": { body: "seq", headers: { "x-beam-more": "true" } },
+  });
+  const api = new ServerApi(ROOT, f);
+  assert.equal((await api.audit({ event: undefined }, null)).next, 7);
+  assert.equal((await api.audit({ event: "signIn,signOut", user: "u-1", from: 0 }, 7)).next, null);
+  const file = await api.exportAudit({ model: "m-1" });
+  assert.deepEqual([new TextDecoder().decode(file.bytes), file.more], ["seq", true]);
+});

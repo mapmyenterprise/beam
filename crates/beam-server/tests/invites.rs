@@ -108,7 +108,7 @@ async fn a_link_for_many_works_until_it_expires() {
         once: false,
         uses: 0,
     };
-    store.create_invite(&old).unwrap();
+    store.create_invite(&old, &[]).unwrap();
     assert_eq!(code(&accept(addr, &carl, &model, "old-token").await), (StatusCode::GONE, "invite-expired".into()));
     assert_eq!(role(addr, &carl, &model).await, Value::Null);
     let list = http(addr, "GET", &format!("/api/models/{model}/invites"), &[("cookie", &admin)], "").await.json();
