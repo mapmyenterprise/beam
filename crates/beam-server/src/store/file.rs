@@ -292,6 +292,7 @@ impl Store for FileStore {
             index.users.remove(at);
             index.grants.retain(|g| g.user != id);
             index.tokens.retain(|t| t.user != id);
+            index.invites.retain(|i| i.created_by != id);
             index.former_users.push(id.to_string());
             Ok(index.former_users.len() as u64)
         })

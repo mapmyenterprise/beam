@@ -19,7 +19,7 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 | Another website | make the browser of a signed-in user send requests | nothing |
 | The author of a file or script | have a user open or run it | nothing |
 | A viewer, an editor | open a shared model, change it | that model, in their role; not the server, not the others' browsers |
-| A program with an access token | read what its user may read | nothing beyond that |
+| A program with an access token | read what its user may read, listen to it, and change it if the token was made for that | nothing beyond that |
 | An administrator | everything on the server | everything |
 | Who runs the server | read the data folder and the backups | everything |
 
@@ -47,6 +47,7 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 | Reading or changing without the role | the role is looked up for each request and followed on open connections (`api.rs::role_on`, `lib.rs::follow_role`); viewers' commands are refused (`hub.rs::writer`); a model without access is answered like one that does not exist | protected |
 | An editor sends commands no Beam makes | checked before they run (`edit/incoming.rs`, `edit/patch.rs`): names, ids, nesting, image paths | protected |
 | Filling the server: messages, uploads, models, connections | 8 MB a message, 50 commands a second and connection (a MB counts as one), 64 MB an upload, 256 MB a model unpacked, 50 connections a user, four uploads or exports read at once (`config.rs`, `ws.rs`, `hub.rs`, `api.rs`) | partly: no limit yet on how many models a user uploads, on how large the log grows on disk, on what waits in memory for slow connections (184), or on slow requests of strangers (185) |
+| Learning about people | Names are only in the table of users; history, audit log and the server's log have ids, metrics neither. The export of a user's data needs their session or an administrator's, never a token, is in the audit log, and has no hashes, no contents of models and no other people (`privacy.rs`). A deleted user's name is overwritten in the database (`sqlite.rs`) | protected; backups have it until they are deleted ([`privacy.md`](../operations/privacy.md)) |
 | Answers taken for pages | `nosniff`, `default-src 'none'` on everything but the app; downloads are attachments of type `octet-stream` with an ASCII file name (`lib.rs`, `api.rs::attachment`). Images are never served on their own | protected |
 | Reading along | TLS by the proxy, HSTS a year (`deploy/Caddyfile`); without a proxy the server listens on 127.0.0.1 only | the operator's job |
 | Breaking out of the process | the image has no shell, runs as UID 65532 with a read-only file system and no capabilities (`Dockerfile`, `docker-compose.yml`) | protected in the container |
@@ -59,6 +60,10 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 - Tokens are 256 random bits with a recognisable beginning; the server keeps a hash. They end after 365 days at
   most, when revoked and with a new password, and are never more than their user is at that moment. An address
   gets 20 wrong ones a minute, a user 600 requests. Neither the token nor what a client sent comes back in an error.
+- An event stream (`v1/events.rs`) ends before its next event when the token, the account or the role is gone: every such
+  change wakes all streams, and each looks into the store (`App::rights_changed`); besides, each looks every 15 seconds.
+  Streams count as connections of the user. A client that does not read costs one part of the history (1 MB, or one change), not
+  a growing queue, but its connection stays until it reads or breaks, as with any answer (185).
 - Accepted: a token in a script on someone's disk is as safe as that disk. That is why it expires.
 
 ## `beam mcp`

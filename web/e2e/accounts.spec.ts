@@ -4,6 +4,7 @@
 // (crates/beam-server/tests/accounts.rs, invites.rs); this checks that the dialogs drive them and
 // say the refusals in words. Every test makes its own user names (a run id in them) and never
 // touches Anna's or Bob's passwords.
+import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "./test";
 import { ADMIN, ANNA, SERVER, ensureUsers, newSharedModel, signIn } from "./server";
 
@@ -54,6 +55,39 @@ async function signInInPage(page: Page, user: { username: string; password: stri
   await page.fill("#login-password", user.password);
   await page.click("#login-submit");
 }
+
+test("a user exports their own data, an administrator that of a user (76)", async ({ browser }) => {
+  const erin = await makeUser("erin");
+  const mine = await windowFor(browser, erin);
+  let download = mine.page.waitForEvent("download");
+  await accountMenu(mine.page, "Export My Data");
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`beam-data-${erin.username}.json`);
+  const data = JSON.parse(readFileSync(await file.path(), "utf8")) as { account: { name: string }; auditLog: { event: string }[] };
+  expect(data.account.name).toBe(erin.name);
+  expect(data.auditLog.map((e) => e.event)).toEqual(["signIn", "userCreated"]);
+  await mine.page.click("#account-menu");
+  await mine.page.screenshot({ path: `${SCREENS}/privacy-menu.png` });
+  await mine.context.close();
+
+  const a = await windowFor(browser, ADMIN);
+  await accountMenu(a.page, "Users…");
+  const dlg = a.page.locator("dialog.users");
+  download = a.page.waitForEvent("download");
+  await dlg.locator(`tr[data-user="${erin.username}"]`).getByRole("button", { name: "Export Data" }).click();
+  expect((await download).suggestedFilename()).toBe(`beam-data-${erin.username}.json`);
+  await expect(dlg.getByRole("status")).toContainText(`The data of ${erin.name} was exported.`);
+  await a.page.screenshot({ path: `${SCREENS}/privacy-users.png` });
+  await dlg.getByRole("button", { name: "Close" }).click();
+  await accountMenu(a.page, "Audit Log…");
+  // The tests beside this one fill the first page of the log.
+  await a.page.locator("dialog.audit").getByRole("combobox", { name: "User", exact: true }).selectOption({ label: erin.name });
+  const log = a.page.locator("dialog.audit tbody tr");
+  await expect(log).toHaveCount(4);
+  await expect(log.first()).toContainText(`Exported the data of ${erin.name}`);
+  await expect(log.nth(1)).toContainText("Exported the own data");
+  await a.context.close();
+});
 
 test("an administrator creates a user, who signs in and changes the password (137, 138)", async ({ browser }) => {
   const a = await windowFor(browser, ADMIN);

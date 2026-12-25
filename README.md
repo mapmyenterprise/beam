@@ -17,6 +17,39 @@ its reference implementation and test oracle.
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
 
+## How it works, and where your data is
+
+Beam runs inside your browser; the website only delivers the program. There are three ways to use it:
+
+```mermaid
+flowchart LR
+  subgraph one["On your own"]
+    f1["Your .archimate file"] <-->|open, save| b1["Beam in your browser"]
+  end
+  subgraph two["One after the other"]
+    a2["Anna: Beam and her file"] <--> g["Git or a shared folder"]
+    b2["Bob: Beam and his file"] <--> g
+  end
+  subgraph three["At the same time"]
+    a3["Anna's browser"] <--> s[("Your Beam server")]
+    b3["Bob's browser"] <--> s
+  end
+```
+
+| | On your own | One after the other | At the same time |
+|---|---|---|---|
+| Your model is | on your computer | on your computer, and where you share the file | on your own server |
+| Beam sends it to | nobody | nobody; you pass on the file | your server only |
+| You need | a browser | a browser, and Git or a shared folder | a machine with Docker |
+| Sign-in | none | none in Beam | an account on your server |
+
+- **Saving** gives you the file as a download. Beam also keeps a working copy in this browser, so that a crash loses nothing; it is
+  gone when you clear the browser's data, which you should do on a computer you share.
+- **Git** works with the tools you use today: the model is an ordinary file. **Compare** shows what somebody else changed, and
+  `beam merge3` (on `main`, in the next release) [merges two versions, also as Git's merge driver](docs/cli.md). Beam in the browser does
+  not talk to Git itself yet ([story 195](docs/backlog/E03-files-import-export.md)).
+- **Nothing is measured:** Beam has no telemetry and loads nothing from other servers.
+
 ## What works
 
 - **Archi's files, without loss.** Beam reads and writes `.archimate` files and keeps what it does

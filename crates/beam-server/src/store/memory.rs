@@ -110,6 +110,7 @@ impl Store for MemoryStore {
             d.users.remove(at);
             d.grants.retain(|(_, user), _| user != id);
             d.tokens.retain(|t| t.user != id);
+            d.invites.retain(|i| i.created_by != id);
             d.former.push(id.to_string());
             Ok(d.former.len() as u64)
         })

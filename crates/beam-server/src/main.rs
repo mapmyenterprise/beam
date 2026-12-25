@@ -24,7 +24,8 @@ beam-server healthcheck [<url>]
 beam-server backup                          make a backup now (the server can be running)
 beam-server backups                         list the backups
 beam-server verify-backup [<backup>]        check a backup, without a name the latest one
-beam-server restore <backup> [--replace]    put a backup back (stop the server first)
+beam-server restore <backup> [--replace] [--with-deleted-users]
+                                            put a backup back (stop the server first)
 Settings, also for backups: docs/operations/server.md (file, then BEAM_* environment variables)"
         );
         return ExitCode::SUCCESS;
@@ -48,7 +49,7 @@ Settings, also for backups: docs/operations/server.md (file, then BEAM_* environ
     };
     let command: Vec<&str> = positional(&args);
     if !command.is_empty() {
-        return match backup_command(&config, &command, args.iter().any(|a| a == "--replace")) {
+        return match backup_command(&config, &command, &|option| args.iter().any(|a| a == option)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("beam-server: {e}");
@@ -82,12 +83,12 @@ fn positional(args: &[String]) -> Vec<&str> {
 }
 
 #[cfg(not(feature = "sqlite-system"))]
-fn backup_command(_: &Config, _: &[&str], _: bool) -> Result<(), String> {
+fn backup_command(_: &Config, _: &[&str], _: &dyn Fn(&str) -> bool) -> Result<(), String> {
     Err("this server was built without SQLite (cargo feature `sqlite`) and has no backup commands; stop it and copy data_dir".into())
 }
 
 #[cfg(feature = "sqlite-system")]
-fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<(), String> {
+fn backup_command(config: &Config, command: &[&str], has: &dyn Fn(&str) -> bool) -> Result<(), String> {
     use beam_server::{backup, StoreKind};
     if config.store != StoreKind::Sqlite {
         return Err("backups need store = \"sqlite\"; with the file store, stop the server and copy data_dir".into());
@@ -144,7 +145,7 @@ fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<()
             unreadable(&report.unreadable)
         }
         ["restore", name] => {
-            let restored = backup::restore(&find(name), &config.data_dir, replace)?;
+            let restored = backup::restore(&find(name), &config.data_dir, has("--replace"), has("--with-deleted-users"))?;
             println!("restored: {}", describe(&restored.manifest));
             if let Some(aside) = restored.moved {
                 println!("the database that was there is in {}", aside.display());
@@ -152,7 +153,13 @@ fn backup_command(config: &Config, command: &[&str], replace: bool) -> Result<()
             if let Some(e) = restored.not_noted {
                 println!("this restore is not in the audit log: {e}");
             }
-            println!("Accounts, passwords, roles, invite links and access tokens are again as they were in the backup, also those revoked since: check them.");
+            for (id, n) in &restored.deleted_again {
+                println!("deleted again, because the account was deleted after this backup: Former user #{n} ({id})");
+            }
+            if let Some(e) = restored.deletions_unknown {
+                println!("ACCOUNTS DELETED SINCE THE NEWEST BACKUP CAN BE BACK, delete them again: {e}");
+            }
+            println!("Passwords, roles, invite links and access tokens are again as they were in the backup, also those revoked since: check them.");
             println!("Open browser tabs show the restored models once the server runs; what was done since the backup is not in them.");
             for m in &restored.unreadable {
                 println!("could not be read when the backup was made: {m}");

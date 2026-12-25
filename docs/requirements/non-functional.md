@@ -69,12 +69,12 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| API-1 | The OpenAPI document is generated at build time and published per release; breaking changes need a new version path (`/api/v2`) | CI | **partly** (2026-12-24): `crates/beam-server/src/openapi.json`, served at `/api/v1/openapi.json`; written by hand and held against the real routes and answers by `tests/v1.rs`. Attaching it to a release is open | 65 |
+| API-1 | The OpenAPI document is generated at build time and published per release; breaking changes need a new version path (`/api/v2`) | CI | **met** (2026-12-25): `crates/beam-server/src/openapi.json`, served at `/api/v1/openapi.json`; written by hand and held against the real routes and answers by `tests/v1.rs`. `release.yml` attaches it to each release (first with 0.5.0) | 65 |
 | API-2 | Deprecations are announced at least 6 months ahead in `CHANGELOG.md` | review | later | 65 |
 | API-3 | Errors are RFC 9457 problem+json with stable codes equal to `EditError` | contract test | **Met for reads** (2026-12-24): problem+json with the codes of `v1::CODES`, each explained in `docs/api.md` (`tests/v1.rs`). **Met for changes** (2026-12-24): `invalid-command` with the name of the `EditError` as `reason` (`tests/v1_write.rs`) | 65 |
 | API-4 | Resubmitting a transaction id returns the original result (idempotent) | test | **met** (2026-12-24): also at the same time as the first, and after a restart with either store (`tests/v1_write.rs`) | 65 |
 | API-5 | Lists are cursor-paginated (max 500); p95 read latency ≤ 200 ms on the large model | load test | **partly** (2026-12-24): pages of 100, at most 500 entries, with a cursor (`tests/v1.rs`). On 50,000 elements and as many relationships, measured once while other builds ran: one object, a view, a model 16 to 38 ms, searches 82 to 358 ms, a page of the whole list 863 ms (p95; medians 10 to 275 ms). A list searches the whole model for every page; exports take 1.5 to 5 s | 65 |
-| API-6 | The event stream resumes from `Last-Event-ID` without gaps | connection-kill test | later | 65 |
+| API-6 | The event stream resumes from `Last-Event-ID` without gaps | connection-kill test | **met** (2026-12-25): readers that break off all the time while 400 changes are written get each once, in order (`tests/v1_events.rs`) | 65 |
 | API-7 | The same command fixtures pass through UI sync, REST and MCP with the same accept/reject results | contract test | later | 46, 65, 66 |
 
 ## MCP · Language-model access
@@ -109,8 +109,8 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **partly** (2026-12-22): the server's log stores the user id (`u-…`) as author, names only in the users table; deleting a user removes the name at once and leaves "Former user #n" (`tests/accounts.rs`). Names in backups made before stay until those are deleted | 76 |
-| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-22): presence is kept in memory only and never stored; log retention is the operator's (stdout). The audit log has no addresses, because backups keep it for a year; the server's log no longer has what was typed as the user name of a failed sign-in (2026-12-25, 74) | 76 |
+| PRIV-1 | History stores pseudonymous user ids; erasing a user pseudonymises their history within 30 days | test | **met** (2026-12-25): history and audit log have the user id (`u-…`), names are only in the users table; deleting a user removes the name at once, also from the free space of the database, and leaves "Former user #n" (`tests/privacy.rs`, `tests/backup.rs`). Backups are not changed: the name stays in them until they are deleted (a year by default), and a restore deletes the user again | 76 |
+| PRIV-2 | Logs with IP addresses are kept ≤ 30 days; presence is never stored | review | **partly** (2026-12-25): presence is kept in memory only and never stored; the audit log has no addresses, the server's log no names. The age of the server's log is the operator's to set (standard output): `docker-compose.yml` limits only its size, `deploy/journald.compose.yml` with `docs/operations/privacy.md` gives it an age | 76 |
 | PRIV-3 | The audit log (logins, roles, tokens, exports, admin actions) is kept 12 months and never holds secrets | test | **met** (2026-12-25): 365 days (`audit_keep_days`), ids only, no secrets, addresses or typed text; a change of access and its entry are one write (`crates/beam-server/tests/audit.rs`, `store.rs`) | 74 |
 
 ## OPS · Operations

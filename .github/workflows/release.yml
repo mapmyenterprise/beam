@@ -5,7 +5,8 @@
 # 3. the web app is packed as beam-web-X.Y.Z.zip (one folder with the licences; runs from any folder
 #    of a static web server) with a SHA-256 file;
 # 4. the program `beam` is built and tested for Linux, Windows and macOS (programs.yml, story 160);
-# 5. the GitHub Release is created with docs/releases/X.Y.Z.md as its text.
+# 5. the description of the REST API is attached as beam-openapi-X.Y.Z.json with a SHA-256 file;
+# 6. the GitHub Release is created with docs/releases/X.Y.Z.md as its text.
 # Action versions are pinned to releases at least two weeks old (backlog 81 will pin SHAs).
 name: Release
 
@@ -69,6 +70,13 @@ jobs:
           ls -l
           [ "$(ls ./*.sha256 | wc -l)" = 3 ]
           sha256sum -c ./*.sha256
+      - name: The description of the REST API
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jq -e '.openapi' crates/beam-server/src/openapi.json
+          cp crates/beam-server/src/openapi.json "beam-openapi-$VERSION.json"
+          sha256sum "beam-openapi-$VERSION.json" > "beam-openapi-$VERSION.json.sha256"
       - name: Create the GitHub Release
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -76,5 +84,6 @@ jobs:
         run: |
           # The release has its own title: drop the notes' first heading.
           sed '1{/^# /d}' "docs/releases/$VERSION.md" > notes.md
-          gh release create "$GITHUB_REF_NAME" "beam-web-$VERSION.zip" "beam-web-$VERSION.zip.sha256" programs/* \
+          gh release create "$GITHUB_REF_NAME" "beam-web-$VERSION.zip" "beam-web-$VERSION.zip.sha256" \
+            "beam-openapi-$VERSION.json" "beam-openapi-$VERSION.json.sha256" programs/* \
             --title "Beam $VERSION" --notes-file notes.md --verify-tag

@@ -1,0 +1,8 @@
+# The logs in the systemd journal of the machine, which can delete them by age (docs/operations/privacy.md,
+# "The logs": set MaxRetentionSec there). Added to docker-compose.yml, in the repository's folder:
+#   docker compose -f docker-compose.yml -f deploy/journald.compose.yml up -d
+services:
+  beam:
+    logging: { driver: journald }
+  caddy:
+    logging: { driver: journald }

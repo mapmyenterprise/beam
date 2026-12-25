@@ -27,7 +27,7 @@ use crate::auth::{new_access_token, random_hex, token_hash, Passwords};
 use crate::hub::HubError;
 use crate::metrics;
 use crate::store::{role_name, AccessToken, AuditEntry, Event, Invite, ModelInfo, Scope, StoreError, User, UserChange};
-use crate::{audit, status, ws, App};
+use crate::{audit, privacy, status, ws, App};
 
 // ───────────────────────── errors ─────────────────────────
 
@@ -149,11 +149,13 @@ pub fn routes(app: &App) -> Router<App> {
         .route("/logout", post(logout))
         .route("/me", get(me))
         .route("/me/password", post(change_password))
+        .route("/me/export", get(privacy::export_own))
         .route("/me/tokens", get(list_tokens).post(create_token))
         .route("/me/tokens/{id}", delete(revoke_token))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(change_user).delete(delete_user))
         .route("/users/{id}/password", post(reset_password))
+        .route("/users/{id}/export", get(privacy::export_user))
         .route("/models", get(list_models).post(upload_model).layer(DefaultBodyLimit::max(app.config.max_upload_bytes)))
         .route("/models/{id}", get(model_info))
         .route("/models/{id}/file", get(download))
@@ -349,6 +351,7 @@ async fn change_password(
     let entry = AuditEntry::now(Event::PasswordChanged, Some(&user.id));
     app.store.update_user(&user.id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&user.id, app.sessions.token(&headers).as_deref());
+    app.rights_changed();
     tracing::info!(user = %user.id, "password changed; the user's other sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -448,6 +451,7 @@ async fn revoke_token(State(app): State<App>, Caller(user): Caller, Path(id): Pa
         StoreError::NotFound(_) => ApiError::not_found("token"),
         e => e.into(),
     })?;
+    app.rights_changed();
     tracing::info!(user = %user.id, token = %id, "access token revoked");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -501,7 +505,8 @@ async fn create_user(State(app): State<App>, Caller(caller): Caller, Json(body):
         return Err(ApiError::forbidden("Only an administrator can create users"));
     }
     let user = new_user(&app, &body.username, body.password, body.name, body.admin, Some(&caller.id)).await?;
-    tracing::info!(admin = %caller.id, user = %user.id, username = %user.username, "user created");
+    // No names in this log: it can outlive the account.
+    tracing::info!(admin = %caller.id, user = %user.id, "user created");
     Ok((StatusCode::CREATED, Json(AccountView::from(&user))).into_response())
 }
 
@@ -522,7 +527,7 @@ fn keep_an_admin(app: &App, user: &User) -> ApiResult<()> {
     Err(ApiError::new(StatusCode::CONFLICT, "last-admin", "The server keeps at least one administrator"))
 }
 
-fn account(app: &App, id: &str) -> ApiResult<User> {
+pub(crate) fn account(app: &App, id: &str) -> ApiResult<User> {
     app.store.user_by_id(id)?.ok_or_else(|| ApiError::not_found("user"))
 }
 
@@ -558,6 +563,7 @@ async fn change_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     let changed = app.store.update_user(&id, &UserChange { name, admin: body.admin, disabled: body.disabled, ..UserChange::default() }, &entries)?;
     if changed.disabled && !user.disabled {
         app.sessions.remove_user(&id, None);
+        app.rights_changed();
     }
     if changed.admin != user.admin {
         app.follow_roles(&id).await;
@@ -584,6 +590,7 @@ async fn reset_password(State(app): State<App>, Caller(caller): Caller, Path(id)
     let entry = AuditEntry::now(Event::PasswordReset, Some(&caller.id)).user(&id);
     app.store.update_user(&id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&id, None);
+    app.rights_changed();
     tracing::info!(admin = %caller.id, user = %id, "password reset; the user's sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -598,6 +605,7 @@ async fn delete_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     }
     let number = app.store.delete_user(&id, &[AuditEntry::now(Event::UserDeleted, Some(&caller.id)).user(&id)])?;
     app.sessions.remove_user(&id, None);
+    app.rights_changed();
     tracing::info!(admin = %caller.id, user = %id, number, "user deleted");
     Ok(StatusCode::NO_CONTENT)
 }

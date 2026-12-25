@@ -7,6 +7,8 @@ languages.
 **Status:** done for one model at a time. Next: several models, models kept in the browser
 (depends on E7), accessibility.
 
+The rework of the whole interface is [E13](E13-user-interface.md); 163 and 83 go with it into 0.6.0.
+
 ## Open
 
 ### 53 · Several models open at once · F · P2 · [ ]
@@ -17,7 +19,7 @@ languages.
   module variables in `main.ts` and the per-module singletons (tabs, analysis, visualiser,
   validator, inspector) assume one model (`docs/architecture/review-2026-10-16-web.md` §A).
 
-### 83 · Accessibility · NF · P3 · [ ]
+### 83 · Accessibility · NF · P2 · [ ]
 - **Why:** an open-source tool for organisations is often required to meet WCAG 2.2 AA (public
   sector).
 - **Acceptance:** every function reachable by keyboard (tree, tabs, menus, dialogs, canvas
@@ -59,7 +61,7 @@ languages.
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
-### 163 · The workbench in windows narrower than about 800 pixels · F · P3 · [ ]
+### 163 · The workbench in windows narrower than about 800 pixels · F · P2 · [ ]
 - Found with story 28. The model tree (280 pixels) and the palette (196) keep their width, so in a window of 400 pixels
   nothing is left for the view and the tabs below it: they cannot be reached. The tabs themselves work at 400 pixels.
 - **Acceptance:** in a narrow window tree and palette can be folded away, or are by themselves.

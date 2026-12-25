@@ -11,6 +11,8 @@
 //! - **Unload when idle:** with no connection for `idle_unload_seconds`, the actor writes a
 //!   snapshot and ends. A request racing with the unload finds its answer dropped and asks again,
 //!   which starts a new actor.
+//! - **Event streams** (`/api/v1`) are no connections: they hear of what was stored from the hub ([`Hub::news`]) and
+//!   read what they missed from the store. So a model is unloaded while programs listen to it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,7 +25,7 @@ use archimate_core::index::{Indexed, ModelIndex};
 use archimate_core::sync::{Applied, Authority, Peer, PeerState, Presence, Role, ServerMsg};
 use archimate_core::Model;
 use base64::Engine;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::auth::random_hex;
 use crate::metrics::{self, Metrics};
@@ -98,6 +100,15 @@ impl ModelState {
     }
 }
 
+/// The transaction of a model that was stored last, for those who listen; `None`: none since they do.
+pub type News = Option<Arc<Stored>>;
+
+/// A stored transaction, and its text for the event streams, which the first of them writes.
+pub struct Stored {
+    pub transaction: Arc<LoggedTransaction>,
+    pub text: OnceLock<axum::body::Bytes>,
+}
+
 /// The open models.
 #[derive(Clone)]
 pub struct Hub(Arc<Inner>);
@@ -108,6 +119,8 @@ struct Inner {
     settings: HubSettings,
     next: AtomicU64,
     closing: AtomicBool,
+    /// By model, while someone listens.
+    news: Mutex<HashMap<String, watch::Sender<News>>>,
 }
 
 #[derive(Clone)]
@@ -200,11 +213,32 @@ impl Member {
 
 impl Hub {
     pub fn new(store: Arc<dyn Store>, settings: HubSettings) -> Hub {
-        Hub(Arc::new(Inner { actors: Mutex::new(HashMap::new()), store, settings, next: AtomicU64::new(1), closing: AtomicBool::new(false) }))
+        Hub(Arc::new(Inner { actors: Mutex::default(), store, settings, next: AtomicU64::new(1), closing: AtomicBool::new(false), news: Mutex::default() }))
     }
 
     fn actors(&self) -> std::sync::MutexGuard<'_, HashMap<String, Handle>> {
         self.0.actors.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn listeners(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<News>>> {
+        self.0.news.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Hear of every transaction of `model` once it is stored, whether the model is loaded or not. Who listens
+    /// first and reads the store after that misses nothing. Closed when the server stops.
+    pub fn news(&self, model: &str) -> Result<watch::Receiver<News>, HubError> {
+        let mut listeners = self.listeners();
+        if self.0.closing.load(Ordering::SeqCst) {
+            return Err(HubError::Closing);
+        }
+        listeners.retain(|_, l| l.receiver_count() > 0);
+        Ok(listeners.entry(model.to_string()).or_insert_with(|| watch::channel(None).0).subscribe())
+    }
+
+    fn tell(&self, model: &str, transaction: Arc<LoggedTransaction>) {
+        if let Some(l) = self.listeners().get(model) {
+            l.send_replace(Some(Arc::new(Stored { transaction, text: OnceLock::new() })));
+        }
     }
 
     fn next_id(&self) -> u64 {
@@ -299,9 +333,10 @@ impl Hub {
         }
     }
 
-    /// Stop every actor: each writes its snapshot and refuses its connections (`shutdown`).
+    /// End the event streams and stop every actor: each writes its snapshot and refuses its connections (`shutdown`).
     pub async fn shutdown(&self) {
         self.0.closing.store(true, Ordering::SeqCst);
+        self.listeners().clear();
         let handles: Vec<Handle> = self.actors().drain().map(|(_, h)| h).collect();
         let mut waits = Vec::new();
         for h in handles {
@@ -662,12 +697,12 @@ impl Actor {
     /// Store the transaction just committed.
     async fn keep(&mut self, version: u64, request: Option<ApiRequest>) -> Result<(), StoreError> {
         self.state = None;
-        let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
+        let logged = Arc::new(self.authority.editor().log().last().cloned().expect("a transaction was committed"));
         self.size.add(&logged);
         let store = self.hub.0.store.clone();
-        let id = self.id.clone();
+        let (id, transaction) = (self.id.clone(), logged.clone());
         let start = Instant::now();
-        let stored = tokio::task::spawn_blocking(move || store.append_request(&id, &logged, request.as_ref())).await;
+        let stored = tokio::task::spawn_blocking(move || store.append_request(&id, &transaction, request.as_ref())).await;
         let metrics = &self.hub.0.settings.metrics;
         if let Err(e) = stored.unwrap_or_else(|e| Err(StoreError::Backend(e.to_string()))) {
             metrics.count(metrics::STORE_FAILURES, &[]);
@@ -675,6 +710,7 @@ impl Actor {
         }
         metrics.stored(start.elapsed());
         self.stored = version;
+        self.hub.tell(&self.id, logged);
         Ok(())
     }
 

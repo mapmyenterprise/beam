@@ -17,7 +17,7 @@
 
 use std::collections::BTreeMap;
 
-use archimate_core::edit::LoggedTransaction;
+use archimate_core::edit::{LoggedTransaction, TxKind};
 use archimate_core::sync::Role;
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +31,7 @@ pub use audit::{AuditEntry, AuditFilter, AuditRecord, Event};
 pub use file::FileStore;
 pub use memory::MemoryStore;
 #[cfg(feature = "sqlite-system")]
-pub use sqlite::{audit_in, copy_database, is_in_use, SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
+pub use sqlite::{audit_in, copy_database, delete_again, is_in_use, SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
 
 /// A local account. `id` is what the log stores as author (pseudonymous, NFR PRIV-1); the name
 /// lives only here.
@@ -177,6 +177,16 @@ pub struct Snapshot {
     pub file: Vec<u8>,
 }
 
+/// One change a user made to a model, without what it changed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Contribution {
+    pub version: u64,
+    /// Milliseconds since 1970.
+    pub time: i64,
+    pub label: String,
+    pub kind: TxKind,
+}
+
 /// How many snapshots a store keeps per model besides the first one (version 0, the upload).
 pub const KEEP_SNAPSHOTS: usize = 3;
 
@@ -208,8 +218,8 @@ pub trait Store: Send + Sync {
     fn users(&self) -> Result<Vec<User>>;
     /// Change an account; returns it as it is now (`NotFound` if there is none).
     fn update_user(&self, id: &str, change: &UserChange, audit: &[AuditEntry]) -> Result<User>;
-    /// Delete an account with its roles and everything that names the person. The log keeps the
-    /// pseudonymous id, which counts as "former user #n" from now on; returns n.
+    /// Delete an account with its roles, tokens and invite links and everything that names the person. The
+    /// log keeps the pseudonymous id, which counts as "former user #n" from now on; returns n.
     fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64>;
     /// The deleted accounts: (id, n of "former user #n").
     fn former_users(&self) -> Result<Vec<(String, u64)>>;
@@ -272,6 +282,11 @@ pub trait Store: Send + Sync {
 
     /// The ids of everyone with a transaction in the model's log, sorted.
     fn authors(&self, model: &str) -> Result<Vec<String>>;
+    /// What `user` changed in `model`, oldest first.
+    fn contributions(&self, model: &str, user: &str) -> Result<Vec<Contribution>> {
+        let own = self.transactions_after(model, 0)?.into_iter().filter(|t| t.author == user);
+        Ok(own.map(|t| Contribution { version: t.seq, time: t.time, label: t.label, kind: t.kind }).collect())
+    }
 
     /// Store the model file at `version`; keeps version 0 and the latest [`KEEP_SNAPSHOTS`].
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()>;

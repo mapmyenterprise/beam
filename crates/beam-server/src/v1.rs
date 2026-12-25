@@ -13,13 +13,14 @@
 //! - **A change is worked out on such a copy** ([`Batch`]), and what it comes to goes through the model's
 //!   actor as one command, as a script run in the browser does. If the model moved on meanwhile, it is worked
 //!   out again, so the commands always meet the model as it is.
+//! - **What changed** can be asked for (`transactions`) or listened to ([`events`]), from a [`Position`] on.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use archimate_core::batch::{Batch, Refusal, MAX_COMMANDS};
 use archimate_core::compare::{compare, ObjectChange};
-use archimate_core::edit::{specialization, Command, EditError, Editor, Patch};
+use archimate_core::edit::{specialization, Command, EditError, Editor, LoggedTransaction, Patch};
 use archimate_core::index::Indexed;
 use archimate_core::listing::{concept_type, search_within, view_contents, Cursor, CursorError, OnView, Page};
 use archimate_core::oef::{export_oef, OefExportOptions};
@@ -43,9 +44,11 @@ use serde_json::{json, Map, Value};
 use crate::api::{attachment, author_names, models_of, now_ms, role_on, ApiError, ClientIp};
 use crate::auth::{bearer, token_hash};
 use crate::hub::{refusal_code, seed, HubError, ModelState, Write, Written};
-use crate::store::{AnsweredRequest, ApiRequest, AuditEntry, Event, Scope, StoreError, User};
+use crate::store::{AccessToken, AnsweredRequest, ApiRequest, AuditEntry, Event, Scope, StoreError, User};
 use crate::ws::{Bucket, COMMAND_BYTES};
 use crate::App;
+
+mod events;
 
 /// Reads that run at the same time on this server.
 pub const WORKERS: usize = 4;
@@ -91,6 +94,7 @@ pub const CODES: &[(&str, u16, &str)] = &[
     ("unsupported-media-type", 415, "The body must be JSON"),
     ("invalid-command", 422, "The change is not possible"),
     ("rate-limit", 429, "Too many requests"),
+    ("too-many-connections", 429, "Too many open streams"),
     ("internal", 500, "The server failed"),
     ("unavailable", 503, "Not available right now"),
 ];
@@ -184,8 +188,8 @@ impl FromRequestParts<App> for Reader {
     }
 }
 
-/// As [`Reader`], with the id of the token.
-struct TokenReader(User, String);
+/// As [`Reader`], with the token.
+struct TokenReader(User, AccessToken);
 
 impl FromRequestParts<App> for TokenReader {
     type Rejection = Problem;
@@ -206,11 +210,11 @@ impl FromRequestParts<App> for Writer {
     }
 }
 
-async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<(User, String)> {
+async fn caller(parts: &mut Parts, app: &App, needs: Scope) -> Res<(User, AccessToken)> {
     let Some(token) = bearer(&parts.headers) else {
         return Err(problem("missing-token", "Send a personal access token as 'Authorization: Bearer beam_pat_…'"));
     };
-    let (user, token) = match token.map(|t| check_token(app, t, needs)) {
+    let (user, token) = match token.map(|t| check_token(app, &token_hash(t), needs)) {
         Some(Ok(found)) => found,
         Some(Err(e)) if !matches!(e.code, "invalid-token" | "token-expired") => return Err(e),
         wrong => {
@@ -238,8 +242,9 @@ fn limited(count: Result<(), u64>) -> Res<()> {
     count.map_err(|seconds| Problem { retry_after: Some(seconds), ..problem("rate-limit", format!("Try again in {seconds} s")) })
 }
 
-fn check_token(app: &App, token: &str, needs: Scope) -> Res<(User, String)> {
-    let found = app.store.token_by_hash(&token_hash(token))?.ok_or_else(unknown_token)?;
+/// The token with this hash, and its user, if it works for `needs` now.
+fn check_token(app: &App, hash: &str, needs: Scope) -> Res<(User, AccessToken)> {
+    let found = app.store.token_by_hash(hash)?.ok_or_else(unknown_token)?;
     let user = app.active_user(&found.user)?.ok_or_else(unknown_token)?;
     let now = now_ms();
     if found.expires <= now {
@@ -259,7 +264,7 @@ fn check_token(app: &App, token: &str, needs: Scope) -> Res<(User, String)> {
             tracing::warn!(token = %found.id, error = %e, "cannot note the use of an access token");
         }
     }
-    Ok((user, found.id))
+    Ok((user, found))
 }
 
 /// The query parameters of an endpoint.
@@ -375,6 +380,7 @@ pub fn endpoints() -> Vec<(&'static str, &'static [&'static str], MethodRouter<A
         ("/models/{model}/views/{view}", ViewQuery::NAMES, get(view)),
         ("/models/{model}/export", ExportQuery::NAMES, get(export)),
         ("/models/{model}/transactions", TransactionsQuery::NAMES, get(transactions).post(change)),
+        ("/models/{model}/events", events::EventsQuery::NAMES, get(events::events)),
     ]
 }
 
@@ -669,7 +675,7 @@ async fn export(State(app): State<App>, TokenReader(user, token): TokenReader, i
     .await?;
     tracing::info!(user = %user.id, model = %id, version, extension, "model exported over the API");
     let entry = AuditEntry::now(Event::ModelExported, Some(&user.id)).model(&id);
-    app.note(entry.with("version", version).with("format", extension).with("token", token)).await;
+    app.note(entry.with("version", version).with("format", extension).with("token", token.id)).await;
     Ok((
         [
             (CONTENT_TYPE, HeaderValue::from_static(kind)),
@@ -681,10 +687,88 @@ async fn export(State(app): State<App>, TokenReader(user, token): TokenReader, i
         .into_response())
 }
 
+/// A place in the history of a model, `<version>-<mark>`. The mark tells the transaction that made the version
+/// from any other that ever had its number (`Applied::mark`): after a backup was restored, the same numbers come
+/// again. A version alone is good, too, and cannot tell.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "String")]
+struct Position {
+    version: u64,
+    mark: Option<String>,
+}
+
+/// Hexadecimal digits of a mark.
+const MARK: usize = 16;
+
+impl TryFrom<String> for Position {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Position, &'static str> {
+        let (version, mark) = match text.split_once('-') {
+            Some((version, mark)) => (version, Some(mark)),
+            None => (&*text, None),
+        };
+        let good = |m: &str| m.len() == MARK && m.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        match version.parse() {
+            Ok(version) if mark.is_none_or(good) => Ok(Position { version, mark: mark.map(String::from) }),
+            _ => Err("no position"),
+        }
+    }
+}
+
+impl std::fmt::Display for Position {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match &self.mark {
+            Some(mark) => write!(f, "{}-{mark}", self.version),
+            None => write!(f, "{}", self.version),
+        }
+    }
+}
+
+impl Position {
+    /// After the transaction `t`. A hash, because clients choose the ids of transactions.
+    fn after(t: &LoggedTransaction) -> Position {
+        let mut mark = token_hash(&t.mark());
+        mark.truncate(MARK);
+        Position { version: t.seq, mark: Some(mark) }
+    }
+
+    /// This place with its mark, if the history of `model`, which is at `version`, has it.
+    fn find(&self, app: &App, model: &str, version: u64) -> Res<Position> {
+        // Without this a client that kept its version over a restored backup would wait and then miss changes.
+        if self.version > version {
+            return Err(problem("unknown-version", format!("The model is at version {version}. If it was ahead before, read it again as a whole")));
+        }
+        // Version 0 is the uploaded file, in every history.
+        let here = match self.version.checked_sub(1) {
+            None => Some(Position { version: 0, mark: None }),
+            Some(before) => app.store.transactions_page(model, before, 1)?.first().filter(|t| t.seq == self.version).map(Position::after),
+        };
+        here.filter(|here| self.mark.is_none() || *here == *self)
+            .ok_or_else(|| problem("unknown-version", "The model has another history now, as after a backup was restored. Read it again as a whole"))
+    }
+}
+
+/// One change, as `/transactions` and `/events` give it.
+fn transaction(t: &LoggedTransaction, name: impl Fn(&str) -> Option<(String, Option<u64>)>) -> Value {
+    tidy(json!({
+        "version": t.seq,
+        "position": Position::after(t).to_string(),
+        "id": t.id,
+        "time": t.time,
+        "author": tidy(json!({ "id": t.author, "name": name(&t.author).map(|(name, _)| name) })),
+        "label": t.label,
+        "kind": t.kind,
+        "of": t.of,
+        "restores": t.restores,
+        "ops": t.ops,
+    }))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TransactionsQuery {
-    since: u64,
+    since: Position,
     limit: Option<usize>,
 }
 
@@ -692,41 +776,34 @@ impl Parameters for TransactionsQuery {
     const NAMES: &'static [&'static str] = &["since", "limit"];
 }
 
-/// `GET /models/{model}/transactions?since=N`: what changed after version N, oldest first.
+/// `GET /models/{model}/transactions?since=`: what changed after a version or position, oldest first.
 async fn transactions(State(app): State<App>, Reader(user): Reader, id: Ids<String>, Params(q): Params<TransactionsQuery>) -> Res<Response> {
     let id = ids(id)?;
     let limit = limit(q.limit)?;
     role_on(&app, &user, &id)?;
     let version = app.hub.version(&id).await?;
-    // Without this a client that kept its version over a restored backup would wait and then miss changes.
-    if q.since > version {
-        return Err(problem("unknown-version", format!("The model is at version {version}. If it was ahead before, read it again as a whole")));
-    }
     let store = app.clone();
     let body = work(&app, move || {
         let name = author_names(&store)?;
-        let page = store.store.transactions_page(&id, q.since, limit)?;
-        let (mut list, mut next, mut size) = (Vec::new(), q.since, 0);
+        let mut next = q.since.find(&store, &id, version)?;
+        let page = store.store.transactions_page(&id, next.version, limit)?;
+        let (mut list, mut size) = (Vec::new(), 0);
         for t in &page {
-            let entry = json!({
-                "version": t.seq,
-                "id": t.id,
-                "time": t.time,
-                "author": tidy(json!({ "id": t.author, "name": name(&t.author).map(|(name, _)| name) })),
-                "label": t.label,
-                "kind": t.kind,
-                "of": t.of,
-                "restores": t.restores,
-                "ops": t.ops,
-            });
+            let entry = transaction(t, &name);
             size += entry.to_string().len();
             if size > PAGE_BYTES && !list.is_empty() {
                 break;
             }
-            next = t.seq;
-            list.push(tidy(entry));
+            next = Position::after(t);
+            list.push(entry);
         }
-        to_json(&json!({ "transactions": list, "next": next, "more": next < version, "version": version }))
+        to_json(&json!({
+            "transactions": list,
+            "next": next.version,
+            "position": next.to_string(),
+            "more": next.version < version,
+            "version": version,
+        }))
     });
     Ok(json_response(body.await?))
 }

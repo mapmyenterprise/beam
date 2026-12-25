@@ -30,6 +30,12 @@ starts with one or two sentences saying what it is about.
   takes a list of commands and carries out all of them or none, as one entry in the history with your name on it. Whoever has the
   model open sees it at once. A repeated request changes nothing twice, also after a restart of the server; a dry run shows what
   would change and what the validator says about it; with a version, the change only happens if nobody else was faster.
+- **Programs hear of changes as they happen:** `GET /api/v1/models/{model}/events` sends every change of a shared model as a
+  server-sent event, after what was missed since the last connection. It ends at once when the token, the account or the role is
+  taken away. `docs/api.md` has a small program that follows a model.
+- **Programs notice that a backup was restored:** the answers of the API have a `position` next to the version; sent as `since` it
+  is refused when the history is another one now, also when the model has reached the same version again.
+- The description of the API for machines is attached to every release (`beam-openapi-X.Y.Z.json`).
 - **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, and
   never sees more than you do. It only reads, unless you choose **Read and change models**.
 - **Undo Whole Change** in the History tab of a shared model takes back an import, a merge, a script run or a change by a program of
@@ -48,6 +54,10 @@ starts with one or two sentences saying what it is about.
   one is older than two days. **Server Status…** in the account menu has the reason and what to do.
 - **Metrics for Prometheus** (`metrics_listen`, off by default, on an address of their own): changes and refusals, time to store,
   requests, sign-ins, backups, disk space. Example alert rules are in `docs/operations/server.md`, "Watching the server".
+- **Export My Data** in the account menu: what the server has about you as a JSON file. Administrators can make it for
+  a user under **Users…**; both are in the audit log. It has no secrets and no contents of models.
+- **A guide to personal data on a server** for whoever runs one, `docs/operations/privacy.md`: what is stored where and for how long, and
+  what to do when somebody wants to see their data or be deleted.
 
 ### Security
 - **A Content Security Policy.** The browser runs only the scripts Beam itself consists of and connects to no other server, also when
@@ -58,6 +68,10 @@ starts with one or two sentences saying what it is about.
   framing or embedding them. What is protected against whom, and what is open: `docs/architecture/threat-model.md`.
 
 ### Changed
+- Restoring a backup does not bring back users who were deleted after it was made, unless you say `--with-deleted-users`. Deleting a
+  user now also removes the invite links they made and leaves no trace of the name in the free space of the database.
+- `docker-compose.yml` limits the size of the logs; `deploy/journald.compose.yml` gives them to the journal of the machine, which can
+  delete them by age. The server's log no longer has user names.
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
 - Server: the storage gets a new format with the first start (schema 5 of `beam.db`, format 4 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.

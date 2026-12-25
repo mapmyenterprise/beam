@@ -409,6 +409,18 @@ export function initCollab(host: CollabHost): Collab {
     });
   }
 
+  const saveJson = (name: string, bytes: Uint8Array) => host.download(name, bytes, "application/json");
+
+  /** What the server has about the user, as a file (story 76). */
+  async function exportMyData() {
+    try {
+      const { name, bytes } = await api.exportUserData();
+      saveJson(name, bytes);
+    } catch (e) {
+      notices.show(describeApiError(e));
+    }
+  }
+
   function accountEntries(): MenuEntry[] {
     if (!me) return [{ label: t("Sign In…"), action: () => void signIn() }];
     return [
@@ -418,10 +430,11 @@ export function initCollab(host: CollabHost): Collab {
       "-",
       { label: t("Change Password…"), action: () => void changePasswordDialog(api) },
       { label: t("Access Tokens…"), action: () => void tokensDialog(api) },
+      { label: t("Export My Data"), action: () => void exportMyData() },
       ...(me.admin
         ? [
             "-" as const,
-            { label: t("Users…"), action: () => void usersDialog(api, me!.id) },
+            { label: t("Users…"), action: () => void usersDialog(api, me!.id, saveJson) },
             { label: t("Audit Log…"), action: () => void auditDialog(api, (name, bytes) => host.download(name, bytes, "text/csv")) },
             { label: t("Server Status…"), action: () => void statusDialog(api) },
           ]
