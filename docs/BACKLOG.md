@@ -40,7 +40,7 @@ label or milestone, the fields below as labels).
 | [E7 Platform foundation](backlog/E07-platform-foundation.md) | one write path (commands → ops → transactions), indexes, diff, persistence | **new, next** |
 | [E8 Collaboration](backlog/E08-collaboration.md) | real-time co-editing with presence and per-user undo | concept decided; open |
 | [E9 Versioning and releases](backlog/E09-versioning-and-releases.md) | history per object, releases, branches (also limited to folders), three-way merge | 24, 24c, 56, 59 done; 24b, 24d–24g, 56b, 56c open |
-| [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API, `/mcp` open |
+| [E10 API, MCP, integrations](backlog/E10-api-mcp-integrations.md) | REST API, MCP for language models, CLI, coArchi2 | command line and MCP for files done; REST API and `/mcp` built |
 | [E11 Server, operations, security](backlog/E11-server-operations-security.md) | self-hosted server, accounts, backup, hardening, privacy | **new**; open |
 | [E12 Engineering and open source](backlog/E12-engineering-and-open-source.md) | CI, lint, tests, benchmarks, supply chain, public repo | versioning and releases done; CI: branch protection open |
 | [E13 A better user interface](backlog/E13-user-interface.md) | a first view without help, Archi users find everything; release 0.6.0 | open; begins after 0.5.0 |
@@ -149,7 +149,7 @@ label or milestone, the fields below as labels).
 | 63 | Save back to the opened file | E3 | F | P2 | [x] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
 | 65 | Public REST API | E10 | F | P2 | [x] |
-| 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
+| 66 | MCP server for language models | E10 | F | P2 | [x] |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
 | 69 | Server foundation | E11 | NF | P1 | [x] |
@@ -277,3 +277,5 @@ label or milestone, the fields below as labels).
 | 206 | Merging large models faster | E9 | NF | P3 | [ ] |
 | 212 | Dialogs: the same steps in the same place | E13 | F | P2 | [ ] |
 | 213 | Write texts with the same characters as Archi | E3 | NF | P3 | [ ] |
+| 217 | Sign in to `/mcp` with OAuth | E10 | F | P3 | [ ] |
+| 218 | What changed since a version, over MCP | E10 | F | P3 | [ ] |

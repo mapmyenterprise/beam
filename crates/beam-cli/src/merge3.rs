@@ -7,14 +7,15 @@
 use std::io::Write;
 use std::path::Path;
 
-use archimate_core::compare::compare;
+use archimate_core::compare::{compare, summary};
 use archimate_core::merge3::{merge, MergeChoice, MergeConflict, MergeDecisions, MergeValue};
+use archimate_core::text::{self, word};
 use archimate_core::{Common, Model};
 use serde_json::json;
 
-use crate::commands::{say, summary, to_json, word};
+use crate::commands::{say, to_json};
 use crate::files::{self, ModelFile};
-use crate::{text, Answer, Done};
+use crate::{Answer, Done};
 
 /// Characters of a value and names of objects in the readable list.
 const SHOWN: usize = 80;

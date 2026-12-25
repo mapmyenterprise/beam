@@ -171,7 +171,9 @@ fn backup_command(config: &Config, command: &[&str], has: &dyn Fn(&str) -> bool)
 }
 
 fn init_logs(config: &Config) {
-    let filter = tracing_subscriber::EnvFilter::try_new(&config.log).unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    // The MCP library notes every request at `info`, and what is in it below that. `log` can still name `rmcp`.
+    let filter = |log: &str| tracing_subscriber::EnvFilter::try_new(format!("rmcp=warn,{log}"));
+    let filter = filter(&config.log).or_else(|_| filter("info")).expect("a filter of ours");
     let builder = tracing_subscriber::fmt().with_env_filter(filter).with_target(false);
     match config.log_format {
         LogFormat::Json => builder.json().flatten_event(true).init(),

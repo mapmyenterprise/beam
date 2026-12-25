@@ -82,6 +82,10 @@ pub struct Config {
     pub login_failures_per_ip_per_minute: u32,
     /// Requests to `/api/v1` per minute and user, over all their access tokens.
     pub api_requests_per_minute: u32,
+    /// Language models may work on the shared models over MCP, with an access token (`/mcp`).
+    pub mcp: bool,
+    /// Objects one change over MCP may add, change or remove.
+    pub mcp_max_objects: usize,
     /// argon2id cost (OWASP minimum: 19 MiB, 2 iterations, 1 lane).
     pub argon2_memory_kib: u32,
     pub argon2_iterations: u32,
@@ -125,6 +129,8 @@ impl Default for Config {
             login_failures_per_minute: 5,
             login_failures_per_ip_per_minute: 20,
             api_requests_per_minute: 600,
+            mcp: true,
+            mcp_max_objects: beam_mcp::changes::MAX_OBJECTS,
             argon2_memory_kib: 19 * 1024,
             argon2_iterations: 2,
             argon2_parallelism: 1,
@@ -227,6 +233,8 @@ impl Config {
         set!(login_failures_per_minute, parse);
         set!(login_failures_per_ip_per_minute, parse);
         set!(api_requests_per_minute, parse);
+        set!(mcp, flag);
+        set!(mcp_max_objects, parse);
         set!(argon2_memory_kib, parse);
         set!(argon2_iterations, parse);
         set!(argon2_parallelism, parse);

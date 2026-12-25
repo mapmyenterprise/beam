@@ -24,6 +24,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
+use crate::text::{self, word};
 use crate::xml::{self, Node};
 
 /// What sort of thing a compared object is.
@@ -510,6 +511,48 @@ struct Compare<'m> {
     /// Which entry of the other model is the same object, for each entry.
     to_before: Vec<Option<u32>>,
     to_after: Vec<Option<u32>>,
+}
+
+impl Comparison {
+    /// Leave out what is only layout or order.
+    pub fn only_meaning(&mut self) {
+        self.changes.retain(|o| o.aspect == Aspect::Meaning);
+        for o in &mut self.changes {
+            o.fields.retain(|f| f.aspect == Aspect::Meaning);
+        }
+        let shown = |kind, change| self.changes.iter().filter(|o| o.object == kind && o.change == change).count() as u32;
+        let counts: Vec<ComparedCount> = self
+            .counts
+            .iter()
+            .map(|n| ComparedCount {
+                object: n.object,
+                added: n.added,
+                removed: n.removed,
+                changed: shown(n.object, ObjectChangeKind::Changed),
+                moved: shown(n.object, ObjectChangeKind::Moved),
+                looks_only: 0,
+            })
+            .filter(|n| n.added + n.removed + n.changed + n.moved > 0)
+            .collect();
+        self.counts = counts;
+    }
+}
+
+/// `2 elements added, 1 view changed`.
+pub fn summary(counts: &[ComparedCount]) -> String {
+    let mut parts = Vec::new();
+    for c in counts {
+        for (n, what) in [(c.added, "added"), (c.removed, "removed"), (c.changed, "changed"), (c.moved, "moved")] {
+            if n > 0 {
+                parts.push(format!("{} {what}", text::count(n as usize, &word(&c.object))));
+            }
+        }
+    }
+    if parts.is_empty() {
+        "no changes".into()
+    } else {
+        parts.join(", ")
+    }
 }
 
 /// What is different from `before` to `after`. `anyway`: list the changes also of two models that

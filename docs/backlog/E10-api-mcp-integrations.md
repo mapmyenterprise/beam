@@ -17,32 +17,19 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 
 ## Open
 
-### 66 · MCP server for language models · F · P2 · [~] step 1 done, step 2 open
-- **Why:** language models (Claude and others) should be able to explore, analyse and change
-  models: "which applications have no owner?", "model this target architecture", "check this view
-  against our rules".
-- **Step 1 is done** (2026-12-24) as `beam mcp <file>`: see "Done" below and `docs/mcp.md`. Left out, because it needs
-  something else first: pictures of views (161), `create_draft_branch` (57).
-- **Step 1, `beam-mcp` (stdio, local files):** a Rust binary on `rmcp` + `archimate-core`; opens an
-  `.archimate` file; atomic saves (temp file + rename, `.bak`); refuses to save if the file changed
-  on disk since loading; lossless round trip.
-- **Tools** (few, task-shaped, concise by default, ids paired with names, cursor pagination):
-  `model_overview`, `search`, `get_object`, `traverse` (depth ≤ 3, capped), `get_view` (plus an SVG
-  render), `query` (23, once available), `validate`, `diff`; writes as **propose → commit**:
-  `propose_changes` takes commands and returns a preview diff and the validation result without
-  changing anything, `commit_changes` applies it as one labelled transaction; `undo_my_transaction`
-  (own transactions only); `create_draft_branch` once branches exist (57) so a person reviews and
-  merges agent work.
-- **Step 2, `/mcp` in the server:** same tools; a tool call becomes a command on the model actor
-  with `author = user`, `via = client`; scopes `model:read` / `model:write` / `model:admin`; viewers
-  see only read tools.
-- **Security** (prompt injection through model content is the main risk): model text only in
-  structured data fields, never in tool descriptions; dry-run before commit; cap on objects per
-  transaction; audit; no token passthrough; tokens checked for Beam's audience; never fetch URLs
-  found in model content. Requirements NFR-MCP-* in `docs/requirements/non-functional.md`.
-- **Acceptance:** a scripted session with an MCP client (MCP Inspector, Claude Code) explores the
-  sample model, proposes and commits a change; the saved file opens in Archi (oracle); tool results
-  stay under the token budget.
+### 217 · Sign in to `/mcp` with OAuth · F · P3 · [ ]
+- **Why:** ChatGPT's MCP apps know only OAuth or no sign-in at all, and everybody else has to copy a token. With OAuth the client opens
+  Beam's sign-in in the browser, and the person says yes there.
+- As the MCP specification has it: protected-resource metadata, authorization server metadata, PKCE, tokens bound to this server
+  (NFR MCP-6). To decide first: an authorization server of Beam's own, or that of the identity provider once there is a sign-in with OIDC.
+- **Acceptance:** Claude and ChatGPT connect with the address alone; the person sees which client gets which scope and can take it back
+  under Access Tokens…; a token for another server is refused.
+
+### 218 · What changed since a version, over MCP · F · P3 · [ ]
+- **Why:** "what did the others change since yesterday?" For a file `diff` compares with the start of the session; on the server there are no
+  sessions, and `diff` only shows proposals.
+- **Acceptance:** a tool lists the last transactions (version, time, author, label) in pages, and `diff` compares two versions object by
+  object, without loading more than the log since the older one.
 
 ### 200 · A position as `base` of a change over the REST API · F · P3 · [ ]
 - **Why:** `base` is a number. After a backup was restored, a program can name a version that is another one now, and its strict change
@@ -98,6 +85,7 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 | 65 | **Public REST API** `/api/v1`: reading (2026-12-24), changing (2026-12-24) and events (2026-12-25), with personal access tokens. Server-sent events from `since` or `Last-Event-ID` on, which end with the token, the account or the role; a `position` tells a program that a backup was restored; the OpenAPI document is attached to each release. Left out: 161, 173, 181, 182, 200; `/branches`, `/releases`, `/merges` come with E9, `/mcp` is step 2 of 66 | `docs/api.md`; `crates/beam-server/src/v1.rs`, `v1/events.rs`, `archimate_core::batch`; `tests/v1.rs`, `tests/v1_write.rs`, `tests/v1_events.rs`, `web/e2e/tokens.spec.ts`; `docs/DECISIONS.md` |
 | 67 | **Command-line tool `beam`**: `validate`, `export` (CSV, Excel, Open Exchange), `convert`, `query`, `diff`, `merge`; exit codes for pipelines, `--json`; Archi's option names as far as Beam can do the same (`docs/cli.md` lists the rest). Files are written whole or not at all. Not here: pictures of views (161), jArchi scripts (they need the browser's engine), reports (21, 33), programs to download (160) | `crates/beam-cli/tests/cli.rs` runs the real program: Archi's commands from `tests/fixtures/exchange/README.md` give Archi's files; `src/files.rs` |
 | 160 | **Programs of `beam` with a release** (2026-12-24): Linux x86-64, Windows x86-64 and macOS arm64, with checksums and the licences of what is in them; `docs/cli.md` says how to install them, its pipeline uses them. Not signed (81) | `programs.yml` runs the tests of `beam-cli` on each system and starts the packed program, on Linux also in Alpine |
+| 66.2 | **`/mcp` on the server** (2026-12-25): the tools of `beam mcp` for the shared models of the token's user, plus `list_models`; Streamable HTTP without sessions, both revisions; the tokens, scopes, limits and the way of writing of `/api/v1`; proposals bound to user and model, committed only if they still come to the same change; a setting to switch it off. The tools are in the crate `beam-mcp`, for both. Tests with the client of `rmcp` against a running server. Open: OAuth (217), changes since a version (218), pictures (161), drafts (57) |
 | 66.1 | **`beam mcp <file>`**: eight tools that look (`model_overview`, `search`, `get_object`, `traverse`, `get_view`, `query`, `validate`, `diff`) and three that change (`propose_changes`, `commit_changes`, `undo_my_transaction`); one file, `--read-only`, atomic saves with a backup, never over someone else's change (`docs/mcp.md`) | `crates/beam-cli/tests/mcp.rs` talks to the real program in both protocol revisions; MCP Inspector 2.18.0 by hand (list, search, propose); real Archi 5.10 opens an archive with images saved by a commit, with exactly the expected additions (`tests/probe-release-check.ajs`) |
 
 jArchi-compatible scripts (E4) are the in-browser automation.

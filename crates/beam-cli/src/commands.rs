@@ -7,18 +7,19 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::json;
 
-use archimate_core::compare::{compare, Aspect, ComparedCount, ComparedField, ComparedKind, Comparison, FieldDifference, ObjectChange, ObjectChangeKind};
+use archimate_core::compare::{compare, summary, ComparedField, ComparedKind, Comparison, FieldDifference, ObjectChange, ObjectChangeKind};
 use archimate_core::csv::{encode_windows_1252, tables_to_csv, CsvOptions};
 use archimate_core::edit::Editor;
 use archimate_core::graph_query::{self, GraphCell, GraphNumber, GraphQueryOptions, GraphQueryResult};
 use archimate_core::import_review::{ImportConflict, ImportPlan, ImportSelection, ImportSource, ReviewOptions};
 use archimate_core::oef::{export_oef, OefExportOptions};
 use archimate_core::tables::{self, Cell, Scope, Table, TableSpec};
+use archimate_core::text::{self, word};
 use archimate_core::validator::{self, Severity};
 use archimate_core::{xlsx, Model};
 
 use crate::files::{self, Content, Format, ModelFile};
-use crate::{text, Answer, Csv, Delimiter, Done, Encoding, Exchange, ExportFormat, FailOn, QueryOutput, Trouble};
+use crate::{Answer, Csv, Delimiter, Done, Encoding, Exchange, ExportFormat, FailOn, QueryOutput, Trouble};
 
 /// Texts longer than this are cut in the readable output; `--json` has them whole.
 const SHOWN: usize = 200;
@@ -31,12 +32,6 @@ pub(crate) fn to_json(out: &mut dyn Write, value: &impl Serialize) -> Result<(),
 
 pub(crate) fn say(message: &str) {
     eprintln!("beam: {}", text::lines(message));
-}
-
-/// The name a serde enum has in JSON, for the readable output.
-pub(crate) fn word(value: &impl Serialize) -> String {
-    let camel = serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-    camel.chars().flat_map(|c| if c.is_uppercase() { vec![' ', c.to_ascii_lowercase()] } else { vec![c] }).collect()
 }
 
 // ───────────────────────── validate ─────────────────────────
@@ -236,34 +231,11 @@ fn table(out: &mut dyn Write, result: &GraphQueryResult) -> std::io::Result<()> 
 
 // ───────────────────────── diff ─────────────────────────
 
-/// Leave out what is only layout or order.
-pub fn only_meaning(c: &mut Comparison) {
-    c.changes.retain(|o| o.aspect == Aspect::Meaning);
-    for o in &mut c.changes {
-        o.fields.retain(|f| f.aspect == Aspect::Meaning);
-    }
-    let shown = |kind, change| c.changes.iter().filter(|o| o.object == kind && o.change == change).count() as u32;
-    let counts: Vec<ComparedCount> = c
-        .counts
-        .iter()
-        .map(|n| ComparedCount {
-            object: n.object,
-            added: n.added,
-            removed: n.removed,
-            changed: shown(n.object, ObjectChangeKind::Changed),
-            moved: shown(n.object, ObjectChangeKind::Moved),
-            looks_only: 0,
-        })
-        .filter(|n| n.added + n.removed + n.changed + n.moved > 0)
-        .collect();
-    c.counts = counts;
-}
-
 pub fn diff(args: crate::Diff, out: &mut dyn Write) -> Done {
     let (before, after) = (files::open_model(&args.before)?, files::open_model(&args.after)?);
     let mut c = compare(&before, &after, true);
     if args.ignore_layout {
-        only_meaning(&mut c);
+        c.only_meaning();
     }
     if args.json {
         to_json(out, &c)?;
@@ -276,23 +248,6 @@ pub fn diff(args: crate::Diff, out: &mut dyn Write) -> Done {
         say(&if c.changes.is_empty() { "no differences".into() } else { summary(&c.counts) });
     }
     Ok(if c.changes.is_empty() { Answer::Yes } else { Answer::No })
-}
-
-/// `2 elements added, 1 view changed`.
-pub fn summary(counts: &[ComparedCount]) -> String {
-    let mut parts = Vec::new();
-    for c in counts {
-        for (n, what) in [(c.added, "added"), (c.removed, "removed"), (c.changed, "changed"), (c.moved, "moved")] {
-            if n > 0 {
-                parts.push(format!("{} {what}", text::count(n as usize, &word(&c.object))));
-            }
-        }
-    }
-    if parts.is_empty() {
-        "no changes".into()
-    } else {
-        parts.join(", ")
-    }
 }
 
 fn changes(out: &mut dyn Write, c: &Comparison) -> std::io::Result<()> {

@@ -12,13 +12,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use archimate_core::edit::Editor;
 use archimate_core::ids::RepairedId;
 use archimate_core::{archive, Model};
+use beam_mcp::changes::WRITES_PER_MINUTE;
+use beam_mcp::page::{first, short};
+use beam_mcp::ToolError;
+use serde_json::{json, Value};
 
 use super::changes::Proposal;
-use super::ToolError;
 use crate::files::{self, FileError, ModelFile};
-
-/// Proposals, commits and undos per minute (NFR MCP-7).
-const WRITES_PER_MINUTE: usize = 60;
 
 /// What the person who starts the server decides; no tool can change it.
 pub struct Settings {
@@ -111,6 +111,18 @@ impl Session {
     /// The model as it was when the server started.
     pub fn at_start(&self) -> Result<Model, ToolError> {
         archive::load(&self.start).map_err(|e| ToolError::new(e.to_string()))
+    }
+
+    /// What `model_overview` says besides what is in the model.
+    pub fn about_the_file(&self, overview: &mut Value) {
+        overview["file"] = short(&self.name);
+        overview["read_only"] = self.settings.read_only.into();
+        if !self.repaired.is_empty() {
+            overview["repaired_ids"] = json!({
+                "note": "The file is damaged: these objects had no id, or that of another object. They have new ids here; the file gets them with the next change.",
+                "objects": first(&self.repaired, 40, |r| json!({ "id": r.id, "was": r.was, "type": short(&r.kind), "name": short(&r.name) })),
+            });
+        }
     }
 
     pub fn count_write(&mut self) -> Result<(), ToolError> {

@@ -19,7 +19,7 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 | Another website | make the browser of a signed-in user send requests | nothing |
 | The author of a file or script | have a user open or run it | nothing |
 | A viewer, an editor | open a shared model, change it | that model, in their role; not the server, not the others' browsers |
-| A program with an access token | read what its user may read, listen to it, and change it if the token was made for that | nothing beyond that |
+| A program or a language model with an access token | read what its user may read, listen to it, and change it if the token was made for that | nothing beyond that |
 | An administrator | everything on the server | everything |
 | Who runs the server | read the data folder and the backups | everything |
 
@@ -70,9 +70,24 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 
 It runs on the user's computer with their rights and has no network. One file, from the command line: no tool
 takes a path, and no address in a model is opened. With `--read-only` there are no tools that write
-(`beam-cli/src/mcp/mod.rs`). The threat that stays is **text in a model that is written for the language model**:
+(`beam-cli/src/mcp/mod.rs`, `beam-mcp`). The threat that stays is **text in a model that is written for the language model**:
 Beam marks such texts as data, but no language model is immune. What helps is the client's question before
 `commit_changes`, and `--read-only` for a model from someone else ([`mcp.md`](../mcp.md#safety)). Accepted.
+
+## `/mcp` on the server
+
+The rules of `/api/v1` hold, by the same code (`v1.rs::caller`, `may_write`, `carry_out`): the token, its scope, the account and the role
+at every request, the counting, four workers, one change at a time. What is added (`v1/mcp.rs`):
+
+| Threat | Protection | State |
+|---|---|---|
+| Text in a shared model written for the language model of somebody else who reads it | as for `beam mcp`: only in fields of results, marked as data. A token that reads gets no tool that writes; a change is proposed, shown and made by a second call the client asks about; it is one entry in the history under the user's name and can be undone. **Here the author can be another user, and the language model can read all models of its user and carry text from one into another** | accepted, and said in [`mcp.md`](../mcp.md#safety). A token for some models only: 173 |
+| A web page uses the endpoint, also with DNS rebinding | no cookie counts, no CORS headers, and an `Origin` must be named in `allowed_origins`; one that only matches the `Host` does not count | protected |
+| Another user's proposal | found only by its user and for its model, 128 random bits; the role is looked up again at the commit, and again right before the write | protected |
+| Something else is made than what was shown | the commands run again on the model as it is; the change and its inverse must be the same as in the proposal, or nothing happens. Only the place among siblings may differ | protected |
+| Filling the memory | proposals: an hour, 20 a user, together the size of one message (8 MB); no sessions, no streams | protected; slow requests: 185 |
+| Tokens in a log | the MCP library gets the request without `Authorization` and `Cookie`; it logs warnings only | protected (`tests/v1.rs`, with everything logged) |
+| A token kept by a client or its provider | expiry, revoking | accepted; OAuth: 217 |
 
 ## Backups
 

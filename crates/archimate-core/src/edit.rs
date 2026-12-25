@@ -60,7 +60,7 @@ mod router;
 mod specializations;
 pub(crate) use specializations::without_missing;
 mod tree;
-pub use specializations::{concept_types, specialization, NewImage, Specialization, SpecializationInfo};
+pub use specializations::{concept_types, specialization, specializations, NewImage, Specialization, SpecializationInfo};
 pub use tree::{FindMatch, FindQuery};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize)]

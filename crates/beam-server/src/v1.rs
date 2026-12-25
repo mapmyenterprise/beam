@@ -15,19 +15,20 @@
 //!   out again, so the commands always meet the model as it is.
 //! - **What changed** can be asked for (`transactions`) or listened to ([`events`]), from a [`Position`] on.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use archimate_core::batch::{Batch, Refusal, MAX_COMMANDS};
 use archimate_core::compare::{compare, ObjectChange};
-use archimate_core::edit::{specialization, Command, EditError, Editor, LoggedTransaction, Patch};
+use archimate_core::edit::{specialization, Command, EditError, Editor, LoggedTransaction, Op, Patch};
 use archimate_core::index::Indexed;
 use archimate_core::listing::{concept_type, search_within, view_contents, Cursor, CursorError, OnView, Page};
 use archimate_core::oef::{export_oef, OefExportOptions};
 use archimate_core::query::{inspect_indexed, Hit, Ref, SearchQuery};
 use archimate_core::sync::Role;
 use archimate_core::validator::{self, new_issues};
-use archimate_core::{archive, csv, tables};
+use archimate_core::{archive, csv, tables, Model};
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, PathRejection};
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
@@ -49,6 +50,7 @@ use crate::ws::{Bucket, COMMAND_BYTES};
 use crate::App;
 
 mod events;
+pub mod mcp;
 
 /// Reads that run at the same time on this server.
 pub const WORKERS: usize = 4;
@@ -823,6 +825,24 @@ struct Change {
     strict: Option<bool>,
     #[serde(default)]
     dry_run: bool,
+    /// Only over MCP: what the client was shown before.
+    #[serde(skip)]
+    shown: Option<Shown>,
+}
+
+/// A change that was worked out before and may only be made if it still comes to the same.
+struct Shown {
+    /// The ids the commands create come from it.
+    seed: u64,
+    /// See [`effect`].
+    effect: String,
+}
+
+/// What a change did.
+struct Made {
+    version: u64,
+    label: String,
+    created: BTreeMap<String, String>,
 }
 
 /// A text for a problem without anything that looks like an access token.
@@ -916,7 +936,7 @@ impl Change {
     /// Run the commands on a copy of the model.
     fn attempt(&self, state: &ModelState) -> Res<Batch> {
         let began = Instant::now();
-        let mut batch = Batch::new(state.model.clone(), seed(), true);
+        let mut batch = Batch::new(state.model.clone(), self.shown.as_ref().map_or_else(seed, |s| s.seed), true);
         for (i, command) in self.commands.iter().enumerate() {
             if began.elapsed() > WORK_TIME {
                 return Err(too_large(format!("The commands take longer than {} s; send the change in parts", WORK_TIME.as_secs())));
@@ -941,11 +961,16 @@ impl Change {
         Ok(command)
     }
 
+    /// The actor's checks, before there is anything for it to do.
+    fn check(state: &ModelState, command: Command) -> Res<()> {
+        Editor::new(state.model.clone(), 1).execute(command).map(|_| ()).map_err(|e| refused_change(&e))
+    }
+
     /// What would change, and what the validator says about it.
     fn preview(&self, state: &ModelState, batch: &Batch, command: Command) -> Res<Value> {
         let (before, after) = (&state.model, batch.model());
-        // The actor's checks, too, so that what passes here also passes there.
-        Editor::new(before.clone(), 1).execute(command).map_err(|e| refused_change(&e))?;
+        // What passes here also passes there.
+        Change::check(state, command)?;
         let c = compare(before, after, true);
         let (old, new) = (validator::validate(before), validator::validate(after));
         let (found, solved) = (new_issues(&old, &new), new_issues(&new, &old).len());
@@ -999,16 +1024,12 @@ fn may_write(app: &App, user: &User, id: &str) -> Res<()> {
     }
 }
 
-fn answer(tx: &str, version: u64, label: &str, created: &std::collections::BTreeMap<String, String>) -> Res<Response> {
-    Ok(json_response(to_json(&json!({ "tx": tx, "version": version, "label": label, "created": created }))?))
-}
-
-/// The answer to a request that was carried out before, if this is the same one.
-fn answered(app: &App, user: &User, id: &str, tx: &str, hash: &str) -> Res<Option<Response>> {
+/// What a request did that was carried out before, if this is the same one.
+fn answered(app: &App, user: &User, id: &str, tx: &str, hash: &str) -> Res<Option<Made>> {
     match app.store.answered(id, tx)? {
         None => Ok(None),
         Some(AnsweredRequest { version, author, label, request }) if author == user.id && request.hash == hash => {
-            answer(tx, version, &label, &request.created).map(Some)
+            Ok(Some(Made { version, label, created: request.created }))
         }
         Some(_) => Err(tx_reused()),
     }
@@ -1036,7 +1057,6 @@ async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, h
     })?;
     let size = body.len();
     let (change, hash) = work(&app, move || Change::read(&body).map(|c| (Arc::new(c.0), c.1))).await?;
-    let (tx, commands) = (change.tx.clone().unwrap_or_default(), change.commands.len());
 
     if change.dry_run {
         let state = app.hub.state(&id).await?;
@@ -1048,7 +1068,36 @@ async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, h
         });
         return Ok(json_response(preview.await?));
     }
+    let tx = change.tx.clone().unwrap_or_default();
+    let made = carry_out(&app, &user, &id, change, hash, size).await?;
+    Ok(json_response(to_json(&json!({ "tx": tx, "version": made.version, "label": made.label, "created": made.created }))?))
+}
 
+/// The hash of what a change comes to: what it does, and what would take it back. Without the second a name that somebody
+/// else changed meanwhile would be overwritten without a word. The place in a folder or among the figures does not
+/// count: it is another one as soon as somebody adds something there, too.
+fn effect(before: &Model, after: &Model) -> String {
+    let ops = |from, to| {
+        let mut ops = Patch::between(from, to).ops;
+        for op in &mut ops {
+            match op {
+                Op::InsertItem { index, .. } | Op::InsertObject { index, .. } | Op::InsertFolder { index, .. } | Op::InsertProfile { index, .. } => {
+                    *index = None
+                }
+                Op::InsertConnection { index, target_index, .. } => (*index, *target_index) = (None, None),
+                _ => {}
+            }
+        }
+        ops
+    };
+    token_hash(&serde_json::to_string(&[ops(before, after), ops(after, before)]).unwrap_or_default())
+}
+
+/// Make the change, which came with `size` bytes, or find that it was made before. The caller looked whether `user` may write.
+async fn carry_out(app: &App, user: &User, id: &str, change: Arc<Change>, hash: String, size: usize) -> Res<Made> {
+    let limit = app.config.max_message_bytes;
+    let (tx, commands) = (change.tx.clone().unwrap_or_default(), change.commands.len());
+    let over = if change.shown.is_some() { "MCP" } else { "the API" };
     // As many commands as a connection may send.
     let rate = app.config.submits_per_second;
     let allowed = {
@@ -1065,26 +1114,30 @@ async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, h
         return Err(busy("The server is busy with other changes. Send the same request again"));
     };
     for _ in 0..ATTEMPTS {
-        let state = app.hub.state(&id).await?;
+        let state = app.hub.state(id).await?;
         // After the state: what is stored later than this look has made the state an old one.
-        let (store, who, model, key, same) = (app.clone(), user.clone(), id.clone(), tx.clone(), hash.clone());
-        if let Some(done) = work(&app, move || answered(&store, &who, &model, &key, &same)).await? {
+        let (store, who, model, key, same) = (app.clone(), user.clone(), id.to_string(), tx.clone(), hash.clone());
+        if let Some(done) = work(app, move || answered(&store, &who, &model, &key, &same)).await? {
             return Ok(done);
         }
         change.check_version(state.version)?;
         let (base, asked) = (state.version, change.clone());
-        let (command, created) = work(&app, move || {
+        let (command, created) = work(app, move || {
             let batch = asked.attempt(&state)?;
-            Ok((asked.command(&state, &batch, limit)?, batch.created().clone()))
+            let command = asked.command(&state, &batch, limit)?;
+            if asked.shown.as_ref().is_some_and(|s| s.effect != effect(&state.model, batch.model())) {
+                return Err(problem("model-changed", "Others changed what this change is about since it was proposed. Nothing was changed"));
+            }
+            Ok((command, batch.created().clone()))
         })
         .await?;
         // That took a moment.
-        may_write(&app, &user, &id)?;
+        may_write(app, user, id)?;
         let request = ApiRequest { hash: hash.clone(), created: created.clone() };
-        match app.hub.write(&id, Write { author: user.id.clone(), tx: tx.clone(), base, command, only_removes, request }).await? {
+        match app.hub.write(id, Write { author: user.id.clone(), tx: tx.clone(), base, command, only_removes, request }).await? {
             Written::Done(version) => {
-                tracing::info!(user = %user.id, model = %id, version, commands, "model changed over the API");
-                return answer(&tx, version, &change.label, &created);
+                tracing::info!(user = %user.id, model = %id, version, commands, "model changed over {over}");
+                return Ok(Made { version, label: change.label.clone(), created });
             }
             Written::Moved => continue,
             Written::Taken => return Err(tx_reused()),
