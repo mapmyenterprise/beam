@@ -3,8 +3,8 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::SocketAddr;
 
+use archimate_core::batch::COMMANDS;
 use archimate_core::edit::Command;
 use archimate_core::sync::{ClientMsg, ServerMsg};
 use beam_server::auth::{new_access_token, token_hash};
@@ -18,37 +18,6 @@ use serde_json::{json, Value};
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// An address the API answers without a token.
 const DOCUMENT: &str = "/openapi.json";
-
-async fn call(addr: SocketAddr, cookie: &str, method: &str, path: &str, body: Value) -> Resp {
-    http(addr, method, path, &[("cookie", cookie), ("content-type", "application/json"), ("origin", &origin(addr))], body.to_string()).await
-}
-
-/// Make a token in the session `cookie`; returns (id, token).
-async fn make_token(addr: SocketAddr, cookie: &str) -> (String, String) {
-    let r = call(addr, cookie, "POST", "/api/me/tokens", json!({ "name": "test" })).await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
-    (r.json()["id"].as_str().unwrap().into(), r.json()["token"].as_str().unwrap().into())
-}
-
-async fn api(addr: SocketAddr, token: &str, path: &str) -> Resp {
-    http(addr, "GET", &format!("/api/v1{path}"), &[("authorization", &format!("Bearer {token}"))], "").await
-}
-
-/// Status and code of a problem, whose form is checked, too.
-fn code(r: &Resp) -> (u16, String) {
-    assert_eq!(r.headers["content-type"], "application/problem+json", "{}", r.text());
-    let p = r.json();
-    let code = p["code"].as_str().unwrap().to_string();
-    let known = CODES.iter().find(|(c, ..)| *c == code).unwrap_or_else(|| panic!("{code} is not in CODES"));
-    assert_eq!((p["status"].as_u64(), p["title"].as_str(), r.status.as_u16()), (Some(known.1.into()), Some(known.2), known.1));
-    assert!(p["type"].as_str().unwrap().ends_with(&format!("docs/api.md#{code}")));
-    assert!(!p["detail"].as_str().unwrap().is_empty());
-    (known.1, code)
-}
-
-fn problem(status: u16, code: &str) -> (u16, String) {
-    (status, code.into())
-}
 
 async fn rename(ws: &mut Ws, tx: &str, base: u64, id: &str, name: &str) {
     send(ws, &ClientMsg::Submit { tx: tx.into(), base, ids: None, command: Box::new(Command::Rename { id: id.into(), name: name.into() }) }).await;
@@ -166,7 +135,7 @@ async fn only_a_live_token_opens_the_api() {
         let token = new_access_token();
         let info =
             AccessToken { id: id.into(), user: owner.clone(), name: id.into(), scopes, token_hash: token_hash(&token), created: 0, expires, last_used: None };
-        store.create_token(&info).unwrap();
+        store.create_token(&info, &[]).unwrap();
         token
     };
     let old = put("t-old", vec![Scope::Read], 7 * DAY);
@@ -237,7 +206,7 @@ async fn a_token_is_no_session() {
     for (method, path, body) in [
         ("GET", "/api/me".to_string(), json!(null)),
         ("GET", "/api/me/tokens".into(), json!(null)),
-        ("POST", "/api/me/tokens".into(), json!({ "name": "another" })),
+        ("POST", "/api/me/tokens".into(), json!({ "name": "another", "scopes": ["model:read", "model:write"] })),
         ("DELETE", format!("/api/me/tokens/{id}"), json!(null)),
         ("POST", "/api/me/password".into(), json!({ "current": ADMIN.1, "new": "another-password" })),
         ("GET", "/api/users".into(), json!(null)),
@@ -286,13 +255,20 @@ async fn a_token_is_never_in_the_log() {
     let addr = server.addr;
     let admin = login(addr, ADMIN.0, ADMIN.1).await;
     let model = upload(addr, &admin, BASIC).await;
-    let (id, token) = make_token(addr, &admin).await;
+    let (id, token) = make_token_for(addr, &admin, &["model:read", "model:write"]).await;
     let mangled = format!("{}x", &token[..token.len() - 1]);
     for t in [&token, &mangled] {
         let paths =
             ["/models".to_string(), format!("/models/{model}/export?format=csv"), format!("/models/{t}"), format!("/{t}"), format!("/models?token={t}")];
         for path in paths {
             api(addr, t, &path).await;
+        }
+        let command = json!({ "type": "rename", "id": t, "name": t });
+        let body = json!({ "tx": t, "label": t, "commands": [command] }).to_string();
+        let headers = [("authorization", &*format!("Bearer {t}")), ("content-type", "application/json")];
+        for body in [body, format!("{{\"{t}\"")] {
+            let r = http(addr, "POST", &format!("/api/v1/models/{model}/transactions"), &headers, body).await;
+            assert!(r.status.is_client_error() && !r.text().contains(t.as_str()), "{}", r.text());
         }
         let headers = [("cookie", admin.as_str()), ("origin", "https://evil.example")];
         http(addr, "DELETE", &format!("/api/me/tokens/{t}"), &headers, "").await;
@@ -563,6 +539,9 @@ fn check(doc: &Value, schema: &Value, value: &Value, at: &str) {
             assert!(fields.contains_key(name.as_str().unwrap()), "{at}: {name} is missing");
         }
     }
+    if schema.get("additionalProperties").is_some() {
+        value.as_object().into_iter().flatten().for_each(|(name, v)| check(doc, &schema["additionalProperties"], v, &format!("{at}.{name}")));
+    }
     for item in value.as_array().into_iter().flatten() {
         check(doc, &schema["items"], item, &format!("{at}[]"));
     }
@@ -575,10 +554,11 @@ async fn the_openapi_document_describes_the_real_routes_and_answers() {
     let doc = http(addr, "GET", &format!("/api/v1{DOCUMENT}"), &[], "").await.json();
     assert_eq!((&doc["openapi"], &doc["servers"][0]["url"]), (&json!("3.1.0"), &json!("/api/v1")));
 
-    // The same paths with the same query parameters, and the same error codes.
+    // The same paths with the same query parameters, and the same error codes. One path takes a POST.
     let mut described = BTreeMap::new();
     for (path, item) in doc["paths"].as_object().unwrap() {
-        assert_eq!(item.as_object().unwrap().keys().collect::<Vec<_>>(), ["get"], "{path}");
+        let methods: Vec<&String> = item.as_object().unwrap().keys().collect();
+        assert_eq!(methods, if path.ends_with("/transactions") { vec!["get", "post"] } else { vec!["get"] }, "{path}");
         let parameters = item["get"]["parameters"].as_array().cloned().unwrap_or_default();
         let named = |place: &str| parameters.iter().filter(|p| p["in"] == place).map(|p| p["name"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>();
         let in_path = path.split('/').filter_map(|s| s.strip_prefix('{')?.strip_suffix('}')).map(String::from).collect();
@@ -597,9 +577,20 @@ async fn the_openapi_document_describes_the_real_routes_and_answers() {
         assert!(*status == 405 || responses["description"].as_str().unwrap().contains(code), "{code}");
     }
 
+    let commands: Vec<&str> = COMMANDS.iter().map(|c| c.split(' ').next().unwrap()).collect();
+    assert_eq!(doc["components"]["schemas"]["Command"]["properties"]["type"]["enum"], json!(commands));
+    assert!(
+        COMMANDS.iter().all(|c| guide.contains(&format!(
+            "
+{c}
+"
+        ))),
+        "docs/api.md lists the commands with their fields"
+    );
+
     // Real answers to every operation, on models with figures of every kind and with a history.
     let admin = login(addr, ADMIN.0, ADMIN.1).await;
-    let (_, token) = make_token(addr, &admin).await;
+    let (_, token) = make_token_for(addr, &admin, &["model:read", "model:write"]).await;
     let mut checked = BTreeSet::new();
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/expected");
     let mut files: Vec<Vec<u8>> = std::fs::read_dir(dir)
@@ -649,7 +640,30 @@ async fn the_openapi_document_describes_the_real_routes_and_answers() {
         }
     }
     assert_eq!(checked.len(), real.len());
-    // The problems, too.
+
+    // The change: the examples of the document are carried out, and their answers fit.
+    let model = upload(addr, &admin, BASIC).await;
+    let operation = &doc["paths"]["/models/{model}/transactions"]["post"];
+    let content = &operation["requestBody"]["content"]["application/json"];
+    let answers = operation["responses"]["200"]["content"]["application/json"]["schema"]["oneOf"].as_array().unwrap();
+    let headers = [("authorization", &*format!("Bearer {token}")), ("content-type", "application/json")];
+    let path = format!("/api/v1/models/{model}/transactions");
+    let examples = content["examples"].as_object().unwrap();
+    assert_eq!(examples.len(), answers.len());
+    for example in examples.values() {
+        let body = &example["value"];
+        check(&doc, &content["schema"], body, "request");
+        let r = http(addr, "POST", &path, &headers, body.to_string()).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        check(&doc, &answers[usize::from(body["dryRun"] == true)], &r.json(), "change");
+    }
+    let bad = json!({ "tx": "bad", "label": "Bad", "base": 0, "strict": false, "commands": [{ "type": "rename", "id": "x", "name": "y" }] });
+    for body in [bad, json!({ "tx": "old", "label": "Old", "base": 0, "commands": [{}] })] {
+        let r = http(addr, "POST", &path, &headers, body.to_string()).await;
+        assert!(r.status.is_client_error());
+        check(&doc, &json!({ "$ref": "#/components/schemas/Problem" }), &r.json(), "problem");
+    }
+    // The problems of reading, too.
     let r = api(addr, "", "/models").await;
     check(&doc, &json!({ "$ref": "#/components/schemas/Problem" }), &r.json(), "problem");
     server.stop().await;

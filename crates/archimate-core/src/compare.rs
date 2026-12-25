@@ -293,7 +293,7 @@ const LOOKS: [&str; 26] = [
 // ───────────────────────── the two models as lists ─────────────────────────
 
 #[derive(Clone, Copy)]
-enum Thing<'m> {
+pub(crate) enum Thing<'m> {
     Model(&'m Model),
     Folder(&'m Folder),
     Item(&'m Item),
@@ -302,7 +302,7 @@ enum Thing<'m> {
 }
 
 impl<'m> Thing<'m> {
-    fn sort(self) -> ComparedKind {
+    pub(crate) fn sort(self) -> ComparedKind {
         match self {
             Thing::Model(_) => ComparedKind::Model,
             Thing::Folder(_) => ComparedKind::Folder,
@@ -315,7 +315,7 @@ impl<'m> Thing<'m> {
         }
     }
 
-    fn common(self) -> Option<&'m Common> {
+    pub(crate) fn common(self) -> Option<&'m Common> {
         Some(match self {
             Thing::Model(m) => &m.common,
             Thing::Folder(f) => &f.common,
@@ -329,7 +329,7 @@ impl<'m> Thing<'m> {
     }
 
     /// The type name, where there is one.
-    fn kind(self) -> Option<&'m str> {
+    pub(crate) fn kind(self) -> Option<&'m str> {
         match self {
             Thing::Item(Item::Element(e)) => Some(&e.kind),
             Thing::Item(Item::Relationship(r)) => Some(&r.kind),
@@ -342,7 +342,7 @@ impl<'m> Thing<'m> {
     }
 
     /// The concept or view it stands for.
-    fn shows(self) -> Option<&'m str> {
+    pub(crate) fn shows(self) -> Option<&'m str> {
         match self {
             Thing::Figure(o) => o.archimate_element.as_deref().or_else(|| o.common.extra_attrs.iter().find(|(k, _)| k == "model").map(|(_, v)| v.as_str())),
             Thing::Connection(c) => c.archimate_relationship.as_deref(),
@@ -350,7 +350,7 @@ impl<'m> Thing<'m> {
         }
     }
 
-    fn ends(self) -> Option<(&'m str, &'m str)> {
+    pub(crate) fn ends(self) -> Option<(&'m str, &'m str)> {
         match self {
             Thing::Item(Item::Relationship(r)) => Some((&r.source, &r.target)),
             Thing::Connection(c) => Some((&c.source, &c.target)),
@@ -359,26 +359,26 @@ impl<'m> Thing<'m> {
     }
 }
 
-struct Entry<'m> {
-    id: &'m str,
-    thing: Thing<'m>,
+pub(crate) struct Entry<'m> {
+    pub id: &'m str,
+    pub thing: Thing<'m>,
     /// Its container and view as positions in the list (the model is the first).
-    container: u32,
-    view: Option<u32>,
+    pub container: u32,
+    pub view: Option<u32>,
     /// Its place in the container's list.
     at: u32,
 }
 
 /// Every object of a model in document order, and where to find an id.
-struct Side<'m> {
-    entries: Vec<Entry<'m>>,
+pub(crate) struct Side<'m> {
+    pub entries: Vec<Entry<'m>>,
     by_id: HashMap<&'m str, u32>,
     /// Further objects with an id that is taken (a broken file, kept entries without an id).
     repeated: HashMap<&'m str, Vec<u32>>,
 }
 
 impl<'m> Side<'m> {
-    fn new(model: &'m Model) -> Self {
+    pub(crate) fn new(model: &'m Model) -> Self {
         let mut side = Side { entries: Vec::new(), by_id: HashMap::new(), repeated: HashMap::new() };
         side.add(&model.common.id, Thing::Model(model), 0, None, 0);
         // The model's own id is matched with the other model's whatever it is.
@@ -439,7 +439,7 @@ impl<'m> Side<'m> {
     }
 
     /// Its name, that of the concept it shows, or the beginning of a note's text.
-    fn name(&self, e: &Entry<'m>) -> Option<&'m str> {
+    pub(crate) fn name(&self, e: &Entry<'m>) -> Option<&'m str> {
         let note = || {
             let Thing::Figure(o) = e.thing else { return None };
             let line = o.common.extra_children.iter().find(|n| n.name == "content")?.text.lines().find(|l| !l.trim().is_empty())?;
@@ -449,18 +449,18 @@ impl<'m> Side<'m> {
     }
 
     /// The type of what it is, or of the concept it shows.
-    fn kind(&self, e: &Entry<'m>) -> Option<&'m str> {
+    pub(crate) fn kind(&self, e: &Entry<'m>) -> Option<&'m str> {
         let shown = e.thing.shows().and_then(|id| self.get(id)).and_then(|c| c.thing.kind());
         shown.or(e.thing.kind())
     }
 
     /// The name to use for a reference to `id`: the name, else the type, else the id.
-    fn named(&self, id: &str) -> String {
+    pub(crate) fn named(&self, id: &str) -> String {
         let Some(e) = self.get(id) else { return id.to_string() };
         self.name(e).filter(|n| !n.is_empty()).or_else(|| self.kind(e)).unwrap_or(id).to_string()
     }
 
-    fn path(&self, folder: u32) -> String {
+    pub(crate) fn path(&self, folder: u32) -> String {
         let mut names = Vec::new();
         let mut at = folder;
         while at != 0 {
@@ -478,7 +478,7 @@ impl<'m> Side<'m> {
         (container != 0).then_some(container)
     }
 
-    fn state(&self, e: &Entry<'m>) -> ObjectState {
+    pub(crate) fn state(&self, e: &Entry<'m>) -> ObjectState {
         let id = |i: u32| self.entries[i as usize].id.to_string();
         ObjectState {
             name: self.name(e).map(str::to_string),
@@ -1027,7 +1027,7 @@ impl<'m> Compare<'m> {
 
 impl<'m> Side<'m> {
     /// The names of specializations by their ids (a concept's `profiles`).
-    fn specializations(&self, ids: &str) -> String {
+    pub(crate) fn specializations(&self, ids: &str) -> String {
         let Thing::Model(m) = self.entries[0].thing else { return ids.to_string() };
         let name = |id: &str| m.common.extra_children.iter().find(|n| n.name == "profile" && n.attr("id") == Some(id)).and_then(|n| n.attr("name"));
         ids.split_whitespace().map(|id| name(id).unwrap_or(id)).collect::<Vec<_>>().join(", ")
@@ -1035,7 +1035,7 @@ impl<'m> Side<'m> {
 }
 
 /// A specialization of the model as text: its name, concept type and image, and what else it has.
-fn specialization(n: &Node) -> String {
+pub(crate) fn specialization(n: &Node) -> String {
     let mut parts = vec![n.attr("name").unwrap_or_default().to_string()];
     parts.extend(n.attr("conceptType").map(|t| format!("({t})")));
     parts.extend(n.attr("imagePath").map(|p| format!("[{p}]")));

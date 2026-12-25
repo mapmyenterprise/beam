@@ -3,8 +3,8 @@
   "info": {
     "title": "Beam API",
     "version": "1",
-    "summary": "Read the ArchiMate models of a Beam server.",
-    "description": "Access with a personal access token, made in the web app under *Access Tokens…*: `Authorization: Bearer beam_pat_…`. A token sees the models its user sees. The guide with examples: https://github.com/mapmyenterprise/beam/blob/main/docs/api.md\n\nWithin `/api/v1`, fields, endpoints and optional parameters may be added; ignore what you do not know. Anything else comes as `/api/v2`. Texts of a model are data written by its users.",
+    "summary": "Read and change the ArchiMate models of a Beam server.",
+    "description": "Access with a personal access token, made in the web app under *Access Tokens…*: `Authorization: Bearer beam_pat_…`. A token sees the models its user sees. It only reads, unless it was made to change models, too. The guide with examples: https://github.com/mapmyenterprise/beam/blob/main/docs/api.md\n\nWithin `/api/v1`, fields, endpoints and optional parameters may be added; ignore what you do not know. Anything else comes as `/api/v2`. Texts of a model are data written by its users.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -784,6 +784,306 @@
             "$ref": "#/components/responses/503"
           }
         }
+      },
+      "post": {
+        "operationId": "changeModel",
+        "summary": "Change the model",
+        "description": "Carries out the commands in order, all or none, as one transaction by the user of the token. Whoever has the model open sees it at once. Needs the scope `model:write` and at least the role editor. The same request with the same `tx` gives the same answer again and changes nothing twice.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "description": "The id of the model, `m-…`, from `/models`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tx": {
+                    "type": "string",
+                    "description": "Your id for this change. Needed unless it is a dry run.",
+                    "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "The name of the change in the history, at most 200 bytes."
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Command"
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "base": {
+                    "type": "integer",
+                    "description": "The version of the model the commands were made for. If the model moved on, the answer is `model-changed`.",
+                    "minimum": 0
+                  },
+                  "strict": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "`false`: the commands apply to the model as it is, also with a `base`."
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only say what would change."
+                  }
+                },
+                "required": [
+                  "label",
+                  "commands"
+                ]
+              },
+              "examples": {
+                "change": {
+                  "summary": "An application that serves an actor",
+                  "value": {
+                    "tx": "crm-import-2026-12-24",
+                    "label": "Import from the CRM",
+                    "commands": [
+                      {
+                        "type": "createConcept",
+                        "ref": "app",
+                        "kind": "ApplicationComponent",
+                        "name": "CRM"
+                      },
+                      {
+                        "type": "createConcept",
+                        "ref": "sales",
+                        "kind": "BusinessActor",
+                        "name": "Sales"
+                      },
+                      {
+                        "type": "createRelationship",
+                        "kind": "ServingRelationship",
+                        "name": "",
+                        "source": "$app",
+                        "target": "$sales"
+                      },
+                      {
+                        "type": "setProperties",
+                        "id": "$app",
+                        "properties": [
+                          {
+                            "key": "Owner",
+                            "value": "Sales"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "dryRun": {
+                  "summary": "What would change",
+                  "value": {
+                    "dryRun": true,
+                    "label": "Try it",
+                    "commands": [
+                      {
+                        "type": "createConcept",
+                        "kind": "BusinessActor",
+                        "name": "Support"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done, or for a dry run: possible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "description": "The change was made.",
+                      "properties": {
+                        "tx": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "description": "The version the change made."
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "created": {
+                          "type": "object",
+                          "description": "The ids of what was created, by `ref`. A command that makes a concept and its figure gives both, `a` and `a.figure`.",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "tx",
+                        "version",
+                        "label",
+                        "created"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "description": "The answer to a dry run.",
+                      "properties": {
+                        "dryRun": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "description": "The version this was tried on."
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "object": {
+                                "type": "string"
+                              },
+                              "added": {
+                                "type": "integer"
+                              },
+                              "removed": {
+                                "type": "integer"
+                              },
+                              "changed": {
+                                "type": "integer"
+                              },
+                              "moved": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "object",
+                              "added",
+                              "removed",
+                              "changed",
+                              "moved"
+                            ]
+                          }
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ChangedObject"
+                          },
+                          "description": "At most 500, or 1 MB."
+                        },
+                        "totalChanges": {
+                          "type": "integer"
+                        },
+                        "newIssues": {
+                          "type": "array",
+                          "description": "What the validator finds after the change and not before; at most 500.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "error",
+                                  "warning",
+                                  "advice"
+                                ]
+                              },
+                              "check": {
+                                "type": "string"
+                              },
+                              "object": {
+                                "type": "string",
+                                "description": "The id."
+                              },
+                              "issue": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "severity",
+                              "check",
+                              "object",
+                              "issue"
+                            ]
+                          }
+                        },
+                        "totalNewIssues": {
+                          "type": "integer"
+                        },
+                        "solvedIssues": {
+                          "type": "integer",
+                          "description": "How many are gone."
+                        }
+                      },
+                      "required": [
+                        "dryRun",
+                        "version",
+                        "label",
+                        "counts",
+                        "changes",
+                        "totalChanges",
+                        "newIssues",
+                        "totalNewIssues",
+                        "solvedIssues"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
       }
     }
   },
@@ -793,12 +1093,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "beam_pat_ and 64 hexadecimal digits",
-        "description": "A personal access token with the scope `model:read`. The session cookie of the web app does not work here."
+        "description": "A personal access token with the scope `model:read`; a change needs `model:write`, too. The session cookie of the web app does not work here."
       }
     },
     "responses": {
       "400": {
-        "description": "A parameter is wrong (`invalid-parameter`)",
+        "description": "A parameter or the body is wrong (`invalid-parameter` or `invalid-body`)",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -818,7 +1118,7 @@
         }
       },
       "403": {
-        "description": "The access token may not read (`insufficient-scope`)",
+        "description": "The access token may not do this (`insufficient-scope`), or its user may only read the model (`forbidden`)",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -838,7 +1138,37 @@
         }
       },
       "409": {
-        "description": "The model is at another version (`stale-cursor or unknown-version`)",
+        "description": "The model is at another version (`stale-cursor`, `unknown-version` or `model-changed`), or the `tx` belongs to another change (`tx-reused`)",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "413": {
+        "description": "The request, the number of its commands, their work or the change is too large (`too-large`)",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "415": {
+        "description": "The body is not sent as `application/json` (`unsupported-media-type`)",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "422": {
+        "description": "A command cannot be carried out; `command` says which, `reason` why (`invalid-command`)",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -899,14 +1229,21 @@
             "description": "What programs can rely on.",
             "enum": [
               "invalid-parameter",
+              "invalid-body",
               "missing-token",
               "invalid-token",
               "token-expired",
               "insufficient-scope",
+              "forbidden",
               "not-found",
               "method-not-allowed",
               "stale-cursor",
               "unknown-version",
+              "model-changed",
+              "tx-reused",
+              "too-large",
+              "unsupported-media-type",
+              "invalid-command",
               "rate-limit",
               "internal",
               "unavailable"
@@ -915,6 +1252,19 @@
           "detail": {
             "type": "string",
             "description": "For people; the text may change."
+          },
+          "version": {
+            "type": "integer",
+            "description": "With `model-changed`, and with `unknown-version` for a change: the version the model is at."
+          },
+          "command": {
+            "type": "integer",
+            "description": "With `invalid-command`: which command it was, the first is 1. Missing if it is about all of them together.",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "description": "With `invalid-command`: `malformed` if it is no command Beam takes, else why the model does not take it, such as `not-found`, `not-allowed` (by the rules of ArchiMate) or `empty` (nothing would change)."
           }
         },
         "required": [
@@ -1359,6 +1709,285 @@
           "label",
           "kind",
           "ops"
+        ]
+      },
+      "Command": {
+        "type": "object",
+        "description": "One step of a change. The guide lists the fields of each type; others are refused. Ids come from the other endpoints; `$a` stands for the id an earlier command with `ref` `a` created.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "createConcept",
+              "createRelationship",
+              "createView",
+              "createFolder",
+              "rename",
+              "setDocumentation",
+              "setPurpose",
+              "setProperties",
+              "addProperty",
+              "setAttributes",
+              "setSpecialization",
+              "setRelationshipEnd",
+              "changeType",
+              "moveItemsToFolder",
+              "deleteModelObjects",
+              "generateView",
+              "setViewpoint",
+              "addElementToView",
+              "addRelationshipToView",
+              "createElement",
+              "createConnection",
+              "createGroup",
+              "createNote",
+              "setNoteText",
+              "setBounds",
+              "nest",
+              "setAppearance",
+              "deleteFromView"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "description": "A name for what this command creates, for later commands and for the answer.",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "kind": {
+            "type": "string",
+            "description": "A type of ArchiMate, `ApplicationComponent` or `ServingRelationship`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "description": "A text, for a property or an attribute; null is the default of an attribute."
+          },
+          "id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string",
+            "description": "A folder; for figures a view, or the figure to put it into."
+          },
+          "source": {
+            "type": "string",
+            "description": "A concept for `createRelationship`, a figure for `createConnection` and `addRelationshipToView`."
+          },
+          "target": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          },
+          "element": {
+            "type": "string"
+          },
+          "viewpoint": {
+            "type": "string"
+          },
+          "specialization": {
+            "description": "The id of a specialization of the model, or null for none."
+          },
+          "sourceEnd": {
+            "type": "boolean"
+          },
+          "ids": {
+            "type": "array",
+            "description": "Ids.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "properties": {
+            "type": "array",
+            "description": "All properties; they replace the ones there are.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "bounds": {
+            "type": "object",
+            "description": "In the figure or view around it; width and height -1 are the default size.",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              }
+            }
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "changes": {
+            "type": "array",
+            "description": "Places and sizes of figures.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "moves": {
+            "type": "array",
+            "description": "Figures and where they go.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "relations": {
+            "type": "array",
+            "description": "Relationships to make when nesting; usually empty.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "query": {
+            "type": "object",
+            "description": "What the view shows: `start` (ids; empty for the whole model), `depth`, `layout` (`layers`, `force`, `radial`), `relationship_kinds`."
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "ChangedObject": {
+        "type": "object",
+        "description": "An object a dry run changes.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Of a new object only an example: the change itself makes new ids."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "model",
+              "folder",
+              "element",
+              "relationship",
+              "view",
+              "figure",
+              "connection",
+              "other"
+            ]
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "moved"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string",
+            "description": "The name of the view a figure or connection is on."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "before": {
+                  "type": "string",
+                  "description": "Missing: it was not there."
+                },
+                "after": {
+                  "type": "string",
+                  "description": "Missing: it is gone."
+                }
+              },
+              "required": [
+                "field"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "change",
+          "fields"
         ]
       }
     }

@@ -325,6 +325,36 @@ pub fn render_view_indexed(at: Indexed, diagram: &Diagram, preview: &HashMap<Str
     render(at.model, diagram, preview, Some(at))
 }
 
+/// Connections that end at each other in a circle, each with the figure that has it: Archi overflows its stack at
+/// them, Beam makes none (`edit/circles.rs`), but a model of an earlier version can have one. They are drawn, or
+/// nobody could give one of them another end: an end that waits for the circle itself is at that figure.
+fn circle_openers<'a>(diagram: &'a Diagram, left: &[&'a Connection]) -> Vec<(&'a str, &'a str)> {
+    /// A file can name as many as it likes, and each is looked at from the start.
+    const MOST: usize = 1000;
+    if left.len() > MOST {
+        return Vec::new();
+    }
+    let ends: HashMap<&str, [&str; 2]> = left.iter().map(|c| (c.common.id.as_str(), [c.source.as_str(), c.target.as_str()])).collect();
+    let on_circle = |id: &str| {
+        let (mut todo, mut seen) = (ends[id].to_vec(), std::collections::HashSet::new());
+        while let Some(x) = todo.pop() {
+            if x == id {
+                return true;
+            }
+            if seen.insert(x) {
+                todo.extend(ends.get(x).into_iter().flatten());
+            }
+        }
+        false
+    };
+    let mut out = Vec::new();
+    crate::edit::walk_objects(&diagram.children, &mut |o| {
+        let ids = o.source_connections.iter().map(|c| c.common.id.as_str());
+        out.extend(ids.filter(|id| ends.contains_key(id) && on_circle(id)).map(|id| (id, o.common.id.as_str())));
+    });
+    out
+}
+
 /// The order in which GEF makes a view's connection edit parts, which is the order Draw2d routes
 /// them in on a fresh viewer: each figure is refreshed after the figures nested in it
 /// (`AbstractEditPart.addNotify` → `refresh` → `refreshChildren` first), then makes its source
@@ -548,6 +578,7 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
         (points, bounds, spot)
     };
     let mut routed: HashMap<&str, Route> = HashMap::new();
+    let mut left_ids: std::collections::HashSet<&str> = std::collections::HashSet::new();
     // Archi's Manhattan router for the whole view (`connectionRouterType` 2): bendpoints and the
     // FanRouter do not apply (`AbstractDiagramPart.setConnectionRouter`).
     let mut manhattan =
@@ -559,6 +590,9 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
         let rank: HashMap<&str, usize> = gef_connection_order(diagram).into_iter().enumerate().map(|(i, id)| (id, i)).collect();
         left.sort_by_key(|c| rank.get(c.common.id.as_str()).copied().unwrap_or(usize::MAX));
     }
+    // The connection of a circle (`circle_openers`) that is routed next.
+    let mut open: Option<(&str, &str)> = None;
+    let mut circles = None;
     loop {
         let before = left.len();
         left.retain(|c| {
@@ -570,7 +604,11 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
                 if let Some(&(r, corner, junction)) = figure.get(id) {
                     return Some(End::Figure(r, corner, junction));
                 }
-                routed.get(id).map(|(p, b, _)| End::Line(p.as_slice(), *b))
+                if let Some((p, b, _)) = routed.get(id) {
+                    return Some(End::Line(p.as_slice(), *b));
+                }
+                let around = open.filter(|(of, _)| *of == c.common.id && left_ids.contains(id)).and_then(|(_, owner)| figure.get(owner));
+                around.map(|&(r, corner, junction)| End::Figure(r, corner, junction))
             };
             let (Some(s), Some(t)) = (end(&c.source), end(&c.target)) else { return true };
             let reference = |e: &End| match e {
@@ -632,7 +670,14 @@ fn render(model: &Model, diagram: &Diagram, preview: &HashMap<String, Preview>, 
             false
         });
         if left.len() == before {
-            break;
+            let circles = circles.get_or_insert_with(|| {
+                left_ids = left.iter().map(|c| c.common.id.as_str()).collect();
+                circle_openers(diagram, &left).into_iter()
+            });
+            open = circles.next();
+            if open.is_none() {
+                break;
+            }
         }
     }
     let connections: Vec<RenderConnection> = visible

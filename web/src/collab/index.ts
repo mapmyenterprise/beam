@@ -21,7 +21,9 @@ import { ApiError, ServerApi, type Account } from "./api";
 import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
 import { changePasswordDialog, usersDialog } from "./accounts";
+import { auditDialog } from "./audit";
 import { describeApiError } from "./errors";
+import { HealthWatch, statusDialog } from "./health";
 import { tokensDialog } from "./tokens";
 import { loginPage, sharedModelsDialog } from "./pages";
 import { PresenceBoard, PresenceSender } from "./presence";
@@ -121,6 +123,7 @@ export function initCollab(host: CollabHost): Collab {
   const api = new ServerApi(root);
   const header = document.querySelector("header")!;
   const notices = new Notices();
+  const health = new HealthWatch(api, notices);
   const board = new PresenceBoard();
   const badge = new StatusBadge(document.getElementById("autosave") ?? host.saveButton, () => link?.retryNow());
   const language = document.getElementById("language") ?? header.lastElementChild!;
@@ -362,8 +365,11 @@ export function initCollab(host: CollabHost): Collab {
   // ───── account, shared models ─────
 
   function showAccount() {
-    if (server) account.show(me?.name ?? null);
+    if (!server) return;
+    account.show(me?.name ?? null);
+    void health.look(me?.admin ?? false);
   }
+  window.addEventListener("focus", () => void health.look((server && me?.admin) || false));
 
   async function signIn(): Promise<boolean> {
     const who = await loginPage(api, null, t("Cancel"));
@@ -412,7 +418,14 @@ export function initCollab(host: CollabHost): Collab {
       "-",
       { label: t("Change Password…"), action: () => void changePasswordDialog(api) },
       { label: t("Access Tokens…"), action: () => void tokensDialog(api) },
-      ...(me.admin ? [{ label: t("Users…"), action: () => void usersDialog(api, me!.id) }] : []),
+      ...(me.admin
+        ? [
+            "-" as const,
+            { label: t("Users…"), action: () => void usersDialog(api, me!.id) },
+            { label: t("Audit Log…"), action: () => void auditDialog(api, (name, bytes) => host.download(name, bytes, "text/csv")) },
+            { label: t("Server Status…"), action: () => void statusDialog(api) },
+          ]
+        : []),
       "-",
       {
         label: t("Show My Pointer to Others"),

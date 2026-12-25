@@ -13,7 +13,7 @@ its reference implementation and test oracle.
 
 **Website and app to try: <https://mapmyenterprise.github.io/beam/>** (English and German)
 
-> Status: version 0.4.0 ([notes](docs/releases/0.4.0.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
+> Status: version 0.4.1 ([notes](docs/releases/0.4.1.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
 > files (Beam's autosave in the browser is a safety net, not a store).
 

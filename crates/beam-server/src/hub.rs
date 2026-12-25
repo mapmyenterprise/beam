@@ -26,7 +26,8 @@ use base64::Engine;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::auth::random_hex;
-use crate::store::{Store, StoreError, User};
+use crate::metrics::{self, Metrics};
+use crate::store::{ApiRequest, Store, StoreError, User};
 
 /// How many transactions before the latest snapshot a loaded model keeps in its log, so that a
 /// client that was away can catch up (and undo its own changes) across a reload.
@@ -69,6 +70,7 @@ pub struct HubSettings {
     pub max_message: usize,
     /// The largest model, unpacked.
     pub max_model: usize,
+    pub metrics: Arc<Metrics>,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -126,6 +128,7 @@ enum Msg {
     File { reply: oneshot::Sender<Result<(u64, Vec<u8>), String>> },
     State { reply: oneshot::Sender<Result<Arc<ModelState>, String>> },
     Version { reply: oneshot::Sender<Result<u64, String>> },
+    Write { write: Arc<Write>, reply: oneshot::Sender<Result<Written, String>> },
     Role { user: String, role: Option<Role> },
     Stop { done: oneshot::Sender<()> },
 }
@@ -138,10 +141,34 @@ impl Msg {
             Msg::File { reply } => drop(reply.send(Err(error.to_string()))),
             Msg::State { reply } => drop(reply.send(Err(error.to_string()))),
             Msg::Version { reply } => drop(reply.send(Err(error.to_string()))),
+            Msg::Write { reply, .. } => drop(reply.send(Err(error.to_string()))),
             Msg::Stop { done } => drop(done.send(())),
             _ => {}
         }
     }
+}
+
+/// A change that comes without a connection (`/api/v1`): `command` was worked out on version `base`.
+pub struct Write {
+    pub author: String,
+    pub tx: String,
+    pub base: u64,
+    pub command: Command,
+    /// It can only make the model smaller, so it may run on one at its size limit.
+    pub only_removes: bool,
+    pub request: ApiRequest,
+}
+
+/// What became of a [`Write`].
+#[derive(Debug)]
+pub enum Written {
+    /// Stored and sent to everyone who has the model open; its version.
+    Done(u64),
+    /// The model is not at `base` any more. Nothing happened.
+    Moved,
+    /// A transaction with this id is there already, and it was no such request.
+    Taken,
+    Refused(EditError),
 }
 
 /// A connection that joined a model: its way to the model's actor.
@@ -258,6 +285,12 @@ impl Hub {
         Ok(self.ask(model, |reply| Msg::Version { reply }).await?.0)
     }
 
+    /// Make a change without a connection. The caller has checked that the author may.
+    pub async fn write(&self, model: &str, write: Write) -> Result<Written, HubError> {
+        let write = Arc::new(write);
+        Ok(self.ask(model, |reply| Msg::Write { write: write.clone(), reply }).await?.0)
+    }
+
     /// A user's role on `model` changed: connections of theirs follow at once (if it is loaded).
     pub async fn set_role(&self, model: &str, user: &str, role: Option<Role>) {
         let handle = self.actors().get(model).cloned();
@@ -370,7 +403,7 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn seed() -> u64 {
+pub(crate) fn seed() -> u64 {
     let mut b = [0u8; 8];
     getrandom::fill(&mut b).expect("the operating system's random generator");
     u64::from_le_bytes(b)
@@ -395,6 +428,11 @@ pub(crate) fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), Stri
     }
     authority.set_clock(now_ms);
     Ok((authority, snapshot.version))
+}
+
+/// The core's code for a refusal (`not-found`, `not-allowed`, …).
+pub(crate) fn refusal_code(e: &EditError) -> String {
+    serde_json::to_value(e).ok().and_then(|v| v.get("error")?.as_str().map(String::from)).unwrap_or_else(|| "refused".into())
 }
 
 /// A colour per user for avatars and selection outlines.
@@ -525,6 +563,10 @@ impl Actor {
             Msg::Version { reply } => {
                 let _ = reply.send(Ok(self.authority.version()));
             }
+            Msg::Write { write, reply } => {
+                let written = self.write(&write).await?;
+                let _ = reply.send(Ok(written));
+            }
             Msg::Role { user, role } => {
                 let conns: Vec<u64> = self.conns.iter().filter(|(_, c)| c.peer.user == user).map(|(id, _)| *id).collect();
                 for id in conns {
@@ -552,6 +594,7 @@ impl Actor {
     fn writer(&mut self, conn: u64, tx: &str) -> Option<String> {
         let c = self.conns.get(&conn)?;
         if c.peer.role == Role::Viewer {
+            self.refused(&EditError::Forbidden);
             self.send(conn, ServerMsg::Reject { tx: tx.to_string(), error: EditError::Forbidden });
             return None;
         }
@@ -599,6 +642,7 @@ impl Actor {
         let applied = match result {
             Ok(a) => a,
             Err(error) => {
+                self.refused(&error);
                 self.send(conn, ServerMsg::Reject { tx, error });
                 return Ok(());
             }
@@ -608,19 +652,61 @@ impl Actor {
             self.send(conn, ServerMsg::Ack { applied });
             return Ok(());
         }
+        self.keep(applied.version, None).await?;
+        self.send(conn, ServerMsg::Ack { applied: applied.clone() });
+        self.broadcast(Some(conn), ServerMsg::Applied { applied });
+        self.snapshot_if_due().await;
+        Ok(())
+    }
+
+    /// Store the transaction just committed.
+    async fn keep(&mut self, version: u64, request: Option<ApiRequest>) -> Result<(), StoreError> {
         self.state = None;
         let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
         self.size.add(&logged);
         let store = self.hub.0.store.clone();
         let id = self.id.clone();
-        tokio::task::spawn_blocking(move || store.append(&id, &logged)).await.map_err(|e| StoreError::Backend(e.to_string()))??;
-        self.stored = applied.version;
-        self.send(conn, ServerMsg::Ack { applied: applied.clone() });
-        self.broadcast(Some(conn), ServerMsg::Applied { applied });
+        let start = Instant::now();
+        let stored = tokio::task::spawn_blocking(move || store.append_request(&id, &logged, request.as_ref())).await;
+        let metrics = &self.hub.0.settings.metrics;
+        if let Err(e) = stored.unwrap_or_else(|e| Err(StoreError::Backend(e.to_string()))) {
+            metrics.count(metrics::STORE_FAILURES, &[]);
+            return Err(e);
+        }
+        metrics.stored(start.elapsed());
+        self.stored = version;
+        Ok(())
+    }
+
+    fn refused(&self, error: &EditError) {
+        self.hub.0.settings.metrics.count(metrics::REFUSALS, &[("code", &refusal_code(error))]);
+    }
+
+    async fn snapshot_if_due(&mut self) {
         if self.stored - self.snapshot >= self.hub.0.settings.snapshot_every {
             self.snapshot_if_behind().await;
         }
-        Ok(())
+    }
+
+    /// As a submit of a connection, but only on the version it was worked out on; everyone hears of it.
+    async fn write(&mut self, w: &Write) -> Result<Written, StoreError> {
+        if self.authority.version() != w.base {
+            return Ok(Written::Moved);
+        }
+        let room = if w.only_removes || self.authority.knows(&w.tx) { Ok(()) } else { self.size.room(self.authority.model()) };
+        let applied = match room.and_then(|()| self.authority.submit(&w.author, &w.tx, w.command.clone())) {
+            Err(e) => {
+                self.refused(&e);
+                return Ok(Written::Refused(e));
+            }
+            Ok(a) if a.version <= self.stored => return Ok(Written::Taken),
+            Ok(a) => a,
+        };
+        let version = applied.version;
+        self.keep(version, Some(w.request.clone())).await?;
+        self.broadcast(None, ServerMsg::Applied { applied });
+        self.snapshot_if_due().await;
+        Ok(Written::Done(version))
     }
 
     fn send(&mut self, conn: u64, msg: ServerMsg) {

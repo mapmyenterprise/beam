@@ -32,7 +32,7 @@ pub const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 const PING_EVERY: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_secs(90);
 /// A command message counts as one command per this many bytes, begun ones too.
-const COMMAND_BYTES: usize = 1 << 20;
+pub(crate) const COMMAND_BYTES: usize = 1 << 20;
 
 /// The open connections by user.
 #[derive(Default)]
@@ -129,19 +129,19 @@ async fn first_join(socket: &mut WebSocket) -> Result<(String, u32, Option<At>),
 }
 
 /// A token bucket: `rate` per second, bursts of up to `rate`.
-struct Bucket {
+pub(crate) struct Bucket {
     rate: f64,
     tokens: f64,
     last: Instant,
 }
 
 impl Bucket {
-    fn new(rate: u32) -> Bucket {
+    pub(crate) fn new(rate: u32) -> Bucket {
         Bucket { rate: f64::from(rate), tokens: f64::from(rate), last: Instant::now() }
     }
 
     /// Take `n` tokens, at most a full bucket.
-    fn take(&mut self, n: usize) -> bool {
+    pub(crate) fn take(&mut self, n: usize) -> bool {
         let n = (n as f64).min(self.rate);
         let now = Instant::now();
         self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.rate);
@@ -188,6 +188,7 @@ async fn connection(app: App, path_model: String, user: User, mut watch: Session
             return refuse(&mut socket, reason::UNAVAILABLE).await;
         }
     };
+    let _connected = app.metrics.connected();
     // A role that changed while joining, before the model knew this connection.
     if !matches!(app.current_role(&user.id, &model), Ok(now) if now == Some(role)) {
         app.follow_role(&user.id, &model).await;

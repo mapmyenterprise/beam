@@ -279,6 +279,15 @@ impl ModelFile {
         Ok(Some(model))
     }
 
+    /// Put `bytes` in the place of the file, without a backup: for one that somebody else keeps, such as
+    /// Git. Nothing is written if the file changed on disk since it was read.
+    pub fn replace(&mut self, bytes: Vec<u8>) -> Res<()> {
+        let unchanged = || if self.is_stale() { fail(&self.shown, "changed on disk since it was read; nothing was written") } else { Ok(()) };
+        replace(&self.path, &self.path, &bytes, unchanged)?;
+        self.bytes = bytes;
+        Ok(())
+    }
+
     /// Save, with the previous state as `<name>.bak`. Nothing is written if the file changed on disk
     /// since it was read.
     pub fn save(&mut self, model: &Model) -> Res<()> {

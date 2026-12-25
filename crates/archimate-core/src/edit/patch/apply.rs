@@ -593,6 +593,8 @@ impl Editor {
                 }
                 m.left_out.extend(back);
                 result = ops.into_iter().try_for_each(|op| m.run(op)).and_then(|()| m.clean_profiles());
+                // Connections that would end at themselves were left out above, relationships were not.
+                result = result.and_then(|()| m.ed.check_circles(&m.applied));
             }
             if result.is_ok() && m.applied.is_empty() {
                 result = Err(m.left_out.first().map_or(EditError::Empty, |id| EditError::NotFound { id: id.clone() }));

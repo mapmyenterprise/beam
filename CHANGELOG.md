@@ -15,12 +15,21 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **Merge two versions of a model:** `beam merge3 <base> <ours> <theirs>` brings together what two people did to one
+  `.archimate` file, object by object and field by field. What both changed differently is listed as a conflict that can be decided;
+  the result is always a whole, valid model. Git can use it for its own merges: the setup is in `docs/cli.md`.
 - **A REST API for other programs** on the Beam server, `/api/v1`, for a nightly export, a report or a check in a pipeline. It
   reads: the models, elements, relationships and views with search and filters, one object with everything about it, a view, what
   changed since a version, and the whole model as an `.archimate`, Open Exchange or CSV file. The guide with examples is
   `docs/api.md`; the server describes the API at `/api/v1/openapi.json`.
-- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, only
-  reads, and never sees more than you do.
+- **Other programs can change shared models**, as safely as a person in the browser: `POST /api/v1/models/{model}/transactions`
+  takes a list of commands and carries out all of them or none, as one entry in the history with your name on it. Whoever has the
+  model open sees it at once. A repeated request changes nothing twice, also after a restart of the server; a dry run shows what
+  would change and what the validator says about it; with a version, the change only happens if nobody else was faster.
+- **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, and
+  never sees more than you do. It only reads, unless you choose **Read and change models**.
+- **Undo Whole Change** in the History tab of a shared model takes back an import, a merge, a script run or a change by a program of
+  yours, all of it and not only for the object you look at, also when other changes came after it.
 - **Backups of the server.** It backs itself up every night while people work (`docker-compose.yml` turns this on; otherwise
   `backup_dir`): the whole database, and every model as an `.archimate` file with its history, which Archi opens without Beam.
   Every backup is read back and checked before older ones are deleted; 30 daily and 12 monthly ones are kept.
@@ -28,12 +37,17 @@ starts with one or two sentences saying what it is about.
   use, and moves an older one aside instead of deleting it. Restoring, encrypted copies elsewhere and continuous replication with
   Litestream (optional): `docs/operations/server.md`, "Backup and restore". Browser tabs that were open meanwhile show the
   restored model by themselves.
+- **An audit log of the server** for administrators, **Audit Log…** in the account menu: who signed in, changed accounts, roles, invite
+  links and access tokens, downloaded or exported a model, and every backup and restore. With filters and an export as CSV. It is
+  kept for a year (`audit_keep_days`), holds ids instead of names, and no addresses or secrets.
+- **A warning when backups fall behind:** administrators see it in the app when the last backup of the server failed or the last good
+  one is older than two days. **Server Status…** in the account menu has the reason and what to do.
+- **Metrics for Prometheus** (`metrics_listen`, off by default, on an address of their own): changes and refusals, time to store,
+  requests, sign-ins, backups, disk space. Example alert rules are in `docs/operations/server.md`, "Watching the server".
 
 ### Security
 - **A Content Security Policy.** The browser runs only the scripts Beam itself consists of and connects to no other server, also when
   Beam comes from a plain web server.
-- **jArchi scripts run in a sandbox.** They work on the model as before and reach nothing else: no network, no server, nothing the
-  browser keeps. A script that used the browser's own `fetch` no longer can; jArchi has no such function.
 - **Images** in a model are recognised by their content, not by their name; what is no image is not shown, and not taken when you
   choose one. SVG images stay, and are pictures only.
 - Server: stricter counting of sign-in attempts. All answers carry headers that keep other sites from
@@ -41,8 +55,9 @@ starts with one or two sentences saying what it is about.
 
 ### Changed
 - A new password, also one set by an administrator, ends your access tokens along with your other sessions.
-- Server: the storage gets a new format with the first start (schema 3 of `beam.db`, format 3 of `store.json`). The old one is
+- Server: the storage gets a new format with the first start (schema 5 of `beam.db`, format 4 of `store.json`). The old one is
   backed up first, as always; an older server refuses the new one.
+- The server's log no longer has what was typed as the user name of a failed sign-in: sometimes that is the password.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 - Server: a model may have at most 256 MB, unpacked and with its images (`max_model_bytes`). A larger file is refused with the limit
   in the message; a shared model that has grown to it takes only changes that make it smaller. A user may have 50 windows with shared
@@ -56,6 +71,28 @@ starts with one or two sentences saying what it is about.
   that nobody else had, once others had made enough changes.
 - An undo made while offline was dropped without a word when the server no longer had the change in its history; now a
   notice says so.
+
+## [0.4.1] - 2026-12-25
+
+A security release: a jArchi script from someone else could act as you, and sign-ins could exhaust a server's memory. It also
+fixes connections that were missing in the saved file.
+
+### Security
+- jArchi scripts run in a sandbox. They work on the model as before and reach nothing else: no network, no server, nothing the
+  browser keeps. Before, a script you ran could act on the Beam server as you, read the models kept in the browser and send data
+  elsewhere. A script that used the browser's own `fetch` no longer can; jArchi has no such function.
+- Beam server: only a few passwords are checked at the same time, the others wait; any number of sign-ins at once could exhaust the
+  memory. Tries sent at the same time count towards the limit of wrong passwords, an IPv6 network counts as one address, and
+  requests other than a model file are limited to 64 KB.
+
+### Fixed
+- **Connections could be missing in the saved file** when a relationship came to start at itself, directly or over others. That could
+  happen where a view shows one relationship twice and an end of it was dragged onto the other one or onto a relationship that
+  starts at it, or by an undo in a shared model. Beam now says that this is not possible. A model that has such a circle, in a
+  working copy or on a server, keeps all its connections, also in the file; the view shows them, and giving one of them another
+  end resolves the circle.
+- In a shared model, a connection that came back with an undo could belong to a figure it no longer starts at.
+- A connection behind more than 64 others, each starting at the one before, was missing in the saved file.
 
 ## [0.4.0] - 2026-12-24
 
@@ -427,7 +464,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1

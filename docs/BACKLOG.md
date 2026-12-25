@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 166) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 194) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -48,10 +48,10 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
-   **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading is
-   built, writing next), `/mcp` in the server (**66** step 2).
-   The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
+1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
+   170, built), hardening (75, built), privacy **76**, REST API **65** (reading and
+   writing are built, events next), `/mcp` in the server (**66** step 2).
+   Beside it: the merge in the browser **177** (its engine, 60, is built). The user confirms the order
 
 ## Waiting for the user
 
@@ -142,7 +142,7 @@ label or milestone, the fields below as labels).
 | 59 | Compare two states | E9 | F | P2 | [x] |
 | 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
 | 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
-| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
+| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [~] |
 | 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
@@ -156,7 +156,7 @@ label or milestone, the fields below as labels).
 | 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
 | 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
-| 74 | Observability and audit log | E11 | NF | P2 | [ ] |
+| 74 | Observability and audit log | E11 | NF | P2 | [x] |
 | 75 | Security hardening | E11 | NF | P2 | [~] |
 | 76 | Privacy (GDPR) | E11 | NF | P2 | [ ] |
 | 77 | Continuous integration | E12 | NF | P1 | [~] |
@@ -247,10 +247,20 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
-| 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
+| 170 | An alarm when backups fall behind | E11 | NF | P2 | [x] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
+| 176 | Merge texts line by line | E9 | F | P3 | [ ] |
+| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
+| 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [x] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
+| 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
+| 182 | Undo over the REST API | E10 | F | P3 | [ ] |
 | 184 | Limits on disk and memory for shared models | E11 | NF | P2 | [ ] |
 | 185 | Time limits for slow requests | E11 | NF | P3 | [ ] |
 | 186 | Bug: SVG images on figures are drawn 32 × 32 | E1 | Bug | P3 | [ ] |
+| 188 | Bug: a list of incoming connections can differ from the connections in the open model | E1 | Bug | P3 | [ ] |
+| 189 | Bug: a connection can stay with the figure its source connection left | E1 | Bug | P3 | [ ] |
+| 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
+| 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
+| 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |

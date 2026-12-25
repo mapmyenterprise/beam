@@ -1,9 +1,13 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-12-24. Start a new session by reading this file, then
+Last updated 2026-12-25. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: 0.4.0 is released
+## Now: 0.4.1 is released
+
+`v0.4.1` (2026-12-25) is a security release, built on `v0.4.0` and merged into `main` afterwards: jArchi scripts run in a
+sandbox, sign-ins are limited (both from 75), connections in a circle are in the file (178). Advisories: GHSA-pqjr-rq62-fg8f and
+GHSA-hhrv-qgmw-3gxj.
 
 `v0.4.0` (2026-12-24): queries, compare, imports with a review, releases of a model, the program `beam` with MCP, large models.
 With it come ready-made programs (`programs.yml`, story 160). What came before:
@@ -39,13 +43,21 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   tables come packed from `tables.rs`. `npm run build` checks the download sizes (`web/tools/size-check.mjs`). Ideas: 164.
 - **Script runs (50):** the worker sends back only what the script changed, as a patch (`Editor::changes`), and the page makes it
   as one step on the model as it is (`Editor::apply_changes`).
-- **Backup and restore (72):** `crates/beam-server/src/backup.rs`, a backup every night and by command, tried in CI's Docker job. Open: an
-  alarm when backups fall behind (170). A tab that was ahead of the restored state notices by the
+- **Backup and restore (72):** `crates/beam-server/src/backup.rs`, a backup every night and by command, tried in CI's Docker job. A tab that was ahead of the restored state notices by the
   mark of its version (171, `Applied::mark` in `sync.rs`).
-- **REST API (65, step 1):** `/api/v1` for reading, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
-  only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. Next: writing.
-- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 148 the flaky
-  crash test and 149 the old error-log entries when there is room.
+- **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
+  only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
+  the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
+- **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
+  Next: deciding conflicts in the browser (177).
+- **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
+  in the same transaction as the change), `status.rs` and `web/src/collab/health.ts` (administrators are warned when backups fall behind).
+- **Connections in a circle (178):** refused on the result of every change (`edit/circles.rs`); the order of a figure's connections
+  comes from `nesting.rs` alone. Left: 188, 189, both careful with stored logs.
+- **Security hardening (75):** the threat model is `docs/architecture/threat-model.md`. The Content Security Policy is in `web/index.html`
+  and, the same, in `web.rs`; scripts run in `script-sandbox.html` (`web/src/jarchi/sandbox.ts`); a model's size is checked in `hub.rs`
+  for people and programs. UI specs import `test` from `e2e/test.ts`, which fails on a violation. Left: 184, 185, 186.
+- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.

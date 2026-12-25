@@ -1077,6 +1077,7 @@ function showHistory() {
       return { id, name, isView: info.category === "view", entries: model.objectHistory(id) as HistoryEntry[] };
     },
     restore: (command) => dispatch(command),
+    undoWhole: collab.shared ? (seq) => sayUndone(session.undoVersion(seq)) : null,
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
     compare: (seq) => void comparePanel?.compareWithVersion(seq),
     open: revealObject,
@@ -1345,6 +1346,8 @@ function describeRefusal(r: Refusal): string {
       return t("Top-level folders keep their names");
     case "invalid-parent":
       return t("That object cannot be connected here");
+    case "circle":
+      return t("That would make a circle: the relationship would start or end at itself, directly or over others");
     case "changed":
       return t("This was changed meanwhile; your edit was not applied");
     case "invalid-restore":
@@ -3314,8 +3317,9 @@ document.addEventListener("pointerdown", (ev) => {
 });
 window.addEventListener("blur", closeMenu);
 
-function undo() {
-  const labelDone = session.undo();
+const undo = () => sayUndone(session.undo());
+
+function sayUndone(labelDone: string | undefined) {
   if (labelDone) hint.textContent = t("Undid {action}", { action: actionLabel(labelDone) });
 }
 

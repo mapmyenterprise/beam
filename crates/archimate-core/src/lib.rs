@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod anchors;
 pub mod archive;
 pub mod arm;
+pub mod batch;
 pub mod catalog;
 pub mod compare;
 pub mod csv;
@@ -22,6 +23,7 @@ pub mod listing;
 pub mod magic;
 pub mod manhattan;
 pub mod markdown;
+pub mod merge3;
 pub mod model;
 pub mod oef;
 pub mod query;
@@ -40,6 +42,7 @@ pub mod xlsx;
 pub mod xml;
 
 mod io;
+mod nesting;
 
 pub use io::{from_archimate_xml, to_archimate_xml};
 pub use model::*;

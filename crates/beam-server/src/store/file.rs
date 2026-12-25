@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! <data_dir>/store.json                       users, models, grants, invites, tokens (rewritten whole, atomically)
+//! <data_dir>/audit.jsonl                      the audit log, one entry per line, appended and synced
 //! <data_dir>/models/<id>/log.jsonl            one transaction per line, appended and synced
 //! <data_dir>/models/<id>/snapshot-<v>.archimate
 //! ```
@@ -9,21 +10,23 @@
 //! `store.json` carries `beamFormat`: a newer one is refused, an older one is copied to
 //! `store.json.v<n>.bak` before it is migrated (forward-only). One server per folder.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::*;
 
 /// Format of `store.json`. 2 (0.3.0): disabled accounts, last sign-in, former users, invites; all of
 /// them are missing in format 1 and read as empty. 3 (0.5.0): personal access tokens, as well.
-pub const FILE_FORMAT: u32 = 3;
+/// 4 (0.5.0): `audit.jsonl`, a file of its own; a server that does not know it would leave a gap in it.
+pub const FILE_FORMAT: u32 = 4;
 const KIND: &str = "beam-server-store";
 
 pub struct FileStore {
@@ -31,6 +34,8 @@ pub struct FileStore {
     index: Mutex<Index>,
     /// The last `seq` in each model's log (read once, then kept up to date by `append`).
     last_seq: Mutex<HashMap<String, u64>>,
+    /// The last `seq` in the audit log; locked after `index`.
+    audit_seq: Mutex<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,6 +60,26 @@ struct Grant {
     model: String,
     user: String,
     role: String,
+}
+
+/// A line of `log.jsonl`: a transaction, with one more field if it came over `/api/v1`.
+#[derive(Serialize)]
+struct Line<'a> {
+    #[serde(flatten)]
+    transaction: &'a LoggedTransaction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<&'a ApiRequest>,
+}
+
+/// What [`Store::answered`] needs of a line.
+#[derive(Deserialize)]
+struct RequestOnly {
+    seq: u64,
+    id: String,
+    author: String,
+    label: String,
+    #[serde(default)]
+    request: Option<ApiRequest>,
 }
 
 impl FileStore {
@@ -92,7 +117,8 @@ impl FileStore {
                 tokens: Vec::new(),
             }
         };
-        let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()) };
+        let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()), audit_seq: Mutex::new(0) };
+        *store.audit_seq() = store.read_lines::<AuditRecord>(&store.audit_path())?.last().map_or(0, |r| r.seq);
         store.save(&store.index())?;
         Ok(store)
     }
@@ -113,14 +139,58 @@ impl FileStore {
         fs::rename(&tmp, self.dir.join("store.json")).map_err(backend)
     }
 
-    /// Change `store.json`: written first, then valid here; an error changes nothing.
-    fn change<T>(&self, f: impl FnOnce(&mut Index) -> Result<T>) -> Result<T> {
+    /// Change `store.json`: written first, then valid here; an error changes nothing. Its audit entries are
+    /// written before and taken back if that fails. A crash in between leaves an entry for something that did
+    /// not happen, never the other way round.
+    fn change<T>(&self, audit: &[AuditEntry], f: impl FnOnce(&mut Index) -> Result<T>) -> Result<T> {
         let mut index = self.index();
         let mut next = index.clone();
         let out = f(&mut next)?;
-        self.save(&next)?;
+        let before = self.append_audit(audit)?;
+        if let Err(e) = self.save(&next) {
+            self.cut_audit(before);
+            return Err(e);
+        }
         *index = next;
         Ok(out)
+    }
+
+    fn audit_path(&self) -> PathBuf {
+        self.dir.join("audit.jsonl")
+    }
+
+    fn audit_seq(&self) -> std::sync::MutexGuard<'_, u64> {
+        self.audit_seq.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Append to the audit log (the caller holds the index lock), all or nothing; its length and last `seq` before.
+    fn append_audit(&self, entries: &[AuditEntry]) -> Result<Option<(u64, u64)>> {
+        if entries.is_empty() {
+            return Ok(None);
+        }
+        let mut seq = self.audit_seq();
+        let mut text = String::new();
+        for (entry, seq) in entries.iter().zip(*seq + 1..) {
+            text.push_str(&serde_json::to_string(&AuditRecord { seq, entry: entry.clone() }).map_err(backend)?);
+            text.push('\n');
+        }
+        let mut f = OpenOptions::new().create(true).append(true).open(self.audit_path()).map_err(backend)?;
+        let before = (f.metadata().map_err(backend)?.len(), *seq);
+        *seq += entries.len() as u64;
+        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_data()) {
+            drop(seq);
+            self.cut_audit(Some(before));
+            return Err(backend(e));
+        }
+        Ok(Some(before))
+    }
+
+    fn cut_audit(&self, before: Option<(u64, u64)>) {
+        let Some((length, seq)) = before else { return };
+        match OpenOptions::new().write(true).open(self.audit_path()).and_then(|f| f.set_len(length)) {
+            Ok(()) => *self.audit_seq() = seq,
+            Err(e) => tracing::error!(error = %e, "the audit log has an entry for something that failed"),
+        }
     }
 
     fn model_dir(&self, model: &str) -> Result<PathBuf> {
@@ -154,17 +224,20 @@ impl FileStore {
     /// The whole log of `model` (the caller holds the index lock). A last line without its
     /// newline is a write that a crash cut off (it was never acknowledged): it is removed from
     /// the file.
-    fn read_log(&self, model: &str) -> Result<Vec<LoggedTransaction>> {
-        let path = self.model_dir(model)?.join("log.jsonl");
-        let bytes = match fs::read(&path) {
+    fn read_log<T: DeserializeOwned>(&self, model: &str) -> Result<Vec<T>> {
+        self.read_lines(&self.model_dir(model)?.join("log.jsonl"))
+    }
+
+    fn read_lines<T: DeserializeOwned>(&self, path: &Path) -> Result<Vec<T>> {
+        let bytes = match fs::read(path) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(backend(e)),
         };
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
         if complete < bytes.len() {
-            tracing::warn!(model, dropped = bytes.len() - complete, "removing a cut-off last line from the transaction log");
-            OpenOptions::new().write(true).open(&path).and_then(|f| f.set_len(complete as u64)).map_err(backend)?;
+            tracing::warn!(file = %path.display(), dropped = bytes.len() - complete, "removing a cut-off last line");
+            OpenOptions::new().write(true).open(path).and_then(|f| f.set_len(complete as u64)).map_err(backend)?;
         }
         let text = std::str::from_utf8(&bytes[..complete]).map_err(backend)?;
         text.lines()
@@ -183,16 +256,14 @@ impl Store for FileStore {
         fs::remove_file(&probe).map_err(backend)
     }
 
-    fn create_user(&self, user: &User) -> Result<()> {
-        let mut index = self.index();
-        if index.users.iter().any(|u| u.username == user.username || u.id == user.id) {
-            return Err(StoreError::Exists(user.username.clone()));
-        }
-        let mut next = index.clone();
-        next.users.push(user.clone());
-        self.save(&next)?;
-        *index = next;
-        Ok(())
+    fn create_user(&self, user: &User, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
+            if index.users.iter().any(|u| u.username == user.username || u.id == user.id) {
+                return Err(StoreError::Exists(user.username.clone()));
+            }
+            index.users.push(user.clone());
+            Ok(())
+        })
     }
 
     fn user_by_name(&self, username: &str) -> Result<Option<User>> {
@@ -207,16 +278,16 @@ impl Store for FileStore {
         Ok(self.index().users.clone())
     }
 
-    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
-        self.change(|index| {
+    fn update_user(&self, id: &str, change: &UserChange, audit: &[AuditEntry]) -> Result<User> {
+        self.change(audit, |index| {
             let user = index.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
             change.apply(user);
             Ok(user.clone())
         })
     }
 
-    fn delete_user(&self, id: &str) -> Result<u64> {
-        self.change(|index| {
+    fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64> {
+        self.change(audit, |index| {
             let at = index.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
             index.users.remove(at);
             index.grants.retain(|g| g.user != id);
@@ -230,20 +301,18 @@ impl Store for FileStore {
         Ok(self.index().former_users.iter().zip(1..).map(|(id, n)| (id.clone(), n)).collect())
     }
 
-    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
-        let mut index = self.index();
-        if index.models.iter().any(|m| m.id == model.id) {
-            return Err(StoreError::Exists(model.id.clone()));
-        }
-        let dir = self.model_dir(&model.id)?;
-        fs::create_dir_all(&dir).map_err(backend)?;
-        write_synced(&Self::snapshot_path(&dir, 0), file)?;
-        let mut next = index.clone();
-        next.models.push(model.clone());
-        next.grants.push(Grant { model: model.id.clone(), user: owner.to_string(), role: role_name(Role::Owner).into() });
-        self.save(&next)?;
-        *index = next;
-        Ok(())
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8], audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
+            if index.models.iter().any(|m| m.id == model.id) {
+                return Err(StoreError::Exists(model.id.clone()));
+            }
+            let dir = self.model_dir(&model.id)?;
+            fs::create_dir_all(&dir).map_err(backend)?;
+            write_synced(&Self::snapshot_path(&dir, 0), file)?;
+            index.models.push(model.clone());
+            index.grants.push(Grant { model: model.id.clone(), user: owner.to_string(), role: role_name(Role::Owner).into() });
+            Ok(())
+        })
     }
 
     fn model(&self, id: &str) -> Result<Option<ModelInfo>> {
@@ -271,20 +340,18 @@ impl Store for FileStore {
         self.index().grants.iter().filter(|g| g.user == user).map(|g| Ok((g.model.clone(), parse_role(&g.role)?))).collect()
     }
 
-    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()> {
-        let mut index = self.index();
-        let mut next = index.clone();
-        next.grants.retain(|g| !(g.model == model && g.user == user));
-        if let Some(role) = role {
-            next.grants.push(Grant { model: model.into(), user: user.into(), role: role_name(role).into() });
-        }
-        self.save(&next)?;
-        *index = next;
-        Ok(())
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
+            index.grants.retain(|g| !(g.model == model && g.user == user));
+            if let Some(role) = role {
+                index.grants.push(Grant { model: model.into(), user: user.into(), role: role_name(role).into() });
+            }
+            Ok(())
+        })
     }
 
-    fn create_invite(&self, invite: &Invite) -> Result<()> {
-        self.change(|index| {
+    fn create_invite(&self, invite: &Invite, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
             index.invites.push(invite.clone());
             Ok(())
         })
@@ -298,27 +365,27 @@ impl Store for FileStore {
         Ok(self.index().invites.iter().find(|i| i.token_hash == token_hash).cloned())
     }
 
-    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
-        self.change(|index| {
+    fn delete_invite(&self, model: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
             let at = index.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
             index.invites.remove(at);
             Ok(())
         })
     }
 
-    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
-        self.change(|index| {
-            let Some(invite) = index.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)) else { return Ok(false) };
+    fn use_invite(&self, id: &str, user: &str, audit: &[AuditEntry]) -> Result<bool> {
+        used(self.change(audit, |index| {
+            let invite = index.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)).ok_or_else(|| StoreError::NotFound(id.into()))?;
             invite.uses += 1;
             let grant = Grant { model: invite.model.clone(), user: user.into(), role: role_name(invite.role).into() };
             index.grants.retain(|g| !(g.model == grant.model && g.user == grant.user));
             index.grants.push(grant);
-            Ok(true)
-        })
+            Ok(())
+        }))
     }
 
-    fn create_token(&self, token: &AccessToken) -> Result<()> {
-        self.change(|index| {
+    fn create_token(&self, token: &AccessToken, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
             index.tokens.push(token.clone());
             Ok(())
         })
@@ -333,7 +400,7 @@ impl Store for FileStore {
     }
 
     fn touch_token(&self, id: &str, time: i64) -> Result<()> {
-        self.change(|index| {
+        self.change(&[], |index| {
             if let Some(t) = index.tokens.iter_mut().find(|t| t.id == id) {
                 t.last_used = Some(time);
             }
@@ -341,8 +408,8 @@ impl Store for FileStore {
         })
     }
 
-    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
-        self.change(|index| {
+    fn delete_token(&self, user: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |index| {
             let at = index.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
             index.tokens.remove(at);
             Ok(())
@@ -352,7 +419,7 @@ impl Store for FileStore {
     fn delete_tokens(&self, user: &str) -> Result<usize> {
         let count = self.tokens(user)?.len();
         if count > 0 {
-            self.change(|index| {
+            self.change(&[], |index| {
                 index.tokens.retain(|t| t.user != user);
                 Ok(())
             })?;
@@ -360,12 +427,12 @@ impl Store for FileStore {
         Ok(count)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let _guard = self.index();
         let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
         let last = match last_seq.get(model) {
             Some(seq) => Some(*seq),
-            None => self.read_log(model)?.last().map(|t| t.seq),
+            None => self.read_log::<LoggedTransaction>(model)?.last().map(|t| t.seq),
         };
         if let Some(last) = last {
             if tx.seq != last + 1 {
@@ -374,7 +441,7 @@ impl Store for FileStore {
         }
         let dir = self.model_dir(model)?;
         fs::create_dir_all(&dir).map_err(backend)?;
-        let mut line = serde_json::to_string(tx).map_err(backend)?;
+        let mut line = serde_json::to_string(&Line { transaction: tx, request }).map_err(backend)?;
         line.push('\n');
         let mut f = OpenOptions::new().create(true).append(true).open(dir.join("log.jsonl")).map_err(backend)?;
         f.write_all(line.as_bytes()).map_err(backend)?;
@@ -383,16 +450,23 @@ impl Store for FileStore {
         Ok(())
     }
 
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let _guard = self.index();
+        let log: Vec<RequestOnly> = self.read_log(model)?;
+        let found = log.into_iter().filter(|l| l.id == tx).find_map(|l| Some((l.seq, l.author, l.label, l.request?)));
+        Ok(found.map(|(version, author, label, request)| AnsweredRequest { version, author, label, request }))
+    }
+
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
         let _guard = self.index();
-        let mut log = self.read_log(model)?;
+        let mut log: Vec<LoggedTransaction> = self.read_log(model)?;
         log.retain(|t| t.seq > version);
         Ok(log)
     }
 
     fn authors(&self, model: &str) -> Result<Vec<String>> {
         let _guard = self.index();
-        let authors: std::collections::BTreeSet<String> = self.read_log(model)?.into_iter().map(|t| t.author).collect();
+        let authors: std::collections::BTreeSet<String> = self.read_log::<LoggedTransaction>(model)?.into_iter().map(|t| t.author).collect();
         Ok(authors.into_iter().collect())
     }
 
@@ -413,6 +487,56 @@ impl Store for FileStore {
         let Some(version) = Self::snapshot_versions(&dir)?.pop() else { return Ok(None) };
         let file = fs::read(Self::snapshot_path(&dir, version)).map_err(backend)?;
         Ok(Some(Snapshot { version, file }))
+    }
+
+    fn audit(&self, entries: &[AuditEntry]) -> Result<()> {
+        let _guard = self.index();
+        self.append_audit(entries).map(drop)
+    }
+
+    fn audit_log(&self, filter: &AuditFilter, limit: usize) -> Result<Vec<AuditRecord>> {
+        // Without the lock, line by line: a last one without its newline is just being written.
+        let file = match File::open(self.audit_path()) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(backend(e)),
+        };
+        let mut last = VecDeque::new();
+        let (mut reader, mut line) = (BufReader::new(file), String::new());
+        while reader.read_line(&mut line).map_err(backend)? > 0 && line.ends_with('\n') {
+            let record: AuditRecord = serde_json::from_str(&line).map_err(|e| StoreError::Backend(format!("audit.jsonl: {e}")))?;
+            line.clear();
+            if filter.matches(&record) {
+                last.push_front(record);
+                last.truncate(limit);
+            }
+        }
+        Ok(last.into())
+    }
+
+    fn expire_audit(&self, before: i64) -> Result<bool> {
+        let _guard = self.index();
+        let path = self.audit_path();
+        let mut records: Vec<AuditRecord> = match File::open(&path) {
+            // The first line tells whether there is anything to do.
+            Ok(f) => {
+                let first = BufReader::new(f).lines().next().transpose().map_err(backend)?;
+                match first.map(|l| serde_json::from_str::<AuditRecord>(&l)).transpose().map_err(backend)? {
+                    Some(r) if r.entry.time < before => self.read_lines(&path)?,
+                    _ => return Ok(false),
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(backend(e)),
+        };
+        records.retain(|r| r.entry.time >= before);
+        let mut text = String::new();
+        for r in &records {
+            text.push_str(&serde_json::to_string(r).map_err(backend)?);
+            text.push('\n');
+        }
+        write_synced(&path, text.as_bytes())?;
+        Ok(false)
     }
 }
 

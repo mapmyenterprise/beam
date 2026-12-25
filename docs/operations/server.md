@@ -83,7 +83,8 @@ A server with the SQLite store (the Docker image) backs itself up **every night*
 meanwhile. If the server was off at that time, it makes the backup when it starts.
 
 > **A backup holds everything:** every model, all accounts with their password hashes, the hashes of
-> invite links and access tokens. Whoever can read it can read every model and try to guess passwords. Beam makes the
+> invite links and access tokens, and the audit log: who signed in when, shared, downloaded and administered, for a year.
+> Whoever can read it can read every model and try to guess passwords. Beam makes the
 > folders and files readable for its own user only (`0700`, `0600`); that is lost on most copies, and
 > the files are **not encrypted**. Keep copies encrypted, and as few people as possible near them.
 > Accounts you delete stay in the older backups until those are deleted, by default for up to a year.
@@ -111,8 +112,9 @@ and only then are old ones deleted: a folder called `beam-…` is a complete, ch
 
 Kept are the last backup of each of the latest 30 days and 12 months that have one, and every backup of
 the last two days (`backup_keep_daily`, `backup_keep_monthly`). When something goes wrong, **the log has
-an `ERROR`** and nothing is deleted; the next try is an hour later. Watch the log for it: Beam sends no
-messages (story 170). In particular:
+an `ERROR`** and nothing is deleted; the next try is an hour later. Administrators see a warning in the app, also when the last good
+backup is older than two days, and Prometheus can send an alert ("Watching the server"); Beam itself sends no
+messages. In particular:
 
 - **Too little disk space:** a backup starts only when the database fits twice more and 100 MB stay free.
 - **A model cannot be read:** the backup is made, with that model only inside `beam.db`, and old backups
@@ -149,10 +151,12 @@ A backup can also be given as a path, for example a copy that was brought back.
      that database is moved to `/data/before-restore-<time>/`, never deleted. Remove the folder when you
      are sure.
 4. `docker compose up -d`. Sign in, open a model.
-5. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
+5. The audit log is the one of the backup, too, with an entry for the restore. What was logged since is in the database
+   that was moved aside; keep it if you may need it.
+6. **Accounts are as they were then:** accounts and roles taken away since are back, passwords changed
    since are the old ones, invite links and access tokens revoked since work again. Go through them; a new password for a user ends all
    their tokens.
-6. Browser tabs in which a model was open need nothing: they connect again by themselves and show the restored
+7. Browser tabs in which a model was open need nothing: they connect again by themselves and show the restored
    model. Changes that were still waiting in a tab are made on it; for one that no longer fits, the tab says so.
    This does not depend on how the database was put back (this command, Litestream, a copy of the folder), only on
    the server being stopped meanwhile.
@@ -206,8 +210,8 @@ and checks no model.
 
 2. `docker compose -f docker-compose.yml -f deploy/litestream.compose.yml up -d`, and use the two `-f` in every
    later command (or set `COMPOSE_FILE=docker-compose.yml:deploy/litestream.compose.yml`).
-3. `docker compose logs litestream` must be free of errors. Nothing tells you yet when it falls behind
-   (story 170).
+3. `docker compose logs litestream` must be free of errors. Beam does not know how far behind it is; Litestream has
+   metrics of its own ("Watching the server").
 
 **Restoring from it,** when the volume `beam-data` is lost (both services stopped):
 
@@ -221,12 +225,123 @@ has to be moved away first with its files `beam.db-wal`, `beam.db-shm` and `.bea
 - Give `LITESTREAM_URL` **a new path** (`…/beam-2`) before Litestream starts again, also after a `restore` of
   Beam's own: the old copy stays whole, and two histories never meet in one place.
 - Start, and run `beam-server backup`: it loads every model and so checks what came back.
-- Steps 5 and 6 of "Restore" hold here, too.
+- Steps 5 to 7 of "Restore" hold here, too; Litestream writes no entry into the audit log.
 
 ### Without SQLite
 
 `backup_dir` and the commands need `store = "sqlite"`; with the file store the server says so and stops.
 There, stop the server and copy the whole `data_dir`. To restore, put it back.
+
+## Watching the server
+
+Three things tell that something is wrong: the server's log (`ERROR`), the warning administrators see in the app
+(**Server Status…** in the account menu has the reason and what to do), and metrics for
+[Prometheus](https://prometheus.io), which can wake somebody up. `/healthz` and `/readyz` are for the container and a
+load balancer: `/readyz` only says whether the store can write, never anything about backups.
+
+### Metrics
+
+Off by default. `metrics_listen` gives them **an address of their own**, `http://<address>/metrics`, without a sign-in:
+whoever reaches it can read how much this server is used, but no names, ids or models. It never belongs on the
+internet. With Docker, set `BEAM_METRICS_LISTEN=0.0.0.0:9464` for `docker compose up`, do **not** add it to `ports:`,
+and run Prometheus in the same network:
+
+```yaml
+scrape_configs:
+  - job_name: beam
+    static_configs:
+      - targets: ["beam:9464"]
+```
+
+| Metric | |
+|---|---|
+| `beam_info{version}` | 1; the server's version |
+| `beam_transactions_total` | changes stored |
+| `beam_refusals_total{code}` | changes refused: `forbidden`, `not-found`, `changed`, … |
+| `beam_store_seconds` | histogram: time to store a change, before anyone sees it |
+| `beam_store_failures_total` | changes that could not be stored |
+| `beam_audit_failures_total` | entries the audit log could not take |
+| `beam_connections`, `beam_models_loaded` | open tabs with a model, models in memory |
+| `beam_http_requests_total{route,method,status}` | requests; the route as in the tables of this guide and `docs/api.md`, `other` for the web app |
+| `beam_sign_ins_total{result}` | `ok`, `failed`, `limited` (refused after too many failures) |
+| `beam_backup_configured` | 1 if there is a `backup_dir`; only then the next three |
+| `beam_backup_last_success_timestamp_seconds` | when the last good backup was made, by schedule or command; 0: none yet |
+| `beam_backup_last_attempt_success` | 0 after a failed one, until there is a new backup |
+| `beam_backup_unreadable_models` | models missing in the last backup |
+| `beam_database_bytes`, `beam_data_free_bytes` | size of the database with its write-ahead log (SQLite), free space at `data_dir` (only in a server built with SQLite) |
+
+Counters begin at 0 when the server starts. Rules to begin with:
+
+```yaml
+groups:
+  - name: beam
+    rules:
+      - alert: BeamDown
+        expr: up{job="beam"} == 0
+        for: 5m
+      - alert: BeamCannotStore            # changes are refused, people lose time
+        expr: increase(beam_store_failures_total[10m]) > 0
+      - alert: BeamBackupOld              # or none at all yet
+        expr: time() - beam_backup_last_success_timestamp_seconds > 2 * 86400
+        for: 1h
+      - alert: BeamBackupFailed           # tried again every hour
+        expr: beam_backup_last_attempt_success == 0
+        for: 2h
+      - alert: BeamBackupIncomplete
+        expr: beam_backup_unreadable_models > 0
+      - alert: BeamDiskFull               # a backup needs twice the database and 100 MB
+        expr: beam_data_free_bytes < 2 * beam_database_bytes + 5e8
+        for: 15m
+      - alert: BeamAuditLogGap
+        expr: increase(beam_audit_failures_total[1h]) > 0
+      - alert: BeamSlowStore              # one in twenty changes takes longer than a quarter of a second
+        expr: histogram_quantile(0.95, rate(beam_store_seconds_bucket[15m])) > 0.25
+        for: 15m
+      - alert: BeamPasswordGuessing
+        expr: increase(beam_sign_ins_total{result=~"failed|limited"}[10m]) > 50
+```
+
+**Litestream** knows better than Beam how the replication is doing. `addr: ":9090"` at the top of `deploy/litestream.yml` turns on
+[its metrics](https://litestream.io/reference/metrics/). There is none for the lag in seconds; its guide recommends to
+watch that it goes on, and its errors:
+
+```yaml
+      - alert: LitestreamStopped
+        expr: increase(litestream_sync_count[10m]) == 0
+        for: 5m
+      - alert: LitestreamErrors
+        expr: increase(litestream_sync_error_count[5m]) > 0 or increase(litestream_replica_operation_errors_total[5m]) > 0
+```
+
+### Audit log
+
+**Audit Log…** in the account menu, for administrators: who signed in or failed to, signed out, changed or set a password;
+created, renamed, disabled, enabled or deleted a user; gave or took administrator rights, roles and invite links; made and
+revoked access tokens; put a model on the server, downloaded or exported it; and every backup, failed backup and
+restore. It can be filtered and exported as CSV; an export is an entry, too. There is no entry for deleting a model, because
+the server cannot do that yet.
+
+- **It is separate from the history** of the models, which says who changed what in them. **Opening** a model in the browser
+  or reading it over the API is not in the audit log, only taking the file (story 190). What somebody saves
+  from a model that is open in their browser, no server can see.
+- **Kept for 365 days** (`audit_keep_days`), then deleted. The server only ever adds to it, and SQLite refuses to change an
+  entry or to delete one younger than 30 days. That is protection against mistakes, not against somebody who has the database file:
+  against that, export it now and then to another place, or keep the backups where the server cannot change them.
+- **It has ids, no names**, as the history does; the app shows the names of today, and a deleted user as "Former user #n". An
+  export has the names of the moment it is made: delete such files yourself. No addresses, no passwords, no tokens, no names of
+  tokens, nothing that was typed as a user name (sometimes that is the password).
+- **Addresses** are only in the server's own log (`signed in`, `sign-in failed`), at the same time as the entry. Keep that
+  log for 30 days at most (requirement PRIV-2): Docker's `max-size` limits the size only, so set the age where your logs are collected.
+- **Failed sign-ins:** at most 20 a minute get an entry, the others are counted in one, so that nobody fills the disk from
+  outside.
+- **When an entry cannot be written** (a full disk): changes of accounts, roles, links and tokens are refused, because entry and change
+  are one write. Signing in and out, downloads and backups go on, so that people get at their models and
+  you at the server; the entry is in the server's log as `NOT IN THE AUDIT LOG`, administrators see a warning, and
+  `beam_audit_failures_total` goes up.
+
+Measured on a development machine with other work going on: a role change took 3.7 ms with its entry instead of 3.0 ms
+(median). Storing a change of a model took 4.2 ms while metrics were scraped without a pause, 4.3 ms while somebody searched
+500,000 entries, and 4.0 ms otherwise.
 
 ## Configuration
 
@@ -237,6 +352,7 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `127.0.0.1:8080` (image: `0.0.0.0:8080`) | address and port |
+| `metrics_listen` | none | address and port for `/metrics` ("Watching the server"); not for the internet |
 | `data_dir` | `data` (image: `/data`) | where the store keeps its files |
 | `store` | `sqlite` if built with it, else `file` | `sqlite`, `file` or `memory` (nothing kept) |
 | `web_dir` | none (image: `/app/web`) | the built web app (`web/dist`); none: API only |
@@ -251,11 +367,12 @@ variables over it: `BEAM_` and the key in upper case. Every variable can be give
 | `max_upload_bytes` | 67108864 | largest `.archimate` upload |
 | `max_model_bytes` | 268435456 | largest model unpacked (its XML and images). A larger upload is refused; a shared model that has grown to it takes only deletions and undo until it is smaller. Models that are larger already still open |
 | `max_connections_per_user` | 50 | windows with a shared model one user may have open at the same time |
-| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun |
+| `submits_per_second` | 50 | commands per connection and second; more closes the connection. A message counts as one command per MB begun. Also the commands per second one user may send to `/api/v1`, over all their access tokens; more get `429` |
 | `presence_per_second` | 10 | presence updates relayed per connection and second; the rest are merged |
 | `login_failures_per_minute`, `login_failures_per_ip_per_minute` | 5, 20 | failed sign-ins before `429`; the second also for wrong access tokens |
-| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens |
+| `api_requests_per_minute` | 600 | requests to `/api/v1` per minute and user, over all their access tokens, reads and changes |
 | `argon2_memory_kib`, `argon2_iterations`, `argon2_parallelism` | 19456, 2, 1 | password hashing cost; below OWASP's minimum is refused |
+| `audit_keep_days` | 365 | how long the audit log keeps an entry, 30 to 3650 |
 | `backup_dir` | none (`docker-compose.yml`: `/backups`) | the folder for backups; set: one every day ("Backup and restore"); needs `store = "sqlite"` |
 | `backup_time` | `02:00` | when, `HH:MM` in UTC |
 | `backup_keep_daily`, `backup_keep_monthly` | 30, 12 | how many days and months keep their last backup |
@@ -280,8 +397,9 @@ Only one server can use a data folder: a second one stops with a message (`beam.
 - The server keeps at least one administrator who can sign in (`409 last-admin`).
 - A user changes their own password with the current one; their other sessions end, and so do their
   access tokens. The same happens when an administrator resets it.
-- **Access tokens** (menu ▸ Access Tokens…) let other programs read the user's models through the
-  [REST API](../api.md). A token never allows more than its user may do at that moment; it has an expiry
+- **Access tokens** (menu ▸ Access Tokens…) let other programs read the user's models, and change them if the
+  user chose that for the token, through the [REST API](../api.md). Changes are in the history with the user's
+  name; the log has `model changed over the API` with user, model and version. A token never allows more than its user may do at that moment; it has an expiry
   (90 days unless they choose otherwise, 365 at most). It is refused while the account is disabled and
   deleted with it. The server stores only a hash and never logs a token.
 - **Invite links:** an owner makes a link for the role `editor` or `viewer`, valid 7 days unless
@@ -318,13 +436,16 @@ they carry an `Origin` header that is not allowed; requests without one (tools) 
 | `GET /api/me` | signed in | the user |
 | `POST /api/me/password {current, new}` | signed in | `204`; the user's other sessions end and their access tokens stop working, this session stays. `403 wrong-password` (counts like a failed sign-in, then `429`), `400` if the new one is too short, too long or the same |
 | `GET /api/me/tokens` | signed in | the user's access tokens: `[{id, name, scopes, created, expires, lastUsed}]` (`lastUsed` to the hour, null before the first use) |
-| `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; `409 too-many-tokens` above 50 |
+| `POST /api/me/tokens {name, days?, scopes?}` | signed in | `201` the same with `token`, which is never shown again. Defaults: 90 days, `["model:read"]`; the other choice is `["model:read", "model:write"]`; `409 too-many-tokens` above 50 |
 | `DELETE /api/me/tokens/{id}` | signed in | `204`, the token is revoked |
 | `GET /api/users` | admin | all accounts: `[{id, username, name, admin, disabled, created, lastSignIn}]` (`lastSignIn`: null before the first) |
 | `POST /api/users {username, password, name?, admin?}` | admin | `201` the account |
 | `PATCH /api/users/{id} {name?, admin?, disabled?}` | admin | `200` the account; open connections follow at once; `409 last-admin` |
 | `POST /api/users/{id}/password {password}` | admin | `204`; the user's sessions and access tokens end; not for your own account (`400`) |
 | `DELETE /api/users/{id}` | admin | `204`; `409 last-admin` |
+| `GET /api/status` | admin | `{backup: {configured, lastGood, failure: {time, message}, unreadable, warning}, auditLost}`; `warning`: `failed`, `old` (two days), `unreadable` or null; `auditLost`: when an entry could last not be written, since the start |
+| `GET /api/audit?event=&user=&model=&from=&to=&before=&limit=` | admin | `{entries: [{seq, time, event, actor, user, model, detail}], next, keepDays}`, the newest first, 100 by default, 500 at most; `event`: names separated by commas (`crates/beam-server/src/store/audit.rs`), `user`: who did it or whom it was done to, `next`: the `before` of the next page |
+| `GET /api/audit/export` | admin | the same as CSV with the same filters; the newest 100,000, with `X-Beam-More: true` if there are older ones |
 | `GET /api/models` | signed in | `[{id, name, created, role}]`: the models the caller can open |
 | `POST /api/models?name=…` with the `.archimate` file as the body (plain XML or Archi's ZIP) | signed in | `201 {id, name, created, role: "owner"}`; the model starts at version 0 |
 | `GET /api/models/{id}` | any role | `{id, name, created, role}` |
@@ -412,4 +533,4 @@ The web app on a plain web server has the policy in its pages. Such a server sho
   compared with the stored ops; up to 1,000 transactions before the snapshot are kept so a client
   that was away can catch up.
 - The SQLite database (`beam.db`, WAL mode) has the tables `users`, `former_users`, `models`,
-  `grants`, `invites`, `transactions` and `snapshots`; its schema version is `PRAGMA user_version`.
+  `grants`, `invites`, `tokens`, `transactions`, `snapshots` and `audit`; its schema version is `PRAGMA user_version`.

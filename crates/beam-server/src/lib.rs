@@ -8,6 +8,8 @@
 //! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
 //! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
+//! - [`audit`]: who did what to accounts, access and data; for administrators.
+//! - [`metrics`]: for Prometheus, on an address of their own. [`status`]: how the backups are doing.
 //! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
 //!
 //! Operations (configuration, Docker, upgrades): `docs/operations/server.md`.
@@ -26,11 +28,14 @@ use tokio::net::TcpListener;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub mod api;
+pub mod audit;
 pub mod auth;
 #[cfg(feature = "sqlite-system")]
 pub mod backup;
 pub mod config;
 pub mod hub;
+pub mod metrics;
+pub mod status;
 pub mod store;
 pub mod v1;
 mod web;
@@ -40,7 +45,7 @@ pub use config::{Config, LogFormat, StoreKind};
 
 use auth::{Authenticator, LoginLimiter, MinuteLimiter, Passwords, Sessions};
 use hub::{Hub, HubSettings};
-use store::{Store, StoreError, User, UserChange};
+use store::{AuditEntry, Event, Store, StoreError, User, UserChange};
 
 /// What every handler shares.
 #[derive(Clone)]
@@ -55,6 +60,10 @@ pub struct AppInner {
     pub auth: Arc<dyn Authenticator>,
     pub passwords: Passwords,
     pub limiter: LoginLimiter,
+    pub metrics: Arc<metrics::Metrics>,
+    pub audit: audit::Audit,
+    pub backups: Arc<status::BackupState>,
+    pub started: status::Started,
     pub api: ApiLimits,
     pub connections: ws::Connections,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
@@ -68,6 +77,10 @@ pub struct ApiLimits {
     pub requests: MinuteLimiter,
     /// Searches, exports and the like that run at the same time; the next ones wait.
     pub work: Arc<tokio::sync::Semaphore>,
+    /// Writes happen one at a time, so that no two make each other start again.
+    pub writing: tokio::sync::Mutex<()>,
+    /// Commands per second by user id, as the connections count them.
+    pub(crate) commands: std::sync::Mutex<std::collections::HashMap<String, ws::Bucket>>,
 }
 
 impl std::ops::Deref for App {
@@ -80,6 +93,7 @@ impl std::ops::Deref for App {
 impl App {
     pub fn new(config: Config, store: Arc<dyn Store>) -> Result<App, String> {
         let sessions = Arc::new(Sessions::new(&config));
+        let metrics = Arc::new(metrics::Metrics::default());
         let hub = Hub::new(
             store.clone(),
             HubSettings {
@@ -88,13 +102,23 @@ impl App {
                 outbound: 1024,
                 max_message: config.max_message_bytes,
                 max_model: config.max_model_bytes,
+                metrics: metrics.clone(),
             },
         );
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
-            api: ApiLimits { requests: MinuteLimiter::default(), work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)) },
             connections: ws::Connections::default(),
+            metrics,
+            audit: audit::Audit::default(),
+            backups: Arc::default(),
+            started: status::Started::default(),
+            api: ApiLimits {
+                requests: MinuteLimiter::default(),
+                work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)),
+                writing: tokio::sync::Mutex::default(),
+                commands: std::sync::Mutex::default(),
+            },
             accounts: tokio::sync::Mutex::new(()),
             auth: sessions.clone(),
             sessions,
@@ -180,11 +204,12 @@ impl App {
             let hash = api::hash_password(self, password).await.map_err(|e| format!("setting up the administrator: {e:?}"))?;
             let change = UserChange { admin: Some(true), disabled: Some(false), password_hash: Some(hash), ..UserChange::default() };
             self.store.delete_tokens(&user.id).map_err(|e| e.to_string())?;
-            self.store.update_user(&user.id, &change).map_err(|e| e.to_string())?;
+            let entry = |event| AuditEntry::now(event, None).user(&user.id).with("by", "configuration");
+            self.store.update_user(&user.id, &change, &[entry(Event::AdminGranted), entry(Event::PasswordReset)]).map_err(|e| e.to_string())?;
             tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
             return Ok(());
         }
-        let user = api::new_user(self, &username, password, None, true).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
+        let user = api::new_user(self, &username, password, None, true, None).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
         tracing::info!(user = %user.id, username = %user.username, "administrator created");
         Ok(())
     }
@@ -202,6 +227,19 @@ pub fn open_store(config: &Config) -> Result<Arc<dyn Store>, String> {
     })
 }
 
+/// Year, month and day of a day since 1970 (the Gregorian calendar, after Howard Hinnant's
+/// `civil_from_days`).
+pub(crate) fn civil(day: i64) -> (i64, i64, i64) {
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(month <= 2), month, doy - (153 * mp + 2) / 5 + 1)
+}
+
 async fn healthz() -> &'static str {
     "ok"
 }
@@ -217,14 +255,14 @@ async fn readyz(axum::extract::State(app): axum::extract::State<App>) -> impl In
 
 /// Every route of the server.
 pub fn router(app: App) -> Router {
-    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes()).nest("/api", api::routes(&app));
+    let mut r = Router::new().route("/healthz", get(healthz)).route("/readyz", get(readyz)).nest("/api/v1", v1::routes(&app)).nest("/api", api::routes(&app));
     if let Some(dir) = &app.config.web_dir {
         r = r.merge(web::router(dir));
     }
     for (name, value) in HEADERS {
         r = r.layer(SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value)));
     }
-    r.with_state(app)
+    r.layer(axum::middleware::from_fn_with_state(app.clone(), metrics::count_request)).with_state(app)
 }
 
 /// Security headers of every answer that has none of its own ([`web`] has, for the app): what the API
@@ -260,7 +298,10 @@ pub async fn serve(app: App, listener: TcpListener, shutdown: impl Future<Output
 /// A server running in the background (tests, embedding).
 pub struct Running {
     pub addr: SocketAddr,
+    /// Where the metrics are, if they are on.
+    pub metrics: Option<SocketAddr>,
     pub app: App,
+    background: Vec<tokio::task::JoinHandle<()>>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -271,11 +312,13 @@ pub async fn spawn(config: Config, store: Arc<dyn Store>) -> Result<Running, Str
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let app = App::new(config, store)?;
     app.ensure_admin().await?;
+    let (metrics, metrics_task) = metrics::listen(&app).await?.unzip();
+    let background = metrics_task.into_iter().chain([audit::start(&app)]).collect();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let task = tokio::spawn(serve(app.clone(), listener, async move {
         let _ = stopped.await;
     }));
-    Ok(Running { addr, app, stop: Some(stop), task })
+    Ok(Running { addr, metrics, app, background, stop: Some(stop), task })
 }
 
 impl Running {
@@ -285,5 +328,9 @@ impl Running {
             let _ = stop.send(());
         }
         let _ = (&mut self.task).await;
+        for task in self.background {
+            task.abort();
+            let _ = task.await;
+        }
     }
 }

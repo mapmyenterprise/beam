@@ -45,8 +45,8 @@ Studio, Rust's GNU toolchain also needs a MinGW-w64 on the `PATH` (for `dlltool`
   | 2 | It could not be done: a wrong option, a file that cannot be read, a mistake in the query |
 
 - **Writing:** a file is written whole or not at all. One that exists is replaced only with `--force`. Only
-  `beam merge --in-place` changes the file it reads: it keeps the state before as `<file>.bak`, as Archi does, and
-  stops if somebody changed the file meanwhile.
+  `beam merge --in-place` and `beam merge3 --output <ours> --force` change a file they read, and stop if somebody
+  changed it meanwhile. `--in-place` keeps the state before as `<file>.bak`, as Archi does.
 
 `beam help <command>` lists all options.
 
@@ -102,7 +102,76 @@ only tells what would change. `--output new.archimate` writes the result to anot
   exit code is 1. `--allow-conflicts` writes all the same and does with each what the list says.
 - `--as-archi` does exactly what Archi's importer does, with its errors.
 
-This is an import of one model into another. A merge that knows the common ancestor of two versions is planned (story 60).
+This is an import of one model into another. To merge two versions of one model, use `beam merge3`.
+
+### `beam merge3 <base> <ours> <theirs>`
+
+Merges two versions of a `.archimate` file that both come from `base`. What only one side changed is taken, also when both
+changed the same element in different fields or worked on the same view. What both changed differently is a **conflict**.
+Without an output it only lists them; `--output merged.archimate` writes the result (`--force` replaces a file, also `ours`).
+
+```
+! update update: BusinessActor "Customer", name
+    base "Customer", ours "Client", theirs "Buyer"
+    taken: ours   [updateUpdate:id-50a15649:name]
+```
+
+- `!` stands before a conflict to decide, `*` before a decided one or an information.
+- **The output is written with conflicts, too:** a whole, valid model with what the list says was taken. A change counts more
+  than a deletion, else ours. The exit code is 1 until every conflict is decided.
+- **Decide** with `--ours` or `--theirs` for all, and with `--choose WHAT=SIDE`, as often as needed, for one conflict (its id in
+  brackets), one object (its id) or one kind (`deleteUpdate=theirs`). The most exact decision counts.
+- **`--json`** gives the conflicts with all three values, for programs.
+
+| Kind | Meaning |
+|---|---|
+| `updateUpdate` | Both changed the same field differently |
+| `deleteUpdate` | One side deleted what the other changed: an object with its relationships and figures, or a property |
+| `deleteUse` | One side deleted what something new of the other side needs |
+| `moveMove` | Both moved it, to different folders or figures |
+| `invalidRelationship`, `junction` | Together the two sides give a relationship Archi does not allow |
+| `cycle` | Each side moved one folder or figure into the other |
+| `connectionEnds` | One side gave a relationship other ends, the other drew it between the old ones |
+| `damagedId` | An id that was there twice in one of the files may mean different objects |
+| `leftOut` | It could not be kept: what it needs is not there, or the concept has another type than its specialization now |
+| `order`, `nesting` | Information: an order both changed; a figure in another one without the relationship for it |
+| `duplicate` | Suggestion: both sides added this. Both stay, unless you say `--choose duplicate=ours`: then the two become one |
+
+Texts such as the documentation are merged as a whole, not line by line.
+
+#### Git merges models with it
+
+Without it Git merges the lines of the file. That fails with every second change and can give a file Archi does not open.
+In the repository, say in `.gitattributes` which files it is for, and commit that:
+
+```
+*.archimate merge=beam
+```
+
+Everyone who merges also tells their Git once what `beam` is (`--global` for all repositories):
+
+```sh
+git config --global merge.beam.name "Merge of ArchiMate models"
+git config --global merge.beam.driver "beam merge3 %O %A %B --output %A --force --name %P"
+```
+
+`git merge`, `rebase`, `cherry-pick` and `stash pop` use it from then on. With a conflict Git stops as usual. The file in the working
+folder is a model that opens in Beam and Archi, with what the list says was taken. Correct it there, or merge the three versions
+again with your decisions:
+
+```sh
+git show :1:model.archimate > base.tmp
+git show :2:model.archimate > ours.tmp
+git show :3:model.archimate > theirs.tmp
+beam merge3 base.tmp ours.tmp theirs.tmp --choose "updateUpdate:id-50a15649:name=theirs" --output model.archimate --force
+git add model.archimate
+```
+
+On Windows run these lines in Git Bash: PowerShell's `>` can change the text it writes.
+
+In a rebase, "ours" is the branch you rebase onto and "theirs" your own commit; that is Git's way. If `beam` cannot read one of
+the files (exit code 2), Git leaves your version and marks the file as a conflict. A web page such as GitHub's merge button does
+not run it: merge there only what has no conflict, or merge on your computer.
 
 ## In a pipeline
 
@@ -121,7 +190,7 @@ jobs:
           fetch-depth: 0
       - name: Install beam
         env:
-          VERSION: 0.4.0
+          VERSION: 0.4.1
         run: |
           file="beam-$VERSION-linux-x86_64.tar.gz"
           cd "$RUNNER_TEMP"

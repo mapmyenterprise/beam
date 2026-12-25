@@ -2133,6 +2133,28 @@
   request. The same for error messages: `StoreError::NotFound` names what was asked for, so it is not passed on.
 - **Tags:** #server #security #logging
 
+### 2026-12-24 — A browser test passed only after others, a server test only on a slow machine
+- **Context:** story 65, step 2. `tokens.spec.ts` alone failed at once with a 404; `a_wrong_command_changes_nothing_and_is_named`
+  got `rate-limit` in the full run and not before.
+- **Cause:** the first shared a model with Anna and Bob, whom another file creates. The second sent 65 commands, more than the 50 a
+  second a user may send, and the machine had been too slow for that until then.
+- **Fix / rule:** a spec calls `ensureUsers` itself before `newSharedModel`. A server test that sends many commands sets
+  `submits_per_second`; a limit is tested where it is the subject.
+- **Tags:** #tests #server
+
+### 2026-12-25 — Connections that start at each other were in the model, but not in the file
+- **Context:** story 178. The writer began with the connections that start at no other one and went down from there. In a circle there
+  is none to begin with, so they were left out without a word. The difference of a script run stopped at an assertion, because the
+  script's copy came from the file and had fewer connections in another order.
+- **Cause:** `reconnect` checked the connection that was dragged. The command moves every connection of the relationship on the
+  view, and the others were not looked at; the undo in a shared model applied its ops without any check.
+- **Fix / rule:** a rule about the whole model is checked on the result of a change, in one place, and the change taken back; a check
+  in each command misses the next way in. A writer that walks a tree has to end with everything written: count, do not assume. A
+  random test compares the model with its file after every step (`connection_order.rs`).
+- **And:** commands of a stored log run again when a model is opened. A new refusal must not apply to them, or the model of
+  someone who did it with the old version cannot be opened any more (`Editor::trusted`).
+- **Tags:** #connections #file-format #data-loss #undo
+
 ### 2026-12-25 — A worker does not start in a frame without origin (Chromium)
 - **Context:** story 75, the sandbox of the jArchi scripts (`web/src/jarchi/sandbox.ts`): a worker from a `blob:` inside
   `<iframe sandbox="allow-scripts">`.

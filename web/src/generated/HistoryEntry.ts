@@ -9,4 +9,9 @@ export type HistoryEntry = { seq: number, time: number, author: string, label: s
 /**
  * A restore from the history: the version whose change it set back.
  */
-restores: number | null, changes: Array<FieldChange>, };
+restores: number | null, 
+/**
+ * The user's own import, merge, script run or change over the REST API that is not undone: in a
+ * shared model it can be undone as a whole ([`crate::sync::SyncClient::undo_version`]).
+ */
+undoable: boolean, changes: Array<FieldChange>, };

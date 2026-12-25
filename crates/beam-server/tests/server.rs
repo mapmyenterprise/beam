@@ -245,7 +245,7 @@ async fn ids_twice_are_repaired_on_the_server() {
     let uploaded = snapshot_model(&joined(addr, answer["id"].as_str().unwrap(), &admin, None).await.2).1;
     assert!(uploaded.repaired.0.is_empty());
 
-    store.create_model(&ModelInfo { id: "m-old".into(), name: "Old".into(), created: 0, created_by: "x".into() }, "x", damaged.as_bytes()).unwrap();
+    store.create_model(&ModelInfo { id: "m-old".into(), name: "Old".into(), created: 0, created_by: "x".into() }, "x", damaged.as_bytes(), &[]).unwrap();
     let (mut ws, _, state) = joined(addr, "m-old", &admin, None).await;
     let (version, model) = snapshot_model(&state);
     assert!(version == 0 && model.repaired.0.is_empty());

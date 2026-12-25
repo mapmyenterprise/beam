@@ -90,13 +90,38 @@ pub const MIGRATIONS: &[&str] = &[
         last_used INTEGER
     );
     CREATE INDEX tokens_by_user ON tokens(user);",
+    // 4 (0.5.0): what belongs to a transaction that came over /api/v1 (`ApiRequest` as JSON).
+    "ALTER TABLE transactions ADD COLUMN request TEXT;
+    CREATE UNIQUE INDEX transactions_by_request ON transactions(model, tx) WHERE request IS NOT NULL;",
+    // 5 (0.5.0): the audit log. No foreign keys: it outlives users and models. The triggers are for whoever
+    // changes this server: entries are never changed, and none is deleted in its first 30 days.
+    "CREATE TABLE audit (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        time INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        actor TEXT,
+        user TEXT,
+        model TEXT,
+        detail TEXT NOT NULL
+    );
+    CREATE INDEX audit_by_time ON audit(time);
+    CREATE TRIGGER audit_never_changes BEFORE UPDATE ON audit
+        BEGIN SELECT RAISE(ABORT, 'the audit log is only added to'); END;
+    CREATE TRIGGER audit_stays BEFORE DELETE ON audit WHEN OLD.time > (unixepoch() - 30 * 86400) * 1000
+        BEGIN SELECT RAISE(ABORT, 'the audit log is only added to'); END;",
 ];
+
+/// The schema version that brought the audit log.
+const AUDIT_SCHEMA: usize = 5;
+/// Entries deleted under one lock.
+const EXPIRE: usize = 1000;
 
 /// How long a connection waits for another one's lock.
 const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct SqliteStore {
     conn: Arc<Mutex<Connection>>,
+    path: PathBuf,
 }
 
 impl SqliteStore {
@@ -114,7 +139,7 @@ impl SqliteStore {
         conn.pragma_update(None, "foreign_keys", "ON").map_err(backend)?;
         conn.busy_timeout(BUSY).map_err(backend)?;
         migrate(&conn, path, migrations)?;
-        Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)) })
+        Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)), path: path.into() })
     }
 
     /// A database that is only looked at (a backup, story 72): nothing is written or migrated, so it
@@ -126,7 +151,7 @@ impl SqliteStore {
         if schema > MIGRATIONS.len() {
             return Err(StoreError::Backend(format!("the database has schema version {schema}, newer than this server ({})", MIGRATIONS.len())));
         }
-        Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)) })
+        Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)), path: path.into() })
     }
 
     pub fn schema(&self) -> Result<usize> {
@@ -180,9 +205,57 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// `f` and its audit entries in one transaction: both are stored or neither.
+    fn change<T>(&self, audit: &[AuditEntry], f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(backend)?;
+        let out = f(&tx)?;
+        add_audit(&tx, audit)?;
+        tx.commit().map_err(backend)?;
+        Ok(out)
+    }
+
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+fn add_audit(conn: &Connection, entries: &[AuditEntry]) -> Result<()> {
+    for e in entries {
+        let detail = serde_json::to_string(&e.detail).map_err(backend)?;
+        conn.prepare_cached("INSERT INTO audit (time, event, actor, user, model, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+            .and_then(|mut s| s.execute(params![e.time, e.event.name(), e.actor, e.user, e.model, detail]))
+            .map_err(backend)?;
+    }
+    Ok(())
+}
+
+/// Add to the audit log of the database `path`, which a server may be using (the commands of `backup`).
+/// `false`: the database is from before there was one.
+pub fn audit_in(path: &Path, entries: &[AuditEntry]) -> Result<bool> {
+    let conn = open_existing(path)?;
+    if schema_version(&conn)? < AUDIT_SCHEMA {
+        return Ok(false);
+    }
+    conn.pragma_update(None, "synchronous", "FULL").map_err(backend)?;
+    add_audit(&conn, entries)?;
+    Ok(true)
+}
+
+fn audit_from_row(r: &rusqlite::Row<'_>) -> Result<AuditRecord> {
+    let event: String = r.get(2).map_err(backend)?;
+    let detail: String = r.get(6).map_err(backend)?;
+    Ok(AuditRecord {
+        seq: r.get::<_, i64>(0).map_err(backend)? as u64,
+        entry: AuditEntry {
+            time: r.get(1).map_err(backend)?,
+            event: Event::parse(&event).ok_or_else(|| StoreError::Backend(format!("unknown event '{event}'")))?,
+            actor: r.get(3).map_err(backend)?,
+            user: r.get(4).map_err(backend)?,
+            model: r.get(5).map_err(backend)?,
+            detail: serde_json::from_str(&detail).map_err(backend)?,
+        },
+    })
 }
 
 /// Copy the database `path` to `target` as it is at one moment, while others read and write it. An
@@ -353,6 +426,7 @@ fn token_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(AccessToken, Str
 fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
     let scopes = scopes.split_whitespace().map(|s| match s {
         "model:read" => Ok(Scope::Read),
+        "model:write" => Ok(Scope::Write),
         _ => Err(StoreError::Backend(format!("unknown scope '{s}'"))),
     });
     Ok(AccessToken { scopes: scopes.collect::<Result<_>>()?, ..token })
@@ -361,6 +435,7 @@ fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
 fn scope_name(scope: &Scope) -> &'static str {
     match scope {
         Scope::Read => "model:read",
+        Scope::Write => "model:write",
     }
 }
 
@@ -379,8 +454,8 @@ impl Store for SqliteStore {
         conn.execute_batch("BEGIN IMMEDIATE; ROLLBACK;").map_err(backend)
     }
 
-    fn create_user(&self, user: &User) -> Result<()> {
-        let conn = self.conn();
+    fn create_user(&self, user: &User, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| {
         let done = conn.execute(
             "INSERT INTO users (id, username, name, admin, created, password_hash, disabled, last_sign_in) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT DO NOTHING",
             params![user.id, user.username, user.name, user.admin, user.created, user.password_hash, user.disabled, user.last_sign_in],
@@ -389,6 +464,7 @@ impl Store for SqliteStore {
             0 => Err(StoreError::Exists(user.username.clone())),
             _ => Ok(()),
         }
+        })
     }
 
     fn user_by_name(&self, username: &str) -> Result<Option<User>> {
@@ -408,33 +484,35 @@ impl Store for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
     }
 
-    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
-        let conn = self.conn();
-        conn.query_row(
-            &format!(
-                "UPDATE users SET name = COALESCE(?2, name), admin = COALESCE(?3, admin), disabled = COALESCE(?4, disabled),
+    fn update_user(&self, id: &str, change: &UserChange, audit: &[AuditEntry]) -> Result<User> {
+        self.change(audit, |conn| {
+            conn.query_row(
+                &format!(
+                    "UPDATE users SET name = COALESCE(?2, name), admin = COALESCE(?3, admin), disabled = COALESCE(?4, disabled),
                  password_hash = COALESCE(?5, password_hash), last_sign_in = COALESCE(?6, last_sign_in) WHERE id = ?1 RETURNING {USER_COLUMNS}"
-            ),
-            params![id, change.name, change.admin, change.disabled, change.password_hash, change.last_sign_in],
-            user_from_row,
-        )
-        .optional()
-        .map_err(backend)?
-        .ok_or_else(|| StoreError::NotFound(id.into()))
+                ),
+                params![id, change.name, change.admin, change.disabled, change.password_hash, change.last_sign_in],
+                user_from_row,
+            )
+            .optional()
+            .map_err(backend)?
+            .ok_or_else(|| StoreError::NotFound(id.into()))
+        })
     }
 
-    fn delete_user(&self, id: &str) -> Result<u64> {
-        let mut conn = self.conn();
-        let tx = conn.transaction().map_err(backend)?;
-        // The user's grants and tokens go with the row (foreign keys).
-        if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
-            return Err(StoreError::NotFound(id.into()));
-        }
-        let number: i64 = tx
-            .query_row("INSERT INTO former_users (id, number) SELECT ?1, COALESCE(MAX(number), 0) + 1 FROM former_users RETURNING number", [id], |r| r.get(0))
-            .map_err(backend)?;
-        tx.commit().map_err(backend)?;
-        Ok(number as u64)
+    fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64> {
+        self.change(audit, |tx| {
+            // The user's grants and tokens go with the row (foreign keys).
+            if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
+                return Err(StoreError::NotFound(id.into()));
+            }
+            let number: i64 = tx
+                .query_row("INSERT INTO former_users (id, number) SELECT ?1, COALESCE(MAX(number), 0) + 1 FROM former_users RETURNING number", [id], |r| {
+                    r.get(0)
+                })
+                .map_err(backend)?;
+            Ok(number as u64)
+        })
     }
 
     fn former_users(&self) -> Result<Vec<(String, u64)>> {
@@ -444,21 +522,21 @@ impl Store for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)
     }
 
-    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
-        let mut conn = self.conn();
-        let tx = conn.transaction().map_err(backend)?;
-        let inserted = tx
-            .execute(
-                "INSERT INTO models (id, name, created, created_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING",
-                params![model.id, model.name, model.created, model.created_by],
-            )
-            .map_err(backend)?;
-        if inserted == 0 {
-            return Err(StoreError::Exists(model.id.clone()));
-        }
-        tx.execute("INSERT INTO grants (model, user, role) VALUES (?1, ?2, 'owner')", params![model.id, owner]).map_err(backend)?;
-        tx.execute("INSERT INTO snapshots (model, version, created, file) VALUES (?1, 0, ?2, ?3)", params![model.id, now_ms(), file]).map_err(backend)?;
-        tx.commit().map_err(backend)
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8], audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |tx| {
+            let inserted = tx
+                .execute(
+                    "INSERT INTO models (id, name, created, created_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING",
+                    params![model.id, model.name, model.created, model.created_by],
+                )
+                .map_err(backend)?;
+            if inserted == 0 {
+                return Err(StoreError::Exists(model.id.clone()));
+            }
+            tx.execute("INSERT INTO grants (model, user, role) VALUES (?1, ?2, 'owner')", params![model.id, owner]).map_err(backend)?;
+            tx.execute("INSERT INTO snapshots (model, version, created, file) VALUES (?1, 0, ?2, ?3)", params![model.id, now_ms(), file]).map_err(backend)?;
+            Ok(())
+        })
     }
 
     fn model(&self, id: &str) -> Result<Option<ModelInfo>> {
@@ -497,28 +575,30 @@ impl Store for SqliteStore {
         rows.into_iter().map(|(m, r)| Ok((m, parse_role(&r)?))).collect()
     }
 
-    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()> {
-        let conn = self.conn();
-        match role {
-            Some(role) => conn
-                .execute(
-                    "INSERT INTO grants (model, user, role) VALUES (?1, ?2, ?3) ON CONFLICT (model, user) DO UPDATE SET role = excluded.role",
-                    params![model, user, role_name(role)],
-                )
-                .map_err(backend)?,
-            None => conn.execute("DELETE FROM grants WHERE model = ?1 AND user = ?2", params![model, user]).map_err(backend)?,
-        };
-        Ok(())
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| {
+            match role {
+                Some(role) => conn
+                    .execute(
+                        "INSERT INTO grants (model, user, role) VALUES (?1, ?2, ?3) ON CONFLICT (model, user) DO UPDATE SET role = excluded.role",
+                        params![model, user, role_name(role)],
+                    )
+                    .map_err(backend)?,
+                None => conn.execute("DELETE FROM grants WHERE model = ?1 AND user = ?2", params![model, user]).map_err(backend)?,
+            };
+            Ok(())
+        })
     }
 
-    fn create_invite(&self, i: &Invite) -> Result<()> {
-        let conn = self.conn();
-        conn.execute(
-            &format!("INSERT INTO invites ({INVITE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
-            params![i.id, i.model, role_name(i.role), i.token_hash, i.created, i.created_by, i.expires, i.once, i.uses as i64],
-        )
-        .map_err(backend)?;
-        Ok(())
+    fn create_invite(&self, i: &Invite, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| {
+            conn.execute(
+                &format!("INSERT INTO invites ({INVITE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
+                params![i.id, i.model, role_name(i.role), i.token_hash, i.created, i.created_by, i.expires, i.once, i.uses as i64],
+            )
+            .map_err(backend)?;
+            Ok(())
+        })
     }
 
     fn invites(&self, model: &str) -> Result<Vec<Invite>> {
@@ -537,39 +617,38 @@ impl Store for SqliteStore {
             .transpose()
     }
 
-    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
-        let conn = self.conn();
-        match conn.execute("DELETE FROM invites WHERE model = ?1 AND id = ?2", params![model, id]).map_err(backend)? {
+    fn delete_invite(&self, model: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| match conn.execute("DELETE FROM invites WHERE model = ?1 AND id = ?2", params![model, id]).map_err(backend)? {
             0 => Err(StoreError::NotFound(id.into())),
             _ => Ok(()),
-        }
+        })
     }
 
-    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
-        let mut conn = self.conn();
-        let tx = conn.transaction().map_err(backend)?;
-        if tx.execute("UPDATE invites SET uses = uses + 1 WHERE id = ?1 AND (once = 0 OR uses = 0)", [id]).map_err(backend)? == 0 {
-            return Ok(false);
-        }
-        tx.execute(
-            "INSERT INTO grants (model, user, role) SELECT model, ?2, role FROM invites WHERE id = ?1
+    fn use_invite(&self, id: &str, user: &str, audit: &[AuditEntry]) -> Result<bool> {
+        used(self.change(audit, |tx| {
+            if tx.execute("UPDATE invites SET uses = uses + 1 WHERE id = ?1 AND (once = 0 OR uses = 0)", [id]).map_err(backend)? == 0 {
+                return Err(StoreError::NotFound(id.into()));
+            }
+            tx.execute(
+                "INSERT INTO grants (model, user, role) SELECT model, ?2, role FROM invites WHERE id = ?1
              ON CONFLICT (model, user) DO UPDATE SET role = excluded.role",
-            params![id, user],
-        )
-        .map_err(backend)?;
-        tx.commit().map_err(backend)?;
-        Ok(true)
+                params![id, user],
+            )
+            .map_err(backend)?;
+            Ok(())
+        }))
     }
 
-    fn create_token(&self, t: &AccessToken) -> Result<()> {
-        let conn = self.conn();
-        let scopes = t.scopes.iter().map(scope_name).collect::<Vec<_>>().join(" ");
-        conn.execute(
-            &format!("INSERT INTO tokens ({TOKEN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
-            params![t.id, t.user, t.name, scopes, t.token_hash, t.created, t.expires, t.last_used],
-        )
-        .map_err(backend)?;
-        Ok(())
+    fn create_token(&self, t: &AccessToken, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| {
+            let scopes = t.scopes.iter().map(scope_name).collect::<Vec<_>>().join(" ");
+            conn.execute(
+                &format!("INSERT INTO tokens ({TOKEN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+                params![t.id, t.user, t.name, scopes, t.token_hash, t.created, t.expires, t.last_used],
+            )
+            .map_err(backend)?;
+            Ok(())
+        })
     }
 
     fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
@@ -593,18 +672,18 @@ impl Store for SqliteStore {
         Ok(())
     }
 
-    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
-        match self.conn().execute("DELETE FROM tokens WHERE user = ?1 AND id = ?2", params![user, id]).map_err(backend)? {
+    fn delete_token(&self, user: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |conn| match conn.execute("DELETE FROM tokens WHERE user = ?1 AND id = ?2", params![user, id]).map_err(backend)? {
             0 => Err(StoreError::NotFound(id.into())),
             _ => Ok(()),
-        }
+        })
     }
 
     fn delete_tokens(&self, user: &str) -> Result<usize> {
         self.conn().execute("DELETE FROM tokens WHERE user = ?1", [user]).map_err(backend)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let conn = self.conn();
         let last: Option<i64> = conn.query_row("SELECT MAX(version) FROM transactions WHERE model = ?1", [model], |r| r.get(0)).map_err(backend)?;
         if let Some(last) = last {
@@ -614,8 +693,8 @@ impl Store for SqliteStore {
         }
         let command = tx.command.as_ref().map(serde_json::to_string).transpose().map_err(backend)?;
         conn.execute(
-            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse, request)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 model,
                 tx.seq as i64,
@@ -629,10 +708,25 @@ impl Store for SqliteStore {
                 command,
                 serde_json::to_string(&tx.ops).map_err(backend)?,
                 serde_json::to_string(tx.inverse.as_ref()).map_err(backend)?,
+                request.map(serde_json::to_string).transpose().map_err(backend)?,
             ],
         )
         .map_err(backend)?;
         Ok(())
+    }
+
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let row = self
+            .conn()
+            .query_row("SELECT version, author, label, request FROM transactions WHERE model = ?1 AND tx = ?2 AND request IS NOT NULL", [model, tx], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+            })
+            .optional()
+            .map_err(backend)?;
+        row.map(|(version, author, label, request)| {
+            Ok(AnsweredRequest { version: version as u64, author, label, request: serde_json::from_str(&request).map_err(backend)? })
+        })
+        .transpose()
     }
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
@@ -682,5 +776,42 @@ impl Store for SqliteStore {
         })
         .optional()
         .map_err(backend)
+    }
+
+    fn audit(&self, entries: &[AuditEntry]) -> Result<()> {
+        self.change(entries, |_| Ok(()))
+    }
+
+    fn audit_log(&self, filter: &AuditFilter, limit: usize) -> Result<Vec<AuditRecord>> {
+        // A connection of its own: the search can go through the whole log, and in WAL mode a reader
+        // holds up nobody.
+        let conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(backend)?;
+        conn.busy_timeout(BUSY).map_err(backend)?;
+        let events: Vec<String> = filter.events.iter().map(|e| e.name()).collect();
+        let events = (!events.is_empty()).then(|| serde_json::to_string(&events)).transpose().map_err(backend)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT seq, time, event, actor, user, model, detail FROM audit
+                 WHERE seq < ?1 AND (?2 IS NULL OR time >= ?2) AND (?3 IS NULL OR time < ?3)
+                   AND (?4 IS NULL OR actor = ?4 OR user = ?4) AND (?5 IS NULL OR model = ?5)
+                   AND (?6 IS NULL OR event IN (SELECT value FROM json_each(?6)))
+                 ORDER BY seq DESC LIMIT ?7",
+            )
+            .map_err(backend)?;
+        let number = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        let mut rows = stmt
+            .query(params![number(filter.before.unwrap_or(u64::MAX)), filter.from, filter.to, filter.user, filter.model, events, number(limit as u64)])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next().map_err(backend)? {
+            out.push(audit_from_row(row)?);
+        }
+        Ok(out)
+    }
+
+    fn expire_audit(&self, before: i64) -> Result<bool> {
+        let sql = "DELETE FROM audit WHERE seq IN (SELECT seq FROM audit WHERE time < ?1 ORDER BY time LIMIT ?2)";
+        let gone = self.conn().execute(sql, params![before, EXPIRE as i64]).map_err(backend)?;
+        Ok(gone == EXPIRE)
     }
 }

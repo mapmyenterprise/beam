@@ -38,7 +38,7 @@ export default defineConfig({
           name: d === "Desktop Firefox" ? "firefox" : "webkit",
           testMatch: /(autosave|csp)\.spec\.ts/,
           // Firefox on the Windows CI machines sometimes stands still for up to 30 s (dialogs, closing).
-          ...(d === "Desktop Firefox" ? { timeout: 90_000 } : {}),
+          ...(d === "Desktop Firefox" ? { timeout: 90_000, expect: { timeout: 30_000 } } : {}),
           use: { ...devices[d], viewport: { width: 1400, height: 1100 } },
         }))
       : []),
