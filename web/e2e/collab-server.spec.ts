@@ -4,7 +4,7 @@
 // delete makes impossible is discarded with a notice, Bob sees Anna's selection, and Anna's undo never
 // touches Bob's change. The rebase itself is tested in Rust (crates/archimate-core/tests/sync_*.rs),
 // the server in crates/beam-server/tests; this checks that the browser drives them.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { importNow, text } from "./import-helpers";
 import { ADMIN, ANNA, BOB, SERVER, ensureUsers, newSharedModel, openAs, signIn } from "./server";
 

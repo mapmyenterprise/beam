@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Here and not only a header, so that it holds on any web server. beam-server sends the same (web.rs).
+         The hash is that of the script below: after a change to it, the browser's console says the new one. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-Z68rp7lNeujIp6Z/F/IzIkoEvDgnqZOaV5N1oYFb1DU='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       // A shared model's address, <app>/m/<id> (backlog 19.3), is one folder below the app: its

@@ -1,6 +1,6 @@
 // Change Type (story 97), Archi's "Set Concept Type". The model side is checked against real Archi in
 // crates/archimate-core/tests/change_type_oracle.rs; here the menus, the question and the selection.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

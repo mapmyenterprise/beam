@@ -1,7 +1,7 @@
 // The workbench around the view: inspector (properties, documentation, appearance), palette,
 // search & filter, context menus, live connections while dragging, bendpoint editing.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

@@ -1,7 +1,7 @@
 // Zoom, pan, grid and snapping on the canvas, as Archi does them (GEF/Draw2d sources in
 // sources/gef, knowledge/archi-internals/canvas.md). The snapping maths is unit-tested in
 // crates/archimate-core/src/snap.rs; these tests check that the canvas uses it.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

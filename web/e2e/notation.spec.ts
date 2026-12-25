@@ -3,7 +3,7 @@
 // tests/fixtures/notation/<view>.png (from tests/build-fixture-notation.ajs). Compare them side by side.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // Archi rendered the references at this machine's 150 % display scale; match it for like-for-like images.
 test.use({ deviceScaleFactor: 1.5, viewport: { width: 1400, height: 1800 } });

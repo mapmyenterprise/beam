@@ -2,7 +2,7 @@
 // saved queries, and the query of a depth analysis (27). What the language means is tested in Rust
 // (crates/archimate-core/tests/graph_query.rs), the panel's logic in unit/query-text.test.mjs.
 import fs from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, MockServer, peer, presence } from "./collab-mock";
 
 const SCREENS = "test-results/screens";

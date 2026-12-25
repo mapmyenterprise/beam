@@ -2,7 +2,7 @@
 // (collab-mock.ts): sign-in, the model from the server's snapshot, the connection state in the
 // header and the title, reconnect, the people on the model and what they do. Two browsers on the
 // real server: collab-server.spec.ts.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { ANNA, BASIC, ME, MockServer, presence } from "./collab-mock";
 import { action, CSV_HEAD, importNow, pickImport, planned, review, text } from "./import-helpers";
 

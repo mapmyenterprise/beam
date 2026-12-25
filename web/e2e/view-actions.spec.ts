@@ -1,5 +1,5 @@
 // Actions on the whole view (story 90g): Paste Special, select the same type, copy as image, print, full screen.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 
@@ -82,6 +82,14 @@ test("copy the view, and the Visualiser's graph, as an image", async ({ page, co
 test("print: tiled or fitted to the page", async ({ page }) => {
   await page.addInitScript(() => {
     window.print = () => void ((window as unknown as { printed: string }).printed = document.title);
+    // The page itself may not read a blob: address (Content Security Policy).
+    const create = URL.createObjectURL.bind(URL);
+    const blobs = ((window as unknown as { blobs: Record<string, Blob> }).blobs = {});
+    URL.createObjectURL = (blob: Blob) => {
+      const url = create(blob);
+      Object.assign(blobs, { [url]: blob });
+      return url;
+    };
   });
   await loadSample(page);
   await node(page, "Customer").click();
@@ -97,7 +105,9 @@ test("print: tiled or fitted to the page", async ({ page }) => {
   await dialog.getByRole("button", { name: "Print…" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed?: string }).printed)).toBe("Main View");
   // Only the drawing: no click areas or handles, which have no colour of their own outside the page's style.
-  const picture = await page.evaluate(() => fetch(document.querySelector<HTMLImageElement>("#print-root img")!.src).then((r) => r.text()));
+  const picture = await page.evaluate(() =>
+    (window as unknown as { blobs: Record<string, Blob> }).blobs[document.querySelector<HTMLImageElement>("#print-root img")!.src].text(),
+  );
   expect(picture).toContain("performs");
   expect(picture).not.toMatch(/conn-label|conn-hit|class="handle"/);
   // What the printer gets: two A4 pages with nothing but the view.

@@ -2,7 +2,7 @@
 // connecting (story 99). What is added is oracle-tested in the core (tests/tree_drop_oracle.rs);
 // here: the drag carries the whole selection, Ctrl, the nesting dialog, the reuse dialog.
 import { writeFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

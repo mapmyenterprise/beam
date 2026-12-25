@@ -48,6 +48,8 @@ pub mod reason {
     pub const SIGNED_OUT: &str = "signed-out";
     /// More commands per second than allowed.
     pub const RATE_LIMIT: &str = "rate-limit";
+    /// The user has as many connections open as one may have.
+    pub const TOO_MANY_CONNECTIONS: &str = "too-many-connections";
     /// No `join` in time, or the client stopped answering.
     pub const TIMEOUT: &str = "timeout";
     /// The model could not be loaded.
@@ -66,6 +68,8 @@ pub struct HubSettings {
     pub outbound: usize,
     /// The largest message a client may send (told in `joined`).
     pub max_message: usize,
+    /// The largest model, unpacked.
+    pub max_model: usize,
     pub metrics: Arc<Metrics>,
 }
 
@@ -150,6 +154,8 @@ pub struct Write {
     pub tx: String,
     pub base: u64,
     pub command: Command,
+    /// It can only make the model smaller, so it may run on one at its size limit.
+    pub only_removes: bool,
     pub request: ApiRequest,
 }
 
@@ -335,6 +341,62 @@ struct Actor {
     /// The state handed out last; the next change drops it.
     state: Option<Arc<ModelState>>,
     last_activity: Instant,
+    size: Size,
+}
+
+/// How large the model is: measured now and then, in between what the changes at most added.
+struct Size {
+    measured: usize,
+    added: usize,
+    max: usize,
+}
+
+impl Size {
+    /// Is there room for another change? Measures the model only when the sum says no and the changes
+    /// since the last time matter, so that a model near its limit is not measured for every command. It
+    /// may get over it by a hundredth, and by one change.
+    fn room(&mut self, model: &Model) -> Result<(), EditError> {
+        if self.measured + self.added > self.max && self.added > if self.measured > self.max { 0 } else { self.max / 100 } {
+            (self.measured, self.added) = (archive::unpacked_size(model), 0);
+        }
+        if self.measured > self.max {
+            return Err(EditError::ModelTooLarge { size: self.measured, limit: self.max });
+        }
+        Ok(())
+    }
+
+    /// A change was made. Its JSON takes at least as much as what it adds to the file.
+    fn add(&mut self, change: &LoggedTransaction) {
+        struct Count(usize);
+        impl std::io::Write for Count {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 += buf.len();
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut count = Count(0);
+        serde_json::to_writer(&mut count, &change.ops).expect("ops to JSON");
+        self.added += count.0;
+    }
+}
+
+/// Commands that can only make a model smaller.
+fn only_removes(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::DeleteBendpoint { .. }
+            | Command::ClearBendpoints { .. }
+            | Command::DeleteFromView { .. }
+            | Command::DeleteDiagramComponent { .. }
+            | Command::DeleteFromModel { .. }
+            | Command::DeleteView { .. }
+            | Command::DeleteFolder { .. }
+            | Command::DeleteModelObjects { .. }
+            | Command::RemoveProperties { .. }
+    )
 }
 
 fn now_ms() -> i64 {
@@ -383,8 +445,12 @@ fn color(user: &str) -> String {
 async fn run(hub: Hub, id: String, generation: u64, mut rx: mpsc::Receiver<Msg>) {
     let store = hub.0.store.clone();
     let model = id.clone();
-    let loaded = tokio::task::spawn_blocking(move || load(&*store, &model)).await.unwrap_or_else(|e| Err(format!("loading failed: {e}")));
-    let (authority, snapshot) = match loaded {
+    let loaded = tokio::task::spawn_blocking(move || {
+        let (authority, snapshot) = load(&*store, &model)?;
+        let size = archive::unpacked_size(authority.model());
+        Ok((authority, snapshot, size))
+    });
+    let (authority, snapshot, size) = match loaded.await.unwrap_or_else(|e| Err(format!("loading failed: {e}"))) {
         Ok(v) => v,
         Err(e) => {
             tracing::error!(model = %id, error = %e, "cannot load the model");
@@ -410,6 +476,7 @@ async fn run(hub: Hub, id: String, generation: u64, mut rx: mpsc::Receiver<Msg>)
         file: None,
         state: None,
         last_activity: Instant::now(),
+        size: Size { measured: size, added: 0, max: hub.0.settings.max_model },
     };
     let idle = hub.0.settings.idle_unload;
     let mut tick = tokio::time::interval((idle / 2).clamp(Duration::from_millis(20), Duration::from_secs(30)));
@@ -463,7 +530,8 @@ impl Actor {
             Msg::Join { user, role, at, out, reply } => self.join(user, role, at, out, reply),
             Msg::Submit { conn, tx, command, ids } => {
                 let Some(author) = self.writer(conn, &tx) else { return Ok(()) };
-                let result = self.authority.submit_with_ids(&author, &tx, *command, ids);
+                let room = if only_removes(&command) || self.authority.knows(&tx) { Ok(()) } else { self.size.room(self.authority.model()) };
+                let result = room.and_then(|()| self.authority.submit_with_ids(&author, &tx, *command, ids));
                 self.commit(conn, tx, result).await?;
             }
             Msg::Undo { conn, tx, of, redo } => {
@@ -595,6 +663,7 @@ impl Actor {
     async fn keep(&mut self, version: u64, request: Option<ApiRequest>) -> Result<(), StoreError> {
         self.state = None;
         let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
+        self.size.add(&logged);
         let store = self.hub.0.store.clone();
         let id = self.id.clone();
         let start = Instant::now();
@@ -624,7 +693,8 @@ impl Actor {
         if self.authority.version() != w.base {
             return Ok(Written::Moved);
         }
-        let applied = match self.authority.submit(&w.author, &w.tx, w.command.clone()) {
+        let room = if w.only_removes || self.authority.knows(&w.tx) { Ok(()) } else { self.size.room(self.authority.model()) };
+        let applied = match room.and_then(|()| self.authority.submit(&w.author, &w.tx, w.command.clone())) {
             Err(e) => {
                 self.refused(&e);
                 return Ok(Written::Refused(e));

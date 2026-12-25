@@ -1,6 +1,6 @@
 // View references (story 108): drawn with Archi's icons, a double-click opens the view, a rename names the view.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 const FIXTURE = new URL("../../tests/fixtures/view-references.archimate", import.meta.url);

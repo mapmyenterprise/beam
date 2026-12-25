@@ -3,6 +3,7 @@
 
 import type { NewImage } from "./generated/NewImage";
 import { t } from "./i18n";
+import { imageType } from "./image-type";
 
 const FROM_FILE = "\u0000file";
 
@@ -63,5 +64,10 @@ export async function chooseImage(paths: string[], urlOf: (path: string) => stri
   if (!file) return null;
   const ext = (file.name.match(/\.[^.]+$/)?.[0] ?? ".png").toLowerCase();
   const path = `images/${crypto.randomUUID().replace(/-/g, "")}${ext}`;
-  return { path, image: { path, bytes: [...new Uint8Array(await file.arrayBuffer())] } };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!imageType(bytes)) {
+    alert(t("{name} is not an image.", { name: file.name }));
+    return null;
+  }
+  return { path, image: { path, bytes: [...bytes] } };
 }

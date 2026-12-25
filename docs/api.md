@@ -293,6 +293,7 @@ about all together), and `reason` why:
 - `not-found`: there is no object with this id (any more).
 - `not-allowed`: ArchiMate does not allow this relationship; `detail` lists those it does.
 - `empty`: nothing would change.
+- `model-too-large`: the model is at the size limit of the server; only commands that delete still go through.
 - others: the core's own names, such as `unknown-type`, `invalid-parent`, `ends-mismatch` or `invalid-patch`. There can be new ones.
 
 ### rate-limit

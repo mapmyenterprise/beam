@@ -982,6 +982,7 @@ async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, h
         return Err(Problem { retry_after: Some(1), ..problem("rate-limit", format!("More than {rate} commands per second; try again in 1 s")) });
     }
 
+    let only_removes = change.commands.iter().all(|c| c.get("type").and_then(Value::as_str).is_some_and(|t| t.starts_with("delete")));
     let busy = |detail: &str| Problem { retry_after: Some(5), ..problem("unavailable", detail) };
     let Ok(_writing) = tokio::time::timeout(PATIENCE, app.api.writing.lock()).await else {
         return Err(busy("The server is busy with other changes. Send the same request again"));
@@ -1003,7 +1004,7 @@ async fn change(State(app): State<App>, Writer(user): Writer, id: Ids<String>, h
         // That took a moment.
         may_write(&app, &user, &id)?;
         let request = ApiRequest { hash: hash.clone(), created: created.clone() };
-        match app.hub.write(&id, Write { author: user.id.clone(), tx: tx.clone(), base, command, request }).await? {
+        match app.hub.write(&id, Write { author: user.id.clone(), tx: tx.clone(), base, command, only_removes, request }).await? {
             Written::Done(version) => {
                 tracing::info!(user = %user.id, model = %id, version, commands, "model changed over the API");
                 return answer(&tx, version, &change.label, &created);

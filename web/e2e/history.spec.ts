@@ -3,7 +3,7 @@
 // changes to its figures and can be shown as it was; the history survives a reload (autosave
 // keeps the whole journal) and can be saved as JSON. The history itself: crates/archimate-core/tests/history.rs.
 import { readFile } from "node:fs/promises";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

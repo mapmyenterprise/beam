@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 // @ts-expect-error plain ES module without types
 import { codeKeys, staticKeys } from "../tools/i18n-check.mjs";
 

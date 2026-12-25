@@ -25,6 +25,20 @@ pub fn load(bytes: &[u8]) -> Result<Model, Error> {
     load_within(bytes, MAX_UNPACKED, Keep::Last)
 }
 
+/// [`load`] for a model whose files take at most `max` bytes unpacked; a larger one is [`Error::TooLarge`],
+/// found out before it is read.
+pub fn load_at_most(bytes: &[u8], max: u64) -> Result<Model, Error> {
+    if !is_archive(bytes) && bytes.len() as u64 > max {
+        return Err(Error::TooLarge);
+    }
+    load_within(bytes, max.min(MAX_UNPACKED), Keep::Last)
+}
+
+/// What the model's files take unpacked: its XML and every loaded image.
+pub fn unpacked_size(model: &Model) -> usize {
+    to_archimate_xml(model).len() + model.images.values().map(Vec::len).sum::<usize>()
+}
+
 /// Load a state Beam kept together with the changes made after it (a working copy, a model on the
 /// server). It can be older than story 159: an id that is there twice stays with the object those
 /// changes meant.
@@ -47,7 +61,7 @@ fn load_within(bytes: &[u8], max_unpacked: u64, keep: Keep) -> Result<Model, Err
         let mut data = Vec::new();
         // The size an entry states can be wrong: count what comes out.
         entry.take(left + 1).read_to_end(&mut data).map_err(|e| Error::Format(format!("{name}: {e}")))?;
-        left = left.checked_sub(data.len() as u64).ok_or_else(|| Error::Format("the archive is too large when unpacked".into()))?;
+        left = left.checked_sub(data.len() as u64).ok_or(Error::TooLarge)?;
         if name == "model.xml" {
             xml = Some(String::from_utf8(data).map_err(|e| Error::Format(format!("model.xml: {e}")))?);
         } else if name.starts_with("images/") {
@@ -122,6 +136,8 @@ mod tests {
         let bytes = save_with_all_images(&model);
         assert!(bytes.len() < 2_000);
         assert_eq!(load_within(&bytes, 200_000, Keep::Last).unwrap().images["images/a.png"].len(), 100_000);
-        assert!(load_within(&bytes, 90_000, Keep::Last).unwrap_err().to_string().contains("too large when unpacked"));
+        assert!(matches!(load_at_most(&bytes, 90_000), Err(Error::TooLarge)));
+        assert!(matches!(load_at_most(b"<plain/>", 7), Err(Error::TooLarge)));
+        assert_eq!(unpacked_size(&model), 100_000 + to_archimate_xml(&model).len());
     }
 }

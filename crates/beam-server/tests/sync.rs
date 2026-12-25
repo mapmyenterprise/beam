@@ -218,6 +218,62 @@ async fn messages_over_the_size_limit_close_the_connection() {
     server.stop().await;
 }
 
+/// A model that has grown to the limit takes only what makes it smaller; a resent change that was
+/// committed still gets its ack.
+#[tokio::test]
+async fn a_model_at_its_size_limit_only_shrinks() {
+    let size = archimate_core::archive::unpacked_size(&archimate_core::from_archimate_xml(BASIC).unwrap());
+    let (server, model, _, anna, _) = team(Config { max_model_bytes: size + 5_000, ..config() }).await;
+    let (mut a, _, state) = joined(server.addr, &model, &anna, None).await;
+    let customer = element(&snapshot_model(&state).1, "Customer");
+    let documentation = |n: usize| Command::SetDocumentation { id: customer.clone(), text: "x".repeat(n) };
+    // Changes that take each other's place do not add up.
+    for i in 0..10 {
+        send(&mut a, &submit(&format!("small-{i}"), documentation(4_000))).await;
+        assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
+    }
+    send(&mut a, &submit("large", documentation(6_000))).await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }), "one change may go over it");
+    send(&mut a, &submit("more", Command::Rename { id: customer.clone(), name: "N".into() })).await;
+    match recv(&mut a).await {
+        ServerMsg::Reject { tx, error: EditError::ModelTooLarge { size: now, limit } } => {
+            assert_eq!((tx.as_str(), limit), ("more", size + 5_000));
+            assert!(now > limit && now < limit + 5_000, "{now}");
+        }
+        other => panic!("{other:?}"),
+    }
+    send(&mut a, &submit("large", documentation(6_000))).await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }), "sent again");
+    send(&mut a, &submit("less", Command::DeleteFromModel { ids: vec![customer.clone()] })).await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }));
+    send(&mut a, &submit("again", Command::CreateConcept { folder: None, kind: "Node".into(), name: "N".into() })).await;
+    assert!(matches!(recv(&mut a).await, ServerMsg::Ack { .. }), "there is room again");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_user_has_only_so_many_connections() {
+    let (server, model, _, anna, bob) = team(Config { max_connections_per_user: 2, ..config() }).await;
+    let (first, ..) = joined(server.addr, &model, &anna, None).await;
+    let (_second, ..) = joined(server.addr, &model, &anna, None).await;
+    let mut third = connect(server.addr, &model, Some(&anna), Some(&origin(server.addr))).await.unwrap();
+    assert_eq!(recv(&mut third).await, ServerMsg::Refused { reason: "too-many-connections".into() });
+    assert!(closed(&mut third).await);
+    let (_bobs, ..) = joined(server.addr, &model, &bob, None).await;
+    // One that closes makes room.
+    drop(first);
+    for attempt in 0.. {
+        let mut ws = connect(server.addr, &model, Some(&anna), Some(&origin(server.addr))).await.unwrap();
+        send(&mut ws, &join(&model, None)).await;
+        match recv(&mut ws).await {
+            ServerMsg::Joined { .. } => break,
+            other => assert!(attempt < 50 && other == ServerMsg::Refused { reason: "too-many-connections".into() }, "{other:?}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn too_many_commands_per_second_close_the_connection() {
     let (server, model, _, anna, _) = team(Config { submits_per_second: 5, ..config() }).await;

@@ -1,7 +1,7 @@
 // Connection label positions and plain-connection styles (story 105) on the canvas and in the inspector.
 // The positions themselves are compared with Archi's in Rust (connection_labels_oracle.rs).
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 const FIXTURES = new URL("../../tests/fixtures/", import.meta.url);

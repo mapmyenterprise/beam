@@ -105,10 +105,35 @@ async function raster(
   }
 }
 
+/** Pixels of an SVG image in a PDF, per unit of the view. */
+const PDF_IMAGE_SCALE = 4;
+
+/**
+ * An SVG image as PNG: svg2pdf would read a file from anywhere into the page and draw what it knows
+ * of it, the browser draws it as a picture.
+ */
+async function rasterise(image: SVGImageElement) {
+  if (!image.getAttribute("href")?.startsWith("data:image/svg+xml")) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(Number(image.getAttribute("width")) * PDF_IMAGE_SCALE);
+  canvas.height = Math.ceil(Number(image.getAttribute("height")) * PDF_IMAGE_SCALE);
+  const picture = new Image();
+  picture.src = image.getAttribute("href")!;
+  try {
+    await picture.decode();
+    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    image.setAttribute("href", canvas.toDataURL("image/png"));
+  } catch {
+    // Damaged: left out, as in the view.
+    image.remove();
+  }
+}
+
 /** Vector PDF, one page the size of the view (jsPDF + svg2pdf.js, loaded on demand). */
 async function pdf(view: RenderView, imageData: (path: string) => string | undefined): Promise<Blob> {
   const [{ jsPDF }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   const { svg, width, height } = exportSvg(view, imageData);
+  await Promise.all([...svg.querySelectorAll("image")].map(rasterise));
   // svg2pdf needs the element laid out in the document.
   svg.style.position = "absolute";
   svg.style.left = "-100000px";

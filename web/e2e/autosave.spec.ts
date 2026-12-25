@@ -3,7 +3,7 @@
 // tabs never write the same copy (REL-5), a full storage stops autosave with a message (REL-6).
 // The journal and restore logic itself: unit/autosave.test.mjs and crates/archimate-core/tests/restore.rs.
 import { readFile } from "node:fs/promises";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

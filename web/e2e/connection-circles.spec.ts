@@ -2,7 +2,7 @@
 // A model of an earlier version that has such a circle is shown with every connection, so that it can be resolved.
 // The rules are tested in crates/archimate-core/tests/connection_circles.rs.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 /** Serving C1, association C2 from C1 to Goal, association C3 from C2 to Owner. */

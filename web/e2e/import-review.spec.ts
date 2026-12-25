@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { ANNA as PEER_ANNA, MockServer, peer } from "./collab-mock";
 import { action, apply, CSV_HEAD, ok, pickImport, planned, review, text } from "./import-helpers";
 import { ADMIN, ANNA, BOB, ensureUsers, newSharedModel, openAs, SERVER, signIn } from "./server";

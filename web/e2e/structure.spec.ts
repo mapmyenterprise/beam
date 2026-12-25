@@ -1,7 +1,7 @@
 // Model structure in the UI: new folders, views and elements from the tree's "New" menu, moving
 // by drag and drop, deleting views and folders, notes, groups and plain connections. The core
 // side is oracle-tested in crates/archimate-core/tests/structure_oracle.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

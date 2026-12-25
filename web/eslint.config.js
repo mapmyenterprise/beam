@@ -45,4 +45,10 @@ export default tseslint.config(
     files: ["e2e/**/*.ts"],
     rules: { "@typescript-eslint/require-await": "off" },
   },
+  {
+    // Every spec runs under the Content Security Policy: `test` comes from e2e/test.ts.
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/test.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: [{ name: "@playwright/test", message: "Import from ./test." }] }] },
+  },
 );

@@ -45,8 +45,14 @@ export function describeApiError(e: unknown): string {
       return t("Not found on the server.");
     case "rate-limited":
       return t("Too many tries. Wait a moment and try again.");
-    case "too-large":
-      return t("The file is too large for the server.");
+    case "too-large": {
+      const limit = Number(/at most (\d+) bytes/.exec(e.message)?.[1]);
+      if (!limit) return t("The file is too large for the server.");
+      const size = `${Math.round(limit / 1e5) / 10} MB`;
+      return /unpacked/.test(e.message)
+        ? t("The model is too large for the server: at most {limit}, unpacked and with its images.", { limit: size })
+        : t("The file is too large for the server: at most {limit}.", { limit: size });
+    }
     case "network":
       return t("The server cannot be reached.");
     default:

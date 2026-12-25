@@ -471,6 +471,25 @@ async fn the_body_is_checked_and_limited() {
     server.stop().await;
 }
 
+/// The size limit holds for programs as for people: at it, only what makes the model smaller goes through.
+#[tokio::test]
+async fn a_model_at_its_size_limit_only_shrinks() {
+    let size = archimate_core::archive::unpacked_size(&archimate_core::from_archimate_xml(BASIC).unwrap());
+    let Setup { server, model, token, .. } = setup(Config { max_model_bytes: size + 5_000, ..config() }).await;
+    let addr = server.addr;
+    let customer = element(&current(addr, &token, &model).await, "Customer");
+    let ask = |tx: &str, command: Value| json!({ "tx": tx, "label": tx, "commands": [command] });
+    let large = ask("large", json!({ "type": "setDocumentation", "id": customer, "text": "x".repeat(6_000) }));
+    assert_eq!(post(addr, &token, &model, &large).await.status, StatusCode::OK, "one change may go over it");
+    let more = post(addr, &token, &model, &ask("more", json!({ "type": "rename", "id": customer, "name": "N" }))).await;
+    assert_eq!((more.status, more.json()["reason"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("model-too-large")));
+    assert_eq!(post(addr, &token, &model, &large).await.status, StatusCode::OK, "the same request again");
+    assert_eq!(post(addr, &token, &model, &ask("less", json!({ "type": "deleteModelObjects", "ids": [customer] }))).await.status, StatusCode::OK);
+    let again = ask("again", json!({ "type": "createConcept", "kind": "Node", "name": "N" }));
+    assert_eq!(post(addr, &token, &model, &again).await.status, StatusCode::OK, "there is room again");
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn a_change_that_cannot_be_stored_did_not_happen() {
     let Setup { server, store, model, token, .. } = setup(config()).await;

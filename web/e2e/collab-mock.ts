@@ -3,7 +3,7 @@
 // speaks the protocol of `archimate_core::sync` with the generated types, so the UI can be tested
 // without starting `beam-server`; collab-server.spec.ts runs two browsers against the real one.
 import { readFileSync } from "node:fs";
-import type { Page, WebSocketRoute } from "@playwright/test";
+import type { Page, WebSocketRoute } from "./test";
 import type { ClientMsg } from "../src/generated/ClientMsg";
 import type { Peer } from "../src/generated/Peer";
 import type { PeerState } from "../src/generated/PeerState";

@@ -2154,3 +2154,21 @@
 - **And:** commands of a stored log run again when a model is opened. A new refusal must not apply to them, or the model of
   someone who did it with the old version cannot be opened any more (`Editor::trusted`).
 - **Tags:** #connections #file-format #data-loss #undo
+
+### 2026-12-25 — A worker does not start in a frame without origin (Chromium)
+- **Context:** story 75, the sandbox of the jArchi scripts (`web/src/jarchi/sandbox.ts`): a worker from a `blob:` inside
+  `<iframe sandbox="allow-scripts">`.
+- **Error:** the worker's `error` event without a message, nothing on the console. Firefox and WebKit run it.
+- **Cause:** Chromium loads no **module** worker from a `blob:` of a frame without origin; a classic worker starts, with and
+  without a policy.
+- **Fix / rule:** Vite builds the workers as one classic script each (`worker: { format: "iife" }`, which also takes
+  `import.meta` out). `e2e/csp.spec.ts` runs in all three engines: what a policy means differs between them.
+- **Tags:** #browser #security #worker
+
+### 2026-12-25 — A regular expression over a file's first bytes took minutes
+- **Context:** story 75, recognising SVG images after declarations, comments and a DOCTYPE (`web/src/image-type.ts`).
+- **Cause:** a repeated group whose parts begin and end with `\s*` and can match the same text in many ways; a hostile file
+  makes it try them all.
+- **Fix / rule:** text from a file is taken apart step by step with `startsWith` and `indexOf`; a unit test gives it an
+  endless beginning.
+- **Tags:** #security #regex

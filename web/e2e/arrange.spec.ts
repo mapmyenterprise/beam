@@ -1,7 +1,7 @@
 // Arrange tools on the canvas: align and match size to the primary (last selected) figure,
 // distribute, default size, z-order, arrow-key nudging, resize handles on all sides. The rules
 // are unit-tested in crates/archimate-core/tests/layout.rs and snap.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

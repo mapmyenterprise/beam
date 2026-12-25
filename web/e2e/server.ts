@@ -3,8 +3,8 @@
 // binary is built (`cargo build -p beam-server`) and sets BEAM_SERVER_URL; without it these tests
 // are skipped. The admin made at the start creates the users and the shared models over the REST API.
 import { readFileSync } from "node:fs";
-import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
-import { expect } from "@playwright/test";
+import type { APIRequestContext, Browser, BrowserContext, Page } from "./test";
+import { expect } from "./test";
 
 export const SERVER = process.env.BEAM_SERVER_URL ?? "";
 export const ADMIN = { username: "admin", password: "admin-password-for-ui-tests" };

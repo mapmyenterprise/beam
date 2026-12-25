@@ -3,7 +3,7 @@
 // backup that fell behind is a notice with what to do. What the server writes is tested in Rust
 // (crates/beam-server/tests/audit.rs); the server of these tests makes no backups, so its status is played.
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Page } from "./test";
 import { ADMIN, ANNA, SERVER, ensureUsers, newSharedModel, signIn } from "./server";
 
 const SCREENS = "test-results/screens";

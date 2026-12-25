@@ -53,4 +53,7 @@ pub enum Error {
     Xml(String),
     #[error("not an Archi model: {0}")]
     Format(String),
+    /// More than [`archive::load_at_most`] was to take.
+    #[error("the model is too large")]
+    TooLarge,
 }

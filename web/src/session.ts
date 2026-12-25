@@ -4,6 +4,7 @@
 // show. No DOM in here, so it can be tested without a browser (79), and a change from another
 // collaborator (E8) will arrive through the same event.
 
+import { imageUrl } from "./image-type.ts";
 import type { ArchiModel } from "./pkg/archimate";
 import type { Command, EditError, Outcome } from "./commands";
 import type { ChangeInfo } from "./generated/ChangeInfo";
@@ -64,20 +65,13 @@ const changeOf = ({ seq, ...c }: ChangeInfo): Change => ({ ...c, version: seq })
 
 type Listener = (change: Change) => void;
 
-const IMAGE_TYPES: [RegExp, string][] = [
-  [/\.jpe?g$/i, "image/jpeg"],
-  [/\.gif$/i, "image/gif"],
-  [/\.svg$/i, "image/svg+xml"],
-];
-
-/** Blob URLs of all images a model holds, by archive path; the caller revokes them. */
+/** URLs of all images a model holds, by archive path; the caller revokes them. */
 export function imageUrls(model: Pick<ArchiModel, "imagePaths" | "image">): Map<string, string> {
   const urls = new Map<string, string>();
   for (const path of model.imagePaths()) {
     const bytes = model.image(path);
-    if (!bytes) continue;
-    const type = IMAGE_TYPES.find(([re]) => re.test(path))?.[1] ?? "image/png";
-    urls.set(path, URL.createObjectURL(new Blob([bytes], { type })));
+    const url = bytes && imageUrl(bytes);
+    if (url) urls.set(path, url);
   }
   return urls;
 }

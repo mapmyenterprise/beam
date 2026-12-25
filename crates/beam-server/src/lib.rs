@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use archimate_core::sync::Role;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::Router;
@@ -65,6 +65,7 @@ pub struct AppInner {
     pub backups: Arc<status::BackupState>,
     pub started: status::Started,
     pub api: ApiLimits,
+    pub connections: ws::Connections,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
     /// at once and a password check still holds when the new password is stored.
     pub accounts: tokio::sync::Mutex<()>,
@@ -100,12 +101,14 @@ impl App {
                 idle_unload: Duration::from_secs(config.idle_unload_seconds),
                 outbound: 1024,
                 max_message: config.max_message_bytes,
+                max_model: config.max_model_bytes,
                 metrics: metrics.clone(),
             },
         );
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
+            connections: ws::Connections::default(),
             metrics,
             audit: audit::Audit::default(),
             backups: Arc::default(),
@@ -256,12 +259,27 @@ pub fn router(app: App) -> Router {
     if let Some(dir) = &app.config.web_dir {
         r = r.merge(web::router(dir));
     }
-    r.layer(SetResponseHeaderLayer::if_not_present(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::if_not_present(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
-        .layer(SetResponseHeaderLayer::if_not_present(header::REFERRER_POLICY, HeaderValue::from_static("same-origin")))
-        .layer(axum::middleware::from_fn_with_state(app.clone(), metrics::count_request))
-        .with_state(app)
+    for (name, value) in HEADERS {
+        r = r.layer(SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value)));
+    }
+    r.layer(axum::middleware::from_fn_with_state(app.clone(), metrics::count_request)).with_state(app)
 }
+
+/// Security headers of every answer that has none of its own ([`web`] has, for the app): what the API
+/// sends is data, never a page, never framed, and nothing another site may embed.
+const HEADERS: [(HeaderName, &str); 7] = [
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+    (header::REFERRER_POLICY, "same-origin"),
+    (header::CONTENT_SECURITY_POLICY, "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+    (HeaderName::from_static("cross-origin-opener-policy"), "same-origin"),
+    (HeaderName::from_static("cross-origin-resource-policy"), "same-origin"),
+    // Beam uses the clipboard and nothing else a page has to be allowed.
+    (
+        HeaderName::from_static("permissions-policy"),
+        "camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), publickey-credentials-get=()",
+    ),
+];
 
 /// Serve on `listener` until `shutdown` completes; then every model writes its snapshot and
 /// every connection gets `refused: shutdown`.

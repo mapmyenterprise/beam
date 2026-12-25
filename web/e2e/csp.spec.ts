@@ -1,12 +1,13 @@
-// A jArchi script works on its copy of the model and reaches nothing else: no server, no session, no
-// network, none of what the browser keeps (src/jarchi/sandbox.ts).
+// The Content Security Policy (story 75) does what it is for: code that gets into the page does not
+// run, and a script reaches nothing but its model. That Beam itself gets along with the policy is
+// what every other spec checks (test.ts).
 import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADMIN, SERVER, signIn } from "./server";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
@@ -19,6 +20,37 @@ async function runScript(page: Page, code: string) {
   await page.click("#scripts [data-run]");
 }
 const output = (page: Page) => page.locator("#scripts [data-output]");
+
+test("code injected into the page does not run", async ({ page, policy }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Ready.");
+  await page.evaluate(() => {
+    const w = window as unknown as { ran: string[] };
+    w.ran = [];
+    const script = document.createElement("script");
+    script.textContent = "window.ran.push('inline script')";
+    const box = document.createElement("div");
+    box.innerHTML = `<img src="data:," onerror="window.ran.push('handler')"><a href="javascript:window.ran.push('link')">x</a>`;
+    document.body.append(script, box);
+    box.querySelector("a")!.click();
+    // Later, because what the test itself evaluates is exempt.
+    setTimeout(() => {
+      try {
+        (0, eval)("window.ran.push('eval')");
+      } catch {
+        w.ran.push("eval refused");
+      }
+    });
+  });
+  const ran = () => page.evaluate(() => (window as unknown as { ran: string[] }).ran);
+  await expect.poll(ran).toEqual(["eval refused"]);
+  // Inline script, handler and link; `eval` only throws.
+  await expect.poll(() => policy.violations.length).toBeGreaterThanOrEqual(3);
+  // Nor does data go to another server.
+  expect(await page.evaluate(() => fetch("https://example.com/").then(String, () => "refused"))).toBe("refused");
+  expect(await ran()).toEqual(["eval refused"]);
+  policy.violations.length = 0;
+});
 
 /** Everything a script could try to get out of its worker; it holds back its end until it has tried. */
 const ESCAPES = `
@@ -55,7 +87,7 @@ Promise.all(tried).then(function (lines) {
 `;
 
 for (const where of ["web server", "beam-server"]) {
-  test(`a script reaches neither network nor storage (${where})`, async ({ page, context, baseURL }) => {
+  test(`a script reaches neither network nor storage (${where})`, async ({ page, context, policy, baseURL }) => {
     test.skip(where === "beam-server" && !SERVER, "the server is not built");
     const base = where === "beam-server" ? SERVER : baseURL!;
     if (where === "beam-server") await signIn(context.request, ADMIN);
@@ -79,10 +111,11 @@ for (const where of ["web server", "beam-server"]) {
     expect(asked).toEqual([]);
     // What the frame was for is over, and so is the frame.
     await expect(page.locator("iframe")).toHaveCount(0);
+    policy.violations.length = 0;
   });
 }
 
-test("the scripts' frame runs nothing outside its sandbox", async ({ page }) => {
+test("the scripts' frame runs nothing outside its sandbox", async ({ page, policy }) => {
   await page.goto("/script-sandbox.html");
   const answered = await page.evaluate(
     () =>
@@ -95,6 +128,8 @@ test("the scripts' frame runs nothing outside its sandbox", async ({ page }) => 
       }),
   );
   expect(answered).toBe("nothing");
+  // Opened as a page of its own it may not even have an icon, or a style of the browser's.
+  policy.violations.length = 0;
 });
 
 test("from a folder of a plain web server: scripts, SQL and pictures", async ({ page }) => {

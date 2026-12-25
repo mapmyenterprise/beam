@@ -11,6 +11,7 @@ import { renderValidator, resetValidator, type ValidationIssue } from "./validat
 import { renderInspector, setViewpoints, type Appearance, type Inspection, type Ref, type Viewpoint } from "./inspector";
 import { defaultSizeCommands, legendIds } from "./inspector-legend";
 import { chooseImage } from "./image-chooser";
+import { imageDataUrl as dataUrlOf } from "./image-type";
 import { sameKind, sameTypeConcepts } from "./inspector-relations";
 import { defaultFill, figureFor } from "./notation";
 import { RULE_TEXT } from "./rule-texts";
@@ -1355,6 +1356,11 @@ function describeRefusal(r: Refusal): string {
       return t("The model is damaged: an id is missing or there twice ({id})", { id: r.id || "–" });
     case "too-large":
       return t("This change is too large for the server ({size}, at most {limit}).", { size: megabytes(r.size), limit: megabytes(r.limit) });
+    case "model-too-large":
+      return t("The model is too large for the server ({size}, at most {limit}). Delete something first.", {
+        size: megabytes(r.size),
+        limit: megabytes(r.limit),
+      });
     case "invalid-patch":
       return t("Beam cannot take this change: {reason}", { reason: r.reason });
     case "broken":
@@ -1504,11 +1510,7 @@ function deleteFromModel(concepts = selectedConcepts()) {
 /** Images embedded as data URLs (standalone SVG/PDF/bitmap export). */
 function imageDataUrl(path: string): string | undefined {
   const bytes = model?.image(path);
-  if (!bytes) return undefined;
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const type = /.jpe?g$/i.test(path) ? "image/jpeg" : /.gif$/i.test(path) ? "image/gif" : "image/png";
-  return `data:${type};base64,${btoa(bin)}`;
+  return bytes && dataUrlOf(bytes);
 }
 
 /** The open view (a default that a parameter named `view` cannot refer to). */

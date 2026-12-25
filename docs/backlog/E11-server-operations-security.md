@@ -65,13 +65,29 @@ NFR-BAK, NFR-PRIV).
   install / upgrade / rollback in `docs/operations/server.md`, a CI job that builds and runs the image.
   **Open:** Litestream (72), the image scan, signed images and SBOM (81), an install test on a clean VM.
 
-### 75 · Security hardening · NF · P2 · [ ]
+### 75 · Security hardening · NF · P2 · [~] 2026-12-25
 - Threat model (STRIDE) for browser, server, API and MCP; Content Security Policy for a WASM app
   (`script-src 'self' 'wasm-unsafe-eval'`, no `unsafe-eval`, `connect-src 'self'`), asserted in UI
   tests; `Origin` checked on state-changing requests and on the WebSocket upgrade; limits per
   connection (message rate and size) and a maximum model size; uploaded images restricted to raster
   types and never served as active content; OWASP ASVS 5.0 Level 2 self-assessment before 1.0;
   `SECURITY.md` with private vulnerability reporting (30).
+- **Done (2026-12-25):** the policy in the page and as a header, every UI test under it (`e2e/test.ts`, `e2e/csp.spec.ts`);
+  scripts in a frame without origin and network; the other response headers; limits for models, JSON bodies and connections;
+  images recognised by their bytes; sign-in tries counted before they are checked; the threat model
+  ([`threat-model.md`](../architecture/threat-model.md)). SVG images stay (Archi has them), as pictures only.
+- **Open:** the OWASP ASVS self-assessment, before 1.0.
+
+### 184 · Limits on disk and memory for shared models · NF · P2 · [ ]
+- From the threat model (75). A signed-in user can upload any number of models, and an editor can let the log of a model grow
+  without end. Both only fill the disk; a full disk stops everyone's editing. A quota per user (models, bytes) and per model
+  (log), with the numbers shown to the administrator; the log cut behind old snapshots, if the history allows it.
+- Up to 1,024 messages wait for a slow connection, whatever their size: count bytes too.
+
+### 185 · Time limits for slow requests · NF · P3 · [ ]
+- From the threat model (75). The server waits without end for a request's headers and body, and Caddy does so too as it is
+  configured: many slow connections use up what the server can keep open. Time limits in `deploy/Caddyfile` and the server, with a
+  test; large uploads over slow lines must still work.
 
 ### 76 · Privacy (GDPR) · NF · P2 · [ ]
 - The history stores pseudonymous user ids; names live only in the user table; erasing a user

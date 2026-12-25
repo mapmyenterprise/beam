@@ -1,7 +1,7 @@
 // Line curves and jumps (story 104) on the canvas, in Settings and in the SVG export. The drawn points
 // are compared with Archi's in Node (web/unit/line-path.test.mjs); here: that the canvas draws them.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 const FIXTURES = new URL("../../tests/fixtures/", import.meta.url);

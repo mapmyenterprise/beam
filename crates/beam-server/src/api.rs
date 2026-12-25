@@ -12,6 +12,7 @@ use archimate_core::archive;
 use archimate_core::ids::RepairedId;
 use archimate_core::sync::Role;
 use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, MatchedPath, Path, Query, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, SET_COOKIE};
 use axum::http::request::Parts;
@@ -649,16 +650,29 @@ struct UploadQuery {
 
 /// `POST /api/models?name=…` with an `.archimate` file (plain XML or Archi's ZIP) as the body:
 /// a new shared model at version 0, the caller its owner → `201` and the model, with `repaired` if
-/// objects of the file got new ids.
-async fn upload_model(State(app): State<App>, Caller(user): Caller, Query(q): Query<UploadQuery>, body: Bytes) -> ApiResult<Response> {
+/// objects of the file got new ids. `413 too-large` says which limit was hit: the file's or the model's.
+async fn upload_model(State(app): State<App>, Caller(user): Caller, Query(q): Query<UploadQuery>, body: Result<Bytes, BytesRejection>) -> ApiResult<Response> {
+    let too_large = |what: String| ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too-large", what);
+    let body = body.map_err(|e| match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => too_large(format!("The file is too large: at most {} bytes", app.config.max_upload_bytes)),
+        _ => ApiError::bad_request("The body could not be read"),
+    })?;
     if body.is_empty() {
         return Err(ApiError::bad_request("The body must be an .archimate file"));
     }
-    let parsed = tokio::task::spawn_blocking(move || archive::load(&body).map(|m| (m.common.name.clone(), archive::save_with_all_images(&m), m.repaired.0)))
-        .await
-        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))?;
-    let (model_name, file, repaired) =
-        parsed.map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid-model", format!("Not an Archi model: {e}")))?;
+    // Reading a file takes a multiple of its size in memory: only a few at once.
+    let turn = app.api.work.clone().acquire_owned().await.expect("never closed");
+    let max = app.config.max_model_bytes;
+    let parsed = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        archive::load_at_most(&body, max as u64).map(|m| (m.common.name.clone(), archive::save_with_all_images(&m), m.repaired.0))
+    })
+    .await
+    .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))?;
+    let (model_name, file, repaired) = parsed.map_err(|e| match e {
+        archimate_core::Error::TooLarge => too_large(format!("The model is too large: at most {max} bytes unpacked")),
+        e => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid-model", format!("Not an Archi model: {e}")),
+    })?;
     let name =
         q.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(model_name.filter(|n| !n.is_empty())).unwrap_or_else(|| "Untitled model".into());
     let info = ModelInfo { id: format!("m-{}", random_hex(16)), name, created: now_ms(), created_by: user.id.clone() };

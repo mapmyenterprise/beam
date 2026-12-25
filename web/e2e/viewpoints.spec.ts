@@ -3,7 +3,7 @@
 // disallowed concepts, as Archi does. The core is oracle-tested in
 // crates/archimate-core/tests/viewpoints_oracle.rs; compare the screenshot with Archi's render
 // tests/fixtures/expected/viewpoint-main-view.png.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

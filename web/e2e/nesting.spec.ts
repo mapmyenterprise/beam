@@ -1,6 +1,6 @@
 // UI tests for nesting: dragging objects into and out of containers, and ARM (Archi's "Nested
 // Elements Relationship" dialog). The model side is oracle-tested in crates/archimate-core/tests/nest_oracle.rs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

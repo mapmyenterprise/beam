@@ -1,6 +1,6 @@
 // UI test for a view's connection router (story 90f). The routes are oracle-tested in Rust
 // (crates/archimate-core/tests/manhattan_oracle.rs: Draw2d's points for 29 connections).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 

@@ -2,7 +2,7 @@
 // drill down, hide and pin, Generate View. The graph and the layouts are tested in Rust
 // (crates/archimate-core/tests/visualiser.rs); these check that the UI drives them.
 import fs from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
 
