@@ -9,6 +9,14 @@ languages.
 
 ## Open
 
+### 201 · The user interface, reworked · F · P1 · [ ]
+- **Why:** the user on 2026-12-25: the interface has to get better. It grew feature by feature. A release of its own, 0.6.0, before branches and
+  comments (0.7.0), which need much new interface and should build on it. Small annoyances can still go into 0.5.0.
+- **First:** collect what bothers the user (to come). Seen so far: a full header with buttons of the same weight; nine tabs side by side at the
+  bottom; an almost empty start that does not help newcomers; narrow windows (163); keyboard and screen readers not checked throughout (83).
+- **Then:** two or three designs to look at before anything is built; the user chooses; built step by step, each step usable.
+- **Acceptance:** whoever knows Archi still finds everything; the first view of a new model without help; English and German; light and dark.
+
 ### 193 · Bug: why something is refused cannot be read · Bug · P2 · [ ]
 - **What happens:** Beam says why a change is not possible, and what to do next with a tool, in one line at the right of the view's
   toolbar (`#hint`). In a window 1,400 pixels wide only the first letters of it are left ("T…"). Found with 178, whose refusal is there.
