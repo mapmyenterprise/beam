@@ -1,10 +1,10 @@
 # The REST API
 
 Other programs read and change the models of a [Beam server](operations/server.md) through `/api/v1`: a nightly export, a
-report, a check in a pipeline, an import from another system. A stream of events and MCP over HTTP follow (story 65, 66). For a model file without a server there is the program `beam` ([command line](cli.md), [MCP](mcp.md)).
+report, a check in a pipeline, an import from another system. MCP over HTTP follows (story 66). For a model file without a server there is the program `beam` ([command line](cli.md), [MCP](mcp.md)).
 
 The server describes the API for machines at `/api/v1/openapi.json` (OpenAPI 3.1, no token needed), for Postman, Bruno or a
-client generator.
+client generator. Every release has the same file, `beam-openapi-X.Y.Z.json`.
 
 ## An access token
 
@@ -50,7 +50,8 @@ curl -sS -H "Authorization: Bearer $BEAM_TOKEN" $BEAM/models
 | `models/{model}/objects/{object}` | one object: documentation, properties, relationships, the views that show it |
 | `models/{model}/views/{view}` | the figures and connections of a view with their positions |
 | `models/{model}/export?format=` | the whole model: `archimate` (Archi's file), `oef` (Open Exchange XML), `csv` (a ZIP with three files) |
-| `models/{model}/transactions?since=` | what changed after a version |
+| `models/{model}/transactions?since=` | what changed since you last asked |
+| `models/{model}/events` | what changes, [as it happens](#events) |
 
 ```sh
 auth="Authorization: Bearer $BEAM_TOKEN"
@@ -91,15 +92,112 @@ version.
 
 ### Following changes
 
-Every change makes the `version` of a model one higher. Remember the version you have read and ask what came after it:
+Every change makes the `version` of a model one higher. Begin with the version you have read, and ask what came after it:
 
 ```sh
 curl -sS -H "$auth" "$BEAM/models/$model/transactions?since=41"
 ```
 
-`next` is the `since` for the next request; `more` says whether there is something already. Each transaction has the version
-it made, the time, who made it and its name in the history. Its `ops` are the single changes in the form Beam's own clients
-use; that form can change with a version of Beam.
+```json
+{ "transactions": [{ "version": 42, "position": "42-90ac51be77d2f013", "label": "Rename", … }],
+  "next": 42, "position": "42-90ac51be77d2f013", "more": false, "version": 42 }
+```
+
+**Remember `position` and send it as the next `since`**, as it is; `more` says whether there is something already. Each
+transaction has the version it made, its position, the time, who made it and its name in the history. Its `ops` are the single
+changes in the form Beam's own clients use; that form can change with a version of Beam.
+
+A position is the version with a mark of the history. It matters **when a backup is restored**: the server then goes on from an
+older version, and the same numbers come a second time for other changes. With a position the answer is
+[`unknown-version`](#unknown-version), and you read the model again as a whole. A number alone (`since=42`, or the `next` of an
+answer) works, too, but tells you so only until others have changed the restored model often enough.
+
+### Events
+
+`GET /api/v1/models/{model}/events` does not end: it sends every change once it is stored, as
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). `-N` keeps curl from collecting them:
+
+```sh
+curl -sSN --fail-with-body -H "$auth" "$BEAM/models/$model/events?since=41"
+```
+
+```text
+id: 41-3f0a9b27c1d5e846
+
+id: 42-90ac51be77d2f013
+event: transaction
+data: {"version":42,"position":"42-90ac51be77d2f013","label":"Rename",…}
+
+:
+```
+
+- `data` is one line with a transaction as above, `id` its position. The first block has only an `id`: where the stream begins.
+  Ignore events with another name.
+- **`since`** is where to begin, a position or a version: first comes what was missed, then what happens, without a gap and nothing
+  twice. Without it the stream begins now.
+- **When the connection breaks,** connect again with the last `id` in the header `Last-Event-ID`, as libraries for server-sent
+  events do by themselves; it counts more than `since`. Wait some seconds before, each try counts as a request.
+- When nothing happens, a comment (`:`) comes every 15 seconds. If you hear nothing for a minute, the connection is dead.
+- **The stream ends** when the server stops, and **at once when the token is revoked or expires, the account is disabled or
+  deleted, its password changes, or the role on the model is taken away**. The next try says why.
+- Take your time with an event: the server sends the next ones when you read them, and keeps nothing in memory for you but the
+  part it is sending.
+- A stream counts as a browser tab of the token's user (`max_connections_per_user` of the server, 50); one more gets
+  [`too-many-connections`](#too-many-connections). It does not count against the requests per minute while it is open.
+
+This program prints every change of a model, also those made while it was not running, and keeps a copy of the model at the
+time it began. It needs Python and nothing else:
+
+```python
+import http.client, json, os, pathlib, sys, time, urllib.error, urllib.request
+
+url = f"{os.environ['BEAM']}/models/{sys.argv[1]}"
+state = pathlib.Path("beam-position.txt")
+
+
+def get(path, **headers):
+    headers["Authorization"] = f"Bearer {os.environ['BEAM_TOKEN']}"
+    return urllib.request.urlopen(urllib.request.Request(url + path, headers=headers), timeout=60)
+
+
+def read_whole():
+    """The first time, and when a backup was restored on the server."""
+    with get("/export?format=archimate") as answer:
+        pathlib.Path("model.archimate").write_bytes(answer.read())
+        return answer.headers["X-Beam-Version"]
+
+
+def follow(position):
+    with get("/events", **{"Last-Event-ID": position}) as stream:
+        data = None
+        for line in stream:
+            name, _, value = line.decode().rstrip("\n").partition(": ")
+            if name == "id":
+                position = value
+            elif name == "data":
+                data = json.loads(value)
+            elif name == "":  # the end of a block
+                if data:
+                    print(data["version"], data["author"].get("name"), data["label"], flush=True)
+                state.write_text(position)  # after the work is done
+                data = None
+
+
+while True:
+    wait = 5
+    try:
+        follow(state.read_text() if state.exists() else read_whole())
+    except urllib.error.HTTPError as e:
+        if e.code == 409:
+            state.write_text(read_whole())
+        elif e.code == 429 or e.code >= 500:
+            wait = int(e.headers.get("Retry-After", 30))
+        else:  # the token or the role is gone
+            sys.exit(e.read().decode())
+    except (OSError, http.client.HTTPException) as e:
+        print("connecting again:", e, file=sys.stderr)
+    time.sleep(wait)
+```
 
 ## Changing a model
 
@@ -271,7 +369,8 @@ Programs use `code`; the texts are for people and can change.
 409. The model, or the list of models, changed since the cursor was made. Begin again without one.
 
 ### unknown-version
-409. `since` or `base` is higher than the version of the model, for example because a backup was restored. Read the model again.
+409. `since`, `Last-Event-ID` or `base` is higher than the version of the model, or the [position](#following-changes) belongs to a
+history the model does not have any more: a backup was restored. Read the model again.
 
 ### model-changed
 409. The model is no longer at `base`; `version` in the answer is where it is. Nothing was changed.
@@ -299,6 +398,10 @@ about all together), and `reason` why:
 ### rate-limit
 429. More than 600 requests in a minute for one user, over all their tokens (the server's `api_requests_per_minute`), or 20
 with a token that does not work from one address, or more commands than [a user may send](#how-much-at-once). `Retry-After` has the seconds to wait.
+
+### too-many-connections
+429. The token's user has as many event streams and browser tabs open as one may have (`max_connections_per_user`). Close one; one
+that broke counts until the server notices.
 
 ### internal
 500. The server failed; its log says why.

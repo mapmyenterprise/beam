@@ -26,6 +26,12 @@ starts with one or two sentences saying what it is about.
   takes a list of commands and carries out all of them or none, as one entry in the history with your name on it. Whoever has the
   model open sees it at once. A repeated request changes nothing twice, also after a restart of the server; a dry run shows what
   would change and what the validator says about it; with a version, the change only happens if nobody else was faster.
+- **Programs hear of changes as they happen:** `GET /api/v1/models/{model}/events` sends every change of a shared model as a
+  server-sent event, after what was missed since the last connection. It ends at once when the token, the account or the role is
+  taken away. `docs/api.md` has a small program that follows a model.
+- **Programs notice that a backup was restored:** the answers of the API have a `position` next to the version; sent as `since` it
+  is refused when the history is another one now, also when the model has reached the same version again.
+- The description of the API for machines is attached to every release (`beam-openapi-X.Y.Z.json`).
 - **Access Tokens…** in the account menu: make and revoke the tokens such programs use. A token has a name and an expiry, and
   never sees more than you do. It only reads, unless you choose **Read and change models**.
 - **Undo Whole Change** in the History tab of a shared model takes back an import, a merge, a script run or a change by a program of

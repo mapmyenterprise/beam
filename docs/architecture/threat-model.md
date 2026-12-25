@@ -19,7 +19,7 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 | Another website | make the browser of a signed-in user send requests | nothing |
 | The author of a file or script | have a user open or run it | nothing |
 | A viewer, an editor | open a shared model, change it | that model, in their role; not the server, not the others' browsers |
-| A program with an access token | read what its user may read | nothing beyond that |
+| A program with an access token | read what its user may read, listen to it, and change it if the token was made for that | nothing beyond that |
 | An administrator | everything on the server | everything |
 | Who runs the server | read the data folder and the backups | everything |
 
@@ -59,6 +59,10 @@ file with it. How to report a problem: [`SECURITY.md`](../../SECURITY.md).
 - Tokens are 256 random bits with a recognisable beginning; the server keeps a hash. They end after 365 days at
   most, when revoked and with a new password, and are never more than their user is at that moment. An address
   gets 20 wrong ones a minute, a user 600 requests. Neither the token nor what a client sent comes back in an error.
+- An event stream (`v1/events.rs`) ends before its next event when the token, the account or the role is gone: every such
+  change wakes all streams, and each looks into the store (`App::rights_changed`); besides, each looks every 15 seconds.
+  Streams count as connections of the user. A client that does not read costs one part of the history (1 MB, or one change), not
+  a growing queue, but its connection stays until it reads or breaks, as with any answer (185).
 - Accepted: a token in a script on someone's disk is as safe as that disk. That is why it expires.
 
 ## `beam mcp`

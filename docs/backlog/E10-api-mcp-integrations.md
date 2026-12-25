@@ -44,21 +44,11 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   sample model, proposes and commits a change; the saved file opens in Archi (oracle); tool results
   stay under the token budget.
 
-### 65 · Public REST API · F · P2 · [~] steps 1 and 2 done, step 3 open
-- **Step 1, reading, is done** (2026-12-24, `docs/api.md`): personal access tokens (Access Tokens… in the account menu) and the
-  reads `GET /api/v1/models`, `/models/{id}`, `/objects?type=&q=&property=&folder=&cursor=`, `/objects/{oid}`, `/views/{vid}` (JSON),
-  `/export?format=archimate|oef|csv`, `/transactions?since=N`; errors as RFC 9457, limits, an OpenAPI document. Code:
-  `crates/beam-server/src/v1.rs`. Left out, because it needs something else first: views as SVG (161), `/branches`, `/releases`,
-  `/merges` (E9).
-- **Step 2, writing, is done** (2026-12-24, `docs/api.md`, "Changing a model"): `POST /models/{id}/transactions` with
-  `{ tx, label, commands, base, strict, dryRun }`, the scope `model:write` with a choice in the dialog, and **Undo Whole Change** in
-  the History tab. Code: `v1::change`, `hub::Write`, `archimate_core::batch` (shared with MCP), `Store::append_request`; tests:
-  `crates/beam-server/tests/v1_write.rs`, `web/e2e/tokens.spec.ts`. Decisions in `docs/DECISIONS.md`. Left out: 181, 182.
-- **Step 3, events:** `GET /models/{id}/events` as server-sent events, `Last-Event-ID` is the version. The stream must end when
-  the token, the account or the role does (`SessionWatch` does that for sessions).
-- **Also open:** a program that reads `/transactions?since=N` cannot tell yet that a backup was restored and others took the model past N
-  again (the sync protocol can since 171, by the mark of a version); the OpenAPI document attached to a release (API-1); `/mcp` is step 2 of 66 and takes the same tokens.
-- **Depends on:** 46, 47, 69, 71.
+### 200 · A position as `base` of a change over the REST API · F · P3 · [ ]
+- **Why:** `base` is a number. After a backup was restored, a program can name a version that is another one now, and its strict change
+  is carried out on a model it did not read. `since` and the events notice that since 65.
+- **Acceptance:** `base` also takes a `position`; one the history does not have is `unknown-version`. The answer to a change has its
+  `position`. A number works as before.
 
 ### 182 · Undo over the REST API · F · P3 · [ ]
 - **Why:** a program that finds out that its import was wrong can only send commands that say the opposite; its user can undo it as
@@ -105,6 +95,7 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 
 | # | Story | Proof |
 |---|---|---|
+| 65 | **Public REST API** `/api/v1`: reading (2026-12-24), changing (2026-12-24) and events (2026-12-25), with personal access tokens. Server-sent events from `since` or `Last-Event-ID` on, which end with the token, the account or the role; a `position` tells a program that a backup was restored; the OpenAPI document is attached to each release. Left out: 161, 173, 181, 182, 200; `/branches`, `/releases`, `/merges` come with E9, `/mcp` is step 2 of 66 | `docs/api.md`; `crates/beam-server/src/v1.rs`, `v1/events.rs`, `archimate_core::batch`; `tests/v1.rs`, `tests/v1_write.rs`, `tests/v1_events.rs`, `web/e2e/tokens.spec.ts`; `docs/DECISIONS.md` |
 | 67 | **Command-line tool `beam`**: `validate`, `export` (CSV, Excel, Open Exchange), `convert`, `query`, `diff`, `merge`; exit codes for pipelines, `--json`; Archi's option names as far as Beam can do the same (`docs/cli.md` lists the rest). Files are written whole or not at all. Not here: pictures of views (161), jArchi scripts (they need the browser's engine), reports (21, 33), programs to download (160) | `crates/beam-cli/tests/cli.rs` runs the real program: Archi's commands from `tests/fixtures/exchange/README.md` give Archi's files; `src/files.rs` |
 | 160 | **Programs of `beam` with a release** (2026-12-24): Linux x86-64, Windows x86-64 and macOS arm64, with checksums and the licences of what is in them; `docs/cli.md` says how to install them, its pipeline uses them. Not signed (81) | `programs.yml` runs the tests of `beam-cli` on each system and starts the packed program, on Linux also in Alpine |
 | 66.1 | **`beam mcp <file>`**: eight tools that look (`model_overview`, `search`, `get_object`, `traverse`, `get_view`, `query`, `validate`, `diff`) and three that change (`propose_changes`, `commit_changes`, `undo_my_transaction`); one file, `--read-only`, atomic saves with a backup, never over someone else's change (`docs/mcp.md`) | `crates/beam-cli/tests/mcp.rs` talks to the real program in both protocol revisions; MCP Inspector 2.18.0 by hand (list, search, propose); real Archi 5.10 opens an archive with images saved by a commit, with exactly the expected additions (`tests/probe-release-check.ajs`) |

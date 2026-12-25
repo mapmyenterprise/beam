@@ -349,6 +349,7 @@ async fn change_password(
     let entry = AuditEntry::now(Event::PasswordChanged, Some(&user.id));
     app.store.update_user(&user.id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&user.id, app.sessions.token(&headers).as_deref());
+    app.rights_changed();
     tracing::info!(user = %user.id, "password changed; the user's other sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -448,6 +449,7 @@ async fn revoke_token(State(app): State<App>, Caller(user): Caller, Path(id): Pa
         StoreError::NotFound(_) => ApiError::not_found("token"),
         e => e.into(),
     })?;
+    app.rights_changed();
     tracing::info!(user = %user.id, token = %id, "access token revoked");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -558,6 +560,7 @@ async fn change_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     let changed = app.store.update_user(&id, &UserChange { name, admin: body.admin, disabled: body.disabled, ..UserChange::default() }, &entries)?;
     if changed.disabled && !user.disabled {
         app.sessions.remove_user(&id, None);
+        app.rights_changed();
     }
     if changed.admin != user.admin {
         app.follow_roles(&id).await;
@@ -584,6 +587,7 @@ async fn reset_password(State(app): State<App>, Caller(caller): Caller, Path(id)
     let entry = AuditEntry::now(Event::PasswordReset, Some(&caller.id)).user(&id);
     app.store.update_user(&id, &UserChange { password_hash: Some(hash), ..UserChange::default() }, &[entry])?;
     app.sessions.remove_user(&id, None);
+    app.rights_changed();
     tracing::info!(admin = %caller.id, user = %id, "password reset; the user's sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -598,6 +602,7 @@ async fn delete_user(State(app): State<App>, Caller(caller): Caller, Path(id): P
     }
     let number = app.store.delete_user(&id, &[AuditEntry::now(Event::UserDeleted, Some(&caller.id)).user(&id)])?;
     app.sessions.remove_user(&id, None);
+    app.rights_changed();
     tracing::info!(admin = %caller.id, user = %id, number, "user deleted");
     Ok(StatusCode::NO_CONTENT)
 }

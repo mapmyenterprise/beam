@@ -77,6 +77,25 @@ pub async fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, 
     Resp { status, headers, body }
 }
 
+/// `GET` an answer that does not end, until it has `end`: its content type and the text so far.
+pub async fn stream_until(addr: SocketAddr, path: &str, headers: &[(&str, &str)], end: &str) -> (String, String) {
+    let stream = TcpStream::connect(addr).await.unwrap();
+    let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
+    let conn = tokio::spawn(conn);
+    let mut req = Request::get(path).header("host", addr.to_string());
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut res = sender.send_request(req.body(Full::new(Bytes::new())).unwrap()).await.unwrap();
+    let mut text = Vec::new();
+    while !String::from_utf8_lossy(&text).contains(end) {
+        let frame = tokio::time::timeout(Duration::from_secs(10), res.frame()).await.expect("more in time").expect("more").unwrap();
+        text.extend_from_slice(frame.data_ref().unwrap());
+    }
+    conn.abort();
+    (res.headers()["content-type"].to_str().unwrap().to_string(), String::from_utf8(text).unwrap())
+}
+
 /// The origin a browser on the server's own page sends.
 pub fn origin(addr: SocketAddr) -> String {
     format!("http://{addr}")

@@ -147,7 +147,7 @@ label or milestone, the fields below as labels).
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
-| 65 | Public REST API | E10 | F | P2 | [~] |
+| 65 | Public REST API | E10 | F | P2 | [x] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
@@ -264,3 +264,4 @@ label or milestone, the fields below as labels).
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
 | 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
+| 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |

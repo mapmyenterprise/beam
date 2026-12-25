@@ -69,6 +69,8 @@ pub struct AppInner {
     /// Held while an account changes, so that two administrators cannot remove each other's rights
     /// at once and a password check still holds when the new password is stored.
     pub accounts: tokio::sync::Mutex<()>,
+    /// Changes with every token, account or role that is taken away: open event streams look whether they may go on.
+    pub(crate) rights: tokio::sync::watch::Sender<()>,
 }
 
 /// What `/api/v1` may use of the server.
@@ -120,6 +122,7 @@ impl App {
                 commands: std::sync::Mutex::default(),
             },
             accounts: tokio::sync::Mutex::new(()),
+            rights: tokio::sync::watch::Sender::new(()),
             auth: sessions.clone(),
             sessions,
             hub,
@@ -147,8 +150,14 @@ impl App {
         }
     }
 
+    /// After a token, an account or a role changed in the store.
+    pub(crate) fn rights_changed(&self) {
+        self.rights.send_replace(());
+    }
+
     /// Open connections of `user` to `model` get the role they have now, or are closed.
     pub(crate) async fn follow_role(&self, user: &str, model: &str) {
+        self.rights_changed();
         let role = self.current_role(user, model).unwrap_or_else(|e| {
             tracing::error!(error = %e, "cannot read a role; the connection is closed");
             None
@@ -158,6 +167,8 @@ impl App {
 
     /// [`App::follow_role`] on every open model (administrator rights changed).
     pub(crate) async fn follow_roles(&self, user: &str) {
+        // Event streams do not need their model to be loaded.
+        self.rights_changed();
         for model in self.hub.loaded() {
             self.follow_role(user, &model).await;
         }
@@ -281,18 +292,34 @@ const HEADERS: [(HeaderName, &str); 7] = [
     ),
 ];
 
+/// How long a stopping server waits for clients that do not take their answers.
+const LAST_ANSWERS: Duration = Duration::from_secs(5);
+
 /// Serve on `listener` until `shutdown` completes; then every model writes its snapshot and
-/// every connection gets `refused: shutdown`.
+/// every connection gets `refused: shutdown`. Answers that are still on their way have [`LAST_ANSWERS`].
 pub async fn serve(app: App, listener: TcpListener, shutdown: impl Future<Output = ()> + Send + 'static) -> std::io::Result<()> {
     let hub = app.hub.clone();
     let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service)
-        .with_graceful_shutdown(async move {
-            shutdown.await;
-            tracing::info!("shutting down");
-            hub.shutdown().await;
-        })
-        .await
+    let (closed, models_closed) = tokio::sync::oneshot::channel();
+    let served = axum::serve(listener, service).with_graceful_shutdown(async move {
+        shutdown.await;
+        tracing::info!("shutting down");
+        hub.shutdown().await;
+        let _ = closed.send(());
+    });
+    let late = async {
+        if models_closed.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+        tokio::time::sleep(LAST_ANSWERS).await;
+    };
+    tokio::select! {
+        done = served => done,
+        _ = late => {
+            tracing::warn!("some clients did not take their answers; stopping anyway");
+            Ok(())
+        }
+    }
 }
 
 /// A server running in the background (tests, embedding).
