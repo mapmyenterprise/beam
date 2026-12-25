@@ -43,6 +43,25 @@ figure { margin: 0; }
 section { padding-block: clamp(2.5rem, 6vw, 4.5rem) 0; display: grid; gap: 1.6rem; }
 .two { display: grid; gap: 1.5rem 3.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
 .two > div { display: grid; gap: .7rem; align-content: start; min-width: 0; border-top: 4px solid var(--c, var(--stone)); padding-top: 1rem; }
+/* The three ways to use Beam, drawn in the page: the colours follow light and dark. */
+.ways { display: grid; gap: 2.2rem 2.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.ways > div { display: grid; gap: .7rem; align-content: start; min-width: 0; border-top: 4px solid var(--c); padding-top: 1rem; }
+.plan { display: block; width: 100%; max-width: 26rem; height: auto; margin-bottom: .4rem; }
+.plan text { font: 500 13px var(--text); fill: var(--soft); text-anchor: middle; }
+.plan .strong { font-weight: 700; fill: var(--ink); }
+.plan .left { text-anchor: start; }
+.plan .zone { fill: color-mix(in srgb, var(--c) 14%, var(--bg)); stroke: var(--c); stroke-width: 1.5; }
+.plan .box, .plan .doc { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.plan .bar, .plan .fold, .plan .lines, .plan .link { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.plan .lines { stroke: var(--soft); }
+.plan .dots { fill: var(--soft); }
+.plan .el1 { fill: var(--teal); }
+.plan .el2 { fill: var(--gold); }
+.plan .db { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+.plan .arrow { fill: none; stroke: var(--teal); stroke-width: 2; marker-end: url(#tip); }
+.plan .both { marker-start: url(#tip); }
+#tip path { fill: var(--teal); }
+.where tbody th { width: 20%; }
 .facts { display: grid; gap: 1.6rem 3.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 0; }
 .facts dt { font-weight: 700; }
 .facts dd { margin: .2rem 0 0; color: var(--soft); max-width: 56ch; }

@@ -10,10 +10,32 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 
 ## Open
 
-### 63 · Save back to the opened file · F · P3 · [ ]
+### 63 · Save back to the opened file · F · P2 · [ ]
 - Save writes a download today and marks the model saved without knowing whether the user kept it.
   Where the browser allows it (File System Access API, Chromium), Save writes back to the opened
   file and Save As asks for a new one; elsewhere keep the download.
+- Also the short way to Git (195): with a file in a cloned repository, Save changes that file, and any Git program commits it. P2 since
+  2026-12-25 for that reason.
+
+### 196 · Leave nothing behind in this browser · F · P2 · [ ]
+- **Why:** **Clear List…** under Recent keeps the copy of the open model, and releases stay too. On a shared computer only clearing the browser's
+  data removes everything (found while writing "where your data is", 2026-12-25).
+- **Acceptance:** one command closes the model and removes every model and release kept in this browser, after a question that names what
+  is not saved; other tabs with a model are named, not emptied.
+
+### 195 · Work on a model in a Git repository from the browser · F · P2 · [ ]
+- **Why:** asked by the user on 2026-12-25. Beam alone in the browser can share a model only as a file that somebody commits by hand; people
+  who have a repository and no server want to open, change and save it there.
+- **Already there:** any Git program works with the file (with 63 without a download); `beam merge3` merges two versions as Git's merge
+  driver (60).
+- **Acceptance (first idea):** open a model from a repository and branch; save makes a commit with a message; if somebody else was
+  faster, Beam says so and merges (177) instead of overwriting; nothing goes anywhere before the user connects a repository.
+- **To decide first:** a browser cannot speak Git's own protocol to GitHub or GitLab (they do not allow it from other sites), but their REST
+  APIs can be used from a page. That needs a token of the user in the browser, and the Content Security Policy (75), which forbids every
+  other server today, opened for the hosts chosen. The other way is the Beam server as the one that talks to Git (22, the coArchi2
+  bridge), where no token is in the browser. Archives with images are binary to Git; coArchi2's layout (`model.archimate` and
+  `images/`) is not.
+- **Depends on:** 63, 177; related: 22, 57.
 
 ### 33 · Report export: HTML and Markdown · F · P3 · [ ]
 - HTML report like Archi's (model tree, views as images, element pages) and a Markdown export (one
