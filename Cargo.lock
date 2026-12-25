@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "archimate-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "fancy-regex",
  "proptest",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "archimate-wasm"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "archimate-core",
  "console_error_panic_hook",
@@ -170,7 +170,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "beam-cli"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "archimate-core",
  "beam-mcp",
@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "beam-mcp"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "archimate-core",
  "rmcp",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "beam-server"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "archimate-core",
  "argon2",

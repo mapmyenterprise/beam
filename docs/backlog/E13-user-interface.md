@@ -4,7 +4,7 @@
 grew feature by feature; this epic looks at it as a whole. Decided by the user on 2026-12-25: a release of its own, before
 branches and comments (0.7.0), which need much new interface and should build on it.
 
-**Status:** open; begins after 0.5.0. Small annoyances can still go into 0.5.0.
+**Status:** open; begins now, 0.5.0 is out. Small annoyances can still go into 0.5.0.
 
 **Order:** 201 first. Nothing of 202–205 and 212 is built before the user has chosen a design; what they say here is the problem, not
 the solution. Each story leaves an interface that can be used.

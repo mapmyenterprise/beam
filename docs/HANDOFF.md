@@ -3,7 +3,14 @@
 Last updated 2026-12-25. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: 0.4.1 is released
+## Now: 0.5.0 is released
+
+`v0.5.0` (2026-12-25): save into the opened file (63), merge in the browser (177, step 1), and the server for production: backup (72),
+observability and audit (74, 170), hardening (75), privacy (76), REST API (65), `/mcp` (66). Release check: Archi 5.10.0 reads the
+release models as the originals; the browser benchmark, run in turns with 0.4.1 on one machine, shows no regression, but opening the
+large model is at 3 to 4 seconds there (budget 3; the CPU was throttled). Still open: the check of 63 by hand in Chrome and Edge.
+Next: 0.6.0, the user interface (E13, begins with 201).
+
 
 `v0.4.1` (2026-12-25) is a security release, built on `v0.4.0` and merged into `main` afterwards: jArchi scripts run in a
 sandbox, sign-ins are limited (both from 75), connections in a circle are in the file (178). Advisories: GHSA-pqjr-rq62-fg8f and
@@ -54,8 +61,7 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   In the browser (177, step 1): `web/src/merge-review.ts`, merged in a worker (`merge-worker.ts`), applied as one patch. Next: preview of the
   views, the base from the history.
 - **Save into the opened file (63):** `model-file.ts` (compare with the disk, write), `save-model.ts` (what the user is asked). The browser's own
-  permission question cannot be tested by a program: the list for a person is in the story. With 0.5.0 `site/` has to say that Save writes
-  into the file in Chrome and Edge.
+  permission question cannot be tested by a program: the list for a person is in the story.
 - **Hint line (193):** `#hint` lies over the lower edge of the view and stays until the user's next action.
 - **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
   in the same transaction as the change), `status.rs` and `web/src/collab/health.ts` (administrators are warned when backups fall behind).
