@@ -139,6 +139,9 @@ async fn origin_guard(State(app): State<App>, request: Request, next: Next) -> R
     response
 }
 
+/// The largest JSON body; a model file has its own limit.
+const MAX_JSON: usize = 64 << 10;
+
 pub fn routes(app: &App) -> Router<App> {
     Router::new()
         .route("/login", post(login))
@@ -164,6 +167,7 @@ pub fn routes(app: &App) -> Router<App> {
         .route("/audit", get(audit::list))
         .route("/audit/export", get(audit::export))
         .fallback(|| async { ApiError::not_found("endpoint") })
+        .layer(DefaultBodyLimit::max(MAX_JSON))
         .layer(middleware::from_fn_with_state(app.clone(), origin_guard))
 }
 
@@ -212,9 +216,10 @@ fn invalid_credentials() -> ApiError {
     ApiError::new(StatusCode::UNAUTHORIZED, "invalid-credentials", "Wrong user name or password")
 }
 
-/// `429` after too many wrong passwords for `username` or from `ip`.
+/// `429` after too many wrong passwords for `username` or from `ip`. The try counts as a wrong one until
+/// the limiter hears that it passed.
 fn check_limit(app: &App, username: &str, ip: Option<IpAddr>) -> ApiResult<()> {
-    if app.limiter.allowed(username, ip) {
+    if app.limiter.attempt(username, ip) {
         return Ok(());
     }
     app.metrics.count(metrics::SIGN_INS, &[("result", "limited")]);
@@ -225,16 +230,28 @@ fn check_limit(app: &App, username: &str, ip: Option<IpAddr>) -> ApiResult<()> {
 
 async fn verify_password(app: &App, password: String, hash: Option<String>) -> bool {
     let checker = app.clone();
-    password.len() <= crate::auth::MAX_PASSWORD
-        && tokio::task::spawn_blocking(move || checker.passwords.verify(&password, hash.as_deref())).await.unwrap_or(false)
+    if password.len() > crate::auth::MAX_PASSWORD {
+        return false;
+    }
+    let turn = app.passwords.turn().await;
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        checker.passwords.verify(&password, hash.as_deref())
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The hash of a new password, if it follows the rules.
 pub(crate) async fn hash_password(app: &App, password: String) -> ApiResult<String> {
     Passwords::check_new(&password).map_err(ApiError::bad_request)?;
     let hasher = app.clone();
-    tokio::task::spawn_blocking(move || hasher.passwords.hash(&password))
-        .await
+    let turn = app.passwords.turn().await;
+    let hash = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        hasher.passwords.hash(&password)
+    });
+    hash.await
         .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))?
         .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e))
 }
@@ -250,12 +267,12 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
     // A disabled account gets the answer of a wrong password.
     let known = user.as_ref().map(|u| u.id.clone());
     let Some(user) = user.filter(|u| ok && !u.disabled) else {
-        app.limiter.failed(&username, ip);
         app.metrics.count(metrics::SIGN_INS, &[("result", "failed")]);
         tracing::info!(user = known.as_deref(), ?ip, "sign-in failed");
         app.note_failed_sign_in(known.as_deref()).await;
         return Err(invalid_credentials());
     };
+    app.limiter.passed(&username, ip);
     // A new session for every sign-in; the one the browser had ends.
     if let Some(old) = app.sessions.token(&headers) {
         app.sessions.remove(&old);
@@ -317,12 +334,12 @@ async fn change_password(
     check_limit(&app, &user.username, ip)?;
     let same = body.current == body.new;
     if !verify_password(&app, body.current, user.password_hash.clone()).await {
-        app.limiter.failed(&user.username, ip);
         app.metrics.count(metrics::SIGN_INS, &[("result", "failed")]);
         tracing::info!(user = %user.id, ?ip, "password change refused: wrong current password");
         app.note_failed_sign_in(Some(&user.id)).await;
         return Err(ApiError::new(StatusCode::FORBIDDEN, "wrong-password", "The current password is wrong"));
     }
+    app.limiter.passed(&user.username, ip);
     if same {
         return Err(ApiError::bad_request("the new password must differ from the current one"));
     }

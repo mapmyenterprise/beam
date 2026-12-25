@@ -53,6 +53,25 @@ starts with one or two sentences saying what it is about.
 - A second server on the same data folder stops with a message instead of starting (a server built with SQLite).
 
 ### Fixed
+- After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
+  that nobody else had, once others had made enough changes.
+- An undo made while offline was dropped without a word when the server no longer had the change in its history; now a
+  notice says so.
+
+## [0.4.1] - 2026-12-25
+
+A security release: a jArchi script from someone else could act as you, and sign-ins could exhaust a server's memory. It also
+fixes connections that were missing in the saved file.
+
+### Security
+- jArchi scripts run in a sandbox. They work on the model as before and reach nothing else: no network, no server, nothing the
+  browser keeps. Before, a script you ran could act on the Beam server as you, read the models kept in the browser and send data
+  elsewhere. A script that used the browser's own `fetch` no longer can; jArchi has no such function.
+- Beam server: only a few passwords are checked at the same time, the others wait; any number of sign-ins at once could exhaust the
+  memory. Tries sent at the same time count towards the limit of wrong passwords, an IPv6 network counts as one address, and
+  requests other than a model file are limited to 64 KB.
+
+### Fixed
 - **Connections could be missing in the saved file** when a relationship came to start at itself, directly or over others. That could
   happen where a view shows one relationship twice and an end of it was dragged onto the other one or onto a relationship that
   starts at it, or by an undo in a shared model. Beam now says that this is not possible. A model that has such a circle, in a
@@ -60,10 +79,6 @@ starts with one or two sentences saying what it is about.
   end resolves the circle.
 - In a shared model, a connection that came back with an undo could belong to a figure it no longer starts at.
 - A connection behind more than 64 others, each starting at the one before, was missing in the saved file.
-- After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
-  that nobody else had, once others had made enough changes.
-- An undo made while offline was dropped without a word when the server no longer had the change in its history; now a
-  notice says so.
 
 ## [0.4.0] - 2026-12-24
 
@@ -435,7 +450,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1
