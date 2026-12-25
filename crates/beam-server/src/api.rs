@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::{new_access_token, random_hex, token_hash, Passwords};
 use crate::hub::HubError;
+use crate::metrics;
 use crate::store::{AccessToken, Invite, ModelInfo, Scope, StoreError, User, UserChange};
 use crate::{ws, App};
 
@@ -213,7 +214,9 @@ fn check_limit(app: &App, username: &str, ip: Option<IpAddr>) -> ApiResult<()> {
     if app.limiter.allowed(username, ip) {
         return Ok(());
     }
-    tracing::warn!(username, ?ip, "password check refused: too many failures");
+    app.metrics.count(metrics::SIGN_INS, &[("result", "limited")]);
+    // Never what was typed as the name: sometimes it is the password.
+    tracing::warn!(?ip, "password check refused: too many failures");
     Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too-many-attempts", "Too many wrong passwords; try again in a minute"))
 }
 
@@ -242,9 +245,11 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
     let hash = user.as_ref().and_then(|u| u.password_hash.clone());
     let ok = verify_password(&app, body.password, hash).await;
     // A disabled account gets the answer of a wrong password.
+    let known = user.as_ref().map(|u| u.id.clone());
     let Some(user) = user.filter(|u| ok && !u.disabled) else {
         app.limiter.failed(&username, ip);
-        tracing::info!(username, ?ip, "sign-in failed");
+        app.metrics.count(metrics::SIGN_INS, &[("result", "failed")]);
+        tracing::info!(user = known.as_deref(), ?ip, "sign-in failed");
         return Err(invalid_credentials());
     };
     // A new session for every sign-in; the one the browser had ends.
@@ -259,6 +264,7 @@ async fn login(State(app): State<App>, ClientIp(ip): ClientIp, headers: HeaderMa
         return Err(invalid_credentials());
     }
     app.store.update_user(&user.id, &UserChange { last_sign_in: Some(now_ms()), ..UserChange::default() })?;
+    app.metrics.count(metrics::SIGN_INS, &[("result", "ok")]);
     tracing::info!(user = %user.id, ?ip, "signed in");
     Ok(([(SET_COOKIE, app.sessions.set_cookie(&token))], Json(UserView::from(&user))).into_response())
 }

@@ -8,6 +8,7 @@
 //! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
 //! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
+//! - [`metrics`]: for Prometheus, on an address of their own. [`status`]: how the backups are doing.
 //! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
 //!
 //! Operations (configuration, Docker, upgrades): `docs/operations/server.md`.
@@ -31,6 +32,8 @@ pub mod auth;
 pub mod backup;
 pub mod config;
 pub mod hub;
+pub mod metrics;
+pub mod status;
 pub mod store;
 pub mod v1;
 mod web;
@@ -55,6 +58,8 @@ pub struct AppInner {
     pub auth: Arc<dyn Authenticator>,
     pub passwords: Passwords,
     pub limiter: LoginLimiter,
+    pub metrics: Arc<metrics::Metrics>,
+    pub backups: Arc<status::BackupState>,
     pub api: ApiLimits,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
     /// at once and a password check still holds when the new password is stored.
@@ -83,6 +88,7 @@ impl std::ops::Deref for App {
 impl App {
     pub fn new(config: Config, store: Arc<dyn Store>) -> Result<App, String> {
         let sessions = Arc::new(Sessions::new(&config));
+        let metrics = Arc::new(metrics::Metrics::default());
         let hub = Hub::new(
             store.clone(),
             HubSettings {
@@ -90,11 +96,14 @@ impl App {
                 idle_unload: Duration::from_secs(config.idle_unload_seconds),
                 outbound: 1024,
                 max_message: config.max_message_bytes,
+                metrics: metrics.clone(),
             },
         );
         Ok(App(Arc::new(AppInner {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
+            metrics,
+            backups: Arc::default(),
             api: ApiLimits {
                 requests: MinuteLimiter::default(),
                 work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)),
@@ -230,6 +239,7 @@ pub fn router(app: App) -> Router {
     r.layer(SetResponseHeaderLayer::if_not_present(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
         .layer(SetResponseHeaderLayer::if_not_present(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
         .layer(SetResponseHeaderLayer::if_not_present(header::REFERRER_POLICY, HeaderValue::from_static("same-origin")))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), metrics::count_request))
         .with_state(app)
 }
 
@@ -250,7 +260,10 @@ pub async fn serve(app: App, listener: TcpListener, shutdown: impl Future<Output
 /// A server running in the background (tests, embedding).
 pub struct Running {
     pub addr: SocketAddr,
+    /// Where the metrics are, if they are on.
+    pub metrics: Option<SocketAddr>,
     pub app: App,
+    background: Vec<tokio::task::JoinHandle<()>>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -261,11 +274,13 @@ pub async fn spawn(config: Config, store: Arc<dyn Store>) -> Result<Running, Str
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let app = App::new(config, store)?;
     app.ensure_admin().await?;
+    let (metrics, metrics_task) = metrics::listen(&app).await?.unzip();
+    let background = metrics_task.into_iter().collect();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let task = tokio::spawn(serve(app.clone(), listener, async move {
         let _ = stopped.await;
     }));
-    Ok(Running { addr, app, stop: Some(stop), task })
+    Ok(Running { addr, metrics, app, background, stop: Some(stop), task })
 }
 
 impl Running {
@@ -275,5 +290,9 @@ impl Running {
             let _ = stop.send(());
         }
         let _ = (&mut self.task).await;
+        for task in self.background {
+            task.abort();
+            let _ = task.await;
+        }
     }
 }

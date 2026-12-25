@@ -42,7 +42,7 @@ use serde_json::{json, Map, Value};
 
 use crate::api::{attachment, author_names, models_of, now_ms, role_on, ApiError, ClientIp};
 use crate::auth::{bearer, token_hash};
-use crate::hub::{seed, HubError, ModelState, Write, Written};
+use crate::hub::{refusal_code, seed, HubError, ModelState, Write, Written};
 use crate::store::{AnsweredRequest, ApiRequest, Scope, StoreError, User};
 use crate::ws::{Bucket, COMMAND_BYTES};
 use crate::App;
@@ -746,14 +746,9 @@ fn without_tokens(text: &str) -> String {
     out
 }
 
-/// The core's code for a refusal (`not-found`, `not-allowed`, …).
-fn reason(e: &EditError) -> String {
-    serde_json::to_value(e).ok().and_then(|v| v.get("error")?.as_str().map(String::from)).unwrap_or_else(|| "refused".into())
-}
-
 fn refused_command(place: usize, r: &Refusal) -> Problem {
     let detail = format!("Command {place}: {} Nothing was changed.", without_tokens(&r.message));
-    problem("invalid-command", detail).with("command", place).with("reason", r.error.as_ref().map_or("malformed".into(), reason))
+    problem("invalid-command", detail).with("command", place).with("reason", r.error.as_ref().map_or("malformed".into(), refusal_code))
 }
 
 /// The commands together were refused.
@@ -762,7 +757,7 @@ fn refused_change(e: &EditError) -> Problem {
         EditError::Empty => "These commands together change nothing".to_string(),
         e => without_tokens(&e.to_string()),
     };
-    problem("invalid-command", format!("{what}. Nothing was changed.")).with("reason", reason(e))
+    problem("invalid-command", format!("{what}. Nothing was changed.")).with("reason", refusal_code(e))
 }
 
 fn too_large(what: String) -> Problem {

@@ -139,6 +139,7 @@ async fn connection(app: App, path_model: String, user: User, mut watch: Session
             return refuse(&mut socket, reason::UNAVAILABLE).await;
         }
     };
+    let _connected = app.metrics.connected();
     // A role that changed while joining, before the model knew this connection.
     if !matches!(app.current_role(&user.id, &model), Ok(now) if now == Some(role)) {
         app.follow_role(&user.id, &model).await;

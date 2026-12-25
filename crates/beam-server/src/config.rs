@@ -34,6 +34,8 @@ pub enum LogFormat {
 pub struct Config {
     /// Address and port to listen on.
     pub listen: String,
+    /// Address and port for `/metrics` (Prometheus); none: there are no metrics. Not for the internet.
+    pub metrics_listen: Option<String>,
     /// Folder for the store (database or files).
     pub data_dir: PathBuf,
     /// The built web app (`web/dist`); none: only the API is served.
@@ -92,6 +94,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             listen: "127.0.0.1:8080".into(),
+            metrics_listen: None,
             data_dir: PathBuf::from("data"),
             web_dir: None,
             store: if cfg!(feature = "sqlite-system") { StoreKind::Sqlite } else { StoreKind::File },
@@ -190,6 +193,7 @@ impl Config {
             }
         };
         set!(listen, text);
+        set!(metrics_listen, some_text);
         set!(data_dir, path);
         set!(web_dir, some_path);
         set!(store, store);
@@ -230,6 +234,9 @@ impl Config {
         }
         if self.snapshot_every == 0 || self.submits_per_second == 0 || self.presence_per_second == 0 {
             return Err("snapshot_every, submits_per_second and presence_per_second must be at least 1".into());
+        }
+        if self.metrics_listen.as_ref() == Some(&self.listen) {
+            return Err("metrics_listen must be another address than listen".into());
         }
         if self.session_idle_minutes == 0 || self.session_absolute_hours == 0 {
             return Err("session timeouts must be at least 1".into());
@@ -281,7 +288,8 @@ mod tests {
         assert_eq!((c.argon2_memory_kib, c.argon2_iterations, c.argon2_parallelism), (19456, 2, 1));
         assert_eq!((c.session_idle_minutes, c.session_absolute_hours), (30, 12));
         assert_eq!(c.max_message_bytes, 8 << 20);
-        assert_eq!(c.listen, "127.0.0.1:8080");
+        assert_eq!((c.listen.as_str(), c.metrics_listen), ("127.0.0.1:8080", None));
+        assert!(Config::load(None, &env(&[("BEAM_METRICS_LISTEN", "127.0.0.1:8080")])).unwrap_err().contains("another address"));
     }
 
     #[test]

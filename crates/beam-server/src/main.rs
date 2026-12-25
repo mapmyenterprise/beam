@@ -195,7 +195,8 @@ async fn run(config: Config) -> Result<(), String> {
     let app = beam_server::App::new(config, store)?;
     app.ensure_admin().await?;
     #[cfg(feature = "sqlite-system")]
-    beam_server::backup::start_schedule(&app.config);
+    beam_server::backup::start_schedule(&app.config, app.backups.clone());
+    let _metrics = beam_server::metrics::listen(&app).await?;
     beam_server::serve(app, listener, shutdown_signal()).await.map_err(|e| e.to_string())
 }
 

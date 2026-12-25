@@ -22,12 +22,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, TryLockError};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use archimate_core::archive;
 use blake2::{Blake2b512, Digest};
 use serde::{Deserialize, Serialize};
 
+use crate::status::BackupState;
 use crate::store::{copy_database, is_in_use, ModelInfo, SqliteStore, Store};
 use crate::{hub, Config};
 
@@ -543,32 +545,59 @@ fn refusal(db: &Path, unreadable: Option<String>, backup: Manifest) -> String {
 
 // ───────────────────────── the daily backup ─────────────────────────
 
-/// Make a backup every day at `backup_time` while the server runs, if a `backup_dir` is configured.
-/// Whether one is due is read from the folder, so a day the server was down is caught up on.
-pub fn start_schedule(config: &Config) {
+/// How long after a failed backup the next try is.
+const RETRY: Duration = Duration::from_secs(3600);
+
+/// Make a backup every day at `backup_time` while the server runs, if a `backup_dir` is configured, and
+/// keep `state` up to date. Whether one is due is read from the folder, so a day the server was down is
+/// caught up on, and a backup made by command counts.
+pub fn start_schedule(config: &Config, state: Arc<BackupState>) {
     let (Some(dir), Some(minute)) = (config.backup_dir.clone(), config.backup_minute()) else { return };
     let (data, daily, monthly) = (config.data_dir.clone(), config.backup_keep_daily, config.backup_keep_monthly);
     tracing::info!(dir = %dir.display(), time = %config.backup_time, daily, monthly, "a backup every day");
     // A thread, not a task: a backup takes as long as it takes, and stopping the server ends it.
-    std::thread::spawn(move || loop {
-        let run = || -> Result<Option<Made>> {
-            // No folder yet: no backup yet.
-            let times = if dir.exists() { list(&dir)?.iter().filter(|b| b.manifest.is_ok()).map(|b| b.time).collect() } else { Vec::new() };
-            match is_due(now(), minute, &times) {
-                true => create(&data, &dir, daily, monthly).map(Some),
-                false => Ok(None),
+    std::thread::spawn(move || {
+        let mut failed: Option<std::time::Instant> = None;
+        loop {
+            let waiting = failed.is_some_and(|t| t.elapsed() < RETRY);
+            let run = || -> Result<Option<Made>> {
+                let times = look(&dir, &state)?;
+                if waiting || !is_due(now(), minute, &times) {
+                    return Ok(None);
+                }
+                let made = create(&data, &dir, daily, monthly)?;
+                look(&dir, &state)?;
+                Ok(Some(made))
+            };
+            let started = std::time::Instant::now();
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| Err("the backup stopped unexpectedly".into())) {
+                Ok(Some(made)) => {
+                    failed = None;
+                    made.log(started.elapsed());
+                }
+                Ok(None) => {}
+                // The folder still cannot be read: that is said once an hour.
+                Err(_) if waiting => {}
+                Err(e) => {
+                    tracing::error!(error = %e, "THE BACKUP FAILED; the earlier ones are untouched, the next try is in an hour");
+                    state.failed(now(), e);
+                    failed = Some(std::time::Instant::now());
+                }
             }
-        };
-        let started = std::time::Instant::now();
-        let result = std::panic::catch_unwind(run).unwrap_or_else(|_| Err("the backup stopped unexpectedly".into()));
-        let failed = result.is_err();
-        match result {
-            Ok(Some(made)) => made.log(started.elapsed()),
-            Ok(None) => {}
-            Err(e) => tracing::error!(error = %e, "THE BACKUP FAILED; the earlier ones are untouched, the next try is in an hour"),
+            std::thread::sleep(Duration::from_secs(60));
         }
-        std::thread::sleep(if failed { Duration::from_secs(3600) } else { Duration::from_secs(60) });
     });
+}
+
+/// The times of the usable backups in `dir`; the newest goes into `state`.
+fn look(dir: &Path, state: &BackupState) -> Result<Vec<i64>> {
+    // No folder yet: no backup yet.
+    let found = if dir.exists() { list(dir)? } else { Vec::new() };
+    let good: Vec<(i64, Manifest)> = found.into_iter().filter_map(|b| Some((b.time, b.manifest.ok()?))).collect();
+    // One from the future says nothing about today.
+    let newest = good.iter().rev().find(|(t, _)| *t <= now() + 3600);
+    state.found(newest.map(|(t, m)| (*t, m.models.iter().filter(|m| m.error.is_some()).map(|m| m.name.clone()).collect())));
+    Ok(good.into_iter().map(|(t, _)| t).collect())
 }
 
 impl Made {

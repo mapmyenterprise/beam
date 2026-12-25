@@ -26,6 +26,7 @@ use base64::Engine;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::auth::random_hex;
+use crate::metrics::{self, Metrics};
 use crate::store::{ApiRequest, Store, StoreError, User};
 
 /// How many transactions before the latest snapshot a loaded model keeps in its log, so that a
@@ -65,6 +66,7 @@ pub struct HubSettings {
     pub outbound: usize,
     /// The largest message a client may send (told in `joined`).
     pub max_message: usize,
+    pub metrics: Arc<Metrics>,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -366,6 +368,11 @@ pub(crate) fn load(store: &dyn Store, id: &str) -> Result<(Authority, u64), Stri
     Ok((authority, snapshot.version))
 }
 
+/// The core's code for a refusal (`not-found`, `not-allowed`, …).
+pub(crate) fn refusal_code(e: &EditError) -> String {
+    serde_json::to_value(e).ok().and_then(|v| v.get("error")?.as_str().map(String::from)).unwrap_or_else(|| "refused".into())
+}
+
 /// A colour per user for avatars and selection outlines.
 fn color(user: &str) -> String {
     const COLORS: [&str; 8] = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
@@ -519,6 +526,7 @@ impl Actor {
     fn writer(&mut self, conn: u64, tx: &str) -> Option<String> {
         let c = self.conns.get(&conn)?;
         if c.peer.role == Role::Viewer {
+            self.refused(&EditError::Forbidden);
             self.send(conn, ServerMsg::Reject { tx: tx.to_string(), error: EditError::Forbidden });
             return None;
         }
@@ -566,6 +574,7 @@ impl Actor {
         let applied = match result {
             Ok(a) => a,
             Err(error) => {
+                self.refused(&error);
                 self.send(conn, ServerMsg::Reject { tx, error });
                 return Ok(());
             }
@@ -588,9 +597,20 @@ impl Actor {
         let logged = self.authority.editor().log().last().cloned().expect("a transaction was committed");
         let store = self.hub.0.store.clone();
         let id = self.id.clone();
-        tokio::task::spawn_blocking(move || store.append_request(&id, &logged, request.as_ref())).await.map_err(|e| StoreError::Backend(e.to_string()))??;
+        let start = Instant::now();
+        let stored = tokio::task::spawn_blocking(move || store.append_request(&id, &logged, request.as_ref())).await;
+        let metrics = &self.hub.0.settings.metrics;
+        if let Err(e) = stored.unwrap_or_else(|e| Err(StoreError::Backend(e.to_string()))) {
+            metrics.count(metrics::STORE_FAILURES, &[]);
+            return Err(e);
+        }
+        metrics.stored(start.elapsed());
         self.stored = version;
         Ok(())
+    }
+
+    fn refused(&self, error: &EditError) {
+        self.hub.0.settings.metrics.count(metrics::REFUSALS, &[("code", &refusal_code(error))]);
     }
 
     async fn snapshot_if_due(&mut self) {
@@ -605,7 +625,10 @@ impl Actor {
             return Ok(Written::Moved);
         }
         let applied = match self.authority.submit(&w.author, &w.tx, w.command.clone()) {
-            Err(e) => return Ok(Written::Refused(e)),
+            Err(e) => {
+                self.refused(&e);
+                return Ok(Written::Refused(e));
+            }
             Ok(a) if a.version <= self.stored => return Ok(Written::Taken),
             Ok(a) => a,
         };
