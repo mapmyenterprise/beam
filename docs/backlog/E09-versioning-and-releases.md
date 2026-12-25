@@ -150,7 +150,7 @@ model; the History tab is a per-object view of it, and **Save History…** alrea
 - **Acceptance:** the Compare tab offers the versions the server still has and the user's other shared models;
   permissions as for opening them.
 
-### 60 · Three-way merge engine and conflict review · NF · P2 · [ ]
+### 60 · Three-way merge engine and conflict review · NF · P2 · [~]
 - **Why:** shared by branches (57, 58), import with review (61), coArchi2 interop (22) and long
   reconnects in collaboration.
 - **Acceptance:** `merge(base, ours, theirs)` in the core returns the merged ops and a list of
@@ -161,6 +161,28 @@ model; the History tab is a per-object view of it, and **Save History…** alrea
   cycles; re-checked with `Rules` and the validator). A review UI resolves them per object, per
   field or per kind; documentation can be merged line by line (`diffy`). Property tests with
   random concurrent edits.
+- **Done (2026-12-24), the engine and its use in `beam`:** `merge(base, ours, theirs, decisions)` in
+  `crates/archimate-core/src/merge3.rs` gives the merged model, the patch from ours to it and the conflicts, each with a
+  stable id, the three values, a default and what was chosen. Decisions by conflict, object, kind or all; any set of them gives a
+  valid model. Design in `docs/DECISIONS.md`. `beam merge3`, also as Git's merge driver (`docs/cli.md`). Proof:
+  `tests/merge3.rs` (each kind both ways), `tests/merge3_random.rs` (random edits on both sides, damaged and mangled files),
+  `crates/beam-cli/tests/merge3.rs` (with a real Git), a merged model loaded and saved again by Archi without a difference
+  (`tests/probe-resave.ajs`).
+- **Left:** the review in the browser (177) and texts line by line (176). Two things are not looked at: references inside
+  sketches and canvases, which Beam only keeps, and similar names of what both sides added.
+
+### 176 · Merge texts line by line · F · P3 · [ ]
+- **Why:** two people who write in different paragraphs of one documentation have a conflict today (60).
+- **Acceptance:** documentation, purpose and notes that both sides changed are merged line by line; only lines both changed are a
+  conflict, with the default for those lines alone. Swapped sides give the same text where there is no conflict. Bounded work for
+  long texts. Decide then whether `diffy` is worth a dependency.
+
+### 177 · Merge review: decide the conflicts of a three-way merge in the browser · F · P2 · [ ]
+- **Why:** `beam merge3` lists conflicts on the command line; most users want to see both versions and choose.
+- **Acceptance:** open three files (or a base from a release or the history and one file), see what comes in with the list of
+  the comparison (`change-list.ts`) and the conflicts by kind; decide per conflict, object, kind or all, with a preview of the
+  views; apply as one undo step, also in a shared model (`Merged::changes`). Duplicates are offered as one. The file written by
+  `beam merge3` can be finished here.
 
 ## Done
 

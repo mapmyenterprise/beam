@@ -61,7 +61,7 @@ current Chromium.
 | COLLAB-3 | All clients converge to identical `.archimate` output under random interleavings | property test (N clients) | later | 19.1 |
 | COLLAB-4 | A transaction is stored before its `ack` | integration test | **met** (2026-12-22): the model's actor stores the transaction before it sends `ack`; when the store fails nobody gets an ack (`crates/beam-server/tests/store.rs`) | 19.4 |
 | COLLAB-5 | A reconnect within 5 min catches up from the log; a cold load of the large model takes ≤ 3 s | integration test | **partly** (2026-12-22): a reconnect with its last version gets `catchup` from the log, up to 1,000 transactions before the latest snapshot, also after a server restart (`tests/sync.rs`, `tests/store.rs`); the cold load of the large model is not measured yet | 19.2 |
-| COLLAB-6 | A merge with 1,000 changed objects takes ≤ 5 s; the result passes validation and opens in Archi | benchmark + oracle | later | 60 |
+| COLLAB-6 | A merge with 1,000 changed objects takes ≤ 5 s; the result passes validation and opens in Archi | benchmark (`examples/scale.rs`) + oracle (`tests/probe-resave.ajs`) | **met** (2026-12-24, story 60): 1,000 changes on one side and 500 on the other in the large model, 200 of them conflicts, take 3.0 s natively, on a machine busy with two other builds; a junction with 50,000 relationships changed on both sides 2.3 s | 60 |
 | COLLAB-7 | Releases are immutable and hash-checked on read; deleting one needs admin rights and is audited | tests | later | 56 |
 
 ## API · Public API

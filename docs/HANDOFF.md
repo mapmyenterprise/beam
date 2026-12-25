@@ -45,8 +45,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **REST API (65, steps 1 and 2):** `/api/v1` for reading and writing, `crates/beam-server/src/v1.rs` with `openapi.json`, guide `docs/api.md`; access tokens work
   only there, the session cookie only elsewhere. Paging and search shared with MCP: `listing.rs` in the core. A change runs on a copy (`batch.rs` in
   the core, shared with MCP) and goes to the model's actor as one `applyPatch`. Next: events.
-- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 148 the flaky
-  crash test and 149 the old error-log entries when there is room.
+- **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
+  Next: deciding conflicts in the browser (177).
+- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.

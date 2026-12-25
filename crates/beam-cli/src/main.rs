@@ -1,7 +1,7 @@
 //! `beam`: Beam's core on the command line (stories 66 and 67). The guides for users are `docs/cli.md`
 //! and `docs/mcp.md`.
 //!
-//! - `beam validate | export | convert | query | diff | merge` for people and pipelines
+//! - `beam validate | export | convert | query | diff | merge | merge3` for people and pipelines
 //!   ([`commands`]), and Archi's own option names where Beam can do the same ([`archi`]).
 //! - `beam mcp <file>` serves one model file to language models ([`mcp`]).
 //!
@@ -13,6 +13,7 @@ mod archi;
 mod commands;
 mod files;
 mod mcp;
+mod merge3;
 mod text;
 
 use std::io::{ErrorKind, Write};
@@ -77,6 +78,7 @@ enum Command {
     Query(Query),
     Diff(Diff),
     Merge(Merge),
+    Merge3(Merge3),
     Mcp(mcp::Mcp),
 }
 
@@ -269,6 +271,43 @@ pub struct Merge {
     pub json: bool,
 }
 
+/// Merge two versions of a .archimate file that come from the same one: also as Git's merge driver.
+///
+/// Without --output it only tells what does not fit. The output is written with conflicts, too: a
+/// model that opens, with what the list says was taken. The exit code is 1 as long as a conflict is not
+/// decided. See docs/cli.md for the setup in Git.
+#[derive(Args)]
+pub struct Merge3 {
+    /// The version both come from (Git: %O). An empty file: they were added on their own.
+    pub base: PathBuf,
+    /// Our version (Git: %A).
+    pub ours: PathBuf,
+    /// The other version (Git: %B).
+    pub theirs: PathBuf,
+    /// Write the merged model to this file.
+    #[arg(long, short)]
+    pub output: Option<PathBuf>,
+    /// Replace an output file that exists, also one of the three.
+    #[arg(long)]
+    pub force: bool,
+    /// Take our side for all conflicts.
+    #[arg(long = "ours", conflicts_with = "all_theirs")]
+    pub all_ours: bool,
+    /// Take their side for all conflicts.
+    #[arg(long = "theirs")]
+    pub all_theirs: bool,
+    /// Decide a conflict (its id in the list), all of one object (the object's id) or of one kind, as in
+    /// updateUpdate=theirs: with ours, theirs, or for duplicates also both. Can be given several times.
+    #[arg(long, value_name = "WHAT=SIDE")]
+    pub choose: Vec<String>,
+    /// The name of the file for messages (Git: %P).
+    #[arg(long)]
+    pub name: Option<String>,
+    /// The conflicts as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 fn run(args: Vec<String>, out: &mut dyn Write) -> Done {
     if archi::is_archi(&args) {
         return archi::run(&args, out);
@@ -288,6 +327,7 @@ fn run(args: Vec<String>, out: &mut dyn Write) -> Done {
         Command::Query(a) => commands::query(a, out),
         Command::Diff(a) => commands::diff(a, out),
         Command::Merge(a) => commands::merge(a, out),
+        Command::Merge3(a) => merge3::merge3(a, out),
         Command::Mcp(a) => mcp::run(a),
     }
 }

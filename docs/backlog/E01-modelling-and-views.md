@@ -97,6 +97,19 @@ source and are checked against real Archi (oracle).
 - **Why:** Archi clips the text to the figure.
 - **Acceptance:** text is clipped as in Archi, also in SVG/PNG export.
 
+### 178 · Bug: connections that end at each other in a circle are missing in the saved file · Bug · P2 · [ ]
+- **What happens:** a connection can be drawn from or to another connection. Reconnecting one so that it starts at a connection
+  that starts at it again (directly or over others) works in Beam. Archi's file nests connections in the one they start at, so
+  such a circle has no place in it: the connections are in the open model and on the view, but not in the saved file.
+- **Found** by the random tests of 60 (2026-12-24): about 1 in 80 sessions of 150 random commands (`tests/common`, `step`), always
+  after `Editor::reconnect`.
+- **Probably the same cause:** after some sessions the connections of a figure are in another order in the editor than in its
+  file (each right behind the one it starts at). `edit/diff.rs` then compares the fields of two different connections; a debug
+  build stops at its assertion, a release build would set the fields of the wrong one. Seen once in about 9,000 sessions, in the
+  difference a script run makes: `BEAM_SEEDS=1026-1026 cargo test -p archimate-core --test merge3_random`.
+- **Acceptance:** `reconnect` refuses such an end; look at what Archi does (GEF's reconnect request) first. A random test checks
+  that every connection of the model is in the file, in the same order.
+
 ## Done
 
 | # | Story | Proof |

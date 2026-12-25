@@ -9,7 +9,7 @@ use archimate_core::ids::is_damaged;
 use archimate_core::importer::ImportOptions;
 use archimate_core::sync::Authority;
 use archimate_core::{from_archimate_xml, to_archimate_xml, DiagramObject, Item, Model};
-use common::{step, Rng, FIXTURES};
+use common::{damage, step, Rng, FIXTURES};
 
 const ACTOR: &str = "id-50a15649314e4be7a303cc1c540020ab";
 const ROLE: &str = "id-0989a2ff30a24f36b98df5525dcd3111";
@@ -140,31 +140,6 @@ fn many_ids_in_a_mess_take_no_time() {
     let start = std::time::Instant::now();
     assert_eq!(read(&xml).repaired.0.len(), 60_000 - 1);
     assert!(start.elapsed().as_secs() < 20);
-}
-
-/// Set one to four ids to another object's, to nothing, or take them out; or put an entry in twice.
-fn damage(xml: &str, rng: &mut Rng) -> String {
-    let mut xml = xml.to_string();
-    for _ in 0..1 + rng.below(4) {
-        let places: Vec<(usize, usize)> = xml.match_indices(" id=\"").map(|(at, _)| (at, at + 5 + xml[at + 5..].find('"').unwrap() + 1)).collect();
-        let (from, to) = places[rng.below(places.len())];
-        let (a, b) = places[rng.below(places.len())];
-        let new = match rng.below(4) {
-            0 => String::new(),
-            1 => " id=\"\"".to_string(),
-            _ => xml[a..b].to_string(),
-        };
-        xml.replace_range(from..to, &new);
-    }
-    if rng.below(4) == 0 {
-        // A whole folder there twice.
-        let folders: Vec<usize> = xml.match_indices("\n  <folder").map(|(at, _)| at).collect();
-        let at = folders[rng.below(folders.len())];
-        let end = at + xml[at..].find("\n  </folder>").map_or(0, |e| e + "\n  </folder>".len());
-        let again = xml[at..end].to_string();
-        xml.insert_str(at, &again);
-    }
-    xml
 }
 
 fn assert_whole(ed: &Editor, context: &str) {

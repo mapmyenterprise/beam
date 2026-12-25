@@ -85,7 +85,7 @@ fn with_profiles(c: &Common, ids: &[&str]) -> Vec<(String, String)> {
 
 /// The concept's attributes without the specializations that are not in `there`; `None` if it names
 /// no missing one.
-pub(super) fn without_missing(c: &Common, there: &std::collections::HashSet<String>) -> Option<Vec<(String, String)>> {
+pub(crate) fn without_missing(c: &Common, there: &std::collections::HashSet<String>) -> Option<Vec<(String, String)>> {
     let named = concept_profiles(c);
     let kept: Vec<&str> = named.iter().copied().filter(|p| there.contains(*p)).collect();
     (kept.len() < named.len()).then(|| with_profiles(c, &kept))

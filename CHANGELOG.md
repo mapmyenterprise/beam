@@ -15,6 +15,9 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **Merge two versions of a model:** `beam merge3 <base> <ours> <theirs>` brings together what two people did to one
+  `.archimate` file, object by object and field by field. What both changed differently is listed as a conflict that can be decided;
+  the result is always a whole, valid model. Git can use it for its own merges: the setup is in `docs/cli.md`.
 - **A REST API for other programs** on the Beam server, `/api/v1`, for a nightly export, a report or a check in a pipeline. It
   reads: the models, elements, relationships and views with search and filters, one object with everything about it, a view, what
   changed since a version, and the whole model as an `.archimate`, Open Exchange or CSV file. The guide with examples is

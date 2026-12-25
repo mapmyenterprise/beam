@@ -51,7 +51,7 @@ label or milestone, the fields below as labels).
 1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
    **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading and
    writing are built, events next), `/mcp` in the server (**66** step 2).
-   The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
+   Beside it: the merge in the browser **177** (its engine, 60, is built) and the bug **178**. The user confirms the order
 
 ## Waiting for the user
 
@@ -142,7 +142,7 @@ label or milestone, the fields below as labels).
 | 59 | Compare two states | E9 | F | P2 | [x] |
 | 59b | A comparison as a readable report | E9 | F | P3 | [ ] |
 | 59c | Compare with a model from the server | E9 | F | P3 | [ ] |
-| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [ ] |
+| 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [~] |
 | 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
@@ -250,6 +250,9 @@ label or milestone, the fields below as labels).
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
 | 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
 | 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
+| 176 | Merge texts line by line | E9 | F | P3 | [ ] |
+| 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
+| 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [ ] |
 | 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
 | 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
 | 182 | Undo over the REST API | E10 | F | P3 | [ ] |

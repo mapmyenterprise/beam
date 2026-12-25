@@ -39,6 +39,7 @@ pub(super) use apply::MAX_DEPTH;
 use apply::{Merged, Step, MAX_DEPTH_ALONE};
 use check::check;
 pub(super) use check::{check_kept, xml_name};
+pub(crate) use lists::{entries, Entry};
 
 /// See the module documentation.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
