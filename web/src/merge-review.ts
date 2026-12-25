@@ -40,13 +40,15 @@ export interface MergeReviewHost {
 export interface MergeReviews {
   /** Ask for the versions, merge them and let the user decide. */
   open(): Promise<void>;
+  /** Merge these two versions into the open model; `merged` runs when that was done. */
+  openWith(base: MergeVersion, theirs: MergeVersion, merged: () => Promise<void>): void;
   /** The open model was changed, by whomever. */
   modelChanged(): void;
   /** Another model was opened: nothing of the review is left. */
   reset(): void;
 }
 
-interface Version {
+export interface MergeVersion {
   label: string;
   bytes: Uint8Array;
 }
@@ -77,6 +79,9 @@ export function initMergeReviews(host: MergeReviewHost): MergeReviews {
       const picked = await askVersions(host).finally(() => (asking = false));
       if (picked && model === opened) current = openReview(host, picked.base, picked.theirs, () => (current = null));
     },
+    openWith(base, theirs, merged) {
+      if (!current && !asking && host.model()) current = openReview(host, base, theirs, () => (current = null), merged);
+    },
     modelChanged: () => current?.modelChanged(),
     reset() {
       opened++;
@@ -86,7 +91,7 @@ export function initMergeReviews(host: MergeReviewHost): MergeReviews {
 }
 
 /** Which two states the open model is merged with; `null`: not now, or a message was shown. */
-async function askVersions(host: MergeReviewHost): Promise<{ base: Version; theirs: Version } | null> {
+async function askVersions(host: MergeReviewHost): Promise<{ base: MergeVersion; theirs: MergeVersion } | null> {
   const model = host.model()!;
   const releases = await host.releases.list(modelIdOf(model)).then(
     (found) => found.releases,
@@ -132,7 +137,7 @@ async function askVersions(host: MergeReviewHost): Promise<{ base: Version; thei
     "merge-versions",
   );
   if (answer !== "ok" || !host.model()) return null;
-  const fromFile = async (input: HTMLInputElement): Promise<Version> => {
+  const fromFile = async (input: HTMLInputElement): Promise<MergeVersion> => {
     const file = input.files![0];
     return { label: file.name, bytes: await readBytes(file) };
   };
@@ -208,7 +213,7 @@ class MergeWorker {
 
 type Tab = "conflicts" | "changes";
 
-function openReview(host: MergeReviewHost, base: Version, theirs: Version, closed: () => void) {
+function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVersion, closed: () => void, whenMerged?: () => Promise<void>) {
   const worker = new MergeWorker();
   const modelId = modelIdOf(host.model()!);
   const choices = new MergeChoices();
@@ -428,14 +433,19 @@ function openReview(host: MergeReviewHost, base: Version, theirs: Version, close
       if (lookAgain()) return;
       return applyNow();
     }
+    const done = plan!;
+    if (!done.comparison.changes.length) {
+      close();
+      return whenMerged?.();
+    }
     let left: number;
     try {
       left = host.change((m) => m.applyChanges(changes, "Merge", modelId));
     } catch (e) {
       return showProblem(host.explain(e));
     }
-    const done = plan!;
     close();
+    await whenMerged?.();
     void showDone(done, n, left);
   }
 
@@ -550,7 +560,8 @@ function openReview(host: MergeReviewHost, base: Version, theirs: Version, close
         : plan.conflicts.some((c) => !c.information)
           ? t("Everything is decided")
           : "";
-    applyBtn.disabled = applying || !plan || (merged === revision && !moved && !plan.comparison.changes.length);
+    // Nothing to take from the other version (it was only written anew): what waits for the merge can still go on.
+    applyBtn.disabled = applying || !plan || (!whenMerged && merged === revision && !moved && !plan.comparison.changes.length);
     cancelBtn.disabled = applying;
     for (const el of panels.conflicts.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")) el.disabled = applying;
   }

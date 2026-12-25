@@ -5,14 +5,24 @@ import { expect, test as base, type BrowserContext } from "@playwright/test";
 export { expect };
 export type { APIRequestContext, Browser, BrowserContext, Locator, Page, WebSocketRoute } from "@playwright/test";
 
-export const test = base.extend<{ policy: { violations: string[] } }>({
+/**
+ * `filePickers`: the browser can write into files (story 63). Off, so that Save is a download in every other
+ * spec, as in Firefox and Safari: nobody can answer the browser's own dialogs in a test.
+ */
+export const test = base.extend<{ filePickers: boolean; policy: { violations: string[] } }>({
+  filePickers: [false, { option: true }],
   policy: [
-    async ({ browser }, use) => {
+    async ({ browser, filePickers }, use) => {
       const violations: string[] = [];
       // Also the contexts a test makes itself (two users, two windows).
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (...options) => {
         const context: BrowserContext = await newContext(...options);
+        if (!filePickers) {
+          await context.addInitScript(() => {
+            for (const name of ["showOpenFilePicker", "showSaveFilePicker"]) delete (window as unknown as Record<string, unknown>)[name];
+          });
+        }
         context.on("console", (message) => {
           // Playwright puts a style into every frame before it takes a screenshot; only WebKit reports it.
           const own = message.location().url.endsWith("/script-sandbox.html") && /apply a stylesheet/.test(message.text());

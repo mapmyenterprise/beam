@@ -10,6 +10,7 @@
 import type { ArchiModel } from "./pkg/archimate";
 import type { ModelSession, Change } from "./session";
 import type { TabsState } from "./editor-tabs";
+import type { KeptFile } from "./model-file";
 
 export const COPY_FORMAT = 1;
 export const COPY_KIND = "beam-working-copy";
@@ -35,6 +36,8 @@ export interface CopyMeta {
   /** The version last saved to a file, `null` when it never was. */
   savedVersion: number | null;
   tabs: TabsState | null;
+  /** The file Save writes into (story 63); it goes when the copy is removed. */
+  file?: KeptFile | null;
 }
 
 /** Changes since the last save (or never saved after a change)? */
@@ -135,6 +138,16 @@ export class Autosave {
     return this.#stopped;
   }
 
+  /** The file the open model belongs to; a shared model has no working copy, so none. */
+  get file(): KeptFile | null {
+    return this.#meta?.file ?? null;
+  }
+
+  /** The open model belongs to `file` now; kept with the next write. */
+  setFile(file: KeptFile | null) {
+    if (this.#meta) this.#meta = { ...this.#meta, file };
+  }
+
   /** The open model was saved to a file. */
   noteSaved() {
     const model = this.#session.model;
@@ -167,6 +180,7 @@ export class Autosave {
     const journal = version > from ? model.transactionsSince(from).map((json, i) => ({ seq: from + 1 + i, json })) : [];
     const next: CopyMeta = {
       ...meta,
+      fileName: this.#session.fileName,
       modelName,
       baseVersion,
       version,

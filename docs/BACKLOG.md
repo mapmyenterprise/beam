@@ -146,7 +146,7 @@ label or milestone, the fields below as labels).
 | 60 | Three-way merge engine and conflict review | E9 | NF | P2 | [~] |
 | 61 | Import with conflict review | E3 | F | P2 | [x] |
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
-| 63 | Save back to the opened file | E3 | F | P2 | [ ] |
+| 63 | Save back to the opened file | E3 | F | P2 | [x] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
 | 65 | Public REST API | E10 | F | P2 | [x] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
@@ -276,3 +276,4 @@ label or milestone, the fields below as labels).
 | 205 | One look: buttons, dialogs, colours, spacing | E13 | NF | P1 | [ ] |
 | 206 | Merging large models faster | E9 | NF | P3 | [ ] |
 | 212 | Dialogs: the same steps in the same place | E13 | F | P2 | [ ] |
+| 213 | Write texts with the same characters as Archi | E3 | NF | P3 | [ ] |

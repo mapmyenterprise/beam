@@ -2,11 +2,18 @@
 // browser has (OPFS would need a worker for Safari), and one Web Lock per copy (REL-5).
 
 import { COPY_KIND, type CopyLocks, type CopyMeta, type CopyStore, type StoredCopy } from "./autosave";
+import type { KeptFile } from "./model-file";
 
 const DB = "beam";
 const COPIES = "copies";
 const BASES = "bases";
 const JOURNAL = "journal";
+/**
+ * The files the copies belong to (story 63), by the copy's id, in a database of their own that is read only
+ * when a copy is opened: some Chromium versions crash when a private window reads a file handle from IndexedDB.
+ */
+const FILES_DB = "beam-files";
+const FILES = "files";
 
 export function request<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -27,7 +34,39 @@ export function done(tx: IDBTransaction): Promise<void> {
 /** Journal keys of a copy: `[id, seq]`, from `from` to `to`. */
 const journalRange = (id: string, from: number, to: number) => IDBKeyRange.bound([id, from], [id, to]);
 
+function fileStore() {
+  let db: Promise<IDBDatabase> | null = null;
+  const open = () =>
+    (db ??= new Promise((resolve, reject) => {
+      const r = indexedDB.open(FILES_DB, 1);
+      r.onupgradeneeded = () => void r.result.createObjectStore(FILES);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => {
+        db = null;
+        reject(r.error ?? new Error("IndexedDB could not be opened"));
+      };
+    }));
+  /** What is stored, as far as this page knows: most writes of a copy change nothing here. */
+  const stored = new Map<string, KeptFile | null>();
+  return {
+    async read(id: string): Promise<KeptFile | null> {
+      const file = ((await request((await open()).transaction(FILES).objectStore(FILES).get(id))) as KeptFile | undefined) ?? null;
+      stored.set(id, file);
+      return file;
+    },
+    async write(id: string, file: KeptFile | null) {
+      if (stored.get(id) === file) return;
+      const tx = (await open()).transaction(FILES, "readwrite");
+      if (file) tx.objectStore(FILES).put(file, id);
+      else tx.objectStore(FILES).delete(id);
+      await done(tx);
+      stored.set(id, file);
+    },
+  };
+}
+
 export function idbStore(): CopyStore {
+  const files = fileStore();
   let db: Promise<IDBDatabase> | null = null;
   const open = () =>
     (db ??= new Promise((resolve, reject) => {
@@ -56,9 +95,11 @@ export function idbStore(): CopyStore {
         request(tx.objectStore(JOURNAL).getAll(journalRange(id, -Infinity, Infinity))),
       ])) as [CopyMeta | undefined, { bytes: Uint8Array } | undefined, { seq: number; json: string }[]];
       if (!meta || !base) return null;
-      return { meta, base: base.bytes, journal: entries.map((e) => e.json) };
+      return { meta: { ...meta, file: await files.read(id) }, base: base.bytes, journal: entries.map((e) => e.json) };
     },
-    async write(meta, change) {
+    async write({ file, ...meta }, change) {
+      // Before the copy: the copy never says "saved" about a file that is not kept.
+      await files.write(meta.id, file ?? null);
       const tx = (await open()).transaction([COPIES, BASES, JOURNAL], "readwrite");
       const finished = done(tx);
       try {
@@ -75,6 +116,7 @@ export function idbStore(): CopyStore {
       await finished;
     },
     async remove(id) {
+      await files.write(id, null);
       const tx = (await open()).transaction([COPIES, BASES, JOURNAL], "readwrite");
       tx.objectStore(COPIES).delete(id);
       tx.objectStore(BASES).delete(id);

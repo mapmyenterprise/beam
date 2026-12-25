@@ -17,6 +17,8 @@ import { defaultFill, figureFor } from "./notation";
 import { RULE_TEXT } from "./rule-texts";
 import { initImportReviews } from "./import-review";
 import { initMergeReviews } from "./merge-review";
+import { canSaveInPlace, pickToOpen, readFile, type KeptFile } from "./model-file";
+import { initSave } from "./save-model";
 import { Releases } from "./releases";
 import { idbReleaseStore } from "./releases-browser";
 import { initReleasesPanel, type ReleasesPanel } from "./releases-panel";
@@ -2268,6 +2270,10 @@ const fileEntries = (cmds: FileCommand[]): MenuEntry[] =>
     ? cmds.map((c) => ({ label: c.label, action: () => void c.run(), disabled: c.needsModel && !model }))
     : [{ label: t("(none yet)"), disabled: true }];
 
+/** Save As…, where Beam can write into files (story 63); elsewhere it would be the download that Save is. */
+const saveAsEntry = (): MenuEntry[] =>
+  canSaveInPlace() ? [{ label: t("Save As…"), action: () => void save(true), disabled: !model, hint: "Ctrl+Shift+S" }] : [];
+
 /** The main functions, at the end of every context menu in the app. */
 function commonEntries(): MenuEntry[] {
   const h = model ? (model.history() as History) : null;
@@ -2285,7 +2291,8 @@ function commonEntries(): MenuEntry[] {
     { label: t("New Model"), action: newModel },
     { label: t("New Model from Template…"), action: () => void newFromTemplate() },
     { label: t("Open…"), action: () => $<HTMLInputElement>("file").click(), hint: "Ctrl+O" },
-    { label: t("Save"), action: save, disabled: !model, hint: "Ctrl+S" },
+    { label: t("Save"), action: () => void save(), disabled: !model, hint: "Ctrl+S" },
+    ...saveAsEntry(),
     { label: t("Save As Template…"), action: () => void saveAsTemplate(), disabled: !model },
     { label: t("Import"), submenu: fileEntries(importCommands) },
     { label: t("Export"), submenu: fileEntries(exportCommands) },
@@ -3296,7 +3303,7 @@ document.addEventListener("keydown", (ev) => {
     pasteClip(undefined, ev.shiftKey);
   } else if (mod && ev.key.toLowerCase() === "s") {
     ev.preventDefault();
-    save();
+    void save(ev.shiftKey);
   } else if (mod && ev.key.toLowerCase() === "f") {
     ev.preventDefault();
     searchEl.focus();
@@ -3446,12 +3453,38 @@ export function download(name: string, content: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function save() {
-  if (!model) return;
-  // A model with images is saved as Archi's ZIP archive, otherwise as XML.
-  download(session.fileName, model.toBytes(), "application/octet-stream");
-  session.markSaved();
-  autosave.noteSaved();
+/** Save into the opened file, or as a download where the browser cannot (story 63). */
+const save = initSave({
+  model: () => model,
+  fileName: () => session.fileName,
+  file: () => autosave.file,
+  onlyDownload: () => collab.shared || session.broken !== null,
+  download: (name, bytes) => download(name, bytes, "application/octet-stream"),
+  saved,
+  savedState() {
+    const version = model?.savedVersion();
+    const state = version === undefined ? undefined : model!.modelAt(version);
+    if (!state) return null;
+    try {
+      return { label: t("the model as last saved (version {n})", { n: version! }), bytes: state.toBytes() };
+    } finally {
+      state.free();
+    }
+  },
+  merge: (base, theirs, merged) => mergeReviews.openWith(base, theirs, merged),
+});
+
+function saved(version: number, file: KeptFile | null) {
+  autosave.setFile(file);
+  if (file) {
+    session.rename(file.handle.name);
+    status.textContent = t("Saved {name}", { name: file.handle.name });
+  }
+  // Changed while the file was written: what came after is not in it, and the model stays unsaved.
+  if (model?.version() === version) {
+    session.markSaved();
+    autosave.noteSaved();
+  } else void autosave.flush();
   // Ask the browser not to evict the kept copies under storage pressure (Chromium decides
   // itself, Firefox may ask the user): after a save, when the user cares about the model.
   void navigator.storage?.persist?.().catch(() => undefined);
@@ -3467,7 +3500,7 @@ function mayReplace(): boolean {
 }
 
 /** Open a model from text (the sample) or file bytes (plain XML or Archi's ZIP archive with images). */
-function load(content: string | Uint8Array, name: string) {
+function load(content: string | Uint8Array, name: string, file: KeptFile | null = null) {
   if (!mayReplace()) return;
   let next: ArchiModel;
   try {
@@ -3477,6 +3510,21 @@ function load(content: string | Uint8Array, name: string) {
     return;
   }
   openModel(next, name);
+  autosave.setFile(file);
+}
+
+/** Open with the browser's picker, so that Save can write into the file; `false`: it cannot be shown here. */
+async function openWithPicker(): Promise<boolean> {
+  const handle = await pickToOpen();
+  if (handle === "unavailable") return false;
+  if (!handle) return true;
+  try {
+    const { bytes, file } = await readFile(handle);
+    load(bytes, handle.name, file);
+  } catch (e) {
+    status.textContent = t("Could not load {name}: {error}", { name: handle.name, error: String(e) });
+  }
+  return true;
 }
 
 // ───────────────────────── templates (Archi .architemplate) ─────────────────────────
@@ -3856,14 +3904,29 @@ async function main() {
     if (file) load(new Uint8Array(await file.arrayBuffer()), file.name);
     input.value = "";
   });
+  // The button and the menu's Open… both click this input.
+  let classic = false;
+  $("file").addEventListener("click", (ev) => {
+    if (classic || !canSaveInPlace()) return;
+    ev.preventDefault();
+    void openWithPicker().then((shown) => {
+      if (shown) return;
+      // Not while this click is still going on: the input would not take another one.
+      classic = true;
+      setTimeout(() => $("file").click());
+    });
+  });
   $("sample").addEventListener("click", () => load(sampleXml, "basic.archimate"));
   $("recent-menu").addEventListener("click", (ev) => {
     const button = ev.currentTarget as HTMLElement;
     void recentEntries().then((entries) => showMenuBelow(button, entries));
   });
-  saveBtn.addEventListener("click", save);
+  saveBtn.addEventListener("click", () => void save());
   $("import-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(importCommands)));
-  $("export-menu").addEventListener("click", (ev) => showMenuBelow(ev.currentTarget as HTMLElement, fileEntries(exportCommands)));
+  $("export-menu").addEventListener("click", (ev) => {
+    const saveAs = saveAsEntry();
+    showMenuBelow(ev.currentTarget as HTMLElement, [...saveAs, ...(saveAs.length ? (["-"] as const) : []), ...fileEntries(exportCommands)]);
+  });
   $("new-model").addEventListener("click", newModel);
   $("settings").addEventListener("click", () => void openSettings());
   registerExchange(tableHost, importCommands, exportCommands);

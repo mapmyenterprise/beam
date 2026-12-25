@@ -43,8 +43,10 @@ flowchart LR
 | You need | a browser | a browser, and Git or a shared folder | a machine with Docker |
 | Sign-in | none | none in Beam | an account on your server |
 
-- **Saving** gives you the file as a download. Beam also keeps a working copy in this browser, so that a crash loses nothing; it is
-  gone when you clear the browser's data, which you should do on a computer you share.
+- **Saving** writes into the file you opened, in Chrome and Edge (on `main`, in the next release); if somebody else changed the file
+  meanwhile, Beam asks and can merge. In other browsers, and in the released version, you get the file as a download.
+- **A working copy** stays in this browser, so that a crash loses nothing; it is gone when you clear the browser's
+  data, which you should do on a computer you share.
 - **Git** works with the tools you use today: the model is an ordinary file. **Compare** shows what somebody else changed, and
   `beam merge3` (on `main`, in the next release) [merges two versions, also as Git's merge driver](docs/cli.md). Beam in the browser does
   not talk to Git itself yet ([story 195](docs/backlog/E03-files-import-export.md)).

@@ -211,6 +211,11 @@ export class ModelSession {
     }
   }
 
+  /** The model was saved under another name. */
+  rename(fileName: string) {
+    this.#fileName = fileName;
+  }
+
   /** The file was saved: the model is no longer dirty. */
   markSaved() {
     this.#model?.markSaved();

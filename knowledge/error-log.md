@@ -2179,3 +2179,12 @@
 - **Rule:** `Merged::within` keeps the images and the version of the open model; saving leaves unused images out. What becomes a patch
   has to hold to the rules of `check` (test: `merge3.rs`, `images_and_what_beam_only_keeps`).
 - **Tags:** #merge #patch #images
+
+### 2026-12-25 — Reading a file handle from IndexedDB crashes the browser in a private window
+- **Context:** story 63, the handle of the opened file kept in IndexedDB; Playwright's Chromium 153, whose contexts are private windows.
+- **Error:** `Target page, context or browser has been closed`: the whole browser ends as soon as a request reads an entry with a
+  `FileSystemFileHandle`. Writing it works. A local file and one of the origin-private file system are the same.
+- **Not affected:** Chromium 153 with a profile; Edge 159 in both.
+- **Fix / rule:** handles are in a database of their own (`beam-files`) that is read only when a kept copy is opened, never for a list.
+  Tests that read one use `launchPersistentContext`.
+- **Tags:** #browser #indexeddb #playwright
