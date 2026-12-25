@@ -81,6 +81,8 @@ pub struct Config {
     pub argon2_memory_kib: u32,
     pub argon2_iterations: u32,
     pub argon2_parallelism: u32,
+    /// How long the audit log keeps an entry (story 74).
+    pub audit_keep_days: u32,
     /// Where backups go (story 72, needs the SQLite store); set: the server makes one every day.
     pub backup_dir: Option<PathBuf>,
     /// When the daily backup is due, `HH:MM` in UTC.
@@ -119,6 +121,7 @@ impl Default for Config {
             argon2_memory_kib: 19 * 1024,
             argon2_iterations: 2,
             argon2_parallelism: 1,
+            audit_keep_days: 365,
             backup_dir: None,
             backup_time: "02:00".into(),
             backup_keep_daily: 30,
@@ -218,6 +221,7 @@ impl Config {
         set!(argon2_memory_kib, parse);
         set!(argon2_iterations, parse);
         set!(argon2_parallelism, parse);
+        set!(audit_keep_days, parse);
         set!(backup_dir, some_path);
         set!(backup_time, text);
         set!(backup_keep_daily, parse);
@@ -240,6 +244,10 @@ impl Config {
         }
         if self.session_idle_minutes == 0 || self.session_absolute_hours == 0 {
             return Err("session timeouts must be at least 1".into());
+        }
+        // Below 30, the database would refuse (`store/sqlite.rs`).
+        if !(30..=3650).contains(&self.audit_keep_days) {
+            return Err("audit_keep_days must be 30 to 3650".into());
         }
         if self.backup_keep_daily == 0 {
             return Err("backup_keep_daily must be at least 1".into());
@@ -333,6 +341,7 @@ mod tests {
             assert!(with(&[("BEAM_BACKUP_TIME", bad)]).unwrap_err().contains("backup_time"), "{bad}");
         }
         assert!(with(&[("BEAM_BACKUP_KEEP_DAILY", "0")]).is_err());
+        assert_eq!((c.audit_keep_days, with(&[("BEAM_AUDIT_KEEP_DAYS", "29")]).is_err()), (365, true));
     }
 
     #[test]

@@ -12,7 +12,7 @@ use super::*;
 #[derive(Default)]
 pub struct MemoryStore {
     data: Mutex<Data>,
-    /// Tests: make `append` and `put_snapshot` fail, as a full disk would.
+    /// Tests: make `append`, `put_snapshot` and whatever is audited fail, as a full disk would.
     failing: AtomicBool,
 }
 
@@ -30,6 +30,7 @@ struct Data {
     /// (model, transaction id)
     requests: HashMap<(String, String), AnsweredRequest>,
     snapshots: HashMap<String, BTreeMap<u64, Vec<u8>>>,
+    audit: Vec<AuditRecord>,
 }
 
 impl MemoryStore {
@@ -37,13 +38,27 @@ impl MemoryStore {
         Self::default()
     }
 
-    /// Tests: from now on, writing transactions and snapshots fails (`true`) or works again.
+    /// Tests: from now on, writing transactions, snapshots and audit entries fails (`true`) or works again.
     pub fn set_failing(&self, failing: bool) {
         self.failing.store(failing, Ordering::SeqCst);
     }
 
     fn data(&self) -> std::sync::MutexGuard<'_, Data> {
         self.data.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `f` with its audit entries: both or neither.
+    fn change<T>(&self, audit: &[AuditEntry], f: impl FnOnce(&mut Data) -> Result<T>) -> Result<T> {
+        if !audit.is_empty() {
+            self.check_writable()?;
+        }
+        let mut d = self.data();
+        let out = f(&mut d)?;
+        for entry in audit {
+            let seq = d.audit.last().map_or(0, |r| r.seq) + 1;
+            d.audit.push(AuditRecord { seq, entry: entry.clone() });
+        }
+        Ok(out)
     }
 
     fn check_writable(&self) -> Result<()> {
@@ -59,13 +74,14 @@ impl Store for MemoryStore {
         self.check_writable()
     }
 
-    fn create_user(&self, user: &User) -> Result<()> {
-        let mut d = self.data();
-        if d.users.iter().any(|u| u.username == user.username || u.id == user.id) {
-            return Err(StoreError::Exists(user.username.clone()));
-        }
-        d.users.push(user.clone());
-        Ok(())
+    fn create_user(&self, user: &User, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            if d.users.iter().any(|u| u.username == user.username || u.id == user.id) {
+                return Err(StoreError::Exists(user.username.clone()));
+            }
+            d.users.push(user.clone());
+            Ok(())
+        })
     }
 
     fn user_by_name(&self, username: &str) -> Result<Option<User>> {
@@ -80,36 +96,39 @@ impl Store for MemoryStore {
         Ok(self.data().users.clone())
     }
 
-    fn update_user(&self, id: &str, change: &UserChange) -> Result<User> {
-        let mut d = self.data();
-        let user = d.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
-        change.apply(user);
-        Ok(user.clone())
+    fn update_user(&self, id: &str, change: &UserChange, audit: &[AuditEntry]) -> Result<User> {
+        self.change(audit, |d| {
+            let user = d.users.iter_mut().find(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            change.apply(user);
+            Ok(user.clone())
+        })
     }
 
-    fn delete_user(&self, id: &str) -> Result<u64> {
-        let mut d = self.data();
-        let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
-        d.users.remove(at);
-        d.grants.retain(|(_, user), _| user != id);
-        d.tokens.retain(|t| t.user != id);
-        d.former.push(id.to_string());
-        Ok(d.former.len() as u64)
+    fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64> {
+        self.change(audit, |d| {
+            let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            d.users.remove(at);
+            d.grants.retain(|(_, user), _| user != id);
+            d.tokens.retain(|t| t.user != id);
+            d.former.push(id.to_string());
+            Ok(d.former.len() as u64)
+        })
     }
 
     fn former_users(&self) -> Result<Vec<(String, u64)>> {
         Ok(self.data().former.iter().zip(1..).map(|(id, n)| (id.clone(), n)).collect())
     }
 
-    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()> {
-        let mut d = self.data();
-        if d.models.iter().any(|m| m.id == model.id) {
-            return Err(StoreError::Exists(model.id.clone()));
-        }
-        d.models.push(model.clone());
-        d.grants.insert((model.id.clone(), owner.to_string()), Role::Owner);
-        d.snapshots.entry(model.id.clone()).or_default().insert(0, file.to_vec());
-        Ok(())
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8], audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            if d.models.iter().any(|m| m.id == model.id) {
+                return Err(StoreError::Exists(model.id.clone()));
+            }
+            d.models.push(model.clone());
+            d.grants.insert((model.id.clone(), owner.to_string()), Role::Owner);
+            d.snapshots.entry(model.id.clone()).or_default().insert(0, file.to_vec());
+            Ok(())
+        })
     }
 
     fn model(&self, id: &str) -> Result<Option<ModelInfo>> {
@@ -135,19 +154,22 @@ impl Store for MemoryStore {
         Ok(self.data().grants.iter().filter(|((_, u), _)| u == user).map(|((m, _), r)| (m.clone(), *r)).collect())
     }
 
-    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()> {
-        let mut d = self.data();
-        let key = (model.to_string(), user.to_string());
-        match role {
-            Some(role) => d.grants.insert(key, role),
-            None => d.grants.remove(&key),
-        };
-        Ok(())
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            let key = (model.to_string(), user.to_string());
+            match role {
+                Some(role) => d.grants.insert(key, role),
+                None => d.grants.remove(&key),
+            };
+            Ok(())
+        })
     }
 
-    fn create_invite(&self, invite: &Invite) -> Result<()> {
-        self.data().invites.push(invite.clone());
-        Ok(())
+    fn create_invite(&self, invite: &Invite, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            d.invites.push(invite.clone());
+            Ok(())
+        })
     }
 
     fn invites(&self, model: &str) -> Result<Vec<Invite>> {
@@ -158,25 +180,29 @@ impl Store for MemoryStore {
         Ok(self.data().invites.iter().find(|i| i.token_hash == token_hash).cloned())
     }
 
-    fn delete_invite(&self, model: &str, id: &str) -> Result<()> {
-        let mut d = self.data();
-        let at = d.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
-        d.invites.remove(at);
-        Ok(())
+    fn delete_invite(&self, model: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            let at = d.invites.iter().position(|i| i.model == model && i.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            d.invites.remove(at);
+            Ok(())
+        })
     }
 
-    fn use_invite(&self, id: &str, user: &str) -> Result<bool> {
-        let mut d = self.data();
-        let Some(invite) = d.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)) else { return Ok(false) };
-        invite.uses += 1;
-        let (model, role) = (invite.model.clone(), invite.role);
-        d.grants.insert((model, user.to_string()), role);
-        Ok(true)
+    fn use_invite(&self, id: &str, user: &str, audit: &[AuditEntry]) -> Result<bool> {
+        used(self.change(audit, |d| {
+            let invite = d.invites.iter_mut().find(|i| i.id == id && !(i.once && i.uses > 0)).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            invite.uses += 1;
+            let (model, role) = (invite.model.clone(), invite.role);
+            d.grants.insert((model, user.to_string()), role);
+            Ok(())
+        }))
     }
 
-    fn create_token(&self, token: &AccessToken) -> Result<()> {
-        self.data().tokens.push(token.clone());
-        Ok(())
+    fn create_token(&self, token: &AccessToken, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            d.tokens.push(token.clone());
+            Ok(())
+        })
     }
 
     fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
@@ -194,11 +220,12 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
-        let mut d = self.data();
-        let at = d.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
-        d.tokens.remove(at);
-        Ok(())
+    fn delete_token(&self, user: &str, id: &str, audit: &[AuditEntry]) -> Result<()> {
+        self.change(audit, |d| {
+            let at = d.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            d.tokens.remove(at);
+            Ok(())
+        })
     }
 
     fn delete_tokens(&self, user: &str) -> Result<usize> {
@@ -251,5 +278,18 @@ impl Store for MemoryStore {
 
     fn latest_snapshot(&self, model: &str) -> Result<Option<Snapshot>> {
         Ok(self.data().snapshots.get(model).and_then(|s| s.iter().next_back()).map(|(v, f)| Snapshot { version: *v, file: f.clone() }))
+    }
+
+    fn audit(&self, entries: &[AuditEntry]) -> Result<()> {
+        self.change(entries, |_| Ok(()))
+    }
+
+    fn audit_log(&self, filter: &AuditFilter, limit: usize) -> Result<Vec<AuditRecord>> {
+        Ok(self.data().audit.iter().rev().filter(|r| filter.matches(r)).take(limit).cloned().collect())
+    }
+
+    fn expire_audit(&self, before: i64) -> Result<bool> {
+        self.data().audit.retain(|r| r.entry.time >= before);
+        Ok(false)
     }
 }

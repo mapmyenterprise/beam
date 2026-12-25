@@ -8,6 +8,7 @@
 //! - [`v1`]: the public REST API `/api/v1` for other programs, with personal access tokens.
 //! - [`store`]: users, grants, models, the transaction log and snapshots (memory, files, SQLite).
 //! - `backup`: backups of the SQLite store, their check, restore (feature `sqlite`).
+//! - [`audit`]: who did what to accounts, access and data; for administrators.
 //! - [`metrics`]: for Prometheus, on an address of their own. [`status`]: how the backups are doing.
 //! - [`auth`]: argon2id passwords, cookie sessions, login limits, the `Origin` check.
 //!
@@ -27,6 +28,7 @@ use tokio::net::TcpListener;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub mod api;
+pub mod audit;
 pub mod auth;
 #[cfg(feature = "sqlite-system")]
 pub mod backup;
@@ -43,7 +45,7 @@ pub use config::{Config, LogFormat, StoreKind};
 
 use auth::{Authenticator, LoginLimiter, MinuteLimiter, Passwords, Sessions};
 use hub::{Hub, HubSettings};
-use store::{Store, StoreError, User, UserChange};
+use store::{AuditEntry, Event, Store, StoreError, User, UserChange};
 
 /// What every handler shares.
 #[derive(Clone)]
@@ -59,6 +61,7 @@ pub struct AppInner {
     pub passwords: Passwords,
     pub limiter: LoginLimiter,
     pub metrics: Arc<metrics::Metrics>,
+    pub audit: audit::Audit,
     pub backups: Arc<status::BackupState>,
     pub api: ApiLimits,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
@@ -103,6 +106,7 @@ impl App {
             passwords: Passwords::new(&config)?,
             limiter: LoginLimiter::new(&config),
             metrics,
+            audit: audit::Audit::default(),
             backups: Arc::default(),
             api: ApiLimits {
                 requests: MinuteLimiter::default(),
@@ -195,11 +199,12 @@ impl App {
             let hash = api::hash_password(self, password).await.map_err(|e| format!("setting up the administrator: {e:?}"))?;
             let change = UserChange { admin: Some(true), disabled: Some(false), password_hash: Some(hash), ..UserChange::default() };
             self.store.delete_tokens(&user.id).map_err(|e| e.to_string())?;
-            self.store.update_user(&user.id, &change).map_err(|e| e.to_string())?;
+            let entry = |event| AuditEntry::now(event, None).user(&user.id).with("by", "configuration");
+            self.store.update_user(&user.id, &change, &[entry(Event::AdminGranted), entry(Event::PasswordReset)]).map_err(|e| e.to_string())?;
             tracing::warn!(user = %user.id, %username, "no active administrator: this account is one again, with the configured password");
             return Ok(());
         }
-        let user = api::new_user(self, &username, password, None, true).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
+        let user = api::new_user(self, &username, password, None, true, None).await.map_err(|e| format!("creating the administrator: {e:?}"))?;
         tracing::info!(user = %user.id, username = %user.username, "administrator created");
         Ok(())
     }
@@ -215,6 +220,19 @@ pub fn open_store(config: &Config) -> Result<Arc<dyn Store>, String> {
         #[cfg(not(feature = "sqlite-system"))]
         StoreKind::Sqlite => return Err("this server was built without SQLite (cargo feature `sqlite`); use store = \"file\"".into()),
     })
+}
+
+/// Year, month and day of a day since 1970 (the Gregorian calendar, after Howard Hinnant's
+/// `civil_from_days`).
+pub(crate) fn civil(day: i64) -> (i64, i64, i64) {
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(month <= 2), month, doy - (153 * mp + 2) / 5 + 1)
 }
 
 async fn healthz() -> &'static str {
@@ -275,7 +293,7 @@ pub async fn spawn(config: Config, store: Arc<dyn Store>) -> Result<Running, Str
     let app = App::new(config, store)?;
     app.ensure_admin().await?;
     let (metrics, metrics_task) = metrics::listen(&app).await?.unzip();
-    let background = metrics_task.into_iter().collect();
+    let background = metrics_task.into_iter().chain([audit::start(&app)]).collect();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let task = tokio::spawn(serve(app.clone(), listener, async move {
         let _ = stopped.await;

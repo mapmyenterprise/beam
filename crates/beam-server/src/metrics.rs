@@ -29,6 +29,7 @@ pub const REFUSALS: &str = "beam_refusals_total";
 pub const STORE_FAILURES: &str = "beam_store_failures_total";
 pub const REQUESTS: &str = "beam_http_requests_total";
 pub const SIGN_INS: &str = "beam_sign_ins_total";
+pub const AUDIT_FAILURES: &str = "beam_audit_failures_total";
 
 /// Every counter and what it says.
 const COUNTERS: &[(&str, &str)] = &[
@@ -37,6 +38,7 @@ const COUNTERS: &[(&str, &str)] = &[
     (STORE_FAILURES, "Changes that could not be stored; the model closed and was loaded again."),
     (REQUESTS, "HTTP requests by route, method and status; the route other is the web app and unknown addresses."),
     (SIGN_INS, "Sign-ins: ok, failed, or limited (refused because too many had failed)."),
+    (AUDIT_FAILURES, "Entries of the audit log that could not be written; they are in the server's log."),
 ];
 
 /// Upper bounds in seconds of the histogram of the time to store a change.
@@ -62,7 +64,7 @@ impl Default for Metrics {
     fn default() -> Metrics {
         let mut data = Data::default();
         // There from the start: an alert on an increase needs a value to increase from.
-        for name in [TRANSACTIONS, STORE_FAILURES] {
+        for name in [TRANSACTIONS, STORE_FAILURES, AUDIT_FAILURES] {
             data.counters.insert((name, String::new()), 0);
         }
         for result in ["ok", "failed", "limited"] {

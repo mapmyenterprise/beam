@@ -10,6 +10,8 @@
 //!   after it is stored (COLLAB-4).
 //! - A model is loaded from its latest snapshot plus the transactions after it.
 //! - Snapshots are real `.archimate` files (with every image), so Archi can open any of them.
+//! - What a change of accounts or access takes as `audit` goes into the audit log with it: both are stored or
+//!   neither. The log is only ever added to, and what is too old goes ([`Store::expire_audit`]).
 //!
 //! The calls are blocking; the server runs them on tokio's blocking pool.
 
@@ -19,15 +21,17 @@ use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
 use serde::{Deserialize, Serialize};
 
+mod audit;
 mod file;
 mod memory;
 #[cfg(feature = "sqlite-system")]
 mod sqlite;
 
+pub use audit::{AuditEntry, AuditFilter, AuditRecord, Event};
 pub use file::FileStore;
 pub use memory::MemoryStore;
 #[cfg(feature = "sqlite-system")]
-pub use sqlite::{copy_database, is_in_use, SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
+pub use sqlite::{audit_in, copy_database, is_in_use, SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
 
 /// A local account. `id` is what the log stores as author (pseudonymous, NFR PRIV-1); the name
 /// lives only here.
@@ -198,20 +202,20 @@ pub trait Store: Send + Sync {
     fn ping(&self) -> Result<()>;
 
     /// Add a user; `Exists` if the username is taken.
-    fn create_user(&self, user: &User) -> Result<()>;
+    fn create_user(&self, user: &User, audit: &[AuditEntry]) -> Result<()>;
     fn user_by_name(&self, username: &str) -> Result<Option<User>>;
     fn user_by_id(&self, id: &str) -> Result<Option<User>>;
     fn users(&self) -> Result<Vec<User>>;
     /// Change an account; returns it as it is now (`NotFound` if there is none).
-    fn update_user(&self, id: &str, change: &UserChange) -> Result<User>;
+    fn update_user(&self, id: &str, change: &UserChange, audit: &[AuditEntry]) -> Result<User>;
     /// Delete an account with its roles and everything that names the person. The log keeps the
     /// pseudonymous id, which counts as "former user #n" from now on; returns n.
-    fn delete_user(&self, id: &str) -> Result<u64>;
+    fn delete_user(&self, id: &str, audit: &[AuditEntry]) -> Result<u64>;
     /// The deleted accounts: (id, n of "former user #n").
     fn former_users(&self) -> Result<Vec<(String, u64)>>;
 
     /// Add a model with its first snapshot (version 0) and `owner` as its owner, all or nothing.
-    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8]) -> Result<()>;
+    fn create_model(&self, model: &ModelInfo, owner: &str, file: &[u8], audit: &[AuditEntry]) -> Result<()>;
     fn model(&self, id: &str) -> Result<Option<ModelInfo>>;
     fn models(&self) -> Result<Vec<ModelInfo>>;
     /// The model's name changed (it is shown in lists).
@@ -222,29 +226,29 @@ pub trait Store: Send + Sync {
     /// The models `user` has a role on: (model id, role).
     fn grants_of(&self, user: &str) -> Result<Vec<(String, Role)>>;
     /// Give `user` `role` on `model`, or take every role away (`None`).
-    fn set_grant(&self, model: &str, user: &str, role: Option<Role>) -> Result<()>;
+    fn set_grant(&self, model: &str, user: &str, role: Option<Role>, audit: &[AuditEntry]) -> Result<()>;
     fn role(&self, model: &str, user: &str) -> Result<Option<Role>> {
         Ok(self.grants(model)?.into_iter().find(|(u, _)| u == user).map(|(_, r)| r))
     }
 
-    fn create_invite(&self, invite: &Invite) -> Result<()>;
+    fn create_invite(&self, invite: &Invite, audit: &[AuditEntry]) -> Result<()>;
     /// Every invite of `model`, oldest first, also expired and used ones.
     fn invites(&self, model: &str) -> Result<Vec<Invite>>;
     fn invite_by_token(&self, token_hash: &str) -> Result<Option<Invite>>;
     /// `NotFound` if `model` has no such invite.
-    fn delete_invite(&self, model: &str, id: &str) -> Result<()>;
+    fn delete_invite(&self, model: &str, id: &str, audit: &[AuditEntry]) -> Result<()>;
     /// Give `user` the invite's role and count the use, all or nothing; `false` (and nothing
     /// changes) when the invite is gone or was for one use and is used.
-    fn use_invite(&self, id: &str, user: &str) -> Result<bool>;
+    fn use_invite(&self, id: &str, user: &str, audit: &[AuditEntry]) -> Result<bool>;
 
-    fn create_token(&self, token: &AccessToken) -> Result<()>;
+    fn create_token(&self, token: &AccessToken, audit: &[AuditEntry]) -> Result<()>;
     /// Every token of `user`, oldest first, also expired ones. They go with the account.
     fn tokens(&self, user: &str) -> Result<Vec<AccessToken>>;
     fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>>;
     /// The token was used at `time`; nothing happens if it is gone.
     fn touch_token(&self, id: &str, time: i64) -> Result<()>;
     /// `NotFound` if `user` has no such token.
-    fn delete_token(&self, user: &str, id: &str) -> Result<()>;
+    fn delete_token(&self, user: &str, id: &str, audit: &[AuditEntry]) -> Result<()>;
     /// Delete every token of `user`; returns how many there were.
     fn delete_tokens(&self, user: &str) -> Result<usize>;
 
@@ -272,6 +276,22 @@ pub trait Store: Send + Sync {
     /// Store the model file at `version`; keeps version 0 and the latest [`KEEP_SNAPSHOTS`].
     fn put_snapshot(&self, model: &str, version: u64, file: &[u8]) -> Result<()>;
     fn latest_snapshot(&self, model: &str) -> Result<Option<Snapshot>>;
+
+    /// Add to the audit log what is no change of the store; durable when this returns.
+    fn audit(&self, entries: &[AuditEntry]) -> Result<()>;
+    /// At most `limit` entries, the newest first. Does not hold up the calls that write.
+    fn audit_log(&self, filter: &AuditFilter, limit: usize) -> Result<Vec<AuditRecord>>;
+    /// Delete entries older than `before` (milliseconds since 1970), a part of them at a time; `false`: that
+    /// was the last part.
+    fn expire_audit(&self, before: i64) -> Result<bool>;
+}
+
+/// What [`Store::use_invite`] answers: `NotFound` is an invite that no longer works.
+pub(crate) fn used(done: Result<()>) -> Result<bool> {
+    match done {
+        Err(StoreError::NotFound(_)) => Ok(false),
+        done => done.map(|()| true),
+    }
 }
 
 /// Which snapshot versions to drop so that 0 and the newest [`KEEP_SNAPSHOTS`] remain.

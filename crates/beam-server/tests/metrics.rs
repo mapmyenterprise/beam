@@ -111,7 +111,7 @@ async fn the_last_backup_and_the_database_are_in_the_metrics() {
             let metrics = server.metrics.unwrap();
             let none = http(metrics, "GET", "/metrics", &[], "").await.text();
             assert_eq!(value(&none, "beam_backup_last_success_timestamp_seconds"), 0.0);
-            backup::start_schedule(&c, server.app.backups.clone());
+            backup::start_schedule(&server.app);
             let start = Instant::now();
             loop {
                 let b = server.app.backups.get();
