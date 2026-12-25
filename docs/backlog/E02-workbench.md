@@ -9,12 +9,6 @@ languages.
 
 ## Open
 
-### 193 · Bug: why something is refused cannot be read · Bug · P2 · [ ]
-- **What happens:** Beam says why a change is not possible, and what to do next with a tool, in one line at the right of the view's
-  toolbar (`#hint`). In a window 1,400 pixels wide only the first letters of it are left ("T…"). Found with 178, whose refusal is there.
-- **Acceptance:** at every width the whole text can be read, in English and German, for as long as it matters; the view does not move
-  when it comes and goes; screen readers hear it. The UI tests check that a refusal is visible as a whole, not only that it is in the page.
-
 ### 53 · Several models open at once · F · P2 · [ ]
 - **Why:** Archi keeps several models in its tree; comparing and copying between models needs it.
 - **Acceptance:** two models open in the tree; tabs of both; copy/paste between them; each has its
@@ -84,3 +78,4 @@ languages.
 | 103 | Model tree order and labels like Archi | Tree order and labels = Archi's `TreeModelViewer` (folders first, user folders and items by label with Java's collation, stable; "name (source - target)", default names; unused concepts italic, live). `archimate_core::tree`, `web/src/tree-model.ts`; oracle `build-fixture-tree-order.ajs` (Java's Collator) in `web/unit/tree-model.test.mjs`; `tree.spec.ts` |
 | 102 | Model tree: multi-selection, cut/paste, keyboard | Several rows (Ctrl/Shift+click, Shift+arrows, Ctrl+A); drag onto a folder (all-or-nothing) and Cut/Paste (per object) in one step (`MoveItemsToFolder`, oracle `build-fixture-tree-move.ajs` in `tree_oracle.rs`); Delete takes the selection; arrows, Left/Right, Home/End, Enter opens views, F2. `web/src/tree-select.ts`, `web/src/tree-actions.ts`, `tree.spec.ts`. Drop of several rows on a view: story 98; Change Type: 97; Generate View: 116 |
 | 150 | Bug: the header is cut off in narrow windows | 2026-12-23: header and view toolbar wrap; the width of the status text no longer depends on its content, so a message adds no row; notices open below the header. `narrow-window.spec.ts` (1024 pixels, English and German, local and shared) |
+| 193 | Bug: why something is refused cannot be read | 2026-12-25: the hint line lies over the lower edge of the view (`#hint-line` in `index.html`), breaks into lines and lets clicks through, so the view keeps its place and size. A tool's hint stays as long as the tool; a message (a refusal, "Copied…") until the user does something else, then the tool's hint is back; "Cut … select a folder and paste" until the next message. A `status` region that is always in the page, so screen readers tell every text, also the same refusal twice. `e2e/hint.spec.ts` (English and German at 1400, 1024 and 700 pixels: every line in the window and not covered, the view does not move), `connection-circles.spec.ts` |

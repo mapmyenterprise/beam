@@ -152,6 +152,8 @@ function marqueeSelect(d: Extract<Drag, { type: "marquee" }>) {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $("status");
 const hint = $("hint");
+/** A hint that is about what comes next: the user's next action leaves it. */
+let lastingHint = "";
 const treeEl = $("tree");
 const resultsEl = $("results");
 const canvas = $("canvas");
@@ -471,7 +473,7 @@ initTreeActions({
   rename: editInTree,
   delete: () => void deleteFromTree(),
   duplicate: duplicateInTree,
-  hint: (text) => (hint.textContent = text),
+  hint: (text) => (hint.textContent = lastingHint = text),
 });
 
 initViewActions({
@@ -1425,6 +1427,19 @@ function setTool(next: Tool, redraw = true) {
   closeMenu();
   if (redraw) draw();
 }
+
+// A message can be read until the user does something else; then the active tool's hint is back. Before
+// the action itself runs, so that the same refusal again is a new message, also for screen readers.
+for (const type of ["pointerdown", "keydown"] as const)
+  document.addEventListener(
+    type,
+    (ev) => {
+      if (ev instanceof KeyboardEvent && ["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(ev.key)) return;
+      const text = hint.textContent;
+      if (text && text !== lastingHint && text !== toolHint(tool)) hint.textContent = toolHint(tool);
+    },
+    true,
+  );
 
 /** What to do next with the active tool (the hint line). */
 function toolHint(tool: Tool): string {

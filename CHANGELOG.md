@@ -66,6 +66,8 @@ starts with one or two sentences saying what it is about.
   `script-sandbox.html`, or scripts do not start.
 
 ### Fixed
+- Why a change is refused, and what a tool waits for, can be read at every window width: the text is shown as a whole over the lower
+  edge of the view instead of being cut off in the toolbar. It stays until you do something else; screen readers tell it.
 - SVG images of a model are in exported pictures, SVG and PDF files and prints, too.
 - After a server's database was put back to an earlier state, a browser tab that had been ahead of it could go on with a model
   that nobody else had, once others had made enough changes.

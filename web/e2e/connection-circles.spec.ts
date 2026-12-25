@@ -2,6 +2,7 @@
 // A model of an earlier version that has such a circle is shown with every connection, so that it can be resolved.
 // The rules are tested in crates/archimate-core/tests/connection_circles.rs.
 import { readFileSync } from "node:fs";
+import { expectWholeHint } from "./hint-line";
 import { expect, test, type Page } from "./test";
 
 const SCREENS = "test-results/screens";
@@ -54,7 +55,7 @@ for (const [lang, message] of [
     await open(page, FIXTURE, lang);
     const count = await page.locator("svg .conn-hit").count();
     await dragSource(page, C2, await middle(page, C3));
-    await expect(page.locator("#hint")).toHaveText(message);
+    await expectWholeHint(page, message);
     await expect(page.locator("svg .conn-hit")).toHaveCount(count);
     await expect(page.locator("#undo")).toBeDisabled();
     await page.screenshot({ path: `${SCREENS}/178-refused-${lang}.png` });

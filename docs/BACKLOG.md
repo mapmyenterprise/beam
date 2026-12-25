@@ -263,4 +263,4 @@ label or milestone, the fields below as labels).
 | 189 | Bug: a connection can stay with the figure its source connection left | E1 | Bug | P3 | [ ] |
 | 190 | Who read a model, in the audit log | E11 | NF | P3 | [ ] |
 | 191 | Beam tells somebody by itself when something is wrong | E11 | F | P3 | [ ] |
-| 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [ ] |
+| 193 | Bug: why something is refused cannot be read | E2 | Bug | P2 | [x] |
