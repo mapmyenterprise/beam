@@ -19,6 +19,9 @@
 //   POST api/me/password {current, new}    204 | 403 wrong-password | 400 rules | 429 too-many-attempts
 //   GET/POST api/users, PATCH/DELETE api/users/<id>, POST api/users/<id>/password   (administrators;
 //                                   409 last-admin, 409 exists)
+// The server itself, for administrators (stories 74, 170):
+//   GET api/status                  how the backups and the audit log are doing
+//   GET api/audit?event=&user=&model=&from=&to=&before=   a page of the audit log; api/audit/export: as CSV
 // Sharing (story 139):
 //   GET api/models/<id>/grants, PUT/DELETE api/models/<id>/grants/<user name>   (owners; 409 last-owner)
 //   GET/POST api/models/<id>/invites, DELETE api/models/<id>/invites/<invite>   (owners)
@@ -108,6 +111,48 @@ export interface Author {
   former: number | null;
 }
 
+/** Someone in the audit log; `name` is null for an id the server does not know. */
+export interface AuditPerson {
+  id: string;
+  name: string | null;
+  former: number | null;
+}
+
+/** `event` and `detail` as in crates/beam-server/src/store/audit.rs. */
+export interface AuditEntry {
+  seq: number;
+  time: number;
+  event: string;
+  actor: AuditPerson | null;
+  user: AuditPerson | null;
+  model: { id: string; name: string | null } | null;
+  detail: Record<string, string>;
+}
+
+/** What is not given does not count. Times in ms since 1970, `to` not included. */
+export interface AuditFilter {
+  /** Events, separated by commas. */
+  event?: string;
+  user?: string;
+  model?: string;
+  from?: number;
+  to?: number;
+}
+
+/** `GET api/status`; times in ms since 1970. */
+export interface ServerStatus {
+  backup: {
+    configured: boolean;
+    lastGood: number | null;
+    failure: { time: number; message: string } | null;
+    /** Models that could not be read for the last good backup. */
+    unreadable: string[];
+    warning: "failed" | "old" | "unreadable" | null;
+  };
+  /** When an entry of the audit log could last not be written, since the server started. */
+  auditLost: number | null;
+}
+
 /** No server answers (a plain web server or the release ZIP): local-only mode. */
 export type Probe = { server: false } | { server: true; account: Account | null };
 
@@ -192,6 +237,13 @@ function accessToken(data: unknown): AccessToken {
     lastUsed: time(a.lastUsed),
     writes: Array.isArray(a.scopes) && a.scopes.includes("model:write"),
   };
+}
+
+function auditQuery(filter: AuditFilter, more: Record<string, number | null> = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries({ ...filter, ...more })) if (value !== undefined && value !== null) query.set(key, String(value));
+  const text = query.toString();
+  return text ? `?${text}` : "";
 }
 
 function sharedModel(data: unknown): SharedModel {
@@ -361,6 +413,24 @@ export class ServerApi {
   /** The history keeps the user as "Former user #n". */
   async deleteUser(id: string): Promise<void> {
     await this.#call(`users/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  // ───── the server itself, for administrators (stories 74, 170) ─────
+
+  async status(): Promise<ServerStatus> {
+    return (await (await this.#call("status", { headers: { Accept: "application/json" } })).json()) as ServerStatus;
+  }
+
+  /** A page of the audit log, the newest first; `before`: the `next` of the page before. */
+  async audit(filter: AuditFilter, before: number | null): Promise<{ entries: AuditEntry[]; next: number | null; keepDays: number }> {
+    const response = await this.#call(`audit${auditQuery(filter, { before })}`, { headers: { Accept: "application/json" } });
+    return (await response.json()) as { entries: AuditEntry[]; next: number | null; keepDays: number };
+  }
+
+  /** The same as a CSV file; `more`: there are older entries than fit into one. */
+  async exportAudit(filter: AuditFilter): Promise<{ bytes: Uint8Array; more: boolean }> {
+    const response = await this.#call(`audit/export${auditQuery(filter)}`);
+    return { bytes: new Uint8Array(await response.arrayBuffer()), more: response.headers.get("x-beam-more") === "true" };
   }
 
   // ───── sharing (story 139) ─────

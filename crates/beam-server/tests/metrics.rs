@@ -122,18 +122,28 @@ async fn the_last_backup_and_the_database_are_in_the_metrics() {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             let text = http(metrics, "GET", "/metrics", &[], "").await.text();
+            // The same for an administrator in the app, and nobody else; the server stays ready.
+            let status = |cookie: String| async move { http(server.addr, "GET", "/api/status", &[("cookie", &cookie)], "").await };
+            assert_eq!(status(String::new()).await.status, StatusCode::UNAUTHORIZED);
+            let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+            let status = status(admin).await.json();
+            assert_eq!(http(server.addr, "GET", "/readyz", &[], "").await.status, StatusCode::OK);
             server.stop().await;
-            text
+            (text, status)
         }
     };
-    let text = run(dir.join("backups")).await;
+    let (text, status) = run(dir.join("backups")).await;
+    let backup = &status["backup"];
+    assert_eq!((&backup["configured"], &backup["warning"], &backup["failure"]), (&true.into(), &().into(), &().into()), "{status}");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     assert!((now - value(&text, "beam_backup_last_success_timestamp_seconds")).abs() < 60.0);
     assert_eq!((value(&text, "beam_backup_last_attempt_success"), value(&text, "beam_backup_unreadable_models")), (1.0, 0.0));
     assert!(value(&text, "beam_database_bytes") > 0.0 && value(&text, "beam_data_free_bytes") > 0.0);
     // The folder for backups is a file.
     std::fs::write(dir.join("file"), "x").unwrap();
-    let text = run(dir.join("file")).await;
+    let (text, status) = run(dir.join("file")).await;
+    assert_eq!(status["backup"]["warning"], "failed");
+    assert!(status["backup"]["failure"]["message"].as_str().unwrap().contains("file"), "{status}");
     assert_eq!((value(&text, "beam_backup_last_attempt_success"), value(&text, "beam_backup_last_success_timestamp_seconds")), (0.0, 0.0));
     std::fs::remove_dir_all(dir).ok();
 }

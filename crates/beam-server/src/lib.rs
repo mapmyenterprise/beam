@@ -63,6 +63,7 @@ pub struct AppInner {
     pub metrics: Arc<metrics::Metrics>,
     pub audit: audit::Audit,
     pub backups: Arc<status::BackupState>,
+    pub started: status::Started,
     pub api: ApiLimits,
     /// Held while an account changes, so that two administrators cannot remove each other's rights
     /// at once and a password check still holds when the new password is stored.
@@ -108,6 +109,7 @@ impl App {
             metrics,
             audit: audit::Audit::default(),
             backups: Arc::default(),
+            started: status::Started::default(),
             api: ApiLimits {
                 requests: MinuteLimiter::default(),
                 work: Arc::new(tokio::sync::Semaphore::new(v1::WORKERS)),

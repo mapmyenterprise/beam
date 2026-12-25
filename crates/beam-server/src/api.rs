@@ -26,7 +26,7 @@ use crate::auth::{new_access_token, random_hex, token_hash, Passwords};
 use crate::hub::HubError;
 use crate::metrics;
 use crate::store::{role_name, AccessToken, AuditEntry, Event, Invite, ModelInfo, Scope, StoreError, User, UserChange};
-use crate::{audit, ws, App};
+use crate::{audit, status, ws, App};
 
 // ───────────────────────── errors ─────────────────────────
 
@@ -160,6 +160,7 @@ pub fn routes(app: &App) -> Router<App> {
         .route("/models/{id}/invites/accept", post(accept_invite))
         .route("/models/{id}/invites/{invite}", delete(revoke_invite))
         .route("/models/{id}/ws", get(ws::upgrade))
+        .route("/status", get(status::status))
         .route("/audit", get(audit::list))
         .route("/audit/export", get(audit::export))
         .fallback(|| async { ApiError::not_found("endpoint") })
