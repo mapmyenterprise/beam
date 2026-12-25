@@ -730,6 +730,7 @@
   "Signed in as {name}": "Angemeldet als {name}",
   "Signed in to the Beam server as {name}": "Beim Beam-Server angemeldet als {name}",
   "Some of your changes have not reached the server yet. Leave the shared model anyway?": "Einige deiner Änderungen sind noch nicht beim Server angekommen. Das geteilte Modell trotzdem verlassen?",
+  "{file} did not start. Does the web server forbid frames?": "{file} ist nicht gestartet. Verbietet der Webserver Frames?",
   "The file is too large for the server.": "Die Datei ist zu groß für den Server.",
   "The model from the server cannot be read: {error}": "Das Modell vom Server lässt sich nicht lesen: {error}",
   "The server answered: {message}": "Der Server antwortete: {message}",

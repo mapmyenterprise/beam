@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
@@ -20,7 +20,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue};
 use blake2::{Blake2s256, Digest};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, OwnedSemaphorePermit, Semaphore};
 
 use crate::config::Config;
 
@@ -69,7 +69,12 @@ pub struct Passwords {
     /// A hash of a random password: verified when the user does not exist, so an unknown name
     /// takes as long as a wrong password.
     dummy: String,
+    /// Each hash takes the configured memory: only [`HASHES`] at once.
+    slots: Arc<Semaphore>,
 }
+
+/// Passwords hashed at the same time; the next ones wait.
+const HASHES: usize = 4;
 
 /// Shortest password accepted (OWASP ASVS 5.0 6.2.1).
 pub const MIN_PASSWORD: usize = 8;
@@ -79,13 +84,18 @@ pub const MAX_PASSWORD: usize = 1024;
 impl Passwords {
     pub fn new(config: &Config) -> Result<Passwords, String> {
         let params = Params::new(config.argon2_memory_kib, config.argon2_iterations, config.argon2_parallelism, None).map_err(|e| format!("argon2: {e}"))?;
-        let mut p = Passwords { params, dummy: String::new() };
+        let mut p = Passwords { params, dummy: String::new(), slots: Arc::new(Semaphore::new(HASHES)) };
         p.dummy = p.hash(&random_hex(16))?;
         Ok(p)
     }
 
     fn argon2(&self) -> Argon2<'static> {
         Argon2::new(Algorithm::Argon2id, Version::V0x13, self.params.clone())
+    }
+
+    /// Wait for the turn to hash; drop it when the hash is done.
+    pub async fn turn(&self) -> OwnedSemaphorePermit {
+        self.slots.clone().acquire_owned().await.expect("never closed")
     }
 
     /// The PHC string (`$argon2id$v=19$m=19456,t=2,p=1$…`) of `password` with a random salt.
@@ -291,35 +301,51 @@ impl LoginLimiter {
         }
     }
 
-    fn keys(username: &str, ip: Option<IpAddr>) -> (String, Option<String>) {
-        (format!("u:{username}"), ip.map(|ip| format!("ip:{ip}")))
+    /// What tries are counted under. Names no account can have count as one name; an IPv6 network of
+    /// 64 bits, which is what one customer gets, as one address.
+    fn keys(username: &str, ip: Option<IpAddr>) -> [Option<String>; 2] {
+        let name = if crate::api::check_username(username).is_ok() { username } else { "" };
+        let address = ip.map(|ip| match ip.to_canonical() {
+            IpAddr::V4(ip) => format!("ip:{ip}"),
+            IpAddr::V6(ip) => format!("ip:{:x?}", &ip.segments()[..4]),
+        });
+        [Some(format!("u:{name}")), address]
     }
 
-    /// May this attempt be checked at all?
-    pub fn allowed(&self, username: &str, ip: Option<IpAddr>) -> bool {
+    /// May this try be checked at all? It counts as failed until [`LoginLimiter::passed`], so that
+    /// tries sent at the same time count too.
+    pub fn attempt(&self, username: &str, ip: Option<IpAddr>) -> bool {
         let now = Instant::now();
         let mut map = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        let (user, ip) = Self::keys(username, ip);
-        let mut count = |key: &str| {
-            let q = map.entry(key.to_string()).or_default();
+        let keys = Self::keys(username, ip);
+        for (key, max) in keys.iter().zip([self.per_account, self.per_ip]) {
+            let Some(q) = key.as_ref().and_then(|k| map.get_mut(k)) else { continue };
             while q.front().is_some_and(|t| now.duration_since(*t) >= WINDOW) {
                 q.pop_front();
             }
-            q.len()
-        };
-        count(&user) < self.per_account && ip.is_none_or(|ip| count(&ip) < self.per_ip)
-    }
-
-    pub fn failed(&self, username: &str, ip: Option<IpAddr>) {
-        let now = Instant::now();
-        let mut map = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+            if q.len() >= max {
+                return false;
+            }
+        }
         if map.len() > 10_000 {
             map.retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) < WINDOW));
         }
-        let (user, ip) = Self::keys(username, ip);
-        map.entry(user).or_default().push_back(now);
-        if let Some(ip) = ip {
-            map.entry(ip).or_default().push_back(now);
+        for key in keys.into_iter().flatten() {
+            map.entry(key).or_default().push_back(now);
+        }
+        true
+    }
+
+    /// The password of an [`LoginLimiter::attempt`] was right.
+    pub fn passed(&self, username: &str, ip: Option<IpAddr>) {
+        let mut map = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        for key in Self::keys(username, ip).into_iter().flatten() {
+            if let Some(q) = map.get_mut(&key) {
+                q.pop_back();
+                if q.is_empty() {
+                    map.remove(&key);
+                }
+            }
         }
     }
 }
@@ -374,6 +400,29 @@ mod tests {
     fn clock() -> Instant {
         static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
         *START.get_or_init(Instant::now) + Duration::from_secs(OFFSET.load(Ordering::SeqCst))
+    }
+
+    #[test]
+    fn sign_ins_are_counted_by_name_and_network() {
+        let l = LoginLimiter::new(&Config { login_failures_per_minute: 2, login_failures_per_ip_per_minute: 4, ..Config::default() });
+        let ip = |s: &str| Some(s.parse::<IpAddr>().unwrap());
+        // The right password takes the try back.
+        for _ in 0..10 {
+            assert!(l.attempt("anna", ip("10.0.0.1")));
+            l.passed("anna", ip("10.0.0.1"));
+        }
+        assert!(l.failures.lock().unwrap().is_empty());
+        // All that is no user name is one name, and refused tries leave nothing behind.
+        for i in 0..100 {
+            assert_eq!(l.attempt(&format!("{i} {}", "x".repeat(1000)), None), i < 2);
+        }
+        assert_eq!(l.failures.lock().unwrap().len(), 1);
+        // One IPv6 network is one address; an IPv4 address is itself in either form.
+        for i in 0..6 {
+            assert_eq!(l.attempt(&format!("u{i}"), ip(&format!("2001:db8:1:2::{i}"))), i < 4);
+        }
+        assert!(l.attempt("u9", ip("2001:db8:1:3::1")));
+        assert_eq!(LoginLimiter::keys("a", ip("::ffff:10.0.0.1")), LoginLimiter::keys("a", ip("10.0.0.1")));
     }
 
     #[test]
@@ -433,16 +482,14 @@ mod tests {
         let l = LoginLimiter::new(&Config::default());
         let ip: IpAddr = "10.0.0.1".parse().unwrap();
         for _ in 0..5 {
-            assert!(l.allowed("anna", Some(ip)));
-            l.failed("anna", Some(ip));
+            assert!(l.attempt("anna", Some(ip)));
         }
-        assert!(!l.allowed("anna", Some("10.0.0.2".parse().unwrap())));
-        assert!(l.allowed("bob", Some(ip)));
+        assert!(!l.attempt("anna", Some("10.0.0.2".parse().unwrap())));
         for i in 0..15 {
-            l.failed(&format!("user{i}"), Some(ip));
+            assert!(l.attempt(&format!("user{i}"), Some(ip)));
         }
-        assert!(!l.allowed("carl", Some(ip)));
-        assert!(l.allowed("carl", Some("10.0.0.3".parse().unwrap())));
+        assert!(!l.attempt("carl", Some(ip)));
+        assert!(l.attempt("carl", Some("10.0.0.3".parse().unwrap())));
     }
 
     #[test]
