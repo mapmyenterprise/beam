@@ -49,7 +49,7 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.4.1 is out (2026-12-25). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup, observability and audit (72, 74,
-   170, built), hardening (75, built), privacy **76**, REST API **65** (reading and
+   170, built), hardening (75, built), privacy (76, built), REST API **65** (reading and
    writing are built, events next), `/mcp` in the server (**66** step 2).
    Beside it: the merge in the browser **177** (its engine, 60, is built). The user confirms the order
 

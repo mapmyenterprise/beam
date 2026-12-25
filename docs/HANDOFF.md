@@ -57,6 +57,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Security hardening (75):** the threat model is `docs/architecture/threat-model.md`. The Content Security Policy is in `web/index.html`
   and, the same, in `web.rs`; scripts run in `script-sandbox.html` (`web/src/jarchi/sandbox.ts`); a model's size is checked in `hub.rs`
   for people and programs. UI specs import `test` from `e2e/test.ts`, which fails on a violation. Left: 184, 185, 186.
+- **Privacy (76):** `docs/operations/privacy.md` says what is stored where and how long. The export of a user's data is `privacy.rs`; a
+  restore deletes accounts again that were deleted since the backup (`backup.rs`). New places that store something about a person
+  belong in the guide and in the export. Left: deleting a shared model (194).
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
 - **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
