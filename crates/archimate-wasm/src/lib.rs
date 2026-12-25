@@ -1138,6 +1138,12 @@ impl ArchiModel {
         }
     }
 
+    /// Undo the user's own change at version `seq` of a shared model as a whole (`HistoryEntry.undoable`).
+    #[wasm_bindgen(js_name = undoVersion)]
+    pub fn undo_version(&mut self, seq: f64) -> Option<String> {
+        self.sync.as_mut()?.undo_version(&mut self.editor, seq as u64)
+    }
+
     pub fn redo(&mut self) -> Option<String> {
         match &mut self.sync {
             Some(sync) => sync.redo(&mut self.editor),

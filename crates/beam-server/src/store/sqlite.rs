@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use archimate_core::edit::{Command, LoggedTransaction, Op, TxKind};
 use archimate_core::sync::Role;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 use super::*;
 
@@ -78,7 +78,25 @@ pub const MIGRATIONS: &[&str] = &[
         uses INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX invites_by_model ON invites(model);",
+    // 3 (0.5.0): personal access tokens; `scopes` is separated by spaces.
+    "CREATE TABLE tokens (
+        id TEXT PRIMARY KEY,
+        user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        scopes TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        created INTEGER NOT NULL,
+        expires INTEGER NOT NULL,
+        last_used INTEGER
+    );
+    CREATE INDEX tokens_by_user ON tokens(user);",
+    // 4 (0.5.0): what belongs to a transaction that came over /api/v1 (`ApiRequest` as JSON).
+    "ALTER TABLE transactions ADD COLUMN request TEXT;
+    CREATE UNIQUE INDEX transactions_by_request ON transactions(model, tx) WHERE request IS NOT NULL;",
 ];
+
+/// How long a connection waits for another one's lock.
+const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct SqliteStore {
     conn: Arc<Mutex<Connection>>,
@@ -97,14 +115,108 @@ impl SqliteStore {
         conn.pragma_update(None, "journal_mode", "WAL").map_err(backend)?;
         conn.pragma_update(None, "synchronous", "FULL").map_err(backend)?;
         conn.pragma_update(None, "foreign_keys", "ON").map_err(backend)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(backend)?;
+        conn.busy_timeout(BUSY).map_err(backend)?;
         migrate(&conn, path, migrations)?;
         Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)) })
+    }
+
+    /// A database that is only looked at (a backup, story 72): nothing is written or migrated, so it
+    /// can have an older schema; a newer one is refused.
+    pub fn open_read_only(path: &Path) -> Result<SqliteStore> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(backend)?;
+        conn.busy_timeout(BUSY).map_err(backend)?;
+        let schema = schema_version(&conn)?;
+        if schema > MIGRATIONS.len() {
+            return Err(StoreError::Backend(format!("the database has schema version {schema}, newer than this server ({})", MIGRATIONS.len())));
+        }
+        Ok(SqliteStore { conn: Arc::new(Mutex::new(conn)) })
+    }
+
+    pub fn schema(&self) -> Result<usize> {
+        schema_version(&self.conn())
+    }
+
+    /// What SQLite finds wrong with the database (pages, indexes, foreign keys); empty: nothing.
+    pub fn check(&self) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("PRAGMA integrity_check(20)").map_err(backend)?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(backend)?;
+        let mut found = rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)?;
+        found.retain(|line| line != "ok");
+        let mut stmt = conn.prepare("SELECT \"table\", COUNT(*) FROM pragma_foreign_key_check GROUP BY 1").map_err(backend)?;
+        let rows = stmt
+            .query_map([], |r| Ok(format!("{} rows of {} refer to something that is missing", r.get::<_, i64>(1)?, r.get::<_, String>(0)?)))
+            .map_err(backend)?;
+        for row in rows {
+            found.push(row.map_err(backend)?);
+        }
+        Ok(found)
+    }
+
+    /// The version a model is at: its last transaction or snapshot.
+    pub fn version(&self, model: &str) -> Result<u64> {
+        let sql = "SELECT MAX(COALESCE((SELECT MAX(version) FROM transactions WHERE model = ?1), 0),
+                              COALESCE((SELECT MAX(version) FROM snapshots WHERE model = ?1), 0))";
+        self.conn().query_row(sql, [model], |r| r.get::<_, i64>(0)).map(|v| v as u64).map_err(backend)
+    }
+
+    /// Give the transactions with `seq` > `version`, oldest first, to `f` one by one, so that a long
+    /// history need not fit into memory.
+    pub fn each_transaction(&self, model: &str, version: u64, f: impl FnMut(LoggedTransaction) -> Result<()>) -> Result<()> {
+        self.read_transactions(model, version, usize::MAX, f)
+    }
+
+    fn read_transactions(&self, model: &str, version: u64, limit: usize, mut f: impl FnMut(LoggedTransaction) -> Result<()>) -> Result<()> {
+        // SQLite's integers have a sign; no log is that long.
+        let (version, limit) = (i64::try_from(version).unwrap_or(i64::MAX), i64::try_from(limit).unwrap_or(i64::MAX));
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare(
+                "SELECT version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse
+                 FROM transactions WHERE model = ?1 AND version > ?2 ORDER BY version LIMIT ?3",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query(params![model, version, limit]).map_err(backend)?;
+        while let Some(row) = rows.next().map_err(backend)? {
+            f(transaction_from_row(row)?)?;
+        }
+        Ok(())
     }
 
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// Copy the database `path` to `target` as it is at one moment, while others read and write it. An
+/// own connection: `VACUUM INTO` only reads, and in WAL mode a reader does not hold up a writer. The
+/// copy has no trace of what was deleted. `target` must be missing or empty.
+pub fn copy_database(path: &Path, target: &Path) -> Result<()> {
+    vacuum_into(&open_existing(path)?, target)
+}
+
+/// Does another program (a server, Litestream) have the database open? Asks SQLite for the only
+/// access to it; an error when the file is no readable database.
+pub fn is_in_use(path: &Path) -> Result<bool> {
+    let conn = open_existing(path)?;
+    conn.busy_timeout(std::time::Duration::from_millis(500)).map_err(backend)?;
+    match conn.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; ROLLBACK;") {
+        Ok(()) => Ok(false),
+        Err(e) if matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)) => Ok(true),
+        Err(e) => Err(backend(e)),
+    }
+}
+
+fn open_existing(path: &Path) -> Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(backend)?;
+    conn.busy_timeout(BUSY).map_err(backend)?;
+    Ok(conn)
+}
+
+fn vacuum_into(conn: &Connection, target: &Path) -> Result<()> {
+    let target = target.to_str().ok_or_else(|| StoreError::Backend(format!("{}: the path is not valid Unicode", target.display())))?;
+    conn.execute("VACUUM INTO ?1", [target]).map_err(backend)?;
+    Ok(())
 }
 
 /// The database's schema version.
@@ -127,8 +239,7 @@ fn migrate(conn: &Connection, path: &Path, migrations: &[&str]) -> Result<()> {
     }
     if current > 0 {
         let backup = backup_path(path, current);
-        let target = backup.to_string_lossy().replace('\'', "''");
-        conn.execute_batch(&format!("VACUUM INTO '{target}'")).map_err(backend)?;
+        vacuum_into(conn, &backup)?;
         tracing::info!(backup = %backup.display(), from = current, to = migrations.len(), "database backed up before migrating");
     }
     for (n, sql) in migrations.iter().enumerate().skip(current) {
@@ -182,6 +293,31 @@ fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     })
 }
 
+/// A row of `read_transactions`' query.
+fn transaction_from_row(r: &rusqlite::Row<'_>) -> Result<LoggedTransaction> {
+    let text = |i: usize| r.get::<_, String>(i).map_err(backend);
+    let command: Option<Box<Command>> = r.get::<_, Option<String>>(8).map_err(backend)?.map(|c| serde_json::from_str(&c)).transpose().map_err(backend)?;
+    // The mark "restored in version N" (24c) needs no column: the command names the version.
+    let restores = match command.as_deref() {
+        Some(Command::Restore { reverts, .. }) => Some(*reverts),
+        _ => None,
+    };
+    Ok(LoggedTransaction {
+        seq: r.get::<_, i64>(0).map_err(backend)? as u64,
+        id: text(1)?,
+        time: r.get(3).map_err(backend)?,
+        author: text(2)?,
+        label: text(4)?,
+        kind: parse_kind(&text(5)?)?,
+        command,
+        of: r.get::<_, Option<i64>>(6).map_err(backend)?.map(|v| v as u64),
+        restores,
+        ids: text(7)?.parse().map_err(backend)?,
+        ops: serde_json::from_str(&text(9)?).map_err(backend)?,
+        inverse: Arc::new(serde_json::from_str::<Vec<Op>>(&text(10)?).map_err(backend)?),
+    })
+}
+
 /// An invite and its role as stored (`parse_role` can fail, a row function cannot say so).
 fn invite_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(Invite, String)> {
     let invite = Invite {
@@ -202,12 +338,44 @@ fn with_role((invite, role): (Invite, String)) -> Result<Invite> {
     Ok(Invite { role: parse_role(&role)?, ..invite })
 }
 
+/// A token and its scopes as stored (as for an invite's role).
+fn token_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(AccessToken, String)> {
+    let token = AccessToken {
+        id: row.get(0)?,
+        user: row.get(1)?,
+        name: row.get(2)?,
+        scopes: Vec::new(),
+        token_hash: row.get(4)?,
+        created: row.get(5)?,
+        expires: row.get(6)?,
+        last_used: row.get(7)?,
+    };
+    Ok((token, row.get(3)?))
+}
+
+fn with_scopes((token, scopes): (AccessToken, String)) -> Result<AccessToken> {
+    let scopes = scopes.split_whitespace().map(|s| match s {
+        "model:read" => Ok(Scope::Read),
+        "model:write" => Ok(Scope::Write),
+        _ => Err(StoreError::Backend(format!("unknown scope '{s}'"))),
+    });
+    Ok(AccessToken { scopes: scopes.collect::<Result<_>>()?, ..token })
+}
+
+fn scope_name(scope: &Scope) -> &'static str {
+    match scope {
+        Scope::Read => "model:read",
+        Scope::Write => "model:write",
+    }
+}
+
 fn model_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModelInfo> {
     Ok(ModelInfo { id: row.get(0)?, name: row.get(1)?, created: row.get(2)?, created_by: row.get(3)? })
 }
 
 const USER_COLUMNS: &str = "id, username, name, admin, created, password_hash, disabled, last_sign_in";
 const INVITE_COLUMNS: &str = "id, model, role, token_hash, created, created_by, expires, once, uses";
+const TOKEN_COLUMNS: &str = "id, user, name, scopes, token_hash, created, expires, last_used";
 const MODEL_COLUMNS: &str = "id, name, created, created_by";
 
 impl Store for SqliteStore {
@@ -263,7 +431,7 @@ impl Store for SqliteStore {
     fn delete_user(&self, id: &str) -> Result<u64> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(backend)?;
-        // The user's grants go with the row (foreign key).
+        // The user's grants and tokens go with the row (foreign keys).
         if tx.execute("DELETE FROM users WHERE id = ?1", [id]).map_err(backend)? == 0 {
             return Err(StoreError::NotFound(id.into()));
         }
@@ -398,7 +566,50 @@ impl Store for SqliteStore {
         Ok(true)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn create_token(&self, t: &AccessToken) -> Result<()> {
+        let conn = self.conn();
+        let scopes = t.scopes.iter().map(scope_name).collect::<Vec<_>>().join(" ");
+        conn.execute(
+            &format!("INSERT INTO tokens ({TOKEN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+            params![t.id, t.user, t.name, scopes, t.token_hash, t.created, t.expires, t.last_used],
+        )
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!("SELECT {TOKEN_COLUMNS} FROM tokens WHERE user = ?1 ORDER BY created, rowid")).map_err(backend)?;
+        let rows = stmt.query_map([user], token_from_row).map_err(backend)?;
+        rows.map(|r| with_scopes(r.map_err(backend)?)).collect()
+    }
+
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>> {
+        let conn = self.conn();
+        conn.query_row(&format!("SELECT {TOKEN_COLUMNS} FROM tokens WHERE token_hash = ?1"), [token_hash], token_from_row)
+            .optional()
+            .map_err(backend)?
+            .map(with_scopes)
+            .transpose()
+    }
+
+    fn touch_token(&self, id: &str, time: i64) -> Result<()> {
+        self.conn().execute("UPDATE tokens SET last_used = ?2 WHERE id = ?1", params![id, time]).map_err(backend)?;
+        Ok(())
+    }
+
+    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
+        match self.conn().execute("DELETE FROM tokens WHERE user = ?1 AND id = ?2", params![user, id]).map_err(backend)? {
+            0 => Err(StoreError::NotFound(id.into())),
+            _ => Ok(()),
+        }
+    }
+
+    fn delete_tokens(&self, user: &str) -> Result<usize> {
+        self.conn().execute("DELETE FROM tokens WHERE user = ?1", [user]).map_err(backend)
+    }
+
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let conn = self.conn();
         let last: Option<i64> = conn.query_row("SELECT MAX(version) FROM transactions WHERE model = ?1", [model], |r| r.get(0)).map_err(backend)?;
         if let Some(last) = last {
@@ -408,8 +619,8 @@ impl Store for SqliteStore {
         }
         let command = tx.command.as_ref().map(serde_json::to_string).transpose().map_err(backend)?;
         conn.execute(
-            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO transactions (model, version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse, request)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 model,
                 tx.seq as i64,
@@ -423,51 +634,38 @@ impl Store for SqliteStore {
                 command,
                 serde_json::to_string(&tx.ops).map_err(backend)?,
                 serde_json::to_string(tx.inverse.as_ref()).map_err(backend)?,
+                request.map(serde_json::to_string).transpose().map_err(backend)?,
             ],
         )
         .map_err(backend)?;
         Ok(())
     }
 
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let row = self
+            .conn()
+            .query_row("SELECT version, author, label, request FROM transactions WHERE model = ?1 AND tx = ?2 AND request IS NOT NULL", [model, tx], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+            })
+            .optional()
+            .map_err(backend)?;
+        row.map(|(version, author, label, request)| {
+            Ok(AnsweredRequest { version: version as u64, author, label, request: serde_json::from_str(&request).map_err(backend)? })
+        })
+        .transpose()
+    }
+
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
-        let conn = self.conn();
-        let mut stmt = conn
-            .prepare(
-                "SELECT version, tx, author, time, label, kind, undo_of, ids, command, ops, inverse
-                 FROM transactions WHERE model = ?1 AND version > ?2 ORDER BY version",
-            )
-            .map_err(backend)?;
-        type Row = (i64, String, String, i64, String, String, Option<i64>, String, Option<String>, String, String);
-        let rows = stmt
-            .query_map(params![model, version as i64], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?))
-            })
-            .map_err(backend)?;
-        let rows: Vec<Row> = rows.collect::<rusqlite::Result<Vec<_>>>().map_err(backend)?;
-        rows.into_iter()
-            .map(|(seq, id, author, time, label, kind, of, ids, command, ops, inverse)| {
-                let command: Option<Box<Command>> = command.map(|c| serde_json::from_str(&c)).transpose().map_err(backend)?;
-                // The mark "restored in version N" (24c) needs no column: the command names the version.
-                let restores = match command.as_deref() {
-                    Some(Command::Restore { reverts, .. }) => Some(*reverts),
-                    _ => None,
-                };
-                Ok(LoggedTransaction {
-                    seq: seq as u64,
-                    id,
-                    time,
-                    author,
-                    label,
-                    kind: parse_kind(&kind)?,
-                    command,
-                    of: of.map(|v| v as u64),
-                    restores,
-                    ids: ids.parse().map_err(backend)?,
-                    ops: serde_json::from_str(&ops).map_err(backend)?,
-                    inverse: Arc::new(serde_json::from_str::<Vec<Op>>(&inverse).map_err(backend)?),
-                })
-            })
-            .collect()
+        self.transactions_page(model, version, usize::MAX)
+    }
+
+    fn transactions_page(&self, model: &str, version: u64, limit: usize) -> Result<Vec<LoggedTransaction>> {
+        let mut log = Vec::new();
+        self.read_transactions(model, version, limit, |t| {
+            log.push(t);
+            Ok(())
+        })?;
+        Ok(log)
     }
 
     fn authors(&self, model: &str) -> Result<Vec<String>> {

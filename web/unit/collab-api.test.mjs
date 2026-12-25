@@ -239,3 +239,21 @@ test("the token of an invite link is read from the fragment", () => {
   assert.equal(inviteToken("#other=1"), null);
   assert.equal(inviteToken(`#invite=${"a".repeat(300)}`), null);
 });
+
+test("access tokens: listed without the token, made to read, revoked by their id", async () => {
+  const info = { id: "t-1", name: "CI", scopes: ["model:read"], created: 1, expires: 2, lastUsed: null };
+  const { f, calls } = fakeFetch({
+    "GET /api/me/tokens": { json: [info] },
+    "POST /api/me/tokens": { status: 201, json: { ...info, token: "beam_pat_x" } },
+    "DELETE /api/me/tokens/t-1": { status: 204, body: null },
+  });
+  const api = new ServerApi(ROOT, f);
+  const listed = { id: "t-1", name: "CI", created: 1, expires: 2, lastUsed: null, writes: false };
+  assert.deepEqual(await api.tokens(), [listed]);
+  assert.deepEqual(await api.createToken({ name: "CI", days: 30, writes: false }), { ...listed, token: "beam_pat_x" });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { name: "CI", days: 30, scopes: ["model:read"] });
+  await api.createToken({ name: "CI", days: 30, writes: true });
+  assert.deepEqual(JSON.parse(calls[2].init.body).scopes, ["model:read", "model:write"]);
+  await api.revokeToken("t-1");
+  assert.equal(calls.length, 4);
+});

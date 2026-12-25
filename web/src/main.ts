@@ -1076,6 +1076,7 @@ function showHistory() {
       return { id, name, isView: info.category === "view", entries: model.objectHistory(id) as HistoryEntry[] };
     },
     restore: (command) => dispatch(command),
+    undoWhole: collab.shared ? (seq) => sayUndone(session.undoVersion(seq)) : null,
     showView: (seq, object) => void showViewAsItWas(inspected!, seq, object),
     compare: (seq) => void comparePanel?.compareWithVersion(seq),
     open: revealObject,
@@ -3312,8 +3313,9 @@ document.addEventListener("pointerdown", (ev) => {
 });
 window.addEventListener("blur", closeMenu);
 
-function undo() {
-  const labelDone = session.undo();
+const undo = () => sayUndone(session.undo());
+
+function sayUndone(labelDone: string | undefined) {
   if (labelDone) hint.textContent = t("Undid {action}", { action: actionLabel(labelDone) });
 }
 

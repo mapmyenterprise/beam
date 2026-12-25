@@ -3,7 +3,7 @@
 // header and the title, reconnect, the people on the model and what they do. Two browsers on the
 // real server: collab-server.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { ANNA, ME, MockServer, presence } from "./collab-mock";
+import { ANNA, BASIC, ME, MockServer, presence } from "./collab-mock";
 import { action, CSV_HEAD, importNow, pickImport, planned, review, text } from "./import-helpers";
 
 const SCREENS = "test-results/screens";
@@ -314,4 +314,47 @@ test("an import larger than the server takes is refused before it changes anythi
   await expect(page.locator("#status")).toContainText("13 elements");
   await expect(page.locator("#undo")).toBeDisabled();
   expect(server.of("submit")).toEqual([]);
+});
+
+test("the server comes back with an earlier model (a restored backup): the window shows it and says what was lost (story 171)", async ({ page }) => {
+  // The model before the restore has an actor and a view that the backup does not have.
+  const now = BASIC.toString("utf8")
+    .replace('type="business">', 'type="business"><element xsi:type="archimate:BusinessActor" name="Clerk" id="id-clerk"/>')
+    .replace('type="diagrams">', 'type="diagrams"><element xsi:type="archimate:ArchimateDiagramModel" name="Newest View" id="id-newest"/>');
+  const server = new MockServer(page, { file: Buffer.from(now), version: 7 });
+  await server.install();
+  await page.goto("/m/m-1");
+  await expect(syncStatus(page)).toHaveText(/Synced/);
+  const item = (name: string) => page.locator("#tree .item", { hasText: new RegExp(`^${name}$`) });
+  const rename = async (from: string, to: string) => {
+    await item(from).click();
+    const name = page.locator('#inspector [data-field="name"]');
+    await name.fill(to);
+    await name.press("Enter");
+    await expect(item(to)).toHaveCount(1);
+  };
+  await item("Newest View").click();
+  await server.drop();
+  await expect(syncStatus(page)).toHaveText(/Offline/);
+  await rename("Buyer", "Purchaser");
+  await rename("Clerk", "Clerk 2");
+
+  // Restored to an earlier version, and others have gone on to version 9.
+  Object.assign(server.o, { file: BASIC, version: 9 });
+  server.offline = false;
+  await expect.poll(() => server.of("submit").length, { timeout: 15_000 }).toBe(2);
+  expect(server.of("join").at(-1)).toMatchObject({ version: 7, mark: "tx-7@1" });
+  await expect(item("Purchaser")).toHaveCount(1);
+  await expect(item("Clerk 2")).toHaveCount(0);
+  await expect(item("Newest View")).toHaveCount(0);
+  await expect(page.locator(".editor-pane:not([hidden]) .tab .tab-label", { hasText: "Newest View" })).toHaveCount(0);
+  const [purchaser, clerk] = server.of("submit");
+  const ops = [{ op: "setName" as const, id: "id-buyer", name: "Purchaser" }];
+  if (purchaser.command.type === "rename") ops[0].id = purchaser.command.id;
+  server.send({ type: "ack", applied: { version: 10, tx: purchaser.tx, author: ME.user, time: Date.now(), label: "Rename", ops } });
+  server.send({ type: "reject", tx: clerk.tx, error: { error: "not-found", id: "id-clerk" } });
+  await expect(page.locator("#notices .notice")).toHaveCount(1);
+  await expect(page.locator("#notices .notice")).toContainText("was not accepted: it was deleted meanwhile");
+  await expect(syncStatus(page)).toHaveText(/Synced/);
+  await page.screenshot({ path: `${SCREENS}/collab-11-restored.png` });
 });

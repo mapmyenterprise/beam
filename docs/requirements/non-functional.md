@@ -46,7 +46,7 @@ current Chromium.
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
 | REL-1 | A transaction applies completely or not at all; a failed command leaves the model unchanged | Rust tests (rollback) | met | – |
-| REL-2 | Closing or crashing the tab loses at most 5 s of work; the next start offers to restore | Playwright: kill the page, reopen, compare XML | **met** (2026-10-24): written 0.5–2 s after a change and when the page is hidden; `autosave.spec.ts` crashes the tab (Chromium `Page.crash`) and restores in a new tab; large model: kept 0.17 s after the edit (`npm run bench`) | 52 |
+| REL-2 | Closing or crashing the tab loses at most 5 s of work; the next start offers to restore | Playwright: kill the page, reopen, compare XML | **met** (2026-10-24): written 0.5–2 s after a change and when the page is hidden; `autosave.spec.ts` ends the tab's process (Chromium) and restores in a new tab; large model: kept 0.17 s after the edit (`npm run bench`) | 52 |
 | REL-3 | A Rust panic never leaves the user editing a broken model: editing stops, the last autosave is offered | test with a forced panic | **met** (2026-10-24): editing stops (51, `session.test.mjs`); autosave writes nothing after the panic and the dialog's Reload opens the copy as it was before it (`autosave.test.mjs`); no UI test forces a real panic yet | 51, 52 |
 | REL-4 | Edits made while a script runs are never silently lost | UI test | **met** (2026-12-24): only the script's own changes go into the model as it is when the script ends (`scripts.spec.ts`, `collab.spec.ts`, `tests/sync_patch.rs`) | 50, 144 |
 | REL-5 | Two browser tabs never write the same local working copy | Web Locks test | **met** (2026-10-24): one Web Lock per copy; `autosave.spec.ts` (a duplicated tab does not take the copy; it opens once the other tab is closed) | 52 |
@@ -68,11 +68,11 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| API-1 | The OpenAPI document is generated at build time and published per release; breaking changes need a new version path (`/api/v2`) | CI | later | 65 |
+| API-1 | The OpenAPI document is generated at build time and published per release; breaking changes need a new version path (`/api/v2`) | CI | **partly** (2026-12-24): `crates/beam-server/src/openapi.json`, served at `/api/v1/openapi.json`; written by hand and held against the real routes and answers by `tests/v1.rs`. Attaching it to a release is open | 65 |
 | API-2 | Deprecations are announced at least 6 months ahead in `CHANGELOG.md` | review | later | 65 |
-| API-3 | Errors are RFC 9457 problem+json with stable codes equal to `EditError` | contract test | later | 65 |
-| API-4 | Resubmitting a transaction id returns the original result (idempotent) | test | later | 65 |
-| API-5 | Lists are cursor-paginated (max 500); p95 read latency ≤ 200 ms on the large model | load test | later | 65 |
+| API-3 | Errors are RFC 9457 problem+json with stable codes equal to `EditError` | contract test | **Met for reads** (2026-12-24): problem+json with the codes of `v1::CODES`, each explained in `docs/api.md` (`tests/v1.rs`). **Met for changes** (2026-12-24): `invalid-command` with the name of the `EditError` as `reason` (`tests/v1_write.rs`) | 65 |
+| API-4 | Resubmitting a transaction id returns the original result (idempotent) | test | **met** (2026-12-24): also at the same time as the first, and after a restart with either store (`tests/v1_write.rs`) | 65 |
+| API-5 | Lists are cursor-paginated (max 500); p95 read latency ≤ 200 ms on the large model | load test | **partly** (2026-12-24): pages of 100, at most 500 entries, with a cursor (`tests/v1.rs`). On 50,000 elements and as many relationships, measured once while other builds ran: one object, a view, a model 16 to 38 ms, searches 82 to 358 ms, a page of the whole list 863 ms (p95; medians 10 to 275 ms). A list searches the whole model for every page; exports take 1.5 to 5 s | 65 |
 | API-6 | The event stream resumes from `Last-Event-ID` without gaps | connection-kill test | later | 65 |
 | API-7 | The same command fixtures pass through UI sync, REST and MCP with the same accept/reject results | contract test | later | 46, 65, 66 |
 
@@ -98,7 +98,7 @@ current Chromium.
 | SEC-3 | Model text is always rendered as text, never as HTML (names, documentation, properties, imported files) | review + tests with hostile names | partly (validator explanations escape; colours from a file reach the SVG markup only as `#rrggbb` since 2026-12-24, `view.rs`, `e2e/compare.spec.ts` with a hostile file; the import review with hostile names, keys, types and file names, `e2e/import-review.spec.ts`; releases with hostile names, notes and models, `e2e/releases.spec.ts`; to audit everywhere) | 75 |
 | SEC-4 | Passwords: argon2id at or above OWASP's minimum; login rate-limited with generic errors | tests | **met** (2026-12-22): argon2id 19 MiB × 2 × 1 (lower refused at start), 5 failures per account and 20 per address per minute, one generic error (`crates/beam-server/tests/auth.rs`) | 71 |
 | SEC-5 | Sessions: `__Host-` cookie, Secure, HttpOnly, SameSite=Lax, rotated at login, 30 min idle / 12 h absolute; logout ends the session on the server | tests | **met** (2026-12-22): `__Host-beam`, Secure, HttpOnly, SameSite=Lax, new at every sign-in, 30 min / 12 h, sign-out ends it on the server (`tests/auth.rs`); sessions live in memory, so a restart signs everyone out (decision 2026-12-22) | 71 |
-| SEC-6 | `Origin` checked on every state-changing request and on the WebSocket upgrade | test with a foreign origin | **met** (2026-12-22): the WebSocket upgrade needs an allowed `Origin` (403 otherwise), changing REST requests with a foreign one are refused (`tests/auth.rs`) | 75 |
+| SEC-6 | `Origin` checked on every state-changing request and on the WebSocket upgrade | test with a foreign origin | **met** (2026-12-22): the WebSocket upgrade needs an allowed `Origin` (403 otherwise), changing REST requests with a foreign one are refused (`tests/auth.rs`). `/api/v1` does not take the session cookie and sends no CORS headers (2026-12-24, `tests/v1.rs`) | 75 |
 | SEC-7 | Container runs non-root, read-only root filesystem, no shell; releases have no critical CVEs | image scan in CI | **partly** (2026-12-22): distroless, UID 65532, no shell, read-only root filesystem with `/data` as the only write target (CI job "Docker image" runs it so); the CVE scan is open (81) | 73 |
 | SEC-8 | TLS only through the reverse proxy, HSTS ≥ 1 year; the app port is never published | deployment test | **partly** (2026-12-22): `docker-compose.yml` profile `tls` puts Caddy (HSTS 1 year) in front; the trial setup publishes the app on 127.0.0.1 only, the TLS setup not at all (`docs/operations/server.md`); no deployment test | 73 |
 | SEC-9 | OWASP ASVS 5.0 Level 2 self-assessment in `docs/` before 1.0 | document | later | 75 |
@@ -125,9 +125,9 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | later | 72 |
-| BAK-2 | Every model exported nightly as `.archimate` + history to a second target; 30 daily and 12 monthly copies, at least one encrypted and immutable | drill | later | 72 |
-| BAK-3 | Monthly automated restore drill (integrity, load all models, compare hashes); quarterly a sample opened in real Archi | CI/cron job | later | 72 |
+| BAK-1 | RPO ≤ 1 min (alert when replication lags > 60 s); RTO ≤ 1 h by the runbook | drill | **partly** (2026-12-24): with the optional Litestream (tried on Windows with a file as the target: replicated each second, restored, all models loaded); without it the RPO is a day. RTO not measured. No alert (170) | 72, 170 |
+| BAK-2 | Every model exported nightly as `.archimate` + history to a second target; 30 daily and 12 monthly copies, at least one encrypted and immutable | `tests/backup.rs`, drill | **partly** (2026-12-24): the export, the retention and a volume of its own; the encrypted, immutable copy on another machine is set up by the operator (`docs/operations/server.md`) | 72 |
+| BAK-3 | Monthly automated restore drill (integrity, load all models, compare hashes); quarterly a sample opened in real Archi | CI (Docker job), `verify-backup` | **partly** (2026-12-24): every backup is checked this way when it is made and by `verify-backup`; CI loses a volume and restores it; the operator's own drill is described, not automated. A model from a backup opened in Archi 5.10 without errors | 72 |
 | BAK-4 | Without a server, the user can always export everything (model, history, settings) as files | UI test | partly (model and settings files; each release (56) as an `.archimate` file, without its status and notes: 158; the history as JSON (24), which cannot be read back yet: 24b) | 24, 52, 56, 158 |
 
 ## MAINT · Maintainability and testability

@@ -2,7 +2,8 @@
 //!
 //! JSON in camelCase; errors are `{ "error": "<code>", "message": "…" }` with a fitting status.
 //! Every request that changes something must come without an `Origin` (not a browser) or with an
-//! allowed one (NFR SEC-6); the session cookie is `SameSite=Lax` besides.
+//! allowed one (NFR SEC-6); the session cookie is `SameSite=Lax` besides. The session cookie is the only
+//! way in: a personal access token (made here) works in `/api/v1` ([`crate::v1`]) and nowhere else.
 
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -11,7 +12,7 @@ use archimate_core::archive;
 use archimate_core::ids::RepairedId;
 use archimate_core::sync::Role;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, MatchedPath, Path, Query, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
@@ -21,18 +22,18 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
-use crate::auth::{random_hex, token_hash, Passwords};
+use crate::auth::{new_access_token, random_hex, token_hash, Passwords};
 use crate::hub::HubError;
-use crate::store::{Invite, ModelInfo, StoreError, User, UserChange};
+use crate::store::{AccessToken, Invite, ModelInfo, Scope, StoreError, User, UserChange};
 use crate::{ws, App};
 
 // ───────────────────────── errors ─────────────────────────
 
 #[derive(Debug)]
 pub struct ApiError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
 }
 
 impl ApiError {
@@ -48,7 +49,7 @@ impl ApiError {
         ApiError::new(StatusCode::FORBIDDEN, "forbidden", message)
     }
 
-    fn not_found(what: &str) -> ApiError {
+    pub(crate) fn not_found(what: &str) -> ApiError {
         ApiError::new(StatusCode::NOT_FOUND, "not-found", format!("No such {what}"))
     }
 
@@ -88,7 +89,7 @@ impl From<HubError> for ApiError {
     }
 }
 
-type ApiResult<T> = Result<T, ApiError>;
+pub(crate) type ApiResult<T> = Result<T, ApiError>;
 
 // ───────────────────────── extractors ─────────────────────────
 
@@ -127,7 +128,9 @@ impl FromRequestParts<App> for ClientIp {
 async fn origin_guard(State(app): State<App>, request: Request, next: Next) -> Response {
     let changing = !matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     if changing && crate::auth::origin_allowed(request.headers(), &app.config) == Some(false) {
-        tracing::warn!(path = %request.uri().path(), origin = ?request.headers().get(axum::http::header::ORIGIN), "request from a foreign origin refused");
+        // The route, not the address: a token could be in that.
+        let route = request.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
+        tracing::warn!(route, origin = ?request.headers().get(axum::http::header::ORIGIN), "request from a foreign origin refused");
         return ApiError::new(StatusCode::FORBIDDEN, "origin", "This origin may not change anything").into_response();
     }
     let mut response = next.run(request).await;
@@ -141,6 +144,8 @@ pub fn routes(app: &App) -> Router<App> {
         .route("/logout", post(logout))
         .route("/me", get(me))
         .route("/me/password", post(change_password))
+        .route("/me/tokens", get(list_tokens).post(create_token))
+        .route("/me/tokens/{id}", delete(revoke_token))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(change_user).delete(delete_user))
         .route("/users/{id}/password", post(reset_password))
@@ -277,7 +282,8 @@ struct ChangePassword {
     new: String,
 }
 
-/// `POST /api/me/password {current, new}` → `204`; every other session of the user ends. A wrong
+/// `POST /api/me/password {current, new}` → `204`; every other session of the user ends, and so do
+/// their access tokens: whoever could sign in may have made one. A wrong
 /// current password is `403 wrong-password` and counts like a failed sign-in.
 async fn change_password(
     State(app): State<App>,
@@ -300,9 +306,106 @@ async fn change_password(
         return Err(ApiError::bad_request("the new password must differ from the current one"));
     }
     let hash = hash_password(&app, body.new).await?;
+    app.store.delete_tokens(&user.id)?;
     app.store.update_user(&user.id, &UserChange { password_hash: Some(hash), ..UserChange::default() })?;
     app.sessions.remove_user(&user.id, app.sessions.token(&headers).as_deref());
-    tracing::info!(user = %user.id, "password changed; the user's other sessions ended");
+    tracing::info!(user = %user.id, "password changed; the user's other sessions and access tokens ended");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ───────────────────────── personal access tokens (story 65) ─────────────────────────
+
+/// How long an access token is valid unless its user says otherwise.
+pub const TOKEN_DAYS: u32 = 90;
+/// The longest an access token may be valid.
+pub const MAX_TOKEN_DAYS: u32 = 365;
+/// Access tokens one user may have, expired ones included.
+pub const MAX_TOKENS: usize = 50;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TokenView {
+    id: String,
+    name: String,
+    scopes: Vec<Scope>,
+    created: i64,
+    expires: i64,
+    last_used: Option<i64>,
+}
+
+impl From<AccessToken> for TokenView {
+    fn from(t: AccessToken) -> Self {
+        TokenView { id: t.id, name: t.name, scopes: t.scopes, created: t.created, expires: t.expires, last_used: t.last_used }
+    }
+}
+
+/// `GET /api/me/tokens`: the caller's access tokens, without the tokens themselves.
+async fn list_tokens(State(app): State<App>, Caller(user): Caller) -> ApiResult<Json<Vec<TokenView>>> {
+    Ok(Json(app.store.tokens(&user.id)?.into_iter().map(TokenView::from).collect()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewToken {
+    name: String,
+    days: Option<u32>,
+    scopes: Option<Vec<Scope>>,
+}
+
+/// An access token just made: only this answer has it.
+#[derive(Debug, Serialize)]
+struct NewTokenView {
+    #[serde(flatten)]
+    info: TokenView,
+    token: String,
+}
+
+/// `POST /api/me/tokens {name, days?, scopes?}` → `201`, the access token with its secret.
+async fn create_token(State(app): State<App>, Caller(user): Caller, headers: HeaderMap, Json(body): Json<NewToken>) -> ApiResult<Response> {
+    let name = body.name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 100 {
+        return Err(ApiError::bad_request("a token needs a name of 1 to 100 characters"));
+    }
+    let days = body.days.unwrap_or(TOKEN_DAYS);
+    if !(1..=MAX_TOKEN_DAYS).contains(&days) {
+        return Err(ApiError::bad_request(format!("a token is valid for 1 to {MAX_TOKEN_DAYS} days")));
+    }
+    let asked = body.scopes.unwrap_or_else(|| vec![Scope::Read]);
+    if !asked.contains(&Scope::Read) {
+        return Err(ApiError::bad_request("a token needs the scope model:read, also one that writes"));
+    }
+    let scopes: Vec<Scope> = [Scope::Read, Scope::Write].into_iter().filter(|s| asked.contains(s)).collect();
+    // A password change ends the tokens: none may slip in while one happens, from a session it ends.
+    let _accounts = app.accounts.lock().await;
+    let user = app.user(&headers).filter(|now| now.id == user.id).ok_or_else(ApiError::unauthenticated)?;
+    if app.store.tokens(&user.id)?.len() >= MAX_TOKENS {
+        return Err(ApiError::new(StatusCode::CONFLICT, "too-many-tokens", format!("At most {MAX_TOKENS} tokens; revoke one first")));
+    }
+    let token = new_access_token();
+    let created = now_ms();
+    let info = AccessToken {
+        id: format!("t-{}", random_hex(16)),
+        user: user.id,
+        name,
+        scopes,
+        token_hash: token_hash(&token),
+        created,
+        expires: created + i64::from(days) * DAY_MS,
+        last_used: None,
+    };
+    app.store.create_token(&info)?;
+    tracing::info!(user = %info.user, token = %info.id, days, writes = info.scopes.contains(&Scope::Write), "access token created");
+    Ok((StatusCode::CREATED, Json(NewTokenView { info: info.into(), token })).into_response())
+}
+
+/// `DELETE /api/me/tokens/{id}` → `204`: the token stops working.
+async fn revoke_token(State(app): State<App>, Caller(user): Caller, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    app.store.delete_token(&user.id, &id).map_err(|e| match e {
+        // Without the id: someone may have put the token there.
+        StoreError::NotFound(_) => ApiError::not_found("token"),
+        e => e.into(),
+    })?;
+    tracing::info!(user = %user.id, token = %id, "access token revoked");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -416,7 +519,7 @@ struct ResetPassword {
 }
 
 /// `POST /api/users/{id}/password {password}` (admin) → `204`: a new initial password; the user's
-/// sessions end. Administrators change their own with `/api/me/password`.
+/// sessions and access tokens end. Administrators change their own with `/api/me/password`.
 async fn reset_password(State(app): State<App>, Caller(caller): Caller, Path(id): Path<String>, Json(body): Json<ResetPassword>) -> ApiResult<StatusCode> {
     let _accounts = admin_change(&app, &caller).await?;
     let user = account(&app, &id)?;
@@ -424,9 +527,10 @@ async fn reset_password(State(app): State<App>, Caller(caller): Caller, Path(id)
         return Err(ApiError::bad_request("change your own password with the current one"));
     }
     let hash = hash_password(&app, body.password).await?;
+    app.store.delete_tokens(&id)?;
     app.store.update_user(&id, &UserChange { password_hash: Some(hash), ..UserChange::default() })?;
     app.sessions.remove_user(&id, None);
-    tracing::info!(admin = %caller.id, user = %id, "password reset; the user's sessions ended");
+    tracing::info!(admin = %caller.id, user = %id, "password reset; the user's sessions and access tokens ended");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -458,12 +562,22 @@ struct ModelView {
     repaired: Vec<RepairedId>,
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+/// The models `user` can open (an administrator: all), with their role.
+pub(crate) fn models_of(app: &App, user: &User) -> ApiResult<Vec<(ModelInfo, Role)>> {
+    let models = app.store.models()?;
+    if user.admin {
+        return Ok(models.into_iter().map(|m| (m, Role::Owner)).collect());
+    }
+    let grants = app.store.grants_of(&user.id)?;
+    Ok(models.into_iter().filter_map(|m| Some((grants.iter().find(|(id, _)| *id == m.id)?.1, m))).map(|(role, m)| (m, role)).collect())
+}
+
 /// The caller's role on `id`; `404` if the model is unknown or they have none.
-fn role_on(app: &App, user: &User, id: &str) -> ApiResult<(ModelInfo, Role)> {
+pub(crate) fn role_on(app: &App, user: &User, id: &str) -> ApiResult<(ModelInfo, Role)> {
     let model = app.store.model(id)?.ok_or_else(|| ApiError::not_found("model"))?;
     let role = app.access(user, id)?.ok_or_else(|| ApiError::not_found("model"))?;
     Ok((model, role))
@@ -471,20 +585,8 @@ fn role_on(app: &App, user: &User, id: &str) -> ApiResult<(ModelInfo, Role)> {
 
 /// `GET /api/models`: the models the caller can open (an administrator: all).
 async fn list_models(State(app): State<App>, Caller(user): Caller) -> ApiResult<Json<Vec<ModelView>>> {
-    let models = app.store.models()?;
-    let out = if user.admin {
-        models.into_iter().map(|m| ModelView { id: m.id, name: m.name, created: m.created, role: Role::Owner, repaired: vec![] }).collect()
-    } else {
-        let grants = app.store.grants_of(&user.id)?;
-        models
-            .into_iter()
-            .filter_map(|m| {
-                let role = grants.iter().find(|(id, _)| *id == m.id)?.1;
-                Some(ModelView { id: m.id, name: m.name, created: m.created, role, repaired: vec![] })
-            })
-            .collect()
-    };
-    Ok(Json(out))
+    let view = |(m, role): (ModelInfo, Role)| ModelView { id: m.id, name: m.name, created: m.created, role, repaired: vec![] };
+    Ok(Json(models_of(&app, &user)?.into_iter().map(view).collect()))
 }
 
 #[derive(Deserialize)]
@@ -518,18 +620,22 @@ async fn model_info(State(app): State<App>, Caller(user): Caller, Path(id): Path
     Ok(Json(ModelView { id: m.id, name: m.name, created: m.created, role, repaired: vec![] }))
 }
 
+/// `Content-Disposition` for a download called after the model.
+pub(crate) fn attachment(name: &str, extension: &str) -> HeaderValue {
+    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || " .-_()".contains(c) { c } else { '_' }).collect();
+    HeaderValue::from_str(&format!("attachment; filename=\"{}.{extension}\"", safe.trim())).unwrap_or(HeaderValue::from_static("attachment"))
+}
+
 /// `GET /api/models/{id}/file`: the current model as Archi saves it (`X-Beam-Version` names
 /// its version).
 async fn download(State(app): State<App>, Caller(user): Caller, Path(id): Path<String>) -> ApiResult<Response> {
     let (m, _) = role_on(&app, &user, &id)?;
     let (version, file) = app.hub.file(&id).await?;
-    let safe: String = m.name.chars().map(|c| if c.is_ascii_alphanumeric() || " .-_()".contains(c) { c } else { '_' }).collect();
-    let disposition = format!("attachment; filename=\"{}.archimate\"", safe.trim());
     tracing::info!(user = %user.id, model = %id, version, "model downloaded");
     Ok((
         [
             (CONTENT_TYPE, HeaderValue::from_static("application/octet-stream")),
-            (CONTENT_DISPOSITION, HeaderValue::from_str(&disposition).unwrap_or(HeaderValue::from_static("attachment"))),
+            (CONTENT_DISPOSITION, attachment(&m.name, "archimate")),
             (axum::http::HeaderName::from_static("x-beam-version"), HeaderValue::from(version)),
         ],
         file,
@@ -612,18 +718,24 @@ struct AuthorView {
     former: Option<u64>,
 }
 
+/// The name for an author id in a history, also of a deleted account; `None` for an id nobody knows.
+pub(crate) fn author_names(app: &App) -> ApiResult<impl Fn(&str) -> Option<(String, Option<u64>)>> {
+    let (users, former) = (app.store.users()?, app.store.former_users()?);
+    Ok(move |id: &str| {
+        if let Some(u) = users.iter().find(|u| u.id == id) {
+            return Some((u.name.clone(), None));
+        }
+        let n = former.iter().find(|(f, _)| *f == id)?.1;
+        Some((format!("Former user #{n}"), Some(n)))
+    })
+}
+
 /// `GET /api/models/{id}/authors` (any role): names for the author ids in the model's history.
 async fn list_authors(State(app): State<App>, Caller(user): Caller, Path(id): Path<String>) -> ApiResult<Json<Vec<AuthorView>>> {
     role_on(&app, &user, &id)?;
-    let (users, former) = (app.store.users()?, app.store.former_users()?);
-    let name = |id: String| {
-        if let Some(u) = users.iter().find(|u| u.id == id) {
-            return Some(AuthorView { name: u.name.clone(), id, former: None });
-        }
-        let n = former.iter().find(|(f, _)| *f == id)?.1;
-        Some(AuthorView { id, name: format!("Former user #{n}"), former: Some(n) })
-    };
-    Ok(Json(app.store.authors(&id)?.into_iter().filter_map(name).collect()))
+    let name = author_names(&app)?;
+    let view = |id: String| name(&id).map(|(name, former)| AuthorView { id, name, former });
+    Ok(Json(app.store.authors(&id)?.into_iter().filter_map(view).collect()))
 }
 
 // ───────────────────────── invite links (story 139) ─────────────────────────

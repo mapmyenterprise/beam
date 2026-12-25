@@ -66,6 +66,13 @@ fn concept_profiles(c: &Common) -> Vec<&str> {
     c.extra_attrs.iter().find(|(k, _)| k == "profiles").map(|(_, v)| v.split_whitespace().collect()).unwrap_or_default()
 }
 
+/// Id and name of the specialization of the concept `id`, if the model has it.
+pub fn specialization<'a>(at: crate::index::Indexed<'a>, id: &str) -> Option<(&'a str, &'a str)> {
+    let named = concept_profiles(at.common(id)?).first().copied()?;
+    let profile = profiles(at.model).find(|n| n.attr("id") == Some(named))?;
+    Some((named, profile.attr("name").unwrap_or_default()))
+}
+
 /// The concept's attributes with `profiles` set to `ids` (removed when empty), placed first as in
 /// Archi's files (EMF: `profiles` of ArchimateConcept before an element's own attributes).
 fn with_profiles(c: &Common, ids: &[&str]) -> Vec<(String, String)> {

@@ -110,6 +110,9 @@ pub struct HistoryEntry {
     /// A restore from the history: the version whose change it set back.
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub restores: Option<u64>,
+    /// The user's own import, merge, script run or change over the REST API that is not undone: in a
+    /// shared model it can be undone as a whole ([`crate::sync::SyncClient::undo_version`]).
+    pub undoable: bool,
     pub changes: Vec<FieldChange>,
 }
 
@@ -259,6 +262,23 @@ fn item_name(item: &Item) -> Option<String> {
 }
 
 impl Editor {
+    /// Is transaction `seq` one of this user's changes of many things at once, and not undone?
+    pub(crate) fn can_undo_whole(&self, seq: u64) -> bool {
+        let own = self.logged(seq).is_some_and(|t| t.kind == TxKind::Replace && t.author == self.author);
+        own && !self.is_undone(seq)
+    }
+
+    /// Undone, and not redone since.
+    fn is_undone(&self, seq: u64) -> bool {
+        let (mut newest, mut undone) = (seq, false);
+        for t in self.log.iter().filter(|t| t.seq > seq) {
+            if t.of == Some(newest) {
+                (newest, undone) = (t.seq, !undone);
+            }
+        }
+        undone
+    }
+
     /// Every logged transaction that changed `id`, newest first. See the module documentation.
     pub fn object_history(&self, id: &str) -> Vec<HistoryEntry> {
         let scope = self.scope(id);
@@ -325,6 +345,7 @@ impl Editor {
                 label: tx.label.clone(),
                 kind: tx.kind,
                 restores: tx.restores,
+                undoable: self.can_undo_whole(tx.seq),
                 changes,
             });
         }

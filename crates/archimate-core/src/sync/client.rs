@@ -168,6 +168,9 @@ struct Pending {
 pub struct SyncClient {
     /// The server version the confirmed part of the log ends at.
     confirmed: u64,
+    /// Its mark ([`Applied::mark`]), which the next `join` sends; `None` at version 0 and when the
+    /// server did not say.
+    mark: Option<String>,
     /// Own transactions not confirmed yet, oldest first.
     pending: VecDeque<Pending>,
     /// The editor's version the client last accounted for: later log entries are new local edits.
@@ -197,6 +200,7 @@ impl SyncClient {
         }
         SyncClient {
             confirmed,
+            mark: None,
             pending: VecDeque::new(),
             known: editor.version(),
             undo: Vec::new(),
@@ -237,7 +241,8 @@ impl SyncClient {
             p.sent = false;
         }
         let version = (self.loaded && !self.need_snapshot).then_some(self.confirmed);
-        json(&ClientMsg::Join { model: model.to_string(), protocol: PROTOCOL, version })
+        let mark = version.and(self.mark.clone());
+        json(&ClientMsg::Join { model: model.to_string(), protocol: PROTOCOL, version, mark })
     }
 
     /// The connection is gone: edits wait; everything unconfirmed is sent again after the next join.
@@ -268,7 +273,7 @@ impl SyncClient {
                 editor.set_author(&you.user);
                 editor.set_message_limit(max_message);
             }
-            ServerMsg::Snapshot { version, file } => self.snapshot(editor, version, &file, &mut t),
+            ServerMsg::Snapshot { version, file, mark } => self.snapshot(editor, version, &file, mark, &mut t),
             ServerMsg::Catchup { transactions } if following => {
                 self.catchup(editor, transactions, &mut t);
                 if self.link == Link::Joining {
@@ -288,6 +293,16 @@ impl SyncClient {
     pub fn undo(&mut self, editor: &mut Editor) -> Option<String> {
         self.adopt(editor, &mut Touched::default());
         let of = self.undo.pop()?;
+        self.revert_own(editor, of, TxKind::Undo)
+    }
+
+    /// Undo the user's own change at version `seq`, also one that was not made in this client: by
+    /// another program with the user's access token (story 65), or in another window. Its label, or
+    /// `None` (it is not the user's or cannot be undone, or skipped with a notice).
+    pub fn undo_version(&mut self, editor: &mut Editor, seq: u64) -> Option<String> {
+        self.adopt(editor, &mut Touched::default());
+        let of = editor.logged(seq).filter(|_| editor.can_undo_whole(seq))?.id.clone();
+        self.undo.retain(|tx| *tx != of);
         self.revert_own(editor, of, TxKind::Undo)
     }
 
@@ -369,6 +384,7 @@ impl SyncClient {
         if self.pending.front().is_some_and(|p| p.tx == a.tx && p.state == Local::Applied) {
             if editor.logged(a.version).is_some_and(|l| l.ops == a.ops) {
                 // As predicted: the pending transaction is confirmed in place.
+                self.mark = Some(a.mark());
                 let l = editor.logged_mut(a.version).expect("checked above");
                 (l.author, l.time, l.kind, l.of, l.restores) = (a.author, a.time, a.kind, a.of, a.restores);
                 editor.drop_patch_command(a.version);
@@ -448,6 +464,7 @@ impl SyncClient {
         }
         let by = committed.iter().rev().map(|a| a.author.clone()).find(|a| !a.is_empty());
         for a in committed {
+            let mark = a.mark();
             match editor.apply_committed(a.logged()) {
                 Ok(applied) => t.server(applied.change(&model_id)),
                 Err(_) => {
@@ -455,7 +472,7 @@ impl SyncClient {
                     return self.lost(true);
                 }
             }
-            self.confirmed = a.version;
+            (self.confirmed, self.mark) = (a.version, Some(mark));
         }
         self.pending.retain(|p| !done.contains(&p.tx));
         for mut p in std::mem::take(&mut self.pending) {
@@ -483,14 +500,21 @@ impl SyncClient {
 
     /// The whole model from the server: own pending transactions run again on it (any of them may
     /// be in it already; they are sent again and the server's answer settles it).
-    fn snapshot(&mut self, editor: &mut Editor, version: u64, file: &str, t: &mut Touched) {
+    fn snapshot(&mut self, editor: &mut Editor, version: u64, file: &str, mark: Option<String>, t: &mut Touched) {
         let model = super::base64_decode(file).and_then(|bytes| crate::archive::load(&bytes).map_err(|e| e.to_string()));
         let Ok(model) = model else { return self.lost(true) };
         editor.reset(model, version);
         t.reload = true;
-        (self.confirmed, self.loaded, self.need_snapshot, self.link) = (version, true, false, Link::Online);
+        (self.confirmed, self.mark, self.loaded, self.need_snapshot, self.link) = (version, mark, true, false, Link::Online);
         for mut p in std::mem::take(&mut self.pending) {
             p.sent = false;
+            // The version a restore names may be another change now (the server's database was put
+            // back): it is sent as the change it makes, without the mark "restored in version N".
+            if let (Action::Command(command), None) = (&mut p.action, &p.restores) {
+                if let Command::Restore { command: inner, .. } = &**command {
+                    *command = inner.clone();
+                }
+            }
             p.state = if self.rerun(editor, &mut p).is_ok() { Local::Applied } else { Local::Failed { told: false } };
             self.pending.push_back(p);
         }
@@ -629,7 +653,13 @@ impl SyncClient {
                     Some(_) => break,
                     None => {
                         // What it reverts is gone (dropped, or before a snapshot): nothing to send.
-                        self.pending.remove(i);
+                        let p = self.pending.remove(i).expect("in the queue");
+                        if p.state != (Local::Failed { told: true }) {
+                            if let Action::Undo(of) | Action::Redo(of) = &p.action {
+                                let kind = if matches!(p.action, Action::Undo(_)) { NoticeKind::UndoSkipped } else { NoticeKind::RedoSkipped };
+                                self.tell(editor, kind, of, &p.label, EditError::NotUndoable { seq: 0 }, None);
+                            }
+                        }
                         continue;
                     }
                 },

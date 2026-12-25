@@ -44,16 +44,34 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
   sample model, proposes and commits a change; the saved file opens in Archi (oracle); tool results
   stay under the token budget.
 
-### 65 · Public REST API · F · P2 · [ ]
-- **Acceptance:** reads `GET /api/v1/models`, `/models/{id}`, `/models/{id}/objects?type=&q=&folder=&cursor=`,
-  `/objects/{oid}`, `/views/{vid}` (JSON or SVG), `/export?format=archimate|oef|csv`,
-  `/transactions?since=N`; writes `POST /models/{id}/transactions` with
-  `{ tx, base, label, commands, dryRun }` (the `tx` id is the idempotency key; validation errors as
-  RFC 9457 problem+json with the `EditError` codes; 409 when the model moved on in strict mode);
-  `GET /models/{id}/events` as server-sent events; `/branches`, `/releases`, `/merges` with E9;
-  personal access tokens (scoped, expiring, stored hashed); OpenAPI document generated at build time
-  and published per release.
+### 65 · Public REST API · F · P2 · [~] steps 1 and 2 done, step 3 open
+- **Step 1, reading, is done** (2026-12-24, `docs/api.md`): personal access tokens (Access Tokens… in the account menu) and the
+  reads `GET /api/v1/models`, `/models/{id}`, `/objects?type=&q=&property=&folder=&cursor=`, `/objects/{oid}`, `/views/{vid}` (JSON),
+  `/export?format=archimate|oef|csv`, `/transactions?since=N`; errors as RFC 9457, limits, an OpenAPI document. Code:
+  `crates/beam-server/src/v1.rs`. Left out, because it needs something else first: views as SVG (161), `/branches`, `/releases`,
+  `/merges` (E9).
+- **Step 2, writing, is done** (2026-12-24, `docs/api.md`, "Changing a model"): `POST /models/{id}/transactions` with
+  `{ tx, label, commands, base, strict, dryRun }`, the scope `model:write` with a choice in the dialog, and **Undo Whole Change** in
+  the History tab. Code: `v1::change`, `hub::Write`, `archimate_core::batch` (shared with MCP), `Store::append_request`; tests:
+  `crates/beam-server/tests/v1_write.rs`, `web/e2e/tokens.spec.ts`. Decisions in `docs/DECISIONS.md`. Left out: 181, 182.
+- **Step 3, events:** `GET /models/{id}/events` as server-sent events, `Last-Event-ID` is the version. The stream must end when
+  the token, the account or the role does (`SessionWatch` does that for sessions).
+- **Also open:** a program that reads `/transactions?since=N` cannot tell yet that a backup was restored and others took the model past N
+  again (the sync protocol can since 171, by the mark of a version); the OpenAPI document attached to a release (API-1); `/mcp` is step 2 of 66 and takes the same tokens.
 - **Depends on:** 46, 47, 69, 71.
+
+### 182 · Undo over the REST API · F · P3 · [ ]
+- **Why:** a program that finds out that its import was wrong can only send commands that say the opposite; its user can undo it as
+  a whole only in a browser that had the model open (65, 181).
+- **Acceptance:** a program undoes a transaction of the token's user, named by its version, with a `tx` of its own and the rules of
+  `Authority::undo`; the answer says if something was left out because it is gone. The dry run works for it, too.
+
+### 173 · Access tokens for some models only, and administrators see them · F · P3 · [ ]
+- **Why:** today a token reads every model its user can open; whoever wants less makes an account for it. An administrator cannot
+  see which tokens there are.
+- **Acceptance:** a token can be limited to chosen models when it is made, and answers for the others as if they did not exist;
+  administrators see name, owner, expiry and last use of every token (never the token) and can revoke it; the audit log (74) has
+  both.
 
 ### 161 · Pictures of views without a browser · F · P3 · [ ]
 - **Why:** views in the documentation a pipeline builds, and a picture for the language model in `get_view`.

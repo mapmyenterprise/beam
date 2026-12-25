@@ -8,12 +8,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use archimate_core::edit::{Command, EditError, Editor, LoggedTransaction};
-use archimate_core::sync::{ClientMsg, Role, ServerMsg};
+use archimate_core::sync::{ClientMsg, Role, ServerMsg, SyncClient, SyncReport, SyncStatus};
 use archimate_core::{from_archimate_xml, to_archimate_xml};
-use beam_server::store::{FileStore, Invite, MemoryStore, ModelInfo, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
+use beam_server::store::{AccessToken, ApiRequest, FileStore, Invite, MemoryStore, ModelInfo, Scope, Store, StoreError, User, UserChange, KEEP_SNAPSHOTS};
 use beam_server::{Config, StoreKind};
 use common::*;
+use futures_util::SinkExt;
 use hyper::StatusCode;
+use tokio_tungstenite::tungstenite::Message;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("beam-store-{name}-{}-{}", std::process::id(), beam_server::auth::random_hex(4)));
@@ -84,8 +86,16 @@ fn conformance(store: &dyn Store) {
 
     // The log: in order, read back exactly, nothing skipped.
     let log = transactions(6);
+    // The third came as a request of /api/v1 and keeps what its answer needs, a failed append nothing.
+    let request = ApiRequest { hash: "h".into(), created: [("a".to_string(), "id-1".to_string())].into() };
     for tx in &log[..5] {
-        store.append("m-1", tx).unwrap();
+        store.append_request("m-1", tx, (tx.seq == 3).then_some(&request)).unwrap();
+    }
+    let answered = store.answered("m-1", &log[2].id).unwrap().unwrap();
+    assert_eq!((answered.version, answered.author.as_str(), &answered.label, answered.request), (3, "u-anna", &log[2].label, request.clone()));
+    assert!(store.append_request("m-1", &log[2], Some(&request)).is_err());
+    for (model, tx) in [("m-1", &log[1].id), ("m-2", &log[2].id)] {
+        assert_eq!(store.answered(model, tx).unwrap(), None);
     }
     assert!(store.append("m-1", &log[5].clone()).is_ok());
     let mut gap = log[5].clone();
@@ -147,12 +157,39 @@ fn accounts_and_invites(store: &dyn Store) {
     store.delete_invite("m-1", "i-1").unwrap();
     assert!(!store.use_invite("i-1", "u-bob").unwrap());
 
+    let token = |id: &str, user: &str| AccessToken {
+        id: id.into(),
+        user: user.into(),
+        name: format!("token {id}"),
+        scopes: vec![Scope::Read],
+        token_hash: format!("hash-{id}"),
+        created: 3,
+        expires: 99,
+        last_used: None,
+    };
+    let (a, b, c) = (token("t-1", "u-anna"), token("t-2", "u-anna"), token("t-3", "u-carl"));
+    for t in [&a, &b, &c, &token("t-4", "u-carl")] {
+        store.create_token(t).unwrap();
+    }
+    assert_eq!(store.tokens("u-anna").unwrap(), vec![a.clone(), b.clone()]);
+    assert_eq!((store.token_by_hash("hash-t-3").unwrap(), store.token_by_hash("t-3").unwrap()), (Some(c), None));
+    store.touch_token("t-1", 50).unwrap();
+    store.touch_token("t-none", 50).unwrap();
+    assert_eq!(store.token_by_hash("hash-t-1").unwrap(), Some(AccessToken { last_used: Some(50), ..a }));
+    assert!(matches!(store.delete_token("u-carl", "t-1"), Err(StoreError::NotFound(_))), "another user's");
+    store.delete_token("u-anna", "t-1").unwrap();
+    assert_eq!((store.delete_tokens("u-carl").unwrap(), store.delete_tokens("u-carl").unwrap()), (2, 0));
+    // One of Anna's stays; Carl's new one goes with his account below.
+    store.create_token(&token("t-5", "u-carl")).unwrap();
+
+    assert_eq!(store.transactions_page("m-1", 1, 2).unwrap(), transactions(6)[1..3].to_vec());
     assert_eq!(store.authors("m-1").unwrap(), ["u-anna"]);
     assert_eq!(store.authors("m-2").unwrap(), Vec::<String>::new());
     assert_eq!(store.delete_user("u-carl").unwrap(), 1);
     assert!(matches!(store.delete_user("u-carl"), Err(StoreError::NotFound(_))));
     assert_eq!((store.user_by_id("u-carl").unwrap(), store.user_by_name("carl").unwrap()), (None, None));
     assert_eq!(store.role("m-1", "u-carl").unwrap(), None);
+    assert_eq!(store.token_by_hash("hash-t-5").unwrap(), None);
     // The name is free again, for another person with another id.
     store.create_user(&user("u-carl2", "carl")).unwrap();
     assert_eq!(store.delete_user("u-carl2").unwrap(), 2);
@@ -171,7 +208,7 @@ fn the_file_store_keeps_the_rules_and_everything_survives_reopening() {
     let again = FileStore::open(&dir).unwrap();
     assert_eq!(again.users().unwrap().len(), 2);
     assert_eq!(again.model("m-1").unwrap().unwrap().name, "Renamed");
-    assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
+    assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len(), again.tokens("u-anna").unwrap().len()), (1, 2, 1));
     assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
     assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
     // Version 0 and the latest three snapshots are on disk.
@@ -205,7 +242,7 @@ fn the_file_store_drops_a_cut_off_last_line_and_refuses_a_newer_format() {
     assert_eq!(store.transactions_after("m-1", 0).unwrap(), log);
     drop(store);
 
-    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 2", "\"beamFormat\": 99");
+    let text = std::fs::read_to_string(dir.join("store.json")).unwrap().replace("\"beamFormat\": 3", "\"beamFormat\": 99");
     std::fs::write(dir.join("store.json"), text).unwrap();
     let err = FileStore::open(&dir).err().unwrap().to_string();
     assert!(err.contains("newer than this server"), "{err}");
@@ -227,7 +264,25 @@ fn the_file_store_migrates_format_1_and_keeps_the_old_file() {
     assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
     assert_eq!(store.invites("m-1").unwrap(), vec![]);
     assert_eq!(std::fs::read_to_string(dir.join("store.json.v1.bak")).unwrap(), old);
-    assert!(std::fs::read_to_string(dir.join("store.json")).unwrap().contains("\"beamFormat\": 2"));
+    assert!(std::fs::read_to_string(dir.join("store.json")).unwrap().contains("\"beamFormat\": 3"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A `store.json` as 0.3.0 and 0.4.0 wrote it.
+#[test]
+fn the_file_store_migrates_format_2_of_0_3_0() {
+    let dir = temp_dir("format2");
+    let old = r#"{"beamFormat":2,"kind":"beam-server-store",
+        "users":[{"id":"u-anna","username":"anna","name":"Anna","admin":true,"created":1,"password_hash":"$x","disabled":false,"last_sign_in":5}],
+        "models":[{"id":"m-1","name":"Shared","created":7,"created_by":"u-anna"}],
+        "grants":[{"model":"m-1","user":"u-anna","role":"owner"}],
+        "formerUsers":["u-old"],
+        "invites":[{"id":"i-1","model":"m-1","role":"viewer","tokenHash":"h","created":3,"createdBy":"u-anna","expires":99,"once":true,"uses":0}]}"#;
+    std::fs::write(dir.join("store.json"), old).unwrap();
+    let store = FileStore::open(&dir).unwrap();
+    assert_eq!(store.user_by_name("anna").unwrap().unwrap().last_sign_in, Some(5));
+    assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len(), store.tokens("u-anna").unwrap().len()), (1, 1, 0));
+    assert_eq!(std::fs::read_to_string(dir.join("store.json.v2.bak")).unwrap(), old);
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -242,7 +297,7 @@ mod sqlite {
         conformance(&SqliteStore::open(&dir).unwrap());
         let again = SqliteStore::open(&dir).unwrap();
         assert_eq!(again.users().unwrap().len(), 2);
-        assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len()), (1, 2));
+        assert_eq!((again.invites("m-1").unwrap().len(), again.former_users().unwrap().len(), again.tokens("u-anna").unwrap().len()), (1, 2, 1));
         assert_eq!(again.transactions_after("m-1", 0).unwrap(), transactions(6));
         assert_eq!(again.latest_snapshot("m-1").unwrap().unwrap().version, 6);
         drop(again);
@@ -271,6 +326,43 @@ mod sqlite {
         assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
         assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len()), (0, 0));
         assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("beam.db.v1-")), "backed up first");
+        drop(store);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// A database of 0.3.0 and 0.4.0 (schema 2).
+    #[test]
+    fn a_schema_2_database_of_0_3_0_migrates_and_takes_tokens() {
+        let dir = temp_dir("schema2");
+        let db = dir.join("beam.db");
+        drop(SqliteStore::open_file(&db, &SQLITE_MIGRATIONS[..2]).unwrap());
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users VALUES ('u-anna', 'anna', 'Anna', 1, 1, '$x', 0, 5);
+             INSERT INTO former_users VALUES ('u-old', 1);
+             INSERT INTO models VALUES ('m-1', 'Shared', 7, 'u-anna');
+             INSERT INTO grants VALUES ('m-1', 'u-anna', 'owner');
+             INSERT INTO invites VALUES ('i-1', 'm-1', 'viewer', 'h', 3, 'u-anna', 99, 1, 0);",
+        )
+        .unwrap();
+        drop(conn);
+        let store = SqliteStore::open(&dir).unwrap();
+        assert_eq!(store.user_by_name("anna").unwrap().unwrap().last_sign_in, Some(5));
+        assert_eq!(store.role("m-1", "u-anna").unwrap(), Some(Role::Owner));
+        assert_eq!((store.invites("m-1").unwrap().len(), store.former_users().unwrap().len()), (1, 1));
+        let token = AccessToken {
+            id: "t-1".into(),
+            user: "u-anna".into(),
+            name: "x".into(),
+            scopes: vec![Scope::Read],
+            token_hash: "h".into(),
+            created: 1,
+            expires: 2,
+            last_used: None,
+        };
+        store.create_token(&token).unwrap();
+        assert_eq!(store.token_by_hash("h").unwrap(), Some(token));
+        assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("beam.db.v2-")), "backed up first");
         drop(store);
         std::fs::remove_dir_all(dir).ok();
     }
@@ -344,10 +436,12 @@ async fn a_restart_replays_the_log_to_the_same_model() {
             (false, Command::CreateConcept { kind: "BusinessService".into(), name: "Ordering".into(), folder: None }),
             (true, Command::AddProperty { id: customer.clone(), key: "Owner".into(), value: "Sales".into(), index: None }),
         ];
+        let mut acks = Vec::new();
         for (i, (by_anna, command)) in steps.into_iter().enumerate() {
             let (me, other) = if by_anna { (&mut a, &mut b) } else { (&mut b, &mut a) };
             send(me, &ClientMsg::Submit { tx: format!("tx-{i}"), base: i as u64, ids: None, command: Box::new(command) }).await;
-            assert!(matches!(recv(me).await, ServerMsg::Ack { .. }), "step {i}");
+            let ServerMsg::Ack { applied } = recv(me).await else { panic!("step {i}") };
+            acks.push(applied);
             assert!(matches!(recv(other).await, ServerMsg::Applied { .. }), "step {i}");
         }
         let before = http(addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin)], "").await;
@@ -374,7 +468,7 @@ async fn a_restart_replays_the_log_to_the_same_model() {
         assert_eq!(to_archimate_xml(&after), before_xml, "{kind:?}: restart");
         // Catchup still reaches back across the restart.
         let anna3 = login(third.addr, "anna", "anna-password").await;
-        let (_d, _, state) = joined(third.addr, &model, &anna3, Some(2)).await;
+        let (_d, _, state) = joined_after(third.addr, &model, &anna3, &acks[1]).await;
         assert!(matches!(state, ServerMsg::Catchup { transactions } if transactions.len() == 3), "{kind:?}");
         third.stop().await;
         std::fs::remove_dir_all(dir).ok();
@@ -483,7 +577,7 @@ async fn a_transaction_is_stored_before_its_ack_and_never_acked_when_storing_fai
     assert_eq!(recv(&mut a).await, ServerMsg::Refused { reason: "storage".into() });
     assert!(closed(&mut a).await);
     store.set_failing(false);
-    let (_a, _, state) = joined(addr, &model, &admin, Some(1)).await;
+    let (_a, _, state) = joined_after(addr, &model, &admin, &applied).await;
     assert_eq!(state, ServerMsg::Catchup { transactions: vec![] }, "version 1 is the newest");
     let (_b, _, state) = joined(addr, &model, &admin, None).await;
     let (version, m) = snapshot_model(&state);
@@ -601,4 +695,117 @@ async fn an_unloadable_model_is_refused_not_retried_forever() {
     let r = http(addr, "GET", "/api/models/m-broken/file", &[("cookie", &admin)], "").await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     server.stop().await;
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+/// A browser tab: the core's sync client on a WebSocket.
+struct Tab {
+    ed: Editor,
+    sync: SyncClient,
+    reloads: usize,
+}
+
+impl Tab {
+    fn new(seed: u64) -> Tab {
+        let mut ed = Editor::new(from_archimate_xml(BASIC).unwrap(), seed);
+        let sync = SyncClient::new(&mut ed, seed, None);
+        Tab { ed, sync, reloads: 0 }
+    }
+
+    /// Join, then take messages until nothing waits.
+    async fn connect(&mut self, addr: std::net::SocketAddr, model: &str, cookie: &str) -> Ws {
+        let mut ws = common::connect(addr, model, Some(cookie), Some(&origin(addr))).await.unwrap();
+        ws.send(Message::text(self.sync.join(model))).await.unwrap();
+        self.settle(&mut ws).await;
+        ws
+    }
+
+    async fn settle(&mut self, ws: &mut Ws) {
+        while self.sync.state().status != SyncStatus::Synced {
+            let msg = recv(ws).await;
+            let report = self.sync.receive(&mut self.ed, msg);
+            self.send(ws, report).await;
+        }
+    }
+
+    async fn send(&mut self, ws: &mut Ws, report: SyncReport) {
+        self.reloads += usize::from(report.reload);
+        assert!(report.notices.is_empty(), "{:?}", report.notices);
+        for text in report.send {
+            ws.send(Message::text(text)).await.unwrap();
+        }
+    }
+
+    async fn rename(&mut self, ws: &mut Ws, element: &str, name: &str) {
+        self.ed.execute(Command::Rename { id: element.into(), name: name.into() }).unwrap();
+        let report = self.sync.flush(&mut self.ed);
+        self.send(ws, report).await;
+        self.settle(ws).await;
+    }
+}
+
+/// Story 171: the data folder of an earlier time is copied back, no Beam command runs. A tab that
+/// stayed open is at version 5, others have taken the restored model from 2 to 6 when it is back.
+#[tokio::test]
+async fn a_tab_open_over_a_restore_gets_the_restored_model() {
+    for kind in disk_stores() {
+        let dir = temp_dir("put-back");
+        let copy = temp_dir("put-back-copy");
+        let config = disk_config(kind, &dir);
+        let start = || async { beam_server::spawn(config.clone(), beam_server::open_store(&config).unwrap()).await.unwrap() };
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let model = upload(server.addr, &admin, BASIC).await;
+        let mut tab = Tab::new(1);
+        let mut ws = tab.connect(server.addr, &model, &admin).await;
+        let customer = element(tab.ed.model(), "Customer");
+        for name in ["c1", "c2"] {
+            tab.rename(&mut ws, &customer, name).await;
+        }
+        server.stop().await;
+        tab.sync.disconnected();
+        copy_dir(&dir, &copy);
+
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let mut ws = tab.connect(server.addr, &model, &admin).await;
+        assert_eq!(tab.reloads, 1, "{kind:?}: a restart alone only catches up");
+        for name in ["c3", "c4", "c5"] {
+            tab.rename(&mut ws, &customer, name).await;
+        }
+        server.stop().await;
+        tab.sync.disconnected();
+        std::fs::remove_dir_all(&dir).unwrap();
+        copy_dir(&copy, &dir);
+
+        let server = start().await;
+        let admin = login(server.addr, ADMIN.0, ADMIN.1).await;
+        let mut other = Tab::new(2);
+        let mut ws = other.connect(server.addr, &model, &admin).await;
+        assert_eq!(other.sync.state().version, 2, "{kind:?}");
+        let order = element(other.ed.model(), "Order");
+        for name in ["o3", "o4", "o5", "o6"] {
+            other.rename(&mut ws, &order, name).await;
+        }
+        let _ws = tab.connect(server.addr, &model, &admin).await;
+        assert_eq!((tab.sync.state().version, tab.reloads), (6, 2), "{kind:?}");
+        let file = http(server.addr, "GET", &format!("/api/models/{model}/file"), &[("cookie", &admin)], "").await;
+        let there = to_archimate_xml(&archimate_core::archive::load(&file.body).unwrap());
+        assert_eq!(to_archimate_xml(tab.ed.model()), there, "{kind:?}");
+        assert_eq!((element(tab.ed.model(), "c2"), element(tab.ed.model(), "o6")), (customer, order));
+        server.stop().await;
+        std::fs::remove_dir_all(dir).ok();
+        std::fs::remove_dir_all(copy).ok();
+    }
 }

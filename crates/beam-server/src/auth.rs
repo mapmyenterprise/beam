@@ -2,8 +2,8 @@
 //!
 //! - [`Authenticator`] is the one interface the sync and REST code use: it turns a request's
 //!   headers into a user id. Today [`Sessions`] implements it with a session cookie; OIDC
-//!   (story 71 step 2) creates sessions the same way after its own sign-in, and personal access
-//!   tokens can be another implementation, without touching the sync code.
+//!   (story 71 step 2) creates sessions the same way after its own sign-in. Personal access tokens
+//!   ([`new_access_token`], [`bearer`]) are kept apart: only `/api/v1` takes them, and it takes nothing else.
 //! - Local accounts: argon2id password hashes at OWASP's minimum or above ([`Passwords`]),
 //!   login failures limited per account and per client address ([`LoginLimiter`]), generic errors.
 //! - Sessions: a random 256-bit token in the cookie `__Host-beam` (`Secure; HttpOnly;
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
-use axum::http::header::{COOKIE, ORIGIN};
+use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue};
 use blake2::{Blake2s256, Digest};
 use tokio::sync::broadcast;
@@ -36,7 +36,26 @@ pub fn random_hex(bytes: usize) -> String {
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// What the store keeps of a random token (invite links). A fast hash is enough: the token has 256
+/// Every personal access token begins with this, so that secret scanners recognise one
+/// (`beam_pat_[0-9a-f]{64}`) in a repository or a log.
+pub const TOKEN_PREFIX: &str = "beam_pat_";
+
+/// A new personal access token.
+pub fn new_access_token() -> String {
+    format!("{TOKEN_PREFIX}{}", random_hex(32))
+}
+
+/// The token of `Authorization: Bearer …`; `None` without the header, `Some(None)` if it holds anything
+/// that cannot be a personal access token.
+pub fn bearer(headers: &HeaderMap) -> Option<Option<&str>> {
+    let header = headers.get(AUTHORIZATION)?;
+    let token = header.to_str().ok().and_then(|v| v.split_once(' ')).filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer")).map(|(_, t)| t.trim());
+    let well_formed = |t: &&str| t.strip_prefix(TOKEN_PREFIX).is_some_and(|r| r.len() == 64 && r.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    Some(token.filter(well_formed))
+}
+
+/// What the store keeps of a random token (invite links, access tokens), which is also how it is found:
+/// how long that takes tells at most something about a hash, never about the token. A fast hash is enough: the token has 256
 /// random bits, so unlike a password it cannot be guessed.
 pub fn token_hash(token: &str) -> String {
     Blake2s256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
@@ -305,6 +324,32 @@ impl LoginLimiter {
     }
 }
 
+/// Counts what someone does in a minute (requests of a user, wrong tokens from an address).
+#[derive(Default)]
+pub struct MinuteLimiter {
+    windows: Mutex<HashMap<String, (Instant, u32)>>,
+}
+
+impl MinuteLimiter {
+    /// Count one for `key`. More than `max` in this minute: `Err` with the seconds until the next.
+    pub fn count(&self, key: &str, max: u32) -> Result<(), u64> {
+        let now = Instant::now();
+        let mut map = self.windows.lock().unwrap_or_else(|e| e.into_inner());
+        if map.len() > 10_000 {
+            map.retain(|_, (start, _)| now.duration_since(*start) < WINDOW);
+        }
+        let (start, n) = map.entry(key.to_string()).or_insert((now, 0));
+        if now.duration_since(*start) >= WINDOW {
+            (*start, *n) = (now, 0);
+        }
+        *n = n.saturating_add(1);
+        if *n <= max {
+            return Ok(());
+        }
+        Err((WINDOW - now.duration_since(*start)).as_secs() + 1)
+    }
+}
+
 // ───────────────────────── origin ─────────────────────────
 
 /// Is the request's `Origin` one this server serves (NFR SEC-6)? With `allowed_origins`
@@ -398,6 +443,31 @@ mod tests {
         }
         assert!(!l.allowed("carl", Some(ip)));
         assert!(l.allowed("carl", Some("10.0.0.3".parse().unwrap())));
+    }
+
+    #[test]
+    fn a_bearer_token_has_the_prefix_and_64_hex_digits() {
+        let read = |v: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(AUTHORIZATION, HeaderValue::from_str(v).unwrap());
+            bearer(&h).unwrap().map(str::to_string)
+        };
+        let token = new_access_token();
+        assert_eq!(read(&format!("Bearer {token}")), Some(token.clone()));
+        assert_eq!(read(&format!("bearer  {token}")), Some(token.clone()));
+        let upper = format!("Bearer {}", token.to_uppercase());
+        for wrong in [&token, "Bearer", "Bearer ", "Basic abc", &format!("Bearer {token}0"), &format!("Bearer {}", &token[..60]), &upper] {
+            assert_eq!(read(wrong), None, "{wrong}");
+        }
+        assert!(bearer(&HeaderMap::new()).is_none());
+    }
+
+    #[test]
+    fn a_minute_has_so_many_requests_per_key() {
+        let l = MinuteLimiter::default();
+        assert!((0..3).all(|_| l.count("anna", 3).is_ok()));
+        assert!((1..=60).contains(&l.count("anna", 3).unwrap_err()));
+        assert!(l.count("bob", 3).is_ok());
     }
 
     #[test]

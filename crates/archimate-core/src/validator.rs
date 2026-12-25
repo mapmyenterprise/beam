@@ -32,6 +32,13 @@ pub struct ValidationIssue {
     pub object_label: String,
 }
 
+/// Issues of `after` that `before` does not have.
+pub fn new_issues<'a>(before: &[ValidationIssue], after: &'a [ValidationIssue]) -> Vec<&'a ValidationIssue> {
+    let key = |i: &ValidationIssue| (i.name.clone(), i.object.clone(), i.description.clone());
+    let old: std::collections::HashSet<_> = before.iter().map(key).collect();
+    after.iter().filter(|i| !old.contains(&key(i))).collect()
+}
+
 /// `ArchiLabelProvider.getDefaultName(eClass)`: "Business Actor", "Course of Action",
 /// "Assignment relation", "View".
 pub fn default_name(kind: &str) -> String {

@@ -16,15 +16,17 @@ path = "src/main.rs"
 sqlite = ["sqlite-system", "rusqlite/bundled"]
 # The same code linked against the system's libsqlite3; lets `cargo check --features sqlite-system`
 # type-check the SQLite store on a machine without a C compiler (linking needs the library).
-sqlite-system = ["dep:rusqlite"]
+sqlite-system = ["dep:rusqlite", "dep:fs4"]
 
 [dependencies]
 archimate-core = { workspace = true }
 argon2 = "0.6"
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws", "tracing"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws", "tracing"] }
 base64 = "0.23"
 # Hashes of invite tokens; argon2 brings it anyway.
 blake2 = "0.11"
+# Free disk space: a backup must not fill the disk the models are on (story 72).
+fs4 = { version = "1.1", optional = true }
 getrandom = "0.4"
 rusqlite = { version = "0.44", optional = true }
 serde = { workspace = true }

@@ -1,0 +1,22 @@
+# Optional: continuous replication of the database with Litestream (docs/operations/server.md,
+# "Continuous replication"). Added to docker-compose.yml, in the repository's folder:
+#   docker compose -f docker-compose.yml -f deploy/litestream.compose.yml up -d
+# The target and its keys are in secrets/litestream.env, which you write yourself.
+services:
+  litestream:
+    # The variant without a shell; runs as UID 65532, as Beam does, so both can use the volume.
+    image: litestream/litestream:0.5.20-scratch
+    command: ["replicate"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      beam:
+        condition: service_healthy
+    env_file:
+      - ./secrets/litestream.env
+    volumes:
+      - beam-data:/data
+      - ./deploy/litestream.yml:/etc/litestream.yml:ro

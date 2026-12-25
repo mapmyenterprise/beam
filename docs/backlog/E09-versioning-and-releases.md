@@ -87,6 +87,13 @@ model; the History tab is a per-object view of it, and **Save History…** alrea
   figures as one new change, only those whose other ends still exist (the rest is reported); same
   ids where free.
 
+### 181 · The history of a shared model from before it was opened · F · P2 · [ ]
+- **Why:** the History tab of a shared model begins with the version the browser got when it opened the model. The server has
+  every transaction since the upload. Who comes in the morning does not see what an import did at night (65), and cannot take it
+  back with **Undo Whole Change**.
+- **Acceptance:** the History tab also shows the older changes to the object, loaded from the server in pages, with their authors;
+  the user's own ones that can be undone as a whole can be undone from there; a large history does not hold up opening the model.
+
 ### 24b · History across reopening a file; load a saved history · F · P3 · [ ]
 - **Why:** the history (24) starts when a model is opened from a file; opening the same file again
   starts a new one, and a saved `<model>.history.json` cannot be read back yet.

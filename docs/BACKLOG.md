@@ -48,9 +48,10 @@ label or milestone, the fields below as labels).
 
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
-1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup **72**,
-   observability and audit **74**, hardening **75**, privacy **76**, REST API **65**, `/mcp` in the server (**66** step 2).
-   The three-way merge **60** and the flaky crash test **148** wait beside it. The user confirms the order
+1. Release 0.4.0 is out (2026-12-24). The plan names 0.5.0, the server for production, next (`docs/RELEASES.md`): backup (72, built; left:
+   **170**), observability and audit **74**, hardening **75**, privacy **76**, REST API **65** (reading and
+   writing are built, events next), `/mcp` in the server (**66** step 2).
+   Beside it: the merge in the browser **177** (its engine, 60, is built) and the bug **178**. The user confirms the order
 
 ## Waiting for the user
 
@@ -146,14 +147,14 @@ label or milestone, the fields below as labels).
 | 62 | Bug: a ZIP-format model cannot be merged | E3 | Bug | P2 | [x] |
 | 63 | Save back to the opened file | E3 | F | P3 | [ ] |
 | 64 | jArchi API, priority B | E4 | F | P3 | [ ] |
-| 65 | Public REST API | E10 | F | P2 | [ ] |
+| 65 | Public REST API | E10 | F | P2 | [~] |
 | 66 | MCP server for language models | E10 | F | P2 | [~] step 1 done |
 | 67 | Command-line tool `beam` | E10 | F | P2 | [x] |
 | 68 | Export to a graph database | E10 | F | P3 | [ ] |
 | 69 | Server foundation | E11 | NF | P1 | [x] |
 | 70 | Storage and migrations | E11 | NF | P1 | [~] |
 | 71 | Accounts, roles and sign-in | E11 | NF | P1 | [~] |
-| 72 | Backup and restore | E11 | NF | P2 | [ ] |
+| 72 | Backup and restore | E11 | NF | P2 | [~] |
 | 73 | Deployment and upgrades | E11 | NF | P1 | [~] |
 | 74 | Observability and audit log | E11 | NF | P2 | [ ] |
 | 75 | Security hardening | E11 | NF | P2 | [ ] |
@@ -229,7 +230,7 @@ label or milestone, the fields below as labels).
 | 145 | Server sessions survive a restart | E11 | F | P3 | [ ] |
 | 146 | Bug: a group's text position is stored but always drawn at the top | E1 | Bug | P2 | [ ] |
 | 147 | Bug: long names run out of very small figures | E1 | Bug | P3 | [ ] |
-| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [ ] |
+| 148 | Flaky test: autosave after a crashed tab | E12 | NF | P2 | [x] |
 | 149 | Translate the old German entries of knowledge/error-log.md | E12 | NF | P3 | [ ] |
 | 150 | Bug: the header is cut off in narrow windows | E2 | Bug | P1 | [x] |
 | 151 | Website with the app to try | E12 | F | P1 | [x] |
@@ -246,6 +247,12 @@ label or milestone, the fields below as labels).
 | 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P3 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
+| 170 | An alarm when backups fall behind | E11 | NF | P2 | [ ] |
+| 171 | Bug: after a restore, a tab that was ahead can mix two histories | E11 | Bug | P2 | [x] |
+| 173 | Access tokens for some models only, and administrators see them | E10 | F | P3 | [ ] |
 | 176 | Merge texts line by line | E9 | F | P3 | [ ] |
 | 177 | Merge review: decide the conflicts of a three-way merge in the browser | E9 | F | P2 | [ ] |
 | 178 | Bug: connections that end at each other in a circle are missing in the saved file | E1 | Bug | P2 | [ ] |
+| 179 | Three UI tests are close to their time limit | E12 | NF | P3 | [ ] |
+| 181 | The history of a shared model from before it was opened | E9 | F | P2 | [ ] |
+| 182 | Undo over the REST API | E10 | F | P3 | [ ] |

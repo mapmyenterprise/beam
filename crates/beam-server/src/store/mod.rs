@@ -13,6 +13,8 @@
 //!
 //! The calls are blocking; the server runs them on tokio's blocking pool.
 
+use std::collections::BTreeMap;
+
 use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
 use serde::{Deserialize, Serialize};
@@ -25,7 +27,7 @@ mod sqlite;
 pub use file::FileStore;
 pub use memory::MemoryStore;
 #[cfg(feature = "sqlite-system")]
-pub use sqlite::{SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
+pub use sqlite::{copy_database, is_in_use, SqliteStore, MIGRATIONS as SQLITE_MIGRATIONS};
 
 /// A local account. `id` is what the log stores as author (pseudonymous, NFR PRIV-1); the name
 /// lives only here.
@@ -99,6 +101,56 @@ pub struct Invite {
     pub once: bool,
     /// How many users got their role through it.
     pub uses: u64,
+}
+
+/// What a personal access token may do, at most what its user may. A token that writes also reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scope {
+    #[serde(rename = "model:read")]
+    Read,
+    /// `POST /api/v1/models/{id}/transactions`.
+    #[serde(rename = "model:write")]
+    Write,
+}
+
+/// What is kept with a transaction that came as a request to `/api/v1`, so that the same request again,
+/// however much later, gets the same answer and changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApiRequest {
+    /// Of what was asked for: the same `tx` with something else is a mistake.
+    pub hash: String,
+    /// The ids of what was created, by `ref`.
+    pub created: BTreeMap<String, String>,
+}
+
+/// A transaction with its [`ApiRequest`], as the answer needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnsweredRequest {
+    pub version: u64,
+    pub author: String,
+    pub label: String,
+    pub request: ApiRequest,
+}
+
+/// A personal access token for `/api/v1` (story 65). The token itself is random and kept only as a hash.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessToken {
+    pub id: String,
+    /// Id of the user it stands for.
+    pub user: String,
+    /// What the user calls it.
+    pub name: String,
+    pub scopes: Vec<Scope>,
+    /// `auth::token_hash` of the token.
+    pub token_hash: String,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    /// Milliseconds since 1970: no longer accepted from then on.
+    pub expires: i64,
+    /// Milliseconds since 1970, to the hour; none before the first use.
+    #[serde(default)]
+    pub last_used: Option<i64>,
 }
 
 /// A shared model.
@@ -185,10 +237,34 @@ pub trait Store: Send + Sync {
     /// changes) when the invite is gone or was for one use and is used.
     fn use_invite(&self, id: &str, user: &str) -> Result<bool>;
 
+    fn create_token(&self, token: &AccessToken) -> Result<()>;
+    /// Every token of `user`, oldest first, also expired ones. They go with the account.
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>>;
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>>;
+    /// The token was used at `time`; nothing happens if it is gone.
+    fn touch_token(&self, id: &str, time: i64) -> Result<()>;
+    /// `NotFound` if `user` has no such token.
+    fn delete_token(&self, user: &str, id: &str) -> Result<()>;
+    /// Delete every token of `user`; returns how many there were.
+    fn delete_tokens(&self, user: &str) -> Result<usize>;
+
     /// Store a committed transaction; durable when this returns. Its `seq` must follow the last one.
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()>;
+    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+        self.append_request(model, tx, None)
+    }
+    /// As [`Store::append`], and what belongs to a request of `/api/v1`, all or nothing.
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()>;
+    /// The transaction a request of `/api/v1` made under the id `tx`.
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>>;
     /// The stored transactions with `seq` > `version`, oldest first.
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>>;
+
+    /// As [`Store::transactions_after`], but at most `limit` of them.
+    fn transactions_page(&self, model: &str, version: u64, limit: usize) -> Result<Vec<LoggedTransaction>> {
+        let mut page = self.transactions_after(model, version)?;
+        page.truncate(limit);
+        Ok(page)
+    }
 
     /// The ids of everyone with a transaction in the model's log, sorted.
     fn authors(&self, model: &str) -> Result<Vec<String>>;

@@ -96,6 +96,12 @@ pub enum ClientMsg {
         protocol: u32,
         #[cfg_attr(feature = "ts", ts(type = "number | null"))]
         version: Option<u64>,
+        /// The mark of that version ([`Applied::mark`]): the server gives versions a second time
+        /// when its database was put back to an earlier state. Without it a client past version 0
+        /// gets the whole model. Added with story 171 (optional, so the format stays compatible).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        mark: Option<String>,
     },
     /// A command the client built on server version `base`; `tx` is its own id for it (`tx-…`,
     /// unique), kept when it is resent.
@@ -186,6 +192,13 @@ impl From<&LoggedTransaction> for Applied {
 }
 
 impl Applied {
+    /// Tells this transaction from any other that ever had its version: two histories of a model
+    /// with the same mark at a version are the same up to there. The time is part of it because a
+    /// transaction sent again after a restore can be committed a second time under its id.
+    pub fn mark(&self) -> String {
+        mark(&self.tx, self.time)
+    }
+
     /// As a log entry (its inverses are computed when it is applied).
     pub(crate) fn logged(&self) -> LoggedTransaction {
         LoggedTransaction {
@@ -203,6 +216,10 @@ impl Applied {
             inverse: Default::default(),
         }
     }
+}
+
+fn mark(tx: &str, time: i64) -> String {
+    format!("{tx}@{time}")
 }
 
 /// Server to client.
@@ -227,6 +244,11 @@ pub enum ServerMsg {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         version: u64,
         file: String,
+        /// The mark of `version` for the next `join`; none at version 0. Added with story 171
+        /// (optional, so the format stays compatible).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        mark: Option<String>,
     },
     /// The transactions after the version the client sent in `join`, oldest first.
     Catchup {
@@ -383,11 +405,11 @@ impl Authority {
         Some(Answer { tx, result, resent })
     }
 
-    /// What a client that joins with `version` (its last version; `None` the first time) gets
-    /// after `joined`: the transactions since, or the whole model when the log does not reach back
-    /// that far.
-    pub fn join(&self, version: Option<u64>) -> ServerMsg {
-        match version.and_then(|v| self.since(v)) {
+    /// What a client that joins with `version` (its last version; `None` the first time) and the
+    /// `mark` of it gets after `joined`: the transactions since, or the whole model when
+    /// [`Authority::missed`] has no answer.
+    pub fn join(&self, version: Option<u64>, mark: Option<&str>) -> ServerMsg {
+        match version.and_then(|v| self.missed(v, mark)) {
             Some(transactions) => ServerMsg::Catchup { transactions },
             None => self.snapshot(),
         }
@@ -395,7 +417,24 @@ impl Authority {
 
     /// The whole model at the current version (`snapshot`).
     pub fn snapshot(&self) -> ServerMsg {
-        ServerMsg::Snapshot { version: self.version(), file: base64_encode(&crate::archive::save_with_all_images(self.model())) }
+        let file = base64_encode(&crate::archive::save_with_all_images(self.model()));
+        ServerMsg::Snapshot { version: self.version(), file, mark: self.mark(self.version()) }
+    }
+
+    /// The mark of `version` (see [`Applied::mark`]), if the log has it.
+    pub fn mark(&self, version: u64) -> Option<String> {
+        self.editor.logged(version).map(|t| mark(&t.id, t.time))
+    }
+
+    /// The transactions a client at `version` with the mark `mark` has missed. `None` when it needs
+    /// the whole model: the log does not reach back that far, or the client's version is of another
+    /// history than this one (the database was put back meanwhile, story 171). A client that sends
+    /// no mark (up to 0.4.0) could be either; version 0 is the uploaded file in every history.
+    pub fn missed(&self, version: u64, mark: Option<&str>) -> Option<Vec<Applied>> {
+        if version > 0 && (mark.is_none() || self.mark(version).as_deref() != mark) {
+            return None;
+        }
+        self.since(version)
     }
 
     /// The transactions after `version`, if the log still reaches back that far.

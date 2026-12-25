@@ -23,9 +23,12 @@ struct Data {
     former: Vec<String>,
     models: Vec<ModelInfo>,
     invites: Vec<Invite>,
+    tokens: Vec<AccessToken>,
     /// (model, user) → role
     grants: BTreeMap<(String, String), Role>,
     log: HashMap<String, Vec<LoggedTransaction>>,
+    /// (model, transaction id)
+    requests: HashMap<(String, String), AnsweredRequest>,
     snapshots: HashMap<String, BTreeMap<u64, Vec<u8>>>,
 }
 
@@ -89,6 +92,7 @@ impl Store for MemoryStore {
         let at = d.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
         d.users.remove(at);
         d.grants.retain(|(_, user), _| user != id);
+        d.tokens.retain(|t| t.user != id);
         d.former.push(id.to_string());
         Ok(d.former.len() as u64)
     }
@@ -170,7 +174,41 @@ impl Store for MemoryStore {
         Ok(true)
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn create_token(&self, token: &AccessToken) -> Result<()> {
+        self.data().tokens.push(token.clone());
+        Ok(())
+    }
+
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
+        Ok(self.data().tokens.iter().filter(|t| t.user == user).cloned().collect())
+    }
+
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>> {
+        Ok(self.data().tokens.iter().find(|t| t.token_hash == token_hash).cloned())
+    }
+
+    fn touch_token(&self, id: &str, time: i64) -> Result<()> {
+        if let Some(t) = self.data().tokens.iter_mut().find(|t| t.id == id) {
+            t.last_used = Some(time);
+        }
+        Ok(())
+    }
+
+    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
+        let mut d = self.data();
+        let at = d.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+        d.tokens.remove(at);
+        Ok(())
+    }
+
+    fn delete_tokens(&self, user: &str) -> Result<usize> {
+        let mut d = self.data();
+        let before = d.tokens.len();
+        d.tokens.retain(|t| t.user != user);
+        Ok(before - d.tokens.len())
+    }
+
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         self.check_writable()?;
         let mut d = self.data();
         let log = d.log.entry(model.to_string()).or_default();
@@ -180,7 +218,15 @@ impl Store for MemoryStore {
             }
         }
         log.push(tx.clone());
+        if let Some(request) = request {
+            let answered = AnsweredRequest { version: tx.seq, author: tx.author.clone(), label: tx.label.clone(), request: request.clone() };
+            d.requests.insert((model.to_string(), tx.id.clone()), answered);
+        }
         Ok(())
+    }
+
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        Ok(self.data().requests.get(&(model.to_string(), tx.to_string())).cloned())
     }
 
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {

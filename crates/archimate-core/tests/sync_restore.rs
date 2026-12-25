@@ -58,7 +58,7 @@ fn a_restore_by_one_client_shows_its_mark_to_the_others() {
         assert_eq!((reverted.restored_in, reverted.restore), (Some(2), None), "restored in version 2");
     }
     // Also for a client that catches up later.
-    let ServerMsg::Catchup { transactions } = net.server.join(Some(0)) else { panic!() };
+    let ServerMsg::Catchup { transactions } = net.server.join(Some(0), None) else { panic!() };
     assert_eq!(transactions.iter().map(|a| a.restores).collect::<Vec<_>>(), [None, Some(1)]);
     // Undoing the restore is not a restore.
     assert_eq!(net.undo(BOB).as_deref(), Some("Restore Name"));

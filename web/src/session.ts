@@ -162,6 +162,13 @@ export class ModelSession {
     return label;
   }
 
+  /** Undo the user's own change `seq` of a shared model as a whole; its label as for {@link undo}. */
+  undoVersion(seq: number): string | undefined {
+    const label = this.#guard(() => this.#model?.undoVersion(seq));
+    this.#sync();
+    return label;
+  }
+
   redo(): string | undefined {
     const label = this.#guard(() => this.#model?.redo());
     if (label || this.#following) this.#sync();

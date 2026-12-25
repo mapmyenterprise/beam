@@ -1,7 +1,7 @@
 //! Plain files in one folder, for machines where SQLite cannot be compiled (no C compiler):
 //!
 //! ```text
-//! <data_dir>/store.json                       users, models, grants, invites (rewritten whole, atomically)
+//! <data_dir>/store.json                       users, models, grants, invites, tokens (rewritten whole, atomically)
 //! <data_dir>/models/<id>/log.jsonl            one transaction per line, appended and synced
 //! <data_dir>/models/<id>/snapshot-<v>.archimate
 //! ```
@@ -17,13 +17,14 @@ use std::sync::Mutex;
 
 use archimate_core::edit::LoggedTransaction;
 use archimate_core::sync::Role;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::*;
 
 /// Format of `store.json`. 2 (0.3.0): disabled accounts, last sign-in, former users, invites; all of
-/// them are missing in format 1 and read as empty.
-pub const FILE_FORMAT: u32 = 2;
+/// them are missing in format 1 and read as empty. 3 (0.5.0): personal access tokens, as well.
+pub const FILE_FORMAT: u32 = 3;
 const KIND: &str = "beam-server-store";
 
 pub struct FileStore {
@@ -46,6 +47,8 @@ struct Index {
     former_users: Vec<String>,
     #[serde(default)]
     invites: Vec<Invite>,
+    #[serde(default)]
+    tokens: Vec<AccessToken>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +56,26 @@ struct Grant {
     model: String,
     user: String,
     role: String,
+}
+
+/// A line of `log.jsonl`: a transaction, with one more field if it came over `/api/v1`.
+#[derive(Serialize)]
+struct Line<'a> {
+    #[serde(flatten)]
+    transaction: &'a LoggedTransaction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<&'a ApiRequest>,
+}
+
+/// What [`Store::answered`] needs of a line.
+#[derive(Deserialize)]
+struct RequestOnly {
+    seq: u64,
+    id: String,
+    author: String,
+    label: String,
+    #[serde(default)]
+    request: Option<ApiRequest>,
 }
 
 impl FileStore {
@@ -87,6 +110,7 @@ impl FileStore {
                 grants: Vec::new(),
                 former_users: Vec::new(),
                 invites: Vec::new(),
+                tokens: Vec::new(),
             }
         };
         let store = FileStore { dir: dir.to_path_buf(), index: Mutex::new(index), last_seq: Mutex::new(HashMap::new()) };
@@ -151,7 +175,7 @@ impl FileStore {
     /// The whole log of `model` (the caller holds the index lock). A last line without its
     /// newline is a write that a crash cut off (it was never acknowledged): it is removed from
     /// the file.
-    fn read_log(&self, model: &str) -> Result<Vec<LoggedTransaction>> {
+    fn read_log<T: DeserializeOwned>(&self, model: &str) -> Result<Vec<T>> {
         let path = self.model_dir(model)?.join("log.jsonl");
         let bytes = match fs::read(&path) {
             Ok(b) => b,
@@ -217,6 +241,7 @@ impl Store for FileStore {
             let at = index.users.iter().position(|u| u.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
             index.users.remove(at);
             index.grants.retain(|g| g.user != id);
+            index.tokens.retain(|t| t.user != id);
             index.former_users.push(id.to_string());
             Ok(index.former_users.len() as u64)
         })
@@ -313,12 +338,55 @@ impl Store for FileStore {
         })
     }
 
-    fn append(&self, model: &str, tx: &LoggedTransaction) -> Result<()> {
+    fn create_token(&self, token: &AccessToken) -> Result<()> {
+        self.change(|index| {
+            index.tokens.push(token.clone());
+            Ok(())
+        })
+    }
+
+    fn tokens(&self, user: &str) -> Result<Vec<AccessToken>> {
+        Ok(self.index().tokens.iter().filter(|t| t.user == user).cloned().collect())
+    }
+
+    fn token_by_hash(&self, token_hash: &str) -> Result<Option<AccessToken>> {
+        Ok(self.index().tokens.iter().find(|t| t.token_hash == token_hash).cloned())
+    }
+
+    fn touch_token(&self, id: &str, time: i64) -> Result<()> {
+        self.change(|index| {
+            if let Some(t) = index.tokens.iter_mut().find(|t| t.id == id) {
+                t.last_used = Some(time);
+            }
+            Ok(())
+        })
+    }
+
+    fn delete_token(&self, user: &str, id: &str) -> Result<()> {
+        self.change(|index| {
+            let at = index.tokens.iter().position(|t| t.user == user && t.id == id).ok_or_else(|| StoreError::NotFound(id.into()))?;
+            index.tokens.remove(at);
+            Ok(())
+        })
+    }
+
+    fn delete_tokens(&self, user: &str) -> Result<usize> {
+        let count = self.tokens(user)?.len();
+        if count > 0 {
+            self.change(|index| {
+                index.tokens.retain(|t| t.user != user);
+                Ok(())
+            })?;
+        }
+        Ok(count)
+    }
+
+    fn append_request(&self, model: &str, tx: &LoggedTransaction, request: Option<&ApiRequest>) -> Result<()> {
         let _guard = self.index();
         let mut last_seq = self.last_seq.lock().unwrap_or_else(|e| e.into_inner());
         let last = match last_seq.get(model) {
             Some(seq) => Some(*seq),
-            None => self.read_log(model)?.last().map(|t| t.seq),
+            None => self.read_log::<LoggedTransaction>(model)?.last().map(|t| t.seq),
         };
         if let Some(last) = last {
             if tx.seq != last + 1 {
@@ -327,7 +395,7 @@ impl Store for FileStore {
         }
         let dir = self.model_dir(model)?;
         fs::create_dir_all(&dir).map_err(backend)?;
-        let mut line = serde_json::to_string(tx).map_err(backend)?;
+        let mut line = serde_json::to_string(&Line { transaction: tx, request }).map_err(backend)?;
         line.push('\n');
         let mut f = OpenOptions::new().create(true).append(true).open(dir.join("log.jsonl")).map_err(backend)?;
         f.write_all(line.as_bytes()).map_err(backend)?;
@@ -336,16 +404,23 @@ impl Store for FileStore {
         Ok(())
     }
 
+    fn answered(&self, model: &str, tx: &str) -> Result<Option<AnsweredRequest>> {
+        let _guard = self.index();
+        let log: Vec<RequestOnly> = self.read_log(model)?;
+        let found = log.into_iter().filter(|l| l.id == tx).find_map(|l| Some((l.seq, l.author, l.label, l.request?)));
+        Ok(found.map(|(version, author, label, request)| AnsweredRequest { version, author, label, request }))
+    }
+
     fn transactions_after(&self, model: &str, version: u64) -> Result<Vec<LoggedTransaction>> {
         let _guard = self.index();
-        let mut log = self.read_log(model)?;
+        let mut log: Vec<LoggedTransaction> = self.read_log(model)?;
         log.retain(|t| t.seq > version);
         Ok(log)
     }
 
     fn authors(&self, model: &str) -> Result<Vec<String>> {
         let _guard = self.index();
-        let authors: std::collections::BTreeSet<String> = self.read_log(model)?.into_iter().map(|t| t.author).collect();
+        let authors: std::collections::BTreeSet<String> = self.read_log::<LoggedTransaction>(model)?.into_iter().map(|t| t.author).collect();
         Ok(authors.into_iter().collect())
     }
 

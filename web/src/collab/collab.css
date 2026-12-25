@@ -78,7 +78,7 @@ dialog.login-page::backdrop { background: var(--panel); }
 
 /* Accounts (stories 137, 138) and sharing (139). */
 .app-dialog.pw-dialog { width: 400px; }
-.app-dialog.pw-dialog label.field, .app-dialog.share label.field, .app-dialog.users label.field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.app-dialog.pw-dialog label.field, .app-dialog.share label.field, .app-dialog.tokens label.field, .app-dialog.users label.field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 12px; color: var(--muted); }
 .app-dialog.pw-dialog input { min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 14px; }
 .app-dialog p.error[hidden] { display: none; }
 .app-dialog button.danger { background: #b3261e; border-color: #b3261e; }
@@ -113,8 +113,18 @@ dialog.login-page::backdrop { background: var(--panel); }
 .share .person { grid-template-columns: 1fr auto auto; }
 .share .person:last-child { border-bottom: 0; }
 .share .link-row { grid-template-columns: 70px 1fr auto auto auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; }
-.share .muted, .users .muted { color: var(--muted); font-size: 12px; }
-.share .fresh-link { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
-.share .fresh-link p { margin: 0 0 6px; color: inherit; }
-.share .copy-row { display: flex; gap: 8px; }
-.share .copy-row input { flex: 1; min-width: 0; font: 12px ui-monospace, Consolas, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.share .muted, .users .muted, .tokens .muted { color: var(--muted); font-size: 12px; }
+.app-dialog .fresh-link { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.app-dialog .fresh-link p { margin: 0 0 6px; color: inherit; }
+.app-dialog .copy-row { display: flex; gap: 8px; }
+.app-dialog .copy-row input { flex: 1; min-width: 0; font: 12px ui-monospace, Consolas, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; }
+
+/* Access tokens for the REST API (story 65). */
+.app-dialog.tokens { width: min(680px, calc(100vw - 32px)); box-sizing: border-box; }
+.app-dialog.tokens .inline-form label.field { margin: 0; }
+.tokens .inline-form label.token-name { flex: 1 1 220px; }
+.tokens .token-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; font-size: 13px; }
+.tokens .token-row .name { font-weight: 600; overflow-wrap: anywhere; }
+.tokens .token-row button { grid-column: 2; grid-row: 1 / span 2; }
+.tokens .token-row .expired { color: #b3261e; font-weight: 600; }
+.tokens .token-row .writes { color: #b45309; font-weight: 600; }

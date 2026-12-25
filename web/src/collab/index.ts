@@ -22,6 +22,7 @@ import { Connection, FINAL_REFUSALS } from "./connection";
 import { drawPresence, LAYER, markViews } from "./overlay";
 import { changePasswordDialog, usersDialog } from "./accounts";
 import { describeApiError } from "./errors";
+import { tokensDialog } from "./tokens";
 import { loginPage, sharedModelsDialog } from "./pages";
 import { PresenceBoard, PresenceSender } from "./presence";
 import { appRoot, inviteToken, routeOf, servedByBeam, sharedUrl, socketUrl } from "./route";
@@ -410,6 +411,7 @@ export function initCollab(host: CollabHost): Collab {
       ...(shared ? [{ label: t("Leave the Shared Model"), action: () => collab.mayLeave() && goHome() }] : []),
       "-",
       { label: t("Change Password…"), action: () => void changePasswordDialog(api) },
+      { label: t("Access Tokens…"), action: () => void tokensDialog(api) },
       ...(me.admin ? [{ label: t("Users…"), action: () => void usersDialog(api, me!.id) }] : []),
       "-",
       {

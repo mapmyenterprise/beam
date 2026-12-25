@@ -20,7 +20,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::auth::SessionWatch;
-use crate::hub::{reason, HubError, Member};
+use crate::hub::{reason, At, HubError, Member};
 use crate::store::User;
 use crate::{api::ApiError, App};
 
@@ -30,7 +30,7 @@ pub const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 const PING_EVERY: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_secs(90);
 /// A command message counts as one command per this many bytes, begun ones too.
-const COMMAND_BYTES: usize = 1 << 20;
+pub(crate) const COMMAND_BYTES: usize = 1 << 20;
 
 pub async fn upgrade(State(app): State<App>, Path(model): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let watch = app.sessions.watch(&headers);
@@ -56,8 +56,8 @@ async fn refuse(socket: &mut WebSocket, why: &str) {
     let _ = socket.send(Message::Close(Some(CloseFrame { code: 1008, reason: why.into() }))).await;
 }
 
-/// The first message, if it is a `join`.
-async fn first_join(socket: &mut WebSocket) -> Result<(String, u32, Option<u64>), &'static str> {
+/// The first message, if it is a `join`: model, protocol and where the client is.
+async fn first_join(socket: &mut WebSocket) -> Result<(String, u32, Option<At>), &'static str> {
     let next = tokio::time::timeout(JOIN_TIMEOUT, async {
         loop {
             match socket.recv().await {
@@ -74,25 +74,25 @@ async fn first_join(socket: &mut WebSocket) -> Result<(String, u32, Option<u64>)
         Ok(Some(t)) => t,
     };
     match serde_json::from_str::<ClientMsg>(&text) {
-        Ok(ClientMsg::Join { model, protocol, version }) => Ok((model, protocol, version)),
+        Ok(ClientMsg::Join { model, protocol, version, mark }) => Ok((model, protocol, version.map(|v| (v, mark)))),
         _ => Err(reason::BAD_REQUEST),
     }
 }
 
 /// A token bucket: `rate` per second, bursts of up to `rate`.
-struct Bucket {
+pub(crate) struct Bucket {
     rate: f64,
     tokens: f64,
     last: Instant,
 }
 
 impl Bucket {
-    fn new(rate: u32) -> Bucket {
+    pub(crate) fn new(rate: u32) -> Bucket {
         Bucket { rate: f64::from(rate), tokens: f64::from(rate), last: Instant::now() }
     }
 
     /// Take `n` tokens, at most a full bucket.
-    fn take(&mut self, n: usize) -> bool {
+    pub(crate) fn take(&mut self, n: usize) -> bool {
         let n = (n as f64).min(self.rate);
         let now = Instant::now();
         self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.rate);
@@ -107,7 +107,7 @@ impl Bucket {
 }
 
 async fn connection(app: App, path_model: String, user: User, mut watch: SessionWatch, mut socket: WebSocket) {
-    let (model, protocol, version) = match first_join(&mut socket).await {
+    let (model, protocol, at) = match first_join(&mut socket).await {
         Ok(join) => join,
         Err("") => return,
         Err(why) => return refuse(&mut socket, why).await,
@@ -131,7 +131,7 @@ async fn connection(app: App, path_model: String, user: User, mut watch: Session
         Err(_) => return refuse(&mut socket, reason::UNAVAILABLE).await,
     };
     let (out_tx, mut out) = mpsc::channel(app.hub_outbound());
-    let member = match app.hub.join(&model, user.clone(), role, version, out_tx).await {
+    let member = match app.hub.join(&model, user.clone(), role, at, out_tx).await {
         Ok(m) => m,
         Err(HubError::Closing) => return refuse(&mut socket, reason::SHUTDOWN).await,
         Err(e) => {
