@@ -147,7 +147,7 @@ current Chromium.
 
 | ID | Requirement | Checked by | Status | Story |
 |---|---|---|---|---|
-| PORT-1 | Works in current Chrome, Edge, Firefox and Safari; save-in-place where the browser offers it, download elsewhere | Playwright per engine | partly (tests run in Chromium only) | 63, 77 |
+| PORT-1 | Works in current Chrome, Edge, Firefox and Safari; save-in-place where the browser offers it, download elsewhere | Playwright per engine | partly: save-in-place is built (2026-12-25, `save-file.spec.ts`, with stand-ins for the browser's dialogs); most tests run in Chromium only | 63, 77 |
 | PORT-2 | The same core runs in the browser (WASM), on the server, in the CLI and in the MCP program | builds in CI | partly (browser and, since 2026-12-22, the server) | 66, 67, 69 |
 
 ## USE · Usability and accessibility

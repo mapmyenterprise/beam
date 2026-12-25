@@ -10,12 +10,22 @@ carries a `beamFormat` (`docs/DECISIONS.md`).
 
 ## Open
 
-### 63 · Save back to the opened file · F · P2 · [ ]
+### 63 · Save back to the opened file · F · P2 · [x]
+- **Done** (2026-12-25, branch `save-file`): `model-file.ts` (pickers, compare, write), `save-model.ts` (what is asked), the file is kept with
+  the working copy. `e2e/save-file.spec.ts`; decisions in `docs/DECISIONS.md`. **To check by hand in Chrome and Edge**, because no test can
+  answer the browser's own dialogs: open, change, save, look at the file; refuse the permission; save after a reload.
+- Before:
 - Save writes a download today and marks the model saved without knowing whether the user kept it.
   Where the browser allows it (File System Access API, Chromium), Save writes back to the opened
   file and Save As asks for a new one; elsewhere keep the download.
 - Also the short way to Git (195): with a file in a cloned repository, Save changes that file, and any Git program commits it. P2 since
   2026-12-25 for that reason.
+
+### 213 · Write texts with the same characters as Archi · NF · P3 · [ ]
+- **Why:** found with 63: in a text, Archi writes `>` as it is and `"` as `&quot;`; Beam does it the other way round. Both mean the same, but
+  the first save in Beam changes such lines, and Git shows them.
+- **Acceptance:** a file from Archi that is opened and saved without a change is the same, byte for byte, line ends aside; checked with
+  all fixtures. Where attributes or their order differ, it is written down why.
 
 ### 196 · Leave nothing behind in this browser · F · P2 · [ ]
 - **Why:** **Clear List…** under Recent keeps the copy of the open model, and releases stay too. On a shared computer only clearing the browser's

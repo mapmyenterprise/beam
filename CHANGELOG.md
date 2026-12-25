@@ -15,6 +15,11 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Added
+- **Save writes into the file you opened**, in Chrome and Edge: no more downloads to move to the right place, so a model in a Git
+  folder can be saved there and committed with any Git program. **Save As…** (Export ▾, the context menu, Ctrl+Shift+S) asks for
+  another file. The browser asks once whether Beam may write. In Firefox and Safari, and for shared models, Save stays a download.
+- **Nobody's work is overwritten:** if the file was changed since Beam read or wrote it, for example by a `git pull`, Beam says so
+  before it writes. It can merge both versions and save the result, save to another file, or overwrite after a question.
 - **Merge two versions of a model in the browser:** Import ▾, **Merge Versions…**. Two people worked on copies of one model: open one,
   pick the other and the state both began with (a file, a release, or the model as you opened it). Beam brings in what only one of
   them changed and asks about the rest: before, here, there, for each question, an object, a kind or everywhere. Objects both added

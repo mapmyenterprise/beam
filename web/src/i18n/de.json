@@ -1501,5 +1501,20 @@
   "suggested": "Vorschlag",
   "{file} (the other one)": "{file} (die andere)",
   "“{file}” cannot be read: {reason}": "„{file}“ kann nicht gelesen werden: {reason}",
-  "“{file}” was merged: {changes}.": "„{file}“ wurde zusammengeführt: {changes}."
+  "“{file}” was merged: {changes}.": "„{file}“ wurde zusammengeführt: {changes}.",
+  "Save As…": "Speichern unter…",
+  "Saved {name}": "{name} gespeichert",
+  "“{file}” was changed outside Beam": "„{file}“ wurde außerhalb von Beam geändert",
+  "Somebody else or another program changed the file since Beam last read or wrote it, for example a “git pull”. Nothing was saved yet.": "Jemand anderes oder ein anderes Programm hat die Datei geändert, seit Beam sie zuletzt gelesen oder geschrieben hat, zum Beispiel ein „git pull“. Es wurde noch nichts gespeichert.",
+  "Merge and Save brings both versions together. Where both changed the same, you decide.": "„Zusammenführen und speichern“ bringt beide Fassungen zusammen. Wo beide dasselbe geändert haben, entscheidest du.",
+  "Overwrite…": "Überschreiben…",
+  "Merge and Save…": "Zusammenführen und speichern…",
+  "Overwrite “{file}”? What was changed in it outside Beam is lost.": "„{file}“ überschreiben? Was außerhalb von Beam darin geändert wurde, geht verloren.",
+  "{file} (on disk)": "{file} (auf der Festplatte)",
+  "“{file}” was not saved": "„{file}“ wurde nicht gespeichert",
+  "Beam may not write into this file. Save again and allow it when the browser asks. If it does not ask any more, choose Save As… and pick the file there.": "Beam darf nicht in diese Datei schreiben. Speichere noch einmal und erlaube es, wenn der Browser fragt. Fragt er nicht mehr, wähle „Speichern unter…“ und dort die Datei.",
+  "The file is not there any more: it was moved, renamed or deleted. Choose with Save As… where the model goes.": "Die Datei ist nicht mehr da: Sie wurde verschoben, umbenannt oder gelöscht. Wähle mit „Speichern unter…“, wohin das Modell soll.",
+  "The disk is full. Free some space and save again, or choose another place with Save As….": "Die Festplatte ist voll. Schaffe Platz und speichere noch einmal, oder wähle mit „Speichern unter…“ einen anderen Ort.",
+  "The browser could not write it ({error}). Save again, or choose another place with Save As….": "Der Browser konnte sie nicht schreiben ({error}). Speichere noch einmal, oder wähle mit „Speichern unter…“ einen anderen Ort.",
+  "Your changes are still open in Beam, and not saved.": "Deine Änderungen sind in Beam noch offen und nicht gespeichert."
 }

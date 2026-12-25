@@ -334,6 +334,18 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | `futures-util` in the server (65) | Moved from the tests to the server | Makes the body from the stream; axum brings it anyway, so nothing new is built. No `async-stream`, no `tokio-stream` |
 | A stopping server (65) | Waits 5 s for clients that do not take their answers, then ends | One stuck client held up the stop until Docker killed the server. The models are stored before that |
 
+## Decided 2026-12-25 (save into the opened file, story 63)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Was the file changed? | **Its contents decide** (SHA-256 of what Beam last read or wrote), not its time. Compared before writing, and again right before the new contents take the file's place | Git and copying change times without contents, and the other way round. A gap of milliseconds stays: a browser cannot lock a file |
+| When it was changed | Cancel, Overwrite… (asks again), Save As…, **Merge and Save…** (177): the base is the model as last saved or opened, the other version the file on disk | The history has the base. If it does not any more, merging is not offered |
+| Merge and Save writes at once | After the merge the file is written, without another Save | Otherwise Beam would have to remember that the file is merged; after an Undo, Save would silently overwrite what came from somebody else |
+| A model without a file | Save asks for a file, also for a new model, the sample, or an older entry under Recent | What every desktop program does. When the browser does not show its dialog (in a frame, by a policy), Open and Save work as without the API |
+| Where the file is kept | With the working copy (the handle, the hash), in **a database of its own, `beam-files`**, read only when a copy is opened. It goes when the copy goes: Clear List…, or the limit of the list | Some Chromium versions crash when a private window reads a handle from IndexedDB (`knowledge/error-log.md`). In the database of the copies, opening any file would do that |
+| Save As… elsewhere | Not shown without the API | It would be the same download as Save |
+| Line ends | A file with CRLF keeps it | Archi on Windows writes CRLF, Beam LF: without this, Git could show every line as changed |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

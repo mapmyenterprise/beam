@@ -52,6 +52,9 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Three-way merge (60, step 1):** the engine is `merge3.rs` in the core, used by `beam merge3`, also as Git's merge driver (`docs/cli.md`).
   In the browser (177, step 1): `web/src/merge-review.ts`, merged in a worker (`merge-worker.ts`), applied as one patch. Next: preview of the
   views, the base from the history.
+- **Save into the opened file (63):** `model-file.ts` (compare with the disk, write), `save-model.ts` (what the user is asked). The browser's own
+  permission question cannot be tested by a program: the list for a person is in the story. With 0.5.0 `site/` has to say that Save writes
+  into the file in Chrome and Edge.
 - **Hint line (193):** `#hint` lies over the lower edge of the view and stays until the user's next action.
 - **Watching the server (74, 170):** `metrics.rs` (Prometheus, on an address of its own, off by default), `audit.rs` (who did what; written
   in the same transaction as the change), `status.rs` and `web/src/collab/health.ts` (administrators are warned when backups fall behind).
