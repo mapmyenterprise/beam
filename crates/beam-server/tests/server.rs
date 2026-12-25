@@ -62,6 +62,32 @@ async fn the_web_app_is_served_with_client_routes() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// jArchi scripts run in a frame without origin and network; the app itself is never framed.
+#[tokio::test]
+async fn the_frame_of_the_scripts_has_no_origin() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let page = std::fs::read_to_string(web.join("public/script-sandbox.html")).unwrap();
+    let start = page.find("http-equiv=\"Content-Security-Policy\"").expect("a policy in the page");
+    let policy = page[start..].split('"').nth(3).unwrap();
+    assert!(policy.starts_with("default-src 'none'; script-src 'sha256-") && !policy.contains("connect-src"), "{policy}");
+    let dir = std::env::temp_dir().join(format!("beam-web-sandbox-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["index.html", "script-sandbox.html"] {
+        std::fs::write(dir.join(file), "<!doctype html><head></head>").unwrap();
+    }
+    let (server, _) = start_with(Config { web_dir: Some(dir.clone()), ..config() }).await;
+    let r = http(server.addr, "GET", "/script-sandbox.html", &[], "").await;
+    assert_eq!(r.headers["content-security-policy"], "sandbox allow-scripts; frame-ancestors 'self'");
+    assert_eq!(r.headers["x-frame-options"], "SAMEORIGIN");
+    assert_eq!(http(server.addr, "GET", "/", &[], "").await.headers["x-frame-options"], "DENY");
+    // The bodies of sign-ins and the like are small.
+    let body = format!("{{\"username\":\"{}\",\"password\":\"x\"}}", "x".repeat(70_000));
+    let r = http(server.addr, "POST", "/api/login", &[("content-type", "application/json"), ("origin", &origin(server.addr))], body).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    server.stop().await;
+    std::fs::remove_dir_all(dir).ok();
+}
+
 /// The acceptance of story 69: start, open a model, run commands, stop.
 #[tokio::test]
 async fn start_open_a_model_run_commands_and_stop() {

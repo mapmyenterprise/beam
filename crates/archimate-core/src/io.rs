@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use crate::ids::{self, Keep};
 use crate::model::*;
+use crate::nesting;
 use crate::xml::{self, Node};
 use crate::Error;
 
@@ -177,6 +178,7 @@ pub(crate) fn read_keeping(input: &str, keep: Keep) -> Result<Model, Error> {
         }
     }
     ids::repair(&mut model, keep);
+    nesting::sort_all(&mut model);
     Ok(model)
 }
 
@@ -328,9 +330,7 @@ fn write_object(o: &DiagramObject, targets: &HashMap<String, Vec<String>>) -> No
     // Archi writes bounds first, then connections, then content/docs/properties, then children.
     let (features, rest): (Vec<_>, Vec<_>) = o.common.extra_children.iter().partition(|c| c.name == "feature");
     n.children.extend(features.into_iter().cloned());
-    // Connections that start on a connection of this list are written inside it.
-    let nested = |c: &&Connection| o.source_connections.iter().any(|s| s.common.id == c.source);
-    n.children.extend(o.source_connections.iter().filter(|c| !nested(c)).map(|c| write_connection(c, &o.source_connections, targets, 0)));
+    write_connections(&o.source_connections, targets, &mut n);
     let mut tail = Node::new("");
     write_common_children(&mut tail, &Common { extra_children: rest.into_iter().cloned().collect(), ..o.common.clone() });
     n.attrs.extend(tail.attrs);
@@ -394,7 +394,29 @@ fn emf_attribute_order(attrs: &mut [(String, String)], order: &[&str]) {
     }
 }
 
-fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<String, Vec<String>>, depth: usize) -> Node {
+/// Every connection of a figure, in list order, those that start on another one inside it.
+fn write_connections(list: &[Connection], targets: &HashMap<String, Vec<String>>, figure: &mut Node) {
+    /// Deeper ones are written beside each other, which reads as the same list. (A file can name as many as it
+    /// likes, and its reader refuses elements inside each other without end.)
+    const MAX_DEPTH: usize = 64;
+    // The connections around the next one, each with its bendpoints, which come after what is nested in it.
+    let mut open: Vec<(Node, Vec<Node>)> = Vec::new();
+    let mut close = |open: &mut Vec<(Node, Vec<Node>)>, depth: usize| {
+        while open.len() > depth {
+            let (mut node, bendpoints) = open.pop().expect("one is open");
+            node.children.extend(bendpoints);
+            open.last_mut().map_or(&mut *figure, |(around, _)| around).children.push(node);
+        }
+    };
+    for (i, depth) in nesting::file_order(list) {
+        close(&mut open, depth.min(MAX_DEPTH));
+        open.push((write_connection(&list[i], targets), write_bendpoints(&list[i])));
+    }
+    close(&mut open, 0);
+}
+
+/// A connection without its bendpoints and the connections that start on it.
+fn write_connection(c: &Connection, targets: &HashMap<String, Vec<String>>) -> Node {
     // A plain line (DiagramModelConnection) is the declared type of sourceConnections: no xsi:type.
     let mut n = if c.kind.is_empty() { Node::new("sourceConnection") } else { typed("sourceConnection", &c.kind) };
     write_common_attrs(&mut n, &c.common);
@@ -408,11 +430,11 @@ fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<Strin
     }
     write_common_children(&mut n, &c.common);
     emf_attribute_order(&mut n.attrs, CONNECTION_ATTRIBUTE_ORDER);
-    // Connections starting on this one, before the bendpoints (Archi's feature order), in list order.
-    // The depth limit only guards against a malformed file whose sources form a cycle.
-    if depth < 64 {
-        n.children.extend(list.iter().filter(|x| x.source == c.common.id && x.common.id != c.common.id).map(|x| write_connection(x, list, targets, depth + 1)));
-    }
+    n
+}
+
+fn write_bendpoints(c: &Connection) -> Vec<Node> {
+    let mut out = Vec::with_capacity(c.bendpoints.len());
     for b in &c.bendpoints {
         let mut bn = Node::new("bendpoint");
         for (k, v) in [("startX", b.start_x), ("startY", b.start_y), ("endX", b.end_x), ("endY", b.end_y)] {
@@ -420,9 +442,9 @@ fn write_connection(c: &Connection, list: &[Connection], targets: &HashMap<Strin
                 bn.set_attr(k, v.to_string());
             }
         }
-        n.children.push(bn);
+        out.push(bn);
     }
-    n
+    out
 }
 
 pub fn to_archimate_xml(model: &Model) -> String {

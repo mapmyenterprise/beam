@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The frame of a jArchi script (src/jarchi/sandbox.ts). The policy names the hash of the script below:
+         after a change to it, the browser's console says the new one. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DCd3dxWVsIjaVau8OUEYHaV/q8iDPNB7KO0sEL8c7Ok=' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'" />
+    <title>Beam script sandbox</title>
+  </head>
+  <body>
+    <script>
+      // Without an origin only: at the app's own, nobody may hand this page code to run.
+      if (self.origin === "null") {
+        const answer = (data) => parent.postMessage(data, "*");
+        let started = false;
+        addEventListener("message", (event) => {
+          if (event.source !== parent || started) return;
+          started = true;
+          const { program, request } = event.data;
+          const worker = new Worker(URL.createObjectURL(new Blob([program], { type: "text/javascript" })));
+          worker.onmessage = (e) => answer({ message: e.data });
+          worker.onerror = (e) => answer({ error: e.message || "the worker did not start" });
+          worker.postMessage(request, [request.wasm]);
+        });
+        answer({ ready: true });
+      }
+    </script>
+  </body>
+</html>

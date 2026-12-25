@@ -12,6 +12,7 @@ export default defineConfig({
   // which Vite handles natively; keep it out of dependency pre-bundling.
   optimizeDeps: { exclude: ["./src/pkg"] },
   server: { fs: { allow: [".."] } },
-  // The jArchi script worker imports the WASM package (ES module with import.meta.url).
-  worker: { format: "es" },
+  // Workers are one classic script each: Chromium starts no module worker in a frame without origin,
+  // where jArchi scripts run (src/jarchi/sandbox.ts).
+  worker: { format: "iife" },
 });

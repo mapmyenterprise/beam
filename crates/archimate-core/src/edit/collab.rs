@@ -11,7 +11,8 @@
 //!   for per-user undo: field changes are set back even if someone changed the field since (as
 //!   Figma does), of an object's properties only those the transaction changed; what the transaction created is deleted with Archi's cascade, so what others
 //!   attached to it meanwhile goes too; what it deleted comes back only if everything it refers
-//!   to still exists. Otherwise the revert is refused with the id that is missing. An import or a
+//!   to still exists. Otherwise the revert is refused with the id that is missing (or that
+//!   would end at itself, `edit/circles.rs`). An import or a
 //!   script run is reverted as far as possible instead (`edit/patch.rs`, story 144).
 
 use std::sync::Arc;
@@ -99,7 +100,8 @@ impl Editor {
 
     /// Start over with `model` at `version` (a snapshot from the server): the log, the stacks and
     /// the index begin again; author, clock and collaboration mode stay.
-    pub fn reset(&mut self, model: Model, version: u64) {
+    pub fn reset(&mut self, mut model: Model, version: u64) {
+        nesting::sort_all(&mut model);
         self.index = ModelIndex::build(&model);
         self.model = model;
         self.log.clear();
@@ -124,7 +126,7 @@ impl Editor {
         let steps: Vec<(Op, Op)> = t.inverse.iter().cloned().zip(t.ops.iter().cloned()).rev().collect();
         let mut applied = Vec::new();
         let mut inverses = Vec::new();
-        let mut result = self.revert_steps(steps, &mut applied, &mut inverses);
+        let mut result = self.revert_steps(steps, &mut applied, &mut inverses).and_then(|()| self.connections_home(&mut applied, &mut inverses));
         if result.is_ok() && applied.is_empty() {
             result = Err(EditError::Empty);
         }
@@ -134,6 +136,7 @@ impl Editor {
                 result = Err(EditError::NotFound { id });
             }
         }
+        result = result.and_then(|()| self.check_circles(&applied));
         if let Err(e) = result {
             for inv in inverses.into_iter().rev() {
                 apply(&mut self.model, &mut self.index, inv).expect("rollback of a just-applied op cannot fail");
@@ -156,6 +159,31 @@ impl Editor {
         Ok(())
     }
 
+    /// A connection that came back belongs to the figure its source is (or is on) now, which can be another one than
+    /// before: the connection it starts at got another end meanwhile.
+    fn connections_home(&mut self, applied: &mut Vec<Op>, inverses: &mut Vec<Op>) -> Result<(), EditError> {
+        let id = |op: &Op| if let Op::InsertConnection { connection, .. } = op { Some(connection.common.id.clone()) } else { None };
+        let back: Vec<String> = applied.iter().filter_map(id).collect();
+        // Again while something moved: one can start at another of them that comes later.
+        for _ in 0..back.len() {
+            let before = applied.len();
+            for id in &back {
+                let at = self.indexed();
+                let Some((_, figure, c)) = at.connection(id) else { continue };
+                if connection_owner(at, &c.source).is_some_and(|home| home != figure.common.id) {
+                    // To the end it has: into the right list, with what starts on it there.
+                    let op = Op::MoveConnectionEnd { id: id.clone(), source_end: true, object: c.source.clone(), index: None };
+                    inverses.push(apply(&mut self.model, &mut self.index, op.clone())?);
+                    applied.push(op);
+                }
+            }
+            if applied.len() == before {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// The ops for one step back: a removal of something the transaction created becomes the
     /// cascade Archi's delete would do now (nothing if it is gone already); an insert of something
     /// that exists again is skipped; of a property list only what `reverted` changed is set back; every
@@ -163,6 +191,7 @@ impl Editor {
     fn revert_step(&self, op: Op, reverted: &Op) -> Result<Vec<Op>, EditError> {
         let at = self.indexed();
         let exists = |id: &str| at.kind(id).is_some();
+        let has_profile = |id: Option<&str>| self.model.common.extra_children.iter().any(|n| n.name == "profile" && n.attr("id") == id);
         Ok(match op {
             Op::SetProperties { id, properties: before } => {
                 let now = &at.common(&id).ok_or_else(|| EditError::NotFound { id: id.clone() })?.properties;
@@ -192,7 +221,8 @@ impl Editor {
             },
             Op::RemoveFolder { ref id } if !exists(id) => Vec::new(),
             Op::RemoveFolder { ref id } => self.folder_deletion_ops(id)?,
-            Op::RemoveProfile { ref id } if !self.model.common.extra_children.iter().any(|n| n.name == "profile" && n.attr("id") == Some(id)) => Vec::new(),
+            Op::RemoveProfile { ref id } if !has_profile(Some(id)) => Vec::new(),
+            Op::InsertProfile { ref profile, .. } if has_profile(profile.attr("id")) => Vec::new(),
             Op::InsertItem { ref item, .. } if item.id().is_some_and(exists) => Vec::new(),
             Op::InsertObject { ref object, .. } if exists(&object.common.id) => Vec::new(),
             Op::InsertConnection { ref connection, .. } if exists(&connection.common.id) => Vec::new(),

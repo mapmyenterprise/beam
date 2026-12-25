@@ -375,6 +375,10 @@ impl Editor {
     /// on): commands are executed with the id generator state they had, undo and redo step the
     /// same way, replacements apply the same ops. The result has the same model and ids.
     pub fn replay(&mut self, log: &[LoggedTransaction]) -> Result<(), EditError> {
+        self.trusted(|ed| ed.run_again(log))
+    }
+
+    fn run_again(&mut self, log: &[LoggedTransaction]) -> Result<(), EditError> {
         for tx in log {
             match tx.kind {
                 TxKind::Do => {
@@ -424,6 +428,7 @@ impl Editor {
             ed.without_undo_stacks();
         }
         ed.base_version = base_version;
+        ed.trusting = true;
         ed.save_point = (saved == Some(base_version)).then_some(0);
         ed.saved_version = saved;
         let split = log.partition_point(|t| t.seq <= base_version);
@@ -472,6 +477,7 @@ impl Editor {
             }
         }
         ed.ids = IdGen::new(seed);
+        ed.trusting = false;
         Ok(ed)
     }
 

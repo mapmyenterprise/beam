@@ -13,7 +13,7 @@
 //! - [`Editor::delete_from_view`] = `DiagramCommandFactory.createDeleteDiagramObjectCommand`: the
 //!   diagram objects with their children and all attached connections; the model is untouched.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -23,9 +23,11 @@ use crate::catalog::{self, FOLDER_RELATIONS};
 use crate::ids::{self, Keep, RepairedId};
 use crate::index::{Indexed, Kind, ModelIndex, Spot};
 use crate::model::*;
+use crate::nesting;
 use crate::rules::{Rules, Violation};
 
 mod change_type;
+mod circles;
 mod clipboard;
 mod collab;
 mod command;
@@ -85,6 +87,9 @@ pub enum EditError {
     /// A connection's objects don't show the relationship's source and target.
     #[error("connection ends do not match the relationship")]
     EndsMismatch,
+    /// The relationship or connection would start or end at itself, directly or over others (`edit/circles.rs`).
+    #[error("it would start or end at itself, directly or over others: {id}")]
+    Circle { id: String },
     /// The command names a value that is no longer there (someone changed it meanwhile;
     /// collaboration concept §3.5).
     #[error("changed meanwhile: {id}")]
@@ -430,43 +435,6 @@ fn object_slot<'m>(model: &'m mut Model, ix: &ModelIndex, id: &str) -> Option<(S
     }
 }
 
-/// Bring a figure's flat connection list into the order the file gives it (`io::read_connections`):
-/// each connection that starts on a connection right after that one, the others where they are. The
-/// positions in ops count in this order, so it must be the same in a model edited live and in one
-/// loaded from its file (a restarted server, a client that joined with a snapshot).
-fn nest_connections(list: &mut Vec<Connection>) {
-    let mut starting_on: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut top = Vec::new();
-    {
-        // Almost always no connection starts on another one: every source is the figure itself.
-        let Some(first) = list.first() else { return };
-        if list.iter().all(|c| c.source == first.source) {
-            return;
-        }
-        let ids: HashSet<&str> = list.iter().map(|c| c.common.id.as_str()).collect();
-        for (i, c) in list.iter().enumerate() {
-            if ids.contains(c.source.as_str()) {
-                starting_on.entry(c.source.clone()).or_default().push(i);
-            } else {
-                top.push(i);
-            }
-        }
-    }
-    let mut order = Vec::with_capacity(list.len());
-    let mut todo: Vec<usize> = top.into_iter().rev().collect();
-    while let Some(i) = todo.pop() {
-        order.push(i);
-        todo.extend(starting_on.remove(&list[i].common.id).into_iter().flatten().rev());
-    }
-    // Connections that start on each other in a circle hang on none: they stay behind, in order.
-    order.extend(starting_on.into_values().flatten().collect::<BTreeSet<_>>());
-    if order.is_sorted() {
-        return;
-    }
-    let mut taken: Vec<Option<Connection>> = std::mem::take(list).into_iter().map(Some).collect();
-    list.extend(order.into_iter().filter_map(|i| taken[i].take()));
-}
-
 fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError> {
     let not_found = |id: &str| EditError::NotFound { id: id.to_string() };
     // An insert never adds an id the model has (two collaborators' ids colliding, or a command
@@ -535,7 +503,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
             let o = object_mut(model, ix, &owner).ok_or_else(|| not_found(&owner))?;
             let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
             o.source_connections.insert(at, *connection);
-            nest_connections(&mut o.source_connections);
+            nesting::sort(&mut o.source_connections);
             let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
             ix.add_connection(&o.source_connections[at], &owner, at);
             // A dangling target has no list; the writer only lists connections that exist anyway.
@@ -656,7 +624,7 @@ fn apply(model: &mut Model, ix: &mut ModelIndex, op: Op) -> Result<Op, EditError
                 let o = object_mut(model, ix, &new_owner).ok_or_else(|| not_found(&new_owner))?;
                 let at = index.unwrap_or(o.source_connections.len()).min(o.source_connections.len());
                 o.source_connections.splice(at..at, std::iter::once(c).chain(nested));
-                nest_connections(&mut o.source_connections);
+                nesting::sort(&mut o.source_connections);
                 let at = o.source_connections.iter().position(|c| c.common.id == id).expect("just inserted");
                 for (k, m) in moved.iter().enumerate() {
                     ix.moved(m, &new_owner, at + k);
@@ -908,6 +876,8 @@ pub struct Editor {
     fresh_ids: Option<IdGen>,
     /// Keep the undo and redo stacks; off in collaboration, where undo is per user (`sync`).
     local_undo: bool,
+    /// What runs now was accepted before (`edit/circles.rs`).
+    trusting: bool,
     /// While a restore from the history runs (`Command::Restore`, 24c): the version whose
     /// change it sets back, and its undo label.
     restoring: Option<(u64, &'static str)>,
@@ -931,6 +901,7 @@ impl Editor {
             ids::repair(&mut model, Keep::Last);
             index = ModelIndex::build(&model);
         }
+        nesting::sort_all(&mut model);
         let repaired = std::mem::take(&mut model.repaired.0);
         Editor {
             model,
@@ -948,6 +919,7 @@ impl Editor {
             pending: None,
             fresh_ids: None,
             local_undo: true,
+            trusting: false,
             restoring: None,
             left_out: (0, 0),
             message_limit: None,
@@ -1021,17 +993,16 @@ impl Editor {
         let mut applied = first.clone();
         let mut inverses = run(&mut self.model, &mut self.index, first)?;
         let more = then(Indexed { model: &self.model, index: &self.index }, &mut self.ids);
-        match more.and_then(|ops| {
+        let done = more.and_then(|ops| {
             applied.extend(ops.iter().cloned());
-            run(&mut self.model, &mut self.index, ops)
-        }) {
-            Ok(more) => inverses.extend(more),
-            Err(e) => {
-                for inv in inverses.into_iter().rev() {
-                    apply(&mut self.model, &mut self.index, inv).expect("rollback of a just-applied op cannot fail");
-                }
-                return Err(e);
+            inverses.extend(run(&mut self.model, &mut self.index, ops)?);
+            self.check_circles(&applied)
+        });
+        if let Err(e) = done {
+            for inv in inverses.into_iter().rev() {
+                apply(&mut self.model, &mut self.index, inv).expect("rollback of a just-applied op cannot fail");
             }
+            return Err(e);
         }
         let label = self.restoring.map_or(label, |(_, restore)| restore);
         self.finish(label, TxKind::Do, applied, inverses);

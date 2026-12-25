@@ -8,6 +8,9 @@ export interface RunRequest {
   selection: string[];
 }
 
+/** What the worker gets: the core comes along, because a script's sandbox can load nothing. */
+export type WorkerRequest = RunRequest & { wasm: ArrayBuffer };
+
 export type WorkerMessage =
   | { type: "console"; kind: "log" | "error"; text: string }
   | {

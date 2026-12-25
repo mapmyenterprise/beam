@@ -579,6 +579,7 @@ impl SyncClient {
             | EditError::InvalidParent { id }
             | EditError::NotRenamable { id }
             | EditError::Changed { id }
+            | EditError::Circle { id }
             | EditError::DuplicateId { id } => Some(id.clone()),
             _ => None,
         };

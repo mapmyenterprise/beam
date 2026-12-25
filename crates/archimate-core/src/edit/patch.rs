@@ -297,7 +297,7 @@ impl Editor {
             if ops.is_empty() {
                 return Ok(());
             }
-            self.commit(label, ops)?;
+            self.trusted(|ed| ed.commit(label, ops))?;
         }
         self.repaired.append(&mut repaired);
         Ok(())
