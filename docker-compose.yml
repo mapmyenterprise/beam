@@ -32,6 +32,8 @@ services:
       BEAM_BACKUP_DIR: /backups
       # HH:MM, UTC.
       BEAM_BACKUP_TIME: ${BEAM_BACKUP_TIME:-02:00}
+      # 0.0.0.0:9464 gives a Prometheus in this network http://beam:9464/metrics. Never publish that port.
+      BEAM_METRICS_LISTEN: ${BEAM_METRICS_LISTEN:-}
     secrets:
       - beam_admin_password
     volumes:
