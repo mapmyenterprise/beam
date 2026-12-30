@@ -360,6 +360,12 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | Sign-in (66) | The access tokens of `/api/v1`; OAuth is story 217 | Claude Code, VS Code and Claude can send them. ChatGPT cannot |
 | New packages (66) | `rmcp`'s HTTP server brings `async-trait`, `rand` (with `chacha20`, `rand_core`), `sse-stream`, `tokio-stream` into the server (MIT or Apache-2.0). Its client is used in tests, over a small HTTP layer of ours | Writing the transport ourselves would mean following each revision ourselves. The SDK's own HTTP client would have brought `reqwest` |
 
+## Decided 2026-12-30 (the name)
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| Name | **Beam EA** where the name has to be unique, `beam-ea` as the technical name (repository, packages, image, domain). **ArchiMate appears only in the subtitle**, as the language Beam supports, never in the name | "Beam" alone is taken many times over (Apache Beam, Erlang's BEAM). On 2026-12-30 `beam-ea` had no entry on npm, crates.io, PyPI, as a GitHub account, as a Docker Hub organisation, or as .com, .org and .dev domain; "beam me" was partly taken and says nothing about the product. ArchiMate is a registered trademark of The Open Group. No trademark search for the name has been made yet. The app keeps calling itself "Beam" and the program stays `beam`. Done first: README, page titles, About Beam. Still open: renaming the GitHub repository, which moves the website (GitHub Pages does not redirect), so whether to get a domain comes first; crate names only if they go to crates.io |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.
