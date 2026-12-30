@@ -14,6 +14,11 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+### Changed
+- **The full name is now Beam EA**, so that Beam can be told apart from other software of that name: in the README, the titles of
+  the website and the app, and **About Beam**, which now also says that ArchiMate is a trademark of The Open Group. The app still
+  calls itself Beam, and the program is still `beam`.
+
 ## [0.5.0] - 2026-12-25
 
 Beam saves into the file you opened and merges two versions of a model in the browser. The Beam server is ready for daily use: it

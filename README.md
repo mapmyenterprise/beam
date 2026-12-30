@@ -1,6 +1,6 @@
-# Beam
+# Beam EA
 
-Better enterprise architecture modeling
+A web modeller for the ArchiMate® language
 
 <p align="center">
   <img src="docs/images/logo.png" alt="Beam logo" width="200"/>

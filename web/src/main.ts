@@ -2306,7 +2306,7 @@ function commonEntries(): MenuEntry[] {
 function showAbout() {
   const p = (text: string) => Object.assign(document.createElement("p"), { textContent: text });
   return dialog(
-    `Beam ${__BEAM_VERSION__}`,
+    `Beam EA ${__BEAM_VERSION__}`,
     [
       p(
         t(
@@ -2315,6 +2315,9 @@ function showAbout() {
       ),
       p(t("Versions follow Semantic Versioning (0.MINOR.PATCH before 1.0); what changed is listed in CHANGELOG.md.")),
       p(t("MIT licence. Element hints from Archi (MIT, © Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group).")),
+      p(
+        t("ArchiMate is a registered trademark of The Open Group. Beam is an independent project and not affiliated with The Open Group or the Archi project."),
+      ),
     ],
     [{ label: t("Close"), value: "close", primary: true }],
     "about",

@@ -348,7 +348,7 @@ test("the version from package.json shows in the header and in About Beam", asyn
   await expect(page.locator("#beam-version")).toHaveText(version);
   await page.locator("header").click({ button: "right", position: { x: 600, y: 10 } });
   await page.getByRole("menuitem", { name: "About Beam" }).click();
-  await expect(page.locator("dialog.about h3")).toHaveText(`Beam ${version}`);
+  await expect(page.locator("dialog.about h3")).toHaveText(`Beam EA ${version}`);
   await page.locator("dialog.about").getByRole("button", { name: "Close" }).click();
   await expect(page.locator("dialog.about")).toHaveCount(0);
 });
