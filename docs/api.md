@@ -328,7 +328,7 @@ Errors are JSON as RFC 9457 describes it (`application/problem+json`):
 
 ```json
 {
-  "type": "https://github.com/mapmyenterprise/beam/blob/main/docs/api.md#not-found",
+  "type": "https://github.com/mapmyenterprise/beam-ea/blob/main/docs/api.md#not-found",
   "title": "Not found",
   "status": 404,
   "code": "not-found",

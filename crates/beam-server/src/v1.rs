@@ -132,7 +132,7 @@ fn not_found(what: &str) -> Problem {
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let (_, status, title) = CODES.iter().find(|(code, ..)| *code == self.code).copied().unwrap_or(("internal", 500, "The server failed"));
-        let kind = format!("https://github.com/mapmyenterprise/beam/blob/main/docs/api.md#{}", self.code);
+        let kind = format!("https://github.com/mapmyenterprise/beam-ea/blob/main/docs/api.md#{}", self.code);
         let mut body = json!({ "type": kind, "title": title, "status": status, "code": self.code, "detail": self.detail });
         body.as_object_mut().expect("an object").extend(self.more);
         let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);

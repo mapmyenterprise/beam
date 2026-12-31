@@ -8,7 +8,7 @@ import { button, el, openModal, when } from "./dialog";
 import { describeApiError } from "./errors";
 import type { Notices } from "./ui";
 
-const GUIDE = "https://github.com/mapmyenterprise/beam/blob/main/docs/operations/server.md#backup-and-restore";
+const GUIDE = "https://github.com/mapmyenterprise/beam-ea/blob/main/docs/operations/server.md#backup-and-restore";
 
 /** One line about what is wrong; `null` when nothing is. */
 export function describeWarning(s: ServerStatus): string | null {

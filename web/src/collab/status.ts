@@ -82,7 +82,7 @@ export function describeStatus(s: SyncState, t: Translate, now: number): StatusV
 
 /** The window title of a shared model: its name and the connection state. */
 export function sharedTitle(name: string, status: StatusView): string {
-  return `${name} (${status.text}) — Beam`;
+  return `${name} (${status.text}) — Beam EA`;
 }
 
 /** Lower-case first letter of an undo label for the middle of a sentence ("Move" → "move"), in English. */

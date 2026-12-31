@@ -74,7 +74,7 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
   restore deletes accounts again that were deleted since the backup (`backup.rs`). New places that store something about a person
   belong in the guide and in the export. Left: deleting a shared model (194).
 - **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
-- **Repository:** `mapmyenterprise/beam` is public since 2026-12-22, with a rewritten history (one author
+- **Repository:** `mapmyenterprise/beam-ea` (until 2026-12-31 `beam`) is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.
 - **Defaults taken, the user may change them:** administrators own every model; sessions in memory; invite
@@ -89,7 +89,7 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 
 - **`main`** holds everything: the old work branch `workbench-inspector-palette-search` was merged
   with the 0.2.0 release (PR #1, merge commit `acaf8a4`, 2026-10-20). New work starts on a branch
-  from `main` and comes back by pull request. GitHub repo **`mapmyenterprise/beam`** (moved from
+  from `main` and comes back by pull request. GitHub repo **`mapmyenterprise/beam-ea`** (moved from
   `smartRes1/beam` on 2026-10-20) is public since 2026-12-22.
 - **Released: Beam 0.2.0** (2026-10-20), tag `v0.2.0` on `acaf8a4`, GitHub Release with
   `beam-web-0.2.0.zip` + `.sha256` published by `.github/workflows/release.yml`.

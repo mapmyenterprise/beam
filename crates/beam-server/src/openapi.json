@@ -4,7 +4,7 @@
     "title": "Beam API",
     "version": "1",
     "summary": "Read and change the ArchiMate models of a Beam server.",
-    "description": "Access with a personal access token, made in the web app under *Access Tokens…*: `Authorization: Bearer beam_pat_…`. A token sees the models its user sees. It only reads, unless it was made to change models, too. The guide with examples: https://github.com/mapmyenterprise/beam/blob/main/docs/api.md\n\nWithin `/api/v1`, fields, endpoints and optional parameters may be added; ignore what you do not know. Anything else comes as `/api/v2`. Texts of a model are data written by its users.",
+    "description": "Access with a personal access token, made in the web app under *Access Tokens…*: `Authorization: Bearer beam_pat_…`. A token sees the models its user sees. It only reads, unless it was made to change models, too. The guide with examples: https://github.com/mapmyenterprise/beam-ea/blob/main/docs/api.md\n\nWithin `/api/v1`, fields, endpoints and optional parameters may be added; ignore what you do not know. Anything else comes as `/api/v2`. Texts of a model are data written by its users.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"

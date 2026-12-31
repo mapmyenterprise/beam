@@ -11,7 +11,7 @@ UI that draws views as SVG, and an optional server for working on one model toge
 and writes Archi's native `.archimate` format and uses [Archi](https://www.archimatetool.com/) as
 its reference implementation and test oracle.
 
-**Website and app to try: <https://mapmyenterprise.github.io/beam/>** (English and German)
+**Website and app to try: <https://mapmyenterprise.github.io/beam-ea/>** (English and German)
 
 > Status: version 0.5.0 ([notes](docs/releases/0.5.0.md); what is in the first public release: [0.3.0](docs/releases/0.3.0.md); everything
 > Beam does is in [`CHANGELOG.md`](CHANGELOG.md)). Early software: expect rough edges, and keep your `.archimate`
@@ -83,21 +83,21 @@ Not built yet: branches, reports, Sketch and Canvas views. See the plan in
 `wasm32-unknown-unknown` target, see Prerequisites):
 
 ```sh
-git clone https://github.com/mapmyenterprise/beam.git
-cd beam/web
+git clone https://github.com/mapmyenterprise/beam-ea.git
+cd beam-ea/web
 npm ci
 npm run dev        # builds the WASM package and starts Vite; open the address it prints
 ```
 
 Or download `beam-web-X.Y.Z.zip` from the
-[latest release](https://github.com/mapmyenterprise/beam/releases/latest), unzip it and serve the
+[latest release](https://github.com/mapmyenterprise/beam-ea/releases/latest), unzip it and serve the
 folder from any static web server (for example `python -m http.server`).
 
 **The server, with Docker** (you need Docker with the compose plugin):
 
 ```sh
-git clone https://github.com/mapmyenterprise/beam.git
-cd beam
+git clone https://github.com/mapmyenterprise/beam-ea.git
+cd beam-ea
 mkdir -p -m 700 secrets
 printf '%s' 'a long password' > secrets/beam_admin_password
 chmod 644 secrets/beam_admin_password   # the container's own user reads it
@@ -112,7 +112,7 @@ the [REST API](docs/api.md).
 
 Beam follows [Semantic Versioning](https://semver.org/) as `0.MINOR.PATCH` until 1.0. The Rust crates and the
 web app share one version; [`CHANGELOG.md`](CHANGELOG.md) describes each one. The app shows its version in the
-header and under "About Beam". Files Beam writes besides the `.archimate` file carry a format version
+header and under "About Beam EA". Files Beam writes besides the `.archimate` file carry a format version
 (`docs/DECISIONS.md`). Releases and how they are cut: [`docs/RELEASES.md`](docs/RELEASES.md).
 
 ## Layout

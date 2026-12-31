@@ -15,9 +15,11 @@ starts with one or two sentences saying what it is about.
 ## [Unreleased]
 
 ### Changed
-- **The full name is now Beam EA**, so that Beam can be told apart from other software of that name: in the README, the titles of
-  the website and the app, and **About Beam**, which now also says that ArchiMate is a trademark of The Open Group. The app still
-  calls itself Beam, and the program is still `beam`.
+- **The name is now Beam EA**, so that Beam can be told apart from other software of that name: in the app's header, tab title and
+  sign-in page, on the website and in the README. **About Beam EA** also says that ArchiMate is a trademark of The Open Group.
+  The programs are still called `beam` and `beam-server`.
+- **The repository is now `mapmyenterprise/beam-ea`** and the website <https://mapmyenterprise.github.io/beam-ea/>. GitHub forwards
+  the repository's old address, also for `git`; bookmarks of the website need the new one.
 
 ## [0.5.0] - 2026-12-25
 
@@ -258,7 +260,7 @@ Fixes for the first public release: Beam is usable in narrow windows, and the do
 Linux.
 
 ### Added
-- A website, <https://mapmyenterprise.github.io/beam/>, in English and German: what Beam does, what it needs, the first
+- A website, <https://mapmyenterprise.github.io/beam-ea/>, in English and German: what Beam does, what it needs, the first
   steps, and the web app of the latest release to try in the browser.
 
 ### Fixed
@@ -504,12 +506,12 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam/compare/v0.5.0...HEAD
-[0.5.0]: https://github.com/mapmyenterprise/beam/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/mapmyenterprise/beam/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/mapmyenterprise/beam/compare/v0.3.2...v0.4.0
-[0.3.2]: https://github.com/mapmyenterprise/beam/compare/v0.3.1...v0.3.2
-[0.3.1]: https://github.com/mapmyenterprise/beam/compare/v0.3.0...v0.3.1
-[0.3.0]: https://github.com/mapmyenterprise/beam/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/mapmyenterprise/beam/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/mapmyenterprise/beam/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mapmyenterprise/beam-ea/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/mapmyenterprise/beam-ea/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.3.2...v0.4.0
+[0.3.2]: https://github.com/mapmyenterprise/beam-ea/compare/v0.3.1...v0.3.2
+[0.3.1]: https://github.com/mapmyenterprise/beam-ea/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/mapmyenterprise/beam-ea/releases/tag/v0.1.0
