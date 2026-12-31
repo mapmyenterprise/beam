@@ -7,7 +7,7 @@ import type { GraphCell } from "./generated/GraphCell";
 import type { GraphQueryError } from "./generated/GraphQueryError";
 
 /** Where the full reference of the language is. */
-export const REFERENCE_URL = "https://github.com/mapmyenterprise/beam/blob/main/docs/query-language.md";
+export const REFERENCE_URL = "https://github.com/mapmyenterprise/beam-ea/blob/main/docs/query-language.md";
 
 /** The example queries of the help; their titles are in query-panel.ts, where they are translated. */
 export const EXAMPLES = {
@@ -34,7 +34,7 @@ RETURN a, b, length(p) AS steps, p`,
 };
 
 /** The reference of SQL (story 28) and its examples; the titles are in query-panel.ts, too. */
-export const SQL_REFERENCE_URL = "https://github.com/mapmyenterprise/beam/blob/main/docs/sql.md";
+export const SQL_REFERENCE_URL = "https://github.com/mapmyenterprise/beam-ea/blob/main/docs/sql.md";
 
 /** The SQL name of a column of the table export: "Source Name" is `source_name`. */
 export const sqlName = (column: string) => column.toLowerCase().replace(/ /g, "_");

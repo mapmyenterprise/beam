@@ -7,16 +7,16 @@
 <meta name="description" content="Beam ist ein freies, quelloffenes ArchiMate-Werkzeug für den Browser. Es funktioniert wie Archi, nutzt dieselben Dateien, und mehrere Personen können gleichzeitig an einem Modell arbeiten.">
 <meta property="og:title" content="Beam EA: ArchiMate-Modelle, gemeinsam gezeichnet">
 <meta property="og:description" content="Beam ist ein freies, quelloffenes ArchiMate-Werkzeug für den Browser. Es funktioniert wie Archi, nutzt dieselben Dateien, und mehrere Personen können gleichzeitig an einem Modell arbeiten.">
-<meta property="og:image" content="https://mapmyenterprise.github.io/beam/img/together-de.png">
+<meta property="og:image" content="https://mapmyenterprise.github.io/beam-ea/img/together-de.png">
 <link rel="alternate" hreflang="en" href="../">
 <link rel="icon" href="../img/beam.svg">
 <link rel="stylesheet" href="../style.css">
 </head>
 <body><div class="page">
 <header class="wrap top">
-<a class="brand" href="./"><img src="../img/beam.svg" alt="" width="54" height="33">Beam</a>
+<a class="brand" href="./"><img src="../img/beam.svg" alt="" width="54" height="33">Beam EA</a>
 <a href="../" lang="en" hreflang="en">English</a>
-<a href="https://github.com/mapmyenterprise/beam">GitHub</a>
+<a href="https://github.com/mapmyenterprise/beam-ea">GitHub</a>
 </header>
 <main class="wrap">
 <div class="hero">
@@ -48,14 +48,14 @@
 <section id="start">
 <h2>Was du brauchst</h2>
 <div class="two">
-<div><h3>Allein: einen Browser</h3><p>App öffnen und loslegen. Lade deine <code>.archimate</code>-Datei oder das Beispiel und speichere am Ende. Beam behält außerdem eine Arbeitskopie im Browser: Bei einem Absturz oder Neuladen geht nichts verloren.</p><p>Du kannst die App auch <a href="https://github.com/mapmyenterprise/beam/releases/latest">herunterladen</a> und auf einen beliebigen Webserver legen.</p></div>
+<div><h3>Allein: einen Browser</h3><p>App öffnen und loslegen. Lade deine <code>.archimate</code>-Datei oder das Beispiel und speichere am Ende. Beam behält außerdem eine Arbeitskopie im Browser: Bei einem Absturz oder Neuladen geht nichts verloren.</p><p>Du kannst die App auch <a href="https://github.com/mapmyenterprise/beam-ea/releases/latest">herunterladen</a> und auf einen beliebigen Webserver legen.</p></div>
 <div style="--c: var(--violet)"><h3>Im Team: einen kleinen Server</h3><p>Ein Rechner mit Docker, den alle erreichen. Die Datenbank ist eingebaut. Für den Zugriff übers Internet kommt ein Domainname dazu; die Einrichtung für HTTPS liegt bei.</p>
-<pre tabindex="0">git clone https://github.com/mapmyenterprise/beam.git
-cd beam
+<pre tabindex="0">git clone https://github.com/mapmyenterprise/beam-ea.git
+cd beam-ea
 mkdir -p -m 700 secrets
 printf '%s' 'ein langes Passwort' &gt; secrets/beam_admin_password
 docker compose up -d --build</pre>
-<p>Öffne dann auf diesem Rechner <code>http://localhost:8080</code> und melde dich als <code>admin</code> an. Die <a href="https://github.com/mapmyenterprise/beam/blob/main/docs/operations/server.md">Server-Anleitung</a> (Englisch) erklärt HTTPS, Konten, Backup und Updates.</p></div>
+<p>Öffne dann auf diesem Rechner <code>http://localhost:8080</code> und melde dich als <code>admin</code> an. Die <a href="https://github.com/mapmyenterprise/beam-ea/blob/main/docs/operations/server.md">Server-Anleitung</a> (Englisch) erklärt HTTPS, Konten, Backup und Updates.</p></div>
 </div>
 </section>
 <section>
@@ -99,7 +99,7 @@ docker compose up -d --build</pre>
 </section>
 </main>
 <footer><div class="wrap">
-<nav><a href="https://github.com/mapmyenterprise/beam">Quellcode</a> <a href="https://github.com/mapmyenterprise/beam/releases">Neuigkeiten</a> <a href="https://github.com/mapmyenterprise/beam/issues">Problem melden</a> <a href="https://github.com/mapmyenterprise/beam/blob/main/docs/operations/server.md">Server-Anleitung</a></nav>
+<nav><a href="https://github.com/mapmyenterprise/beam-ea">Quellcode</a> <a href="https://github.com/mapmyenterprise/beam-ea/releases">Neuigkeiten</a> <a href="https://github.com/mapmyenterprise/beam-ea/issues">Problem melden</a> <a href="https://github.com/mapmyenterprise/beam-ea/blob/main/docs/operations/server.md">Server-Anleitung</a></nav>
 <p class="small">ArchiMate ist eine eingetragene Marke von The Open Group. Beam ist ein unabhängiges Projekt und steht in keiner Verbindung zu The Open Group oder dem Archi-Projekt.</p>
 <p class="small">Diese Seite setzt keine Cookies und lädt nichts von anderen Seiten. Sie liegt auf GitHub Pages.</p>
 </div></footer>

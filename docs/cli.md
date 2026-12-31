@@ -12,7 +12,7 @@ beam diff before.archimate after.archimate
 
 ## Install
 
-Each [release](https://github.com/mapmyenterprise/beam/releases/latest) from 0.4.0 on has the program for Linux
+Each [release](https://github.com/mapmyenterprise/beam-ea/releases/latest) from 0.4.0 on has the program for Linux
 (`beam-X.Y.Z-linux-x86_64.tar.gz`, runs on every distribution), Windows (`beam-X.Y.Z-windows-x86_64.zip`) and Macs with
 Apple silicon (`beam-X.Y.Z-macos-arm64.tar.gz`). Unpack it and put `beam` on your `PATH`. The `.sha256` file next to it has the
 checksum: `sha256sum -c beam-….sha256` (`shasum -a 256 -c` on a Mac).
@@ -23,7 +23,7 @@ The programs are not signed yet. If you downloaded one with the browser, Windows
 For other systems, build it with [Rust](https://rustup.rs) (1.88 or newer), from the repository:
 
 ```sh
-cargo install --locked --git https://github.com/mapmyenterprise/beam beam-cli
+cargo install --locked --git https://github.com/mapmyenterprise/beam-ea beam-cli
 ```
 
 or in a checkout `cargo build --release -p beam-cli`, which writes `target/release/beam`. On Windows without Visual
@@ -199,7 +199,7 @@ jobs:
         run: |
           file="beam-$VERSION-linux-x86_64.tar.gz"
           cd "$RUNNER_TEMP"
-          curl -sSfL --remote-name-all "https://github.com/mapmyenterprise/beam/releases/download/v$VERSION/$file"{,.sha256}
+          curl -sSfL --remote-name-all "https://github.com/mapmyenterprise/beam-ea/releases/download/v$VERSION/$file"{,.sha256}
           sha256sum -c "$file.sha256"
           tar -xzf "$file"
           echo "$RUNNER_TEMP/beam-$VERSION-linux-x86_64" >> "$GITHUB_PATH"

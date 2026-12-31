@@ -6,7 +6,7 @@ Please report security problems privately, not in a public issue.
 
 Use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose
 **Report a vulnerability**
-(<https://github.com/mapmyenterprise/beam/security/advisories/new>). Only the maintainers see the
+(<https://github.com/mapmyenterprise/beam-ea/security/advisories/new>). Only the maintainers see the
 report. Please include what you found, the version, how to reproduce it, and what an attacker could
 do with it.
 
@@ -14,7 +14,7 @@ do with it.
 
 Only the latest release is supported. Fixes are made on `main` and published in a new release;
 older versions are not patched. Releases are listed at
-<https://github.com/mapmyenterprise/beam/releases>.
+<https://github.com/mapmyenterprise/beam-ea/releases>.
 
 ## Scope
 

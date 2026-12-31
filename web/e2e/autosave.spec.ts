@@ -68,7 +68,7 @@ test("a crashed tab loses nothing autosaved: a new tab offers it, with its undo 
   await expect(again.locator("#status")).toHaveText("Restored basic.archimate");
   await expect(node(again, "Client")).toHaveCount(1);
   await expect(node(again, "Purchaser")).toHaveCount(1);
-  await expect(again).toHaveTitle("• basic.archimate — Beam");
+  await expect(again).toHaveTitle("• basic.archimate — Beam EA");
   await expect(again.locator("#undo")).toHaveAttribute("title", "Undo Rename (Ctrl+Z)");
   await again.click("#undo");
   await expect(node(again, "Buyer")).toHaveCount(1);
@@ -95,7 +95,7 @@ test("a reload opens the model again with its tabs and undo steps; so does a lan
   await expect(page.locator(".tab.active .tab-label")).toHaveText("Main View");
   await expect(page.locator("#zoom-level")).toHaveText("150%");
   await expect(node(page, "Client")).toHaveCount(1);
-  await expect(page).toHaveTitle("• basic.archimate — Beam");
+  await expect(page).toHaveTitle("• basic.archimate — Beam EA");
   await expect(page.locator("#undo")).toHaveAttribute("title", "Undo Rename (Ctrl+Z)");
 
   // Saved, then reloaded: not dirty any more.
@@ -103,7 +103,7 @@ test("a reload opens the model again with its tabs and undo steps; so does a lan
   await autosaved(page, 1);
   await page.reload();
   await expect(page.locator("#status")).toHaveText("Restored basic.archimate");
-  await expect(page).toHaveTitle("basic.archimate — Beam");
+  await expect(page).toHaveTitle("basic.archimate — Beam EA");
 
   // Switching the language reloads the page; the model stays.
   await page.locator("#language").selectOption("de");
@@ -177,7 +177,7 @@ test("Recent lists the models kept in this browser; one opens again with its cha
   await rename(page, "Customer", "Client");
   await autosaved(page, 1);
   await page.click("#new-model");
-  await expect(page).toHaveTitle("new model.archimate — Beam");
+  await expect(page).toHaveTitle("new model.archimate — Beam EA");
 
   await page.click("#recent-menu");
   await expect(menuItem(page, "new model.archimate — (new model)")).toHaveAttribute("aria-checked", "true");

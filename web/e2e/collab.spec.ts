@@ -45,7 +45,7 @@ test("a /m/<id> address signs in, opens the model from the server and shows that
   await expect(page.locator("#status")).toContainText("Fixture Basic — 13 elements, 9 relationships, 2 views");
   await expect(page.locator(`#canvas svg g.node[data-id="${CUSTOMER_FIGURE}"]`)).toBeVisible();
   // The title shows the connection state instead of "unsaved"; the address keeps the model.
-  await expect(page).toHaveTitle("Fixture Basic (Synced) — Beam");
+  await expect(page).toHaveTitle("Fixture Basic (Synced) — Beam EA");
   expect(new URL(page.url()).pathname).toBe("/m/m-1");
   await expect(page.locator("#account-menu")).toHaveText("Peter Steinbacher ▾");
   await expect(page.locator("#avatars .avatar.you")).toHaveText("PS");
@@ -67,7 +67,7 @@ test("the connection drops: offline, then back by itself with the version it had
   await openShared(page, server);
   await server.drop();
   await expect(syncStatus(page)).toHaveText(/Offline/);
-  await expect(page).toHaveTitle("Fixture Basic (Offline) — Beam");
+  await expect(page).toHaveTitle("Fixture Basic (Offline) — Beam EA");
   await expect(syncStatus(page).locator(".retry")).toBeVisible();
   await page.screenshot({ path: `${SCREENS}/collab-03-offline.png` });
   // The server is back: the client tries again on its own (backoff) and joins at the version it
@@ -190,7 +190,7 @@ test("the account menu lists the shared models; opening a local file leaves the 
   await page.click("#sample");
   await expect(syncStatus(page)).toBeHidden();
   expect(new URL(page.url()).pathname).toBe("/");
-  await expect(page).toHaveTitle("basic.archimate — Beam");
+  await expect(page).toHaveTitle("basic.archimate — Beam EA");
   await expect(page.locator("#avatars")).toBeHidden();
   await expect.poll(() => server.sockets.length).toBe(1);
 });

@@ -89,7 +89,7 @@ async function rename(page: Page, from: string, to: string) {
 }
 
 const isUnsaved = (page: Page) => expect(page).toHaveTitle(/^• /);
-const isSaved = (page: Page, name = "model.archimate") => expect(page).toHaveTitle(`${name} — Beam`);
+const isSaved = (page: Page, name = "model.archimate") => expect(page).toHaveTitle(`${name} — Beam EA`);
 const box = (page: Page, kind: "changed" | "failed") => page.locator(`dialog.file-${kind}`);
 const press = (page: Page, kind: "changed" | "failed", name: string) => box(page, kind).getByRole("button", { name, exact: true }).click();
 

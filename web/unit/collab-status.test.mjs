@@ -42,7 +42,7 @@ test("the first connect, a server out of reach, a refusal, a closed link", () =>
 });
 
 test("the window title names the model and the connection state", () => {
-  assert.equal(sharedTitle("Shop", describeStatus(state(link("open")), t, 0)), "Shop (Synced) — Beam");
+  assert.equal(sharedTitle("Shop", describeStatus(state(link("open")), t, 0)), "Shop (Synced) — Beam EA");
 });
 
 test("notices name the change, the object and who got in the way", () => {

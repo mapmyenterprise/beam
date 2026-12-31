@@ -32,7 +32,7 @@ export function loginPage(api: ServerApi, why: string | null, leave: string): Pr
     const card = document.createElement("form");
     card.className = "login-card";
     const h = document.createElement("h2");
-    h.textContent = t("Sign in to Beam");
+    h.textContent = t("Sign in to Beam EA");
     const intro = document.createElement("p");
     intro.className = "muted";
     intro.textContent = why ?? t("Shared models live on this Beam server. Sign in with the account your administrator gave you.");

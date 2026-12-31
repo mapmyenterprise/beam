@@ -319,7 +319,7 @@ function updateButtons() {
   redoBtn.disabled = !h?.redo;
   undoBtn.title = h?.undo ? t("Undo {action} (Ctrl+Z)", { action: actionLabel(h.undo) }) : t("Undo (Ctrl+Z)");
   redoBtn.title = h?.redo ? t("Redo {action} (Ctrl+Y)", { action: actionLabel(h.redo) }) : t("Redo (Ctrl+Y)");
-  document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam`;
+  document.title = collab.title() ?? `${h?.dirty ? "• " : ""}${session.fileName} — Beam EA`;
   deleteViewBtn.disabled = selection.size === 0;
   deleteModelBtn.disabled = selectedConcepts().length === 0;
 }
@@ -2298,11 +2298,11 @@ function commonEntries(): MenuEntry[] {
     { label: t("Export"), submenu: fileEntries(exportCommands) },
     "-",
     { label: t("Settings…"), action: () => void openSettings() },
-    { label: t("About Beam"), action: () => void showAbout() },
+    { label: t("About Beam EA"), action: () => void showAbout() },
   ];
 }
 
-/** "About Beam": version, what it is, licence and credits. */
+/** "About Beam EA": version, what it is, licence and credits. */
 function showAbout() {
   const p = (text: string) => Object.assign(document.createElement("p"), { textContent: text });
   return dialog(
