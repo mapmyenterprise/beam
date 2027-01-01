@@ -367,6 +367,17 @@ returns, so whatever the engine, a running query is stopped by ending the worker
 | Name | **Beam EA** where the name has to be unique, `beam-ea` as the technical name (repository, packages, image, domain). **ArchiMate appears only in the subtitle**, as the language Beam supports, never in the name | "Beam" alone is taken many times over (Apache Beam, Erlang's BEAM). On 2026-12-30 `beam-ea` had no entry on npm, crates.io, PyPI, as a GitHub account, as a Docker Hub organisation, or as .com, .org and .dev domain; "beam me" was partly taken and says nothing about the product. ArchiMate is a registered trademark of The Open Group. No trademark search for the name has been made yet. README, page titles and About Beam came first (pull request 127) |
 | The name everywhere (2026-12-31) | The user: the same name everywhere, and no domain of its own. The repository is `mapmyenterprise/beam-ea`, the website `mapmyenterprise.github.io/beam-ea/`; header, tab title, sign-in page and website say "Beam EA". The short form "Beam" stays in running text | GitHub forwards the old repository address as long as no new repository takes the name `beam`; GitHub Pages forwards nothing. The programs `beam` and `beam-server` and the crates keep their names, so scripts and MCP settings go on working; entries above keep the names of their time |
 
+## Decided 2027-01-01 (room for a graph database and several models)
+
+The user: not needed yet, but the design must not block it. Nothing is built for it now; these rules hold for new work.
+
+| Topic | Decision | Reason / consequences |
+|---|---|---|
+| One source | Beam's model stays the only source of truth; a graph database or any other store beside it is a copy that can be made again | Confirms D2. Only the core keeps Archi's rules and the lossless file |
+| Keys outside a model | What leaves a model for a place where several meet (export to a graph database, an index over models) is named by **model id + object id** | An object id says "same origin", not "same content": copies, branches and imports keep it. Two objects made apart have two ids even if they mean the same thing; that needs a mapping of its own (221) |
+| One write path | New features change a model only through commands | So the events and transactions of the REST API (65) are complete and a copy can follow them |
+| Queries over several models | A story of its own (221), with 68 as the export; ids get Archi's randomness first (220) | Fewer equal ids by chance once many models come together |
+
 ## Proposed, waiting for the user
 
 Proposals that wait for a decision. Move a row up into a dated section when the user decides it.

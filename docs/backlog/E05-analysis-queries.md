@@ -35,6 +35,17 @@ SQLite, a separate WASM module loaded on first use (28). A graph database is onl
 - Saved queries as files, to share them (as the Visualiser's presets); highlighting of the syntax; German texts for the
   core's messages (the kind of mistake is translated, the message is English).
 
+### 221 · Queries over several models · F · P3 · [ ]
+- **Why:** questions about a whole landscape: which models use the same application, what depends on it in all of them. Today a
+  query runs on one model. Not needed yet (the user, 2027-01-01); it is here so that nothing gets in its way.
+- **Rules to keep until then:** `docs/DECISIONS.md` "Decided 2027-01-01".
+- **To design:** which models a query sees (the user's rights on the server count); the model as part of a result; the same id
+  in two models (a copy, a branch, an import: same origin, maybe different content); the same real thing with two ids
+  ("SAP" in two models), which needs a mapping somebody confirms.
+- **Ways:** the query engine over several models in memory, or a graph database as a derived copy, filled by the export (68) and
+  kept up to date by the REST API's events (65). Decide with real models and questions.
+- **Related:** 53 (several models open), 68, 220.
+
 ### 42b · Visualiser ideas · F · P3 · [ ]
 - Edges to relationships (relationship-to-relationship), Archi's Manhattan router, auto-fit, a table
   of the graph, drawing big graphs on a canvas (WebGL) or in a worker instead of SVG.

@@ -47,6 +47,21 @@ Order: 50, 51, 52 (done); 54 and 55 alongside, one module per commit.
   sorted whole tree), `web/e2e/large-tree.spec.ts` (6,000 rows: scrolling, reveal, ranges, keys,
   rename, undo, drag, search, Find/Replace).
 
+### 220 · Ids with as much randomness as Archi's · NF · P2 · [ ]
+- **Why:** Beam's ids look like Archi's (`id-` + 32 hex digits) but hold less randomness. Archi's `UUIDFactory` takes a
+  random UUID (122 random bits) for each object. Beam's `IdGen` (`edit.rs`) derives all ids from one state of 64 bits, and
+  in a shared model each command starts from a state below 2^53 with bit 0 set (`fresh_state` in `edit/collab.rs`), so 52 bits.
+  Fine for one model. Over many models it gets tight: among a million commands that create objects in shared models, the chance that
+  two start from the same state, and so give the same ids, is about 1 in 10,000; among ten million about 1 %. Ids that are given stay,
+  so sooner is better.
+- **Acceptance:** the generator's state and every seed have 128 bits, in the browser, `beam`, the server and the imports; the
+  format of ids stays; the same state still gives the same ids (replay of the log, `execute_with_ids`, pending commands);
+  logs, autosaves and server databases written before still open.
+- **Mind:** the state travels between browser and server and is stored in the log as a JSON number (`ids: u64` in
+  `edit/log.rs` and `sync/client.rs`), hence the limit of 2^53. 128 bits need a text there: a new version of the
+  protocol and of the stored format (`beamFormat`, `docs/DECISIONS.md` "Format versions"). Ids of repaired files (`ids.rs`)
+  come from the file's content on purpose and stay as they are.
+
 ### 55 · Split `main.ts` into modules · NF · P2 · [ ]
 - **Why:** 2,626 lines with about 33 module-level variables mix canvas interaction, tree, menus,
   files, tabs, keyboard and layout; several models (53) and the sync layer need per-document state.

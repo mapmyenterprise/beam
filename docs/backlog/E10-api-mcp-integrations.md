@@ -60,7 +60,9 @@ validation path** as an edit in the UI (one `Command` schema for UI sync, REST, 
 ### 68 · Export to a graph database · F · P3 · [ ]
 - For people who want Neo4j Bloom, graph data science and similar tools: export as a Cypher
   script (`MERGE`) and as Neo4j bulk-import CSV; optionally GraphML. A graph database is never the
-  source of truth (`docs/DECISIONS.md` "Proposed").
+  source of truth (`docs/DECISIONS.md` "2026-10-16", D2).
+- Keys are model id + object id; a relationship is a node as well, because ArchiMate relationships can end at relationships
+  and edges in Neo4j cannot (`docs/DECISIONS.md` "Decided 2027-01-01"). Queries over several models: 221.
 
 ### 22 · coArchi2 bridge · F · P3 · [ ]
 - coArchi2 (Archi's rewritten git plug-in, 2026) stores Archi's own `model.archimate` + `images/`
