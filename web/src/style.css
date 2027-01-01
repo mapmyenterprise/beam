@@ -43,7 +43,7 @@ input, select, textarea { font: inherit; color: inherit; }
 main { flex: 1; display: flex; min-height: 0; }
 #sidebar { width: var(--sidebar-width); flex: none; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
 #workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-#canvas { flex: 1; overflow: auto; min-height: 120px; }
+#canvas { flex: 1; overflow: auto; min-height: 0; }
 #palette { width: var(--palette-width); flex: none; overflow: auto; background: var(--panel); padding: 6px; }
 .splitter { flex: none; width: 5px; cursor: ew-resize; background: var(--border); }
 .splitter:hover, .splitter.dragging, #inspector-resize.dragging { background: var(--accent); }
@@ -140,7 +140,7 @@ svg .nest-target { fill: rgb(37 99 235 / 0.06); stroke: var(--accent); stroke-wi
 /* ── inspector ── */
 #inspector-resize { height: 5px; cursor: ns-resize; background: var(--border); flex: none; }
 #inspector-resize:hover { background: var(--accent); }
-#inspector { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 8px 12px; }
+#inspector { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; background: var(--panel); padding: 8px 12px; }
 #inspector .hint { padding: 8px 0; }
 .insp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .insp-head svg.icon { width: 20px; height: 20px; }
@@ -224,7 +224,7 @@ button.ref:hover { text-decoration: underline; }
 #bottom-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 8px 0; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; }
 #bottom-tabs button { border-radius: 4px 4px 0 0; border-bottom: 0; background: var(--panel); padding: 3px 12px; }
 #bottom-tabs button.active { background: var(--bg); font-weight: 600; }
-#scripts { height: var(--inspector-height); flex: none; display: flex; flex-direction: column; background: var(--panel); padding: 6px 12px; gap: 6px; }
+#scripts { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; display: flex; flex-direction: column; background: var(--panel); padding: 6px 12px; gap: 6px; }
 #scripts[hidden], #inspector[hidden] { display: none; }
 .script-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .script-bar button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -241,7 +241,7 @@ svg .conn-end { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: cros
 svg .reconnect-preview { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
 
 /* hints (Archi's Hints view and palette tooltips) */
-#hints { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 8px 16px; }
+#hints { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; background: var(--panel); padding: 8px 16px; }
 #hints[hidden] { display: none; }
 #hints h3 { margin: 4px 0 6px; font-size: 15px; }
 #hints .hint-body { max-width: 75ch; line-height: 1.5; }
@@ -278,7 +278,7 @@ header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-
 .app-dialog.about p { margin: 6px 0; max-width: 52ch; }
 
 /* Analysis tab: Archi's Navigator and the depth analysis. */
-#analysis { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 6px 12px; }
+#analysis { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; background: var(--panel); padding: 6px 12px; }
 #analysis[hidden] { display: none; }
 .an-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .an-pin { margin-left: auto; font-size: 12px; color: var(--muted); }
@@ -308,7 +308,7 @@ header .version { color: var(--muted); font-size: 11px; margin-left: -4px; font-
 .app-dialog.template input:not([type]), .app-dialog.template textarea { font: inherit; padding: 4px 6px; min-width: 360px; }
 
 /* Validator tab: Archi's Validator view. */
-#validator { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 6px 12px; }
+#validator { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; background: var(--panel); padding: 6px 12px; }
 #validator[hidden] { display: none; }
 .val-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .val-body { display: flex; gap: 16px; align-items: flex-start; }
@@ -374,6 +374,7 @@ header #settings { padding: 2px 8px; }
 }
 
 /* Editor area: view and visualiser tabs in one or two panes. */
+/* With little height the panel at the bottom gives way first; what is in a pane never grows over it (bug 219). */
 #editor-area { flex: 1; display: flex; min-height: 120px; min-width: 0; }
 #editor-holder[hidden], #view-toolbar[hidden], #canvas[hidden], #visualiser[hidden], .editor-pane[hidden], .pane-splitter[hidden] { display: none; }
 .editor-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -404,7 +405,7 @@ header #settings { padding: 2px 8px; }
 .drop-zone[data-side=bottom] { top: 50%; }
 .search-row button.icon { padding: 2px 6px; }
 #view-toolbar.inactive > * { opacity: 0.4; }
-#visualiser { flex: 1; display: flex; flex-direction: column; min-height: 120px; min-width: 0; }
+#visualiser { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .vis-toolbar { row-gap: 4px; }
 .vis-toolbar input[name=depth] { width: 60px; }
 .vis-check { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -437,7 +438,7 @@ header #settings { padding: 2px 8px; }
    above the other when narrow. A sign says what a colour says, too. */
 #compare, .import-review { --added: #15803d; --removed: #b91c1c; --changed: #b45309; --moved: #6d28d9; }
 #compare, .import-review, #compare-views { --added-soft: #dcfce7; --removed-soft: #fee2e2; }
-#compare { height: var(--inspector-height); flex: none; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
+#compare { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
 #compare[hidden], #compare [hidden] { display: none; }
 .cmp-head, .cmp-sides, .cmp-summary, .cmp-filter { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; flex: none; font-size: 13px; }
 .cmp-head button, .cmp-sides button { padding: 3px 8px; font-size: 13px; }
@@ -578,7 +579,7 @@ label.mrg-choice:hover, label.mrg-choice:has(:checked) { background: var(--accen
 }
 
 /* Releases tab (story 56): the list on the left, the selected release on the right, as in Compare. */
-#releases { height: var(--inspector-height); flex: none; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 6px; }
+#releases { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-direction: column; gap: 6px; }
 #releases[hidden], #releases [hidden] { display: none; }
 .rel-where { margin: 0; flex: none; font-size: 12px; color: var(--muted); max-width: 120ch; }
 .rel-newer { color: #b45309; }
@@ -677,7 +678,7 @@ label.mrg-choice:hover, label.mrg-choice:has(:checked) { background: var(--accen
 
 /* History tab (backlog 24): head and filter stay put while the changes scroll. */
 /* Query tab (story 23.2): the query on the left, its result on the right; one above the other when narrow. */
-#query { height: var(--inspector-height); flex: none; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 12px; overflow: auto; }
+#query { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; container-type: inline-size; background: var(--panel); padding: 6px 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 12px; overflow: auto; }
 #query[hidden], #query [hidden] { display: none; }
 .q-side { flex: 2 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .q-main { flex: 3 1 240px; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 4px; }
@@ -732,7 +733,7 @@ label.mrg-choice:hover, label.mrg-choice:has(:checked) { background: var(--accen
   .q-help td { display: block; padding-right: 0; }
 }
 
-#history { height: var(--inspector-height); flex: none; overflow: auto; background: var(--panel); padding: 0 12px 6px; }
+#history { height: var(--inspector-height); flex: 0 1 auto; min-height: 80px; overflow: auto; background: var(--panel); padding: 0 12px 6px; }
 #history[hidden] { display: none; }
 .hist-top { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 6px 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .hist-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 4px; }

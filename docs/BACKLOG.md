@@ -277,3 +277,4 @@ label or milestone, the fields below as labels).
 | 213 | Write texts with the same characters as Archi | E3 | NF | P3 | [ ] |
 | 217 | Sign in to `/mcp` with OAuth | E10 | F | P3 | [ ] |
 | 218 | What changed since a version, over MCP | E10 | F | P3 | [ ] |
+| 219 | Bug: in a low window the view lies over the tabs below | E2 | Bug | P1 | [x] |
