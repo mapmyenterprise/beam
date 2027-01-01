@@ -1,16 +1,43 @@
 # Handoff: where Beam stands and how to continue
 
-Last updated 2026-12-25. Start a new session by reading this file, then
+Last updated 2027-01-01. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: 0.5.0 is released
+## Now: the new interface (story 201), waiting for the user's choice
+
+State on 2027-01-01. 0.5.0 is the latest release; 0.6.0 is the user interface (epic E13).
+
+**Story 201 is under way, and nothing of the new interface is built in Beam.** The user wants designs first ("noch nichts umsetzen"). It is
+all in pull request [#131](https://github.com/mapmyenterprise/beam-ea/pull/131) (branch `ui-concept-analysis`, documents and a click dummy
+only), open: merging it needs the user's yes.
+
+- `docs/design/ui-analysis.md`: personas, 45 use cases, today's interface measured, 17 findings, requirements, steps of the migration.
+- `docs/design/prototype/index.html`: three designs (A, B, C) to click through, one file, throwaway code. The same page is a private artifact
+  of the user, https://claude.ai/artifact/9kPCCYF6qHggCcJumywsgb; only the user can share it. A change to the file needs a new version there.
+- `docs/design/designs.md`: the designs compared, and the plan for the user tests.
+- What the user has decided is in `docs/DECISIONS.md` ("the new interface: who it is for"). The design itself is **not chosen**.
+  Measured, the three give the view about the same room (50 to 53 %, today 34 %), so the tests are to decide.
+
+**Next, in this order:**
+1. The user clicks through the dummy and says what is wrong or missing; change the dummy accordingly.
+2. User tests, 3 to 5 people, two designs each. Open: who takes part, and whether the personas and their numbers are right.
+3. The choice goes into `docs/DECISIONS.md`; then 202–205, 212, 223, 85 and 163 are rewritten to fit it. Left in 201: the dialogs one by one,
+   in both languages.
+
+**Work that does not depend on the choice:** bug 222 (a context menu higher than the window). The check of saving (63) by hand in Chrome and
+Edge is still open, a person has to do it. Not checked: what a real server does when a viewer deletes a figure (seen with a mock only, in 223).
+
+**Merged since 0.5.0, not released:** the name Beam EA and the repository `beam-ea` (#127, #128), the view over the tabs of the panel (219,
+#129), rules that keep room for a graph database and several models (220, 221, #130: design only, not to be built yet).
+
+**Two machines:** the Linux machine has the whole toolchain and works on 201; the Windows machine leaves 201 alone.
+
+## 0.5.0 is released
 
 `v0.5.0` (2026-12-25): save into the opened file (63), merge in the browser (177, step 1), and the server for production: backup (72),
 observability and audit (74, 170), hardening (75), privacy (76), REST API (65), `/mcp` (66). Release check: Archi 5.10.0 reads the
 release models as the originals; the browser benchmark, run in turns with 0.4.1 on one machine, shows no regression, but opening the
 large model is at 3 to 4 seconds there (budget 3; the CPU was throttled). Still open: the check of 63 by hand in Chrome and Edge.
-Next: 0.6.0, the user interface (E13, begins with 201).
-
 
 `v0.4.1` (2026-12-25) is a security release, built on `v0.4.0` and merged into `main` afterwards: jArchi scripts run in a
 sandbox, sign-ins are limited (both from 75), connections in a circle are in the file (178). Advisories: GHSA-pqjr-rq62-fg8f and
@@ -73,7 +100,7 @@ checked or escaped (`colour()` in `view.rs`, `web/e2e/hostile-file.spec.ts`).
 - **Privacy (76):** `docs/operations/privacy.md` says what is stored where and how long. The export of a user's data is `privacy.rs`; a
   restore deletes accounts again that were deleted since the backup (`backup.rs`). New places that store something about a person
   belong in the guide and in the export. Left: deleting a shared model (194).
-- **Next:** 0.5.0, the server for production ("Next up"; the user confirms the order); 149 the old error-log entries when there is room.
+- **When there is room:** 149, the old error-log entries.
 - **Repository:** `mapmyenterprise/beam-ea` (until 2026-12-31 `beam`) is public since 2026-12-22, with a rewritten history (one author
   address). The old repository is private; never push commits from an old clone here. Issues #1-#61
   kept their numbers, old pull requests are closed issues labelled `archived-pr`.

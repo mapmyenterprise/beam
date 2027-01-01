@@ -54,6 +54,7 @@ label or milestone, the fields below as labels).
 
 ## Waiting for the user
 
+- **201** which of the three designs: click through the dummy, then who takes part in the user tests (`docs/design/designs.md`).
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
