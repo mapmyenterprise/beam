@@ -21,6 +21,10 @@ starts with one or two sentences saying what it is about.
 - **The repository is now `mapmyenterprise/beam-ea`** and the website <https://mapmyenterprise.github.io/beam-ea/>. GitHub forwards
   the repository's old address, also for `git`; bookmarks of the website need the new one.
 
+### Fixed
+- In a low window, or with a tall panel at the bottom, the view lay over the tabs below it (Properties, Scripts, …) and they could not
+  be clicked. The view now ends at its area, and the panel gives way when there is little room.
+
 ## [0.5.0] - 2026-12-25
 
 Beam saves into the file you opened and merges two versions of a model in the browser. The Beam server is ready for daily use: it

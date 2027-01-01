@@ -18,7 +18,7 @@ Collected as it comes, each with its date and the story that solves it.
 
 | Date | What | Story |
 |---|---|---|
-| – | (nothing from the user yet) | |
+| 2026-12-30 | The view lay over the tabs of the panel at the bottom ([#126](https://github.com/mapmyenterprise/beam-ea/issues/126)) | 219, fixed; the room the two share: 203 |
 
 Seen by others:
 
