@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 222) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 224) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -267,7 +267,7 @@ label or milestone, the fields below as labels).
 | 195 | Work on a model in a Git repository from the browser | E3 | F | P2 | [ ] |
 | 196 | Leave nothing behind in this browser | E3 | F | P2 | [ ] |
 | 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |
-| 201 | Interface review and designs to choose from | E13 | F | P1 | [ ] |
+| 201 | Interface review and designs to choose from | E13 | F | P1 | [~] |
 | 202 | Header and view toolbar: what is needed often comes first | E13 | F | P1 | [ ] |
 | 203 | The panel at the bottom: fewer things side by side | E13 | F | P1 | [ ] |
 | 204 | A start that helps | E13 | F | P1 | [ ] |
@@ -280,3 +280,5 @@ label or milestone, the fields below as labels).
 | 219 | Bug: in a low window the view lies over the tabs below | E2 | Bug | P1 | [x] |
 | 220 | Ids with as much randomness as Archi's | E7 | NF | P2 | [ ] |
 | 221 | Queries over several models | E5 | F | P3 | [ ] |
+| 222 | Bug: a context menu higher than the window cannot be reached to its end | E13 | Bug | P1 | [ ] |
+| 223 | Viewers of a shared model get a screen for reading | E13 | F | P1 | [ ] |
