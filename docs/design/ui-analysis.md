@@ -462,8 +462,11 @@ Steps 2 and 3 change habits most. They can ship as 0.6.0 together with 4, so tha
 
 ## 9. Open questions
 
-1. Are the personas and the numbers in chapter 4 right? Which use case is too high or too low?
-2. May the palette move or become narrower, or is its place on the right fixed for people from Archi?
-3. Should viewers comment in 0.6.0 already (85), or is a clean screen for reading enough?
-4. How important are tablets and narrow windows for readers?
-5. Who could try the designs: two people from Archi and one who is new?
+Answered by the user on 2027-01-01:
+
+- **The palette** may become narrower.
+- **Readers** shall be able to comment (85).
+- **Tablets and narrow windows** matter, for reading and reviewing (163).
+- **Tests with users** and their feedback are possible. The designs and the test: [`designs.md`](designs.md).
+
+Still open: are the personas and the numbers in chapter 4 right? Who takes part in the tests?

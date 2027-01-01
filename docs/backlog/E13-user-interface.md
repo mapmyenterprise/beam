@@ -34,7 +34,8 @@ Seen by others:
 - **Done 2027-01-01, first part:** [`docs/design/ui-analysis.md`](../design/ui-analysis.md): personas, 45 use cases with frequency and importance
   (estimates, to be corrected by the user), the interface today with measurements, findings, requirements for the designs, steps of the
   migration. The user set: first of all for people from Archi; rebuilt step by step.
-- **Left:** the user's corrections; the dialogs one by one in both languages; the designs; the choice.
+- **Done 2027-01-01, second part:** three designs as a click dummy and a plan for testing them with users: [`docs/design/designs.md`](../design/designs.md).
+- **Left:** the user's corrections to the analysis; the dialogs one by one in both languages; the tests with users; the choice.
 - **Why:** changes one by one made the interface what it is. A picture of the whole comes first.
 - **Acceptance:** the list above is filled with the user; every screen and dialog looked at, with screenshots, in English and German; the
   most frequent tasks counted in clicks (open a file, new view, draw and connect three elements, find an element, change a

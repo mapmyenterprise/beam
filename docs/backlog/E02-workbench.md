@@ -61,7 +61,8 @@ The rework of the whole interface is [E13](E13-user-interface.md); 163 and 83 go
 - **Why:** `com.archimatetool.help` (`toc.xml`, `help/Text/*.html`, `contexts.xml`, F1).
 - **Acceptance:** A searchable guide adapted from Archi's MIT texts, with attribution; F1 or "?" opens the current panel's topic; Texts in the language files.
 
-### 163 · The workbench in windows narrower than about 800 pixels · F · P2 · [ ]
+### 163 · The workbench in windows narrower than about 800 pixels · F · P1 · [ ]
+- **2027-01-01 (user):** tablets and narrow windows matter for reading and reviewing. P2 before. How it may look: `docs/design/designs.md`.
 - Found with story 28. The model tree (280 pixels) and the palette (196) keep their width, so in a window of 400 pixels
   nothing is left for the view and the tabs below it: they cannot be reached. The tabs themselves work at 400 pixels.
 - **Acceptance:** in a narrow window tree and palette can be folded away, or are by themselves.

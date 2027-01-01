@@ -166,7 +166,7 @@ label or milestone, the fields below as labels).
 | 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
 | 83 | Accessibility | E2 | NF | P2 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [x] |
-| 85 | Comments and threads | E8 | F | P3 | [ ] |
+| 85 | Comments and threads | E8 | F | P1 | [ ] |
 | 86 | Architecture documentation | E12 | NF | P2 | [ ] |
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
@@ -243,7 +243,7 @@ label or milestone, the fields below as labels).
 | 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [x] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
-| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P2 | [ ] |
+| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P1 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [x] |
