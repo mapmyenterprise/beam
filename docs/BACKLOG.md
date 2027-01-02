@@ -50,7 +50,7 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.5.0 is out (2026-12-25). Left from it: the check of saving (63) by hand in Chrome and Edge.
-2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; branches move to 0.7.0.
+2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; with comments (**85**, decided 2027-01-02); branches move to 0.7.0.
 
 ## Waiting for the user
 

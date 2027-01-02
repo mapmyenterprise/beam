@@ -384,6 +384,7 @@ The user: not needed yet, but the design must not block it. Nothing is built for
 |---|---|---|
 | First of all for | People who come from Archi and model every day; the interface is rebuilt step by step | Set by the user for story 201; `docs/design/ui-analysis.md` |
 | Viewers | May comment on a shared model, without changing it | Reviewing is their reason to open it; 85 and 163 become P1 |
+| Comments (85) | Part of release 0.6.0, not 0.7.0 (decided 2027-01-02) | All three designs and the reader test rely on them |
 | Small screens | Tablets and narrow windows are for reading and reviewing | `docs/design/designs.md`; drawing on a phone is not planned |
 | The design | **Not chosen yet.** Three click dummies are tested with users first | The choice is recorded here |
 

@@ -35,6 +35,7 @@ P0 (commands as data) is story 46 in E7. Each phase has its own tests
 
 ### 85 · Comments and threads on elements and views · F · P1 · [ ]
 - **2027-01-01 (user):** viewers of a shared model shall comment too, so a viewer may write comments but nothing else. P3 before.
+- **2027-01-02 (user):** belongs to release 0.6.0, not 0.7.0.
 - Decided 2026-10-14: after presence. Comments are Beam data (not in the Archi file), with
   `beamFormat`, mentions, resolve; visible in the inspector and as markers on views.
 

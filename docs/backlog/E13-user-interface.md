@@ -2,14 +2,14 @@
 
 **Goal:** somebody new to Beam draws a first view without help, and somebody who knows Archi finds everything at once. The interface
 grew feature by feature; this epic looks at it as a whole. Decided by the user on 2026-12-25: a release of its own, before
-branches and comments (0.7.0), which need much new interface and should build on it.
+branches (0.7.0), which need much new interface and should build on it. Comments (85) moved into 0.6.0 on 2027-01-02.
 
 **Status:** open; begins now, 0.5.0 is out. Small annoyances can still go into 0.5.0.
 
 **Order:** 201 first. Nothing of 202–205 and 212 is built before the user has chosen a design; what they say here is the problem, not
 the solution. Each story leaves an interface that can be used.
 
-**Stories of other epics that belong to 0.6.0:** 163 (narrow windows, E2) and 83 (accessibility, E2). To be decided with the designs:
+**Stories of other epics that belong to 0.6.0:** 163 (narrow windows, E2), 83 (accessibility, E2) and 85 (comments, E8). To be decided with the designs:
 130 (dark theme, E2), 14b (Property Workbench, E6), 117 (search and filter, E2), 118 (outline, E2).
 
 ## What bothers the user
