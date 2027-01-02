@@ -209,6 +209,32 @@ test("Merge and Save brings the changes on disk into the model and writes both",
   expect(disk).toContain('name="Client"');
 });
 
+test("Merge and Save while another merge is open says that nothing was saved", async ({ page }) => {
+  await start(page);
+  await rename(page, "Customer", "Client");
+  const disk = BASIC.replace('name="Buyer"', 'name="Purchaser"');
+  await writeDisk(page, "model.archimate", disk);
+  // The browser asks for the permission, and meanwhile the user begins a merge.
+  await page.evaluate(() => {
+    const gate = window as unknown as { allow(): void };
+    const answer = new Promise<PermissionState>((resolve) => (gate.allow = () => resolve("granted")));
+    Object.assign(FileSystemFileHandle.prototype, { requestPermission: () => answer });
+  });
+  await page.click("#save");
+  await page.click("#import-menu");
+  await page.locator(".menu").getByRole("menuitem", { name: "Merge Versions…", exact: true }).click();
+  await expect(page.locator("dialog.merge-versions")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { allow(): void }).allow());
+  await press(page, "changed", "Merge and Save…");
+  await expect(page.locator("dialog.error-dialog")).toContainText(
+    "Another merge is open. Finish or close it first, then save again. Nothing has been saved yet.",
+  );
+  await page.locator("dialog.error-dialog").getByRole("button", { name: "OK" }).click();
+  await expect(page.locator("dialog.merge-versions")).toBeVisible();
+  await isUnsaved(page);
+  expect(await diskText(page)).toBe(disk);
+});
+
 test("Merge and Save when the file on disk was only written anew", async ({ page }) => {
   await start(page);
   await rename(page, "Customer", "Client");

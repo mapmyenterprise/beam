@@ -17,7 +17,7 @@ use axum::body::{Body, Bytes};
 use tokio::sync::watch;
 
 use super::*;
-use crate::hub::News;
+use crate::hub::{News, Stored};
 use crate::metrics::Connected;
 use crate::ws::Open;
 
@@ -123,10 +123,7 @@ impl Stream {
             }
             match news.filter(|s| s.transaction.seq == self.at + 1) {
                 Some(stored) => {
-                    if stored.text.get().is_none() {
-                        let _ = stored.text.set(event(&stored.transaction, author_names(&self.app).ok()?));
-                    }
-                    self.waiting.extend(stored.text.get().cloned());
+                    self.waiting.push_back(text(&self.app, &stored).await.ok()?);
                     self.at += 1;
                 }
                 None if self.version > self.at => self.read().await?,
@@ -180,6 +177,16 @@ impl Stream {
         self.waiting.extend(page.into_iter().map(|(_, text)| text));
         Some(())
     }
+}
+
+/// The text of what was just stored. The names come from the store, so one stream writes it as [`work`], and the
+/// others wait for that.
+async fn text(app: &App, stored: &Arc<Stored>) -> Res<Bytes> {
+    let write = || {
+        let (app, stored) = (app.clone(), stored.clone());
+        async move { work(&app.clone(), move || Ok(event(&stored.transaction, author_names(&app)?))).await }
+    };
+    stored.text.get_or_try_init(write).await.cloned()
 }
 
 /// JSON has no line breaks of its own, and an id only digits, `-` and letters.

@@ -3221,7 +3221,8 @@ canvas.addEventListener("drop", (ev) => {
 
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Tab") clickedButton = null;
-  if ((ev.target as Element).closest("input, select, textarea, dialog")) return;
+  // Behind a modal dialog nothing happens, also when its focused control is gone or disabled and the page gets the key.
+  if (document.querySelector("dialog:modal") || (ev.target as Element).closest("input, select, textarea, dialog")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === "o") {
     ev.preventDefault();

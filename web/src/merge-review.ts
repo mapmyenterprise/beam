@@ -61,6 +61,8 @@ const PART = 100;
 const NAMED = 5;
 /** After a decision the merge waits for the next one. */
 const MERGE_AFTER = 250;
+/** So often the versions are merged again in one go because the open model changed meanwhile (others work on it). */
+const ROUNDS = 3;
 
 const TITLE = t("Merge Versions");
 
@@ -80,7 +82,8 @@ export function initMergeReviews(host: MergeReviewHost): MergeReviews {
       if (picked && model === opened) current = openReview(host, picked.base, picked.theirs, () => (current = null));
     },
     openWith(base, theirs, merged) {
-      if (!current && !asking && host.model()) current = openReview(host, base, theirs, () => (current = null), merged);
+      if (current || asking) return void showError(TITLE, t("Another merge is open. Finish or close it first, then save again. Nothing has been saved yet."));
+      if (host.model()) current = openReview(host, base, theirs, () => (current = null), merged);
     },
     modelChanged: () => current?.modelChanged(),
     reset() {
@@ -284,7 +287,7 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
   dlg.setAttribute("aria-labelledby", title.id);
   dlg.addEventListener("cancel", (ev) => {
     ev.preventDefault();
-    if (!applying && mayClose()) close();
+    if (mayClose()) close();
   });
   // The browser can close a dialog without asking (Esc pressed twice).
   dlg.addEventListener("close", () => close());
@@ -317,7 +320,10 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
     (plan!.conflicts.length ? panels.conflicts.querySelector<HTMLElement>("button, input") : applyBtn)?.focus();
   }
 
-  /** Merge with the decisions as they are now; `false`: it failed, or the dialog was closed. */
+  /**
+   * Merge with the decisions as they are now; `false`: it failed, or the dialog was closed. If the open model
+   * changes all the time, it is merged as it was a moment ago, and `moved` stays set.
+   */
   function merge(): Promise<boolean> {
     clearTimeout(timer);
     running ??= mergeOnce().finally(() => (running = null));
@@ -325,7 +331,9 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
   }
 
   async function mergeOnce(): Promise<boolean> {
+    let round = 0;
     while (open && (merged !== revision || moved)) {
+      if (moved && round++ === ROUNDS) break;
       const [at, before, changed] = [revision, plan, moved];
       say(t("Merging…"));
       await painted();
@@ -352,6 +360,8 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
     if (!open) return false;
     say("");
     draw();
+    // Decisions that were made or forgotten in the last round.
+    if (merged !== revision && !applying) mergeSoon();
     return true;
   }
 
@@ -361,6 +371,10 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
     showProblem("");
     for (const update of questions.values()) update();
     drawFoot();
+    mergeSoon();
+  }
+
+  function mergeSoon() {
     clearTimeout(timer);
     timer = window.setTimeout(() => void merge(), MERGE_AFTER);
   }
@@ -400,6 +414,7 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
   async function apply() {
     if (applying || applyBtn.disabled) return;
     applying = true;
+    showProblem("");
     drawFoot();
     try {
       await applyNow();
@@ -408,15 +423,17 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
       if (open) {
         say("");
         drawFoot();
+        if (merged !== revision) mergeSoon();
       }
     }
   }
 
-  async function applyNow() {
+  async function applyNow(round = 1): Promise<void> {
     different = null;
     if (!(await merge())) return;
     // What nobody could see before is not done at once.
     if (lookAgain()) return;
+    if (moved) return tooBusy();
     const n = undecided().length;
     if (n && !confirm(t("Not decided: {n}. There Beam takes what it suggests. Merge?", { n: count(n) }))) return;
     say(t("Merging…"));
@@ -431,7 +448,7 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
     if (moved) {
       if (!(await merge())) return;
       if (lookAgain()) return;
-      return applyNow();
+      return round < ROUNDS ? applyNow(round + 1) : tooBusy();
     }
     const done = plan!;
     if (!done.comparison.changes.length) {
@@ -447,6 +464,14 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
     close();
     await whenMerged?.();
     void showDone(done, n, left);
+  }
+
+  function tooBusy() {
+    showProblem(
+      t(
+        "The open model is being changed all the time, so the merge could not be finished. Nothing was merged, and your decisions are kept. Try again in a moment.",
+      ),
+    );
   }
 
   /** The model was changed since the user looked, and there is something else to decide. */
@@ -562,7 +587,6 @@ function openReview(host: MergeReviewHost, base: MergeVersion, theirs: MergeVers
           : "";
     // Nothing to take from the other version (it was only written anew): what waits for the merge can still go on.
     applyBtn.disabled = applying || !plan || (!whenMerged && merged === revision && !moved && !plan.comparison.changes.length);
-    cancelBtn.disabled = applying;
     for (const el of panels.conflicts.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")) el.disabled = applying;
   }
 

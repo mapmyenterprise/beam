@@ -737,16 +737,30 @@ impl Position {
 
     /// This place with its mark, if the history of `model`, which is at `version`, has it.
     fn find(&self, app: &App, model: &str, version: u64) -> Res<Position> {
+        Ok(self.page(app, model, version, 0)?.0)
+    }
+
+    /// As [`Position::find`], and at most `limit` transactions after it. One look into the store, which for the
+    /// file store means reading the whole log.
+    fn page(&self, app: &App, model: &str, version: u64, limit: usize) -> Res<(Position, Vec<LoggedTransaction>)> {
         // Without this a client that kept its version over a restored backup would wait and then miss changes.
         if self.version > version {
             return Err(problem("unknown-version", format!("The model is at version {version}. If it was ahead before, read it again as a whole")));
         }
         // Version 0 is the uploaded file, in every history.
-        let here = match self.version.checked_sub(1) {
-            None => Some(Position { version: 0, mark: None }),
-            Some(before) => app.store.transactions_page(model, before, 1)?.first().filter(|t| t.seq == self.version).map(Position::after),
+        let (here, page) = match self.version.checked_sub(1) {
+            None => {
+                let page = if limit == 0 { Vec::new() } else { app.store.transactions_page(model, 0, limit)? };
+                (Some(Position { version: 0, mark: None }), page)
+            }
+            Some(before) => {
+                // The one that made this version, and what comes after it.
+                let mut page = app.store.transactions_page(model, before, limit + 1)?.into_iter();
+                (page.next().filter(|t| t.seq == self.version).map(|t| Position::after(&t)), page.collect())
+            }
         };
         here.filter(|here| self.mark.is_none() || *here == *self)
+            .map(|here| (here, page))
             .ok_or_else(|| problem("unknown-version", "The model has another history now, as after a backup was restored. Read it again as a whole"))
     }
 }
@@ -787,8 +801,7 @@ async fn transactions(State(app): State<App>, Reader(user): Reader, id: Ids<Stri
     let store = app.clone();
     let body = work(&app, move || {
         let name = author_names(&store)?;
-        let mut next = q.since.find(&store, &id, version)?;
-        let page = store.store.transactions_page(&id, next.version, limit)?;
+        let (mut next, page) = q.since.page(&store, &id, version, limit)?;
         let (mut list, mut size) = (Vec::new(), 0);
         for t in &page {
             let entry = transaction(t, &name);
