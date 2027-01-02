@@ -3,7 +3,9 @@
 Last updated 2026-12-25. Start a new session by reading this file, then
 `CLAUDE.md`, `docs/BACKLOG.md` (epics and stories, "Next up") and `docs/DECISIONS.md`.
 
-## Now: 0.5.0 is released
+## Now: 0.5.1 is released
+
+`v0.5.1` (2027-01-02): fixes (219, keys behind dialogs, endless merge, reads of the store) and the name Beam EA.
 
 `v0.5.0` (2026-12-25): save into the opened file (63), merge in the browser (177, step 1), and the server for production: backup (72),
 observability and audit (74, 170), hardening (75), privacy (76), REST API (65), `/mcp` (66). Release check: Archi 5.10.0 reads the
