@@ -195,7 +195,7 @@ jobs:
           fetch-depth: 0
       - name: Install beam
         env:
-          VERSION: 0.5.0
+          VERSION: 0.5.1
         run: |
           file="beam-$VERSION-linux-x86_64.tar.gz"
           cd "$RUNNER_TEMP"

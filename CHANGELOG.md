@@ -14,6 +14,10 @@ starts with one or two sentences saying what it is about.
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-02
+
+Fixes for 0.5.0, and the new name Beam EA.
+
 ### Changed
 - **The name is now Beam EA**, so that Beam can be told apart from other software of that name: in the app's header, tab title and
   sign-in page, on the website and in the README. **About Beam EA** also says that ArchiMate is a trademark of The Open Group.
@@ -517,7 +521,8 @@ losing data, checked feature by feature against real Archi.
   panels, context menus everywhere.
 - jArchi scripts run in the browser with the same results as real Archi for the tested API.
 
-[Unreleased]: https://github.com/mapmyenterprise/beam-ea/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mapmyenterprise/beam-ea/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/mapmyenterprise/beam-ea/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mapmyenterprise/beam-ea/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapmyenterprise/beam-ea/compare/v0.3.2...v0.4.0
