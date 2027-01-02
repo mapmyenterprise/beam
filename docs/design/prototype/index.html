@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beam EA click dummies</title>
+<meta name="claude:search" content="Click dummies of three possible interfaces for Beam EA, a web modeller for ArchiMate. A person switches between design A, B and C, between modeller and reader, and between window, tablet and phone, draws and connects elements, comments on a view, and works through usability test tasks with a feedback form. Looks like a diagram editor; also a UI prototype or wireframe.">
+<style>
+:root{color-scheme:light;--ink:#1e2d35;--mut:#55656d;--line:#d3dadc;--panel:#f3f5f5;--bg:#fff;--acc:#2f7377;--soft:#e1eeee;--bar:#263943;--warn:#9a4a12;--com:#8f57a0;
+font-family:Archivo,"Segoe UI",system-ui,sans-serif;font-size:14px;color:var(--ink)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#dfe5e6;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button,svg{-webkit-tap-highlight-color:transparent}button{cursor:pointer;border:1px solid transparent;background:none;border-radius:5px;padding:5px 9px;white-space:nowrap}
+button:hover{background:rgb(47 115 119/.12)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);color:#fff}button.pri:hover{background:#245b5e}
+button.out{border-color:var(--line);background:var(--bg)}
+button.on{background:var(--soft);color:#1d5154;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+input,textarea{border:1px solid #b9c4c7;border-radius:5px;padding:6px 8px;background:var(--bg);width:100%}
+textarea{resize:vertical}
+h1,h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:14px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;flex:none}
+.grow{flex:1}.row{display:flex;gap:6px;align-items:center}.mut{color:var(--mut)}.small{font-size:13px}
+/* the bar of the dummy, not part of the design */
+#proto{background:var(--bar);color:#fff;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:5px 12px;font-size:13px}
+#proto .seg{display:flex;background:#18272f;border-radius:6px;padding:2px}
+#proto button{color:#fff;padding:4px 9px}#proto button.on{background:#fff;color:var(--ink)}
+#proto button:hover:not(.on){background:#3b535f}
+#test{background:#f7ecd4;border-bottom:1px solid #d9c48f;padding:7px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+#test:empty{display:none}
+#frame{flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
+#app{position:relative;background:var(--bg);width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+#frame.tablet #app{width:820px;height:min(1180px,calc(100% - 16px));max-width:100%;border:1px solid #93a2a7;border-radius:10px}
+#frame.phone #app{width:390px;height:min(844px,calc(100% - 16px));max-width:100%;border:1px solid #93a2a7;border-radius:14px}
+header{height:46px;flex:none;display:flex;gap:4px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .name{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved{color:var(--mut);font-size:13px;white-space:nowrap}
+.find{display:flex;align-items:center;gap:8px;border:1px solid #b9c4c7;background:var(--bg);color:var(--mut);width:clamp(130px,24vw,300px);text-align:left}
+.find span{overflow:hidden;text-overflow:ellipsis}.find kbd{margin-left:auto}
+kbd{font:12px ui-monospace,monospace;color:var(--mut)}
+.av{width:28px;height:28px;border-radius:50%;background:#8f57a0;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.av+.av{margin-left:-8px;background:#3f7b3a;border:2px solid var(--panel)}
+.badge{background:#f7ecd4;color:#6d3c08;border-radius:5px;padding:3px 8px;font-size:13px;white-space:nowrap}
+main{flex:1;min-height:0;display:flex}
+aside{flex:none;background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+.tree{width:240px;border-right:1px solid var(--line)}
+.tree .scroll{overflow:auto;flex:1;padding:6px}
+.tree button.t{display:flex;gap:7px;align-items:center;width:100%;text-align:left;padding:4px 6px;overflow:hidden}
+.tree .t span{overflow:hidden;text-overflow:ellipsis}
+.tree .f{font-weight:600;margin-top:6px}.tree .in{padding-left:20px!important}
+.sw{width:13px;height:13px;border:1px solid #66757c;border-radius:2px;flex:none}
+.centre{flex:1;display:flex;flex-direction:column;position:relative}
+.tabs{display:flex;align-items:center;height:36px;flex:none;border-bottom:1px solid var(--line);padding:0 6px;gap:2px;background:var(--bg)}
+.tabs .list{display:flex;overflow-x:auto;gap:2px;scrollbar-width:none;flex:0 1 auto}
+.tabs .list button{flex:none}
+#stage{flex:1;position:relative;overflow:hidden;min-height:0;background:var(--bg);touch-action:none}
+#stage svg.v{width:100%;height:100%;display:block;user-select:none}
+#stage.place{cursor:crosshair}
+#stage text{font:13px Archivo,"Segoe UI",system-ui,sans-serif;fill:#1a1a1a;text-anchor:middle;pointer-events:none}
+#stage .rt{fill:#48565c;font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.hintline{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:6px;padding:6px 12px;font-size:13px;max-width:92%;z-index:3}
+.edit{position:absolute;z-index:4;text-align:center}
+.float{position:absolute;z-index:3;display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:0 3px 10px rgb(30 45 53/.18)}
+.pal{background:var(--panel);border-left:1px solid var(--line);overflow:auto;flex:none}
+.pal.list{width:136px;padding:6px}
+.pal.list button{display:flex;gap:7px;align-items:center;width:100%;text-align:left;padding:4px 5px;font-size:13px}
+.pal.list .lb{overflow:hidden;text-overflow:ellipsis}
+.pal h3{font-size:13px;padding:8px 5px 3px}
+.pal.rail{width:48px;padding:5px;border:0;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;align-items:center}
+.pal.rail button{width:38px;height:36px;padding:0;display:grid;place-items:center;flex:none}
+.pal hr{width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
+.dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 4px 14px rgb(30 45 53/.2);max-width:calc(100% - 16px);overflow-x:auto}
+.dock button{height:38px;min-width:38px;display:grid;place-items:center;flex:none}
+.gl{width:24px;height:18px;border:1px solid #66757c;border-radius:2px;display:grid;place-items:center;flex:none}
+.gl svg{width:12px;height:12px;fill:none;stroke:#222;stroke-width:1.6}
+.right{width:312px;border-left:1px solid var(--line)}
+.bottom{height:214px;flex:none;border-top:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.ptabs{display:flex;gap:2px;padding:4px 6px;border-bottom:1px solid var(--line);align-items:center;flex:none;overflow-x:auto}
+.ptabs button{flex:none}.right .ptabs{gap:0;padding:4px}.right .ptabs button{padding:5px 6px;font-size:13px}.ptabs [data-a=csheet]{position:sticky;right:0;background:var(--panel)}
+.pbody{overflow:auto;flex:1;padding:12px}
+.cols{display:grid;grid-template-columns:1.1fr 1.1fr 1.2fr .8fr;gap:18px}
+.stack{display:grid;gap:14px}.stack,.fld{align-content:start}
+.fld{display:grid;gap:4px}.fld>label,.fld>b{font-size:13px;color:var(--mut);font-weight:500}
+.prop{display:grid;grid-template-columns:1fr 1fr 30px;gap:4px;margin-bottom:4px}
+.prop button{padding:0}
+.rel{display:block;width:100%;text-align:left;white-space:normal;padding:5px 6px}
+.sws{display:flex;gap:5px;flex-wrap:wrap}.sws button{width:26px;height:26px;border:1px solid #66757c;padding:0}
+.com{border-bottom:1px solid var(--line);padding:8px 0;display:grid;gap:4px}
+.com.done{opacity:.65}
+.ws{width:84px;border-right:1px solid var(--line);padding:6px;gap:4px;align-items:stretch}
+.ws button{display:grid;justify-items:center;gap:3px;padding:8px 2px;font-size:12px;white-space:normal}
+.page{overflow:auto;padding:22px;flex:1}.page>*{max-width:920px}
+.page table,.pbody table{border-collapse:collapse;width:100%;margin-top:10px}
+td,th{text-align:left;border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:top}th{font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:14px}
+.cards button{border:1px solid var(--line);background:var(--bg);text-align:left;padding:0;overflow:hidden;white-space:normal}
+.cards svg{display:block;width:100%;height:130px;background:#fafbfb;border-bottom:1px solid var(--line)}
+.cards span{display:block;padding:9px 12px}
+.start{flex:1;overflow:auto;display:grid;place-items:center;padding:24px}
+.start>div{width:min(820px,100%);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:30px}
+.start .big{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;white-space:normal;font-weight:600}
+.start .big small{display:block;font-weight:400;font-size:13px;color:var(--mut)}.start .pri small{color:#dcebeb}
+.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:20px;pointer-events:none}.empty button{pointer-events:auto}
+.menu{position:absolute;z-index:20;background:var(--bg);border:1px solid #b9c4c7;border-radius:8px;box-shadow:0 8px 26px rgb(30 45 53/.25);padding:5px;overflow:auto;min-width:220px;max-width:340px}
+.menu button{display:flex;width:100%;gap:10px;text-align:left;align-items:center}.menu kbd{margin-left:auto;padding-left:18px}
+.menu h3{font-size:13px;color:var(--mut);font-weight:500;padding:7px 9px 2px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.shade{position:absolute;inset:0;background:rgb(30 45 53/.35);z-index:15;display:flex;justify-content:center;align-items:flex-start;padding:7vh 12px 12px}
+.dlg{background:var(--bg);border-radius:10px;padding:18px;width:min(520px,100%);max-height:100%;overflow:auto;display:grid;gap:12px}
+.dlg .res button{display:flex;gap:9px;width:100%;text-align:left;align-items:center}.dlg .res button.cur{background:var(--soft)}
+.toast{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:7px;padding:9px 14px;z-index:30;max-width:90%}
+/* narrow */
+.narrow .tree{position:absolute;top:46px;bottom:0;left:0;z-index:12;width:min(320px,86%);box-shadow:4px 0 20px rgb(30 45 53/.25)}
+.narrow .right,.narrow .bottom{position:absolute;left:0;right:0;bottom:0;width:auto;height:46%;border-left:0;border-top:1px solid #b9c4c7;z-index:11;box-shadow:0 -4px 20px rgb(30 45 53/.2)}
+.narrow .cols{grid-template-columns:1fr 1fr}
+.narrow header button,.narrow .tabs button,.narrow .ptabs button,.narrow .tree button.t,.narrow .menu button{min-height:44px}
+.narrow .tabs{height:48px}.narrow header{height:52px}.narrow .tree{top:52px}
+.narrow .find kbd{display:none}.narrow input,.narrow textarea{font-size:16px}
+.phone .ws,.phone .saved,.phone .av,.phone .hw{display:none}
+.phone .cols{grid-template-columns:1fr}.phone .tree{bottom:56px}.phone .right,.phone .bottom{bottom:56px;height:52%}
+.phone .find{width:44px;justify-content:center}.phone .find span,.phone .find kbd{display:none}
+.nav{display:flex;height:56px;flex:none;border-top:1px solid var(--line);background:var(--panel);z-index:13}
+.nav button{flex:1;display:grid;justify-items:center;gap:2px;font-size:12px;border-radius:0;padding:5px}
+@media(max-width:760px){#proto .lab,#proto .share{display:none}#proto{gap:4px 6px;padding:5px 8px}#proto button{min-height:36px}#proto .dev{display:none}}
+</style>
+</head>
+<body>
+<div id="proto"></div><div id="test"></div>
+<div id="frame"><div id="app"></div></div>
+<script>
+{
+/* Click dummy for story 201. Throwaway code: nothing here goes into Beam. */
+const DE={"Window":"Fenster","Tablet":"Tablet","Phone":"Handy","Modeller":"Modellierer","Reader":"Leser","Design":"Entwurf","Start test":"Test starten","Stop the test first":"Erst den Test beenden","Reset":"Zurücksetzen","The view has {n} % of the window":"Die View hat {n} % des Fensters",
+"Search or run a command":"Suchen oder Befehl ausführen","Saved":"Gespeichert","Undo":"Rückgängig","Redo":"Wiederholen","Share":"Teilen","Comments":"Kommentare","Comment":"Kommentar","For reading":"Nur lesen","Menu":"Menü","Model":"Modell","Tools":"Werkzeuge",
+"Model tree":"Modellbaum","Filter the tree":"Baum filtern","Views":"Views","Business":"Business","Application":"Application","Technology":"Technology","Motivation":"Motivation","Other":"Sonstiges","Relationships":"Beziehungen","New view":"Neue View","Overview":"Übersicht",
+"Select":"Auswählen","Connect":"Verbinden","Properties":"Eigenschaften","Relations":"Beziehungen","Name":"Name","Documentation":"Dokumentation","Add property":"Eigenschaft hinzufügen","Property":"Eigenschaft","Value":"Wert","Remove":"Entfernen","Colour":"Farbe","Shown in":"Zu sehen in","Connected with":"Verbunden mit","Nothing yet.":"Noch nichts.",
+"Select something in the view or the tree.":"Wähle etwas in der View oder im Baum aus.","Close":"Schließen","Checks":"Prüfungen","Compare":"Vergleichen","Releases":"Releases","Analysis":"Analyse","Query":"Abfrage","Scripts":"Skripte","Visualiser":"Visualiser","Versions":"Versionen","Analyse":"Analysieren",
+"File":"Datei","New model":"Neues Modell","New from template…":"Neu aus Vorlage…","Open…":"Öffnen…","Save":"Speichern","Save as…":"Speichern unter…","Save as template…":"Als Vorlage speichern…","Import…":"Importieren…","Export…":"Exportieren…","View as image…":"View als Bild…","Print…":"Drucken…","Find and replace…":"Suchen und ersetzen…","Specializations…":"Spezialisierungen…","Merge versions…":"Versionen zusammenführen…","New release…":"Neues Release…","Settings…":"Einstellungen…","About Beam":"Über Beam","Close model":"Modell schließen",
+"Delete from view":"Aus der View löschen","Delete from model":"Aus dem Modell löschen","Rename":"Umbenennen","Show in tree":"Im Baum zeigen","Connect from here":"Von hier verbinden","Zoom in":"Vergrößern","Zoom out":"Verkleinern","Fit":"Einpassen","Arrange":"Anordnen","Align left":"Links ausrichten","Snap to grid":"Am Raster ausrichten",
+"Not in this dummy: it would open as today.":"Nicht Teil dieses Klickdummys: Es würde sich wie heute öffnen.",
+"Open a model":"Modell öffnen","Begin":"Beginnen","Recent":"Zuletzt","Shared with me":"Mit mir geteilt","from this computer":"von diesem Computer","starts with an empty view":"beginnt mit einer leeren View","Try the sample":"Beispiel ausprobieren","an online shop with three views":"ein Onlineshop mit drei Views",
+"Click where the element goes.":"Klicke dorthin, wo das Element stehen soll.","Click the element where the connection starts.":"Klicke auf das Element, bei dem die Verbindung beginnt.","Now click the element it leads to.":"Klicke jetzt auf das Element, zu dem sie führt.","Press Esc to stop.":"Esc bricht ab.",
+"This view is empty":"Diese View ist leer","Choose an element in the palette, or double-click here.":"Wähle ein Element in der Palette oder doppelklicke hier.","Add the first element":"Erstes Element anlegen","Which element?":"Welches Element?","Which relationship?":"Welche Beziehung?",
+"Write a comment":"Kommentar schreiben","Send":"Senden","Done":"Erledigt","Reopen":"Wieder öffnen","You":"Du","about":"zu","the whole view":"zur ganzen View","Show":"Zeigen","On this view":"In dieser View","open":"offen","No comments yet. Select an element to comment on it, or write about the whole view.":"Noch keine Kommentare. Wähle ein Element aus, um es zu kommentieren, oder schreibe etwas zur ganzen View.",
+"Nothing found.":"Nichts gefunden.","Commands":"Befehle","Elements":"Elemente","People":"Personen","Invite by link":"Per Link einladen","can read and comment":"kann lesen und kommentieren","can edit":"kann bearbeiten","Copy link":"Link kopieren","Link copied (only in this dummy).":"Link kopiert (nur in diesem Klickdummy).","Owner":"Eigentümer","Responsible":"Verantwortlich",
+"Info":"Info","Search":"Suchen","What is this?":"Was ist das?","Editing needs a wider window. On a phone Beam is for reading and commenting.":"Zum Bearbeiten braucht es ein breiteres Fenster. Am Handy dient Beam zum Lesen und Kommentieren.",
+"3 findings":"3 Befunde","Element is in no view":"Element ist in keiner View","Element has no relationship":"Element hat keine Beziehung","Element has no documentation":"Element hat keine Dokumentation","{n} findings":"{n} Befunde","Finding":"Befund","Element":"Element",
+"Changes since release 1.2":"Änderungen seit Release 1.2","Change":"Änderung","added":"neu","changed":"geändert","Release":"Release","Date":"Datum","Note":"Notiz","current state":"aktueller Stand","Run":"Ausführen","Result":"Ergebnis","From":"Von","Relationship":"Beziehung","To":"Nach","Run a script":"Skript ausführen","Count elements by type":"Elemente je Typ zählen","List what has no owner":"Auflisten, was keinen Verantwortlichen hat","Documentation is missing":"Dokumentation fehlt",
+"What depends on it":"Was davon abhängt","Select an element to see what it is connected with over several steps.":"Wähle ein Element, um zu sehen, womit es über mehrere Schritte verbunden ist.","Step":"Schritt",
+"Task {a} of {b}":"Aufgabe {a} von {b}","I did it":"Geschafft","I give up":"Ich komme nicht weiter","How easy was it?":"Wie leicht war das?","1 = very hard, 5 = very easy":"1 = sehr schwer, 5 = sehr leicht","What did you look for, and where?":"Was hast du gesucht, und wo?","Next":"Weiter","Thank you":"Danke","Copy the result and send it back.":"Kopiere das Ergebnis und schicke es zurück.","Copy result":"Ergebnis kopieren","Copied":"Kopiert","What did you like, what was in the way?":"Was hat dir gefallen, was hat gestört?","Stop test":"Test beenden",
+"Your answers stay in this browser until you copy them.":"Deine Antworten bleiben in diesem Browser, bis du sie kopierst.",
+"Order processing":"Bestellabwicklung","Application landscape":"Anwendungslandschaft","Technology overview":"Technologieübersicht","Online shop":"Onlineshop",
+"Customer":"Kunde","Place an order":"Bestellung aufgeben","Handle order":"Bestellung bearbeiten","Ship goods":"Ware versenden","Order service":"Bestellservice","Web shop":"Webshop","Order management":"Auftragsverwaltung","Payment service":"Zahlungsdienst","Customer data":"Kundendaten","Warehouse system":"Lagersystem","Application server":"Anwendungsserver","Database":"Datenbank","Cloud platform":"Cloud-Plattform","Orders within a day":"Bestellung am selben Tag","Old price list":"Alte Preisliste",
+"Takes the order and passes it on.":"Nimmt die Bestellung entgegen und gibt sie weiter.","Everything a customer sees and clicks.":"Alles, was Kunden sehen und anklicken.","Checks, confirms and tracks each order.":"Prüft, bestätigt und verfolgt jede Bestellung.","Somebody who buys in the shop.":"Jemand, der im Shop einkauft.",
+"Is the payment service still run by ourselves?":"Betreiben wir den Zahlungsdienst noch selbst?","Please show the returns as well.":"Bitte auch die Retouren zeigen.",
+"Find the element “Payment service” and show it in a view.":"Finde das Element „Zahlungsdienst“ und lass es dir in einer View anzeigen.","Create a new view.":"Lege eine neue View an.","Put two elements of your choice on it and give them names.":"Lege darauf zwei Elemente deiner Wahl an und gib ihnen Namen.","Connect the two with a relationship.":"Verbinde die beiden mit einer Beziehung.","Give one of them a property “Responsible” with a value.":"Gib einem davon eine Eigenschaft „Verantwortlich“ mit einem Wert.","Find out whether the model has problems.":"Finde heraus, ob das Modell Probleme hat.","Find out what has changed since the last release.":"Finde heraus, was sich seit dem letzten Release geändert hat.",
+"Open the view “Application landscape”.":"Öffne die View „Anwendungslandschaft“.","Find out what the element “Order management” is for and what it is connected with.":"Finde heraus, wozu das Element „Auftragsverwaltung“ da ist und womit es verbunden ist.","Comment on “Order management”: who is responsible for it?":"Kommentiere „Auftragsverwaltung“: Wer ist dafür verantwortlich?","Find the comment about the payment service and answer that it is settled by marking it as done.":"Finde den Kommentar zum Zahlungsdienst und markiere ihn als erledigt.","Find the element “Database”.":"Finde das Element „Datenbank“.",
+"is used by":"wird genutzt von","uses":"nutzt","Sample data":"Beispieldaten","Anna Berger":"Anna Berger","New element":"Neues Element","View":"View","Types":"Typen","More types…":"Weitere Typen…","Most used":"Oft genutzt","Language":"Sprache"};
+let lang=(navigator.language||"en").startsWith("de")?"de":"en";
+const t=(s,o={})=>{let r=lang==="de"&&Object.hasOwn(DE,s)?DE[s]:s;for(const k in o)r=r.replace("{"+k+"}",o[k]);return r};
+const h=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const T=(s,o)=>h(t(s,o));
+const $=(s,r=document)=>r.querySelector(s);
+/* icons */
+const IC={menu:"M3 5h14M3 10h14M3 15h14",undo:"M7 5 3 9l4 4M3 9h9a5 5 0 0 1 0 8H9",redo:"m13 5 4 4-4 4M17 9H8a5 5 0 0 0 0 8h3",find:"M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12zM13.5 13.5 18 18",com:"M3 4h14v10H9l-4 4v-4H3z",sel:"m4 3 12 7-5 1.500-2.500 5z",con:"M4 16 16 4M10 4h6v6",plus:"M10 4v12M4 10h12",x:"m5 5 10 10M15 5 5 15",fit:"M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4",tree:"M4 3v12h5M4 8h5M11 5.500h6v5h-6zM11 12.500h6v5h-6z",view:"M3 4h14v12H3zM3 8h14",info:"M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM10 9v5M10 6v.1",ver:"M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM10 5v5l3 2",ana:"M4 17V9M10 17V3M16 17v-6",edit:"m4 16 1-4 9-9 3 3-9 9zM12 5l3 3",bin:"M4 6h12M8 6V3h4v3M6 6l1 11h6l1-11",more:"M4 10h.1M10 10h.1M16 10h.1",share:"M7 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0zM19 4a3 3 0 1 0-6 0 3 3 0 0 0 6 0zM19 16a3 3 0 1 0-6 0 3 3 0 0 0 6 0zM6.500 8.500l7-3.300M6.500 11.500l7 3.300",grid:"M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z"};
+const ic=n=>`<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
+/* types: layer, colour, glyph on 12x12 */
+const LAY={Business:"#ffffb5",Application:"#b5ffff",Technology:"#c9e7b7",Motivation:"#ccccff",Other:"#f4f4f4"};
+const TY={BusinessActor:["Business","Business Actor","M6 1a2 2 0 1 0 .1 0M6 5v4M3 6h6M6 9l-2 3M6 9l2 3"],BusinessRole:["Business","Business Role","M3 3h6a2 3 0 0 1 0 6H3a2 3 0 0 1 0-6"],BusinessProcess:["Business","Business Process","M1 4h6V2l4 4-4 4V8H1z"],BusinessService:["Business","Business Service","M4 3h4a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6z"],BusinessObject:["Business","Business Object","M1 2h10v8H1zM1 4.500h10"],
+ApplicationComponent:["Application","Application Component","M3 1h8v10H3zM1 3h4v2H1zM1 7h4v2H1z"],ApplicationService:["Application","Application Service","M4 3h4a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6z"],ApplicationFunction:["Application","Application Function","M2 4l4-3 4 3v7L6 8l-4 3z"],DataObject:["Application","Data Object","M1 2h10v8H1zM1 4.500h10"],
+Node:["Technology","Node","M1 4h8v7H1zM1 4l2-3h8v7L9 11M9 4l2-3"],SystemSoftware:["Technology","System Software","M5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 1.500a4 4 0 0 1 5 6"],TechnologyService:["Technology","Technology Service","M4 3h4a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6z"],Goal:["Motivation","Goal","M6 11A5 5 0 1 0 6 1a5 5 0 0 0 0 10zM6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"],Requirement:["Motivation","Requirement","M3 2h8l-2 8H1z"],Grouping:["Other","Grouping","M1 3h5V1H1zM1 3h10v8H1z"]};
+const USED=["BusinessProcess","BusinessService","ApplicationComponent","ApplicationService","DataObject","Node"];
+const EXPL={Business:{en:"Something people or the organisation do or need.",de:"Etwas, das Menschen oder die Organisation tun oder brauchen."},Application:{en:"Software, or what it does or stores.",de:"Software, oder was sie tut oder speichert."},Technology:{en:"The technical base the software runs on.",de:"Die technische Grundlage, auf der die Software läuft."},Motivation:{en:"Why something is done.",de:"Warum etwas getan wird."},Other:{en:"Holds things together.",de:"Hält Dinge zusammen."}};
+const gl=(ty)=>`<span class="gl" style="background:${LAY[TY[ty][0]]}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${TY[ty][2]}"/></svg></span>`;
+const RT={Serving:["","ao"],Triggering:["","af"],Flow:["6 4","af"],Access:["2 4","ao"],Assignment:["","af"],Realization:["4 4","ah"],Composition:["","","dm"],Association:["",""]};
+const passive=x=>/Object/.test(x),svc=x=>/Service/.test(x),act=x=>/Actor|Role|Component|Node|Software/.test(x);
+function allowed(a,b){ // simplified: Beam itself has the full table of ArchiMate
+  const r=[];if(passive(b)&&!passive(a))r.push("Access");if(act(a)&&!act(b)&&!passive(b)&&TY[a][0]===TY[b][0])r.push("Assignment");
+  if(svc(b)&&!svc(a)&&!passive(a))r.push("Realization");if(!passive(a)&&!passive(b)&&TY[a][0]!=="Motivation"&&TY[b][0]!=="Motivation")r.push("Serving","Triggering","Flow");
+  if(TY[b][0]==="Motivation"&&TY[a][0]!=="Motivation")r.push("Realization");if(a===b||a==="Grouping")r.push("Composition");r.push("Association");return[...new Set(r)]}
+/* model */
+const sample=()=>{const E={},R=[];const e=(id,ty,name,doc="",props=[])=>E[id]={id,ty,name,doc,props,c:""};
+e("cu","BusinessActor","Customer","Somebody who buys in the shop.");e("po","BusinessProcess","Place an order");e("ho","BusinessProcess","Handle order","Takes the order and passes it on.",[["Responsible","Sales",1]]);e("sg","BusinessProcess","Ship goods");e("os","BusinessService","Order service","Takes the order and passes it on.");
+e("ws","ApplicationComponent","Web shop","Everything a customer sees and clicks.",[["Responsible","Digital",1],["Lifecycle","active",1]]);e("om","ApplicationComponent","Order management","Checks, confirms and tracks each order.",[["Lifecycle","active",1]]);e("ps","ApplicationService","Payment service");e("cd","DataObject","Customer data");e("wh","ApplicationComponent","Warehouse system");
+e("as","Node","Application server");e("db","SystemSoftware","Database");e("cl","Node","Cloud platform");e("go","Goal","Orders within a day");e("op","DataObject","Old price list");
+const r=(a,b,ty)=>R.push({id:"r"+R.length,a,b,ty});r("cu","po","Assignment");r("po","ho","Triggering");r("ho","sg","Triggering");r("ho","os","Realization");r("os","cu","Serving");r("ws","po","Serving");r("om","ho","Serving");r("ws","om","Flow");r("ps","ws","Serving");r("om","cd","Access");r("om","wh","Flow");r("wh","sg","Serving");r("as","ws","Serving");r("as","om","Serving");r("db","om","Serving");r("cl","as","Composition");
+const n=(...a)=>a.map(([id,x,y])=>({id,x,y,w:150,h:60}));
+return{name:"Online shop",E,R,V:[{id:"v1",name:"Order processing",n:n(["cu",40,40],["po",250,40],["ho",460,40],["sg",670,40],["os",460,170],["ws",250,170],["om",460,300],["wh",670,300],["ps",40,170])},{id:"v2",name:"Application landscape",n:n(["ps",40,50],["ws",260,50],["om",480,50],["wh",700,50],["cd",480,190])},{id:"v3",name:"Technology overview",n:n(["ws",60,40],["om",300,40],["as",180,170],["db",420,170],["cl",180,300])}],
+C:[{id:"c1",v:"v1",e:"ps",by:"Anna Berger",tx:"Is the payment service still run by ourselves?",done:false},{id:"c2",v:"v1",e:"",by:"Anna Berger",tx:"Please show the returns as well.",done:false}],nx:1}};
+/* state */
+let M=null,V="b",role="edit",dev="full",st={},undo=[],redo=[],test=null,wide="wide";
+const fresh=()=>({view:"v1",tabs:["v1"],sel:"",selR:"",tool:"sel",src:"",pt:"prop",ws:"model",panel:"",treeOpen:false,sheet:false,z:null,hint:"",filter:"",fold:{}});
+st=fresh();
+const view=()=>M&&M.V.find(v=>v.id===st.view);
+const mark=()=>{undo.push(JSON.stringify(M));if(undo.length>60)undo.shift();redo=[]};
+const canEdit=()=>role==="edit"&&wide!=="phone";
+const isTool=id=>/^(comp|rele|quer|scri|vis|gallery)$/.test(id);
+const TOOLS={checks:"Checks",comp:"Compare",rele:"Releases",ana:"Analysis",quer:"Query",scri:"Scripts"};
+/* commands: one list for menu, search and keys */
+const no=()=>toast(t("Not in this dummy: it would open as today."));
+const CMD=[["new","File","New model","",()=>{M={name:"New model",E:{},R:[],V:[],C:[],nx:1};st=fresh();undo=[];redo=[];addView()}],["open","File","Open…","Ctrl+O",no],["tmpl","File","New from template…","",no],["save","File","Save","Ctrl+S",()=>toast(t("Saved"))],["saveas","File","Save as…","Ctrl+Shift+S",no],["savet","File","Save as template…","",no],["imp","File","Import…","",no],["exp","File","Export…","",no],["img","File","View as image…","",no,1],["print","File","Print…","Ctrl+P",no,1],
+["nv","Model","New view","Ctrl+Alt+N",newView],["fr","Model","Find and replace…","Ctrl+H",no],["spec","Model","Specializations…","",no],["checks","Model","Checks","",()=>openTool("checks"),1],["comp","Model","Compare","",()=>openTool("comp"),1],["merge","Model","Merge versions…","",no],["rele","Model","Releases","",()=>openTool("rele"),1],["nrel","Model","New release…","",no],
+["ana","Tools","Analysis","",()=>openTool("ana"),1],["quer","Tools","Query","",()=>openTool("quer"),1],["scri","Tools","Scripts","",()=>openTool("scri")],["vis","Tools","Visualiser","",no,1],["set","Other","Settings…","",no,1],["about","Other","About Beam","",no,1],["closem","Other","Close model","",()=>{M=null;st=fresh();undo=[];redo=[]},1]];
+function openTool(id){st.treeOpen=false;if(wide!=="wide"){st.panel=id;st.sheet=true;st.pt=id;if(V==="c")st.ws="model"}
+ else if(V==="a"){st.pt=id}else if(V==="b"){if(id==="checks"||id==="ana")st.panel=id;else{if(!st.tabs.includes(id))st.tabs.push(id);st.view=id;st.sel="";st.selR=""}}
+ else{st.ws=/comp|rele/.test(id)?"ver":"ana";st.panel=id}}
+function newView(){if(!M)return;if(!canEdit())return toast(t("Editing needs a wider window. On a phone Beam is for reading and commenting."));mark();addView()}
+function addView(){const id="v"+Date.now();M.V.push({id,name:t("New view")+(M.V.length?" "+(M.V.length+1):""),n:[]});go(id);st.rename=id}
+function go(id,el){st.view=id;if(!st.tabs.includes(id))st.tabs.push(id);st.sel=el||"";st.selR="";st.z=null;st.ws="model";st.treeOpen=false;st.src="";st.tool="sel";if(el&&wide!=="wide"){st.sheet=true;st.pt="prop"}}
+function reveal(id){const v=view();if(v&&v.n.some(n=>n.id===id)){st.sel=id;st.ws="model"}else{const o=M.V.find(v=>v.n.some(n=>n.id===id));if(o)go(o.id,id);else{st.sel=id;st.ws="model"}}if(wide!=="wide"){st.sheet=true;st.pt="prop"}st.treeOpen=false}
+/* parts */
+const btn=(a,i,l,x="")=>`<button data-a="${a}" aria-label="${T(l)}" title="${T(l)}" ${x}>${ic(i)}</button>`;
+const open=()=>M.C.filter(c=>!c.done).length;
+function head(){const p=wide==="phone";return`<header>${M?btn("menu","menu","Menu"):""}${!M?"<b>Beam EA</b>":""}${M&&wide!=="wide"&&!p&&V!=="c"?btn("tree","tree","Model tree"):""}${M?`<span class="name">${T(M.name)}</span>`:""}
+${M?(role==="read"?`<span class="badge">${T("For reading")}</span>`:`<span class="saved">· ${T("Saved")}</span>`)+(canEdit()?btn("undo","undo","Undo",undo.length?"":"disabled")+btn("redo","redo","Redo",redo.length?"":"disabled"):""):""}<span class="grow"></span>
+${M?`<button class="find" data-a="search" aria-label="${T("Search or run a command")}">${ic("find")}<span>${T("Search or run a command")}</span><kbd>Ctrl K</kbd></button><span class="grow"></span>
+${V==="b"&&wide==="wide"?`<button data-a="mm:Model">${T("Model")} ▾</button><button data-a="mm:Tools">${T("Tools")} ▾</button>`:""}
+${p?"":`<button data-a="comments">${ic("com")} ${open()||""}</button>`}<span class="av" title="Anna Berger">AB</span><span class="av" title="${T("You")}">${lang==="de"?"Du":"You"}</span>${role==="edit"&&!p?`<button class="pri" data-a="share">${T("Share")}</button>`:""}`:""}</header>`}
+function treeList(){const q=st.filter.toLowerCase(),ok=s=>!q||t(s).toLowerCase().includes(q);let o=`<div class="t f row" style="padding:4px 6px">${T("Views")}<span class="grow"></span>${canEdit()?`<button data-a="cmd:nv" title="${T("New view")}" aria-label="${T("New view")}">${ic("plus")}</button>`:""}</div>`;
+ o+=M.V.filter(v=>ok(v.name)).map(v=>`<button class="t in ${st.view===v.id?"on":""}" data-a="go:${v.id}">${ic("view")}<span>${T(v.name)}</span></button>`).join("");
+ for(const l in LAY){const es=Object.values(M.E).filter(e=>TY[e.ty][0]===l&&ok(e.name));if(!es.length)continue;const f=st.fold[l]&&!q;o+=`<button class="t f" data-a="fold:${l}" aria-expanded="${!f}">${f?"▸":"▾"} ${T(l)}</button>`;if(!f)o+=es.map(e=>`<button class="t in ${st.sel===e.id?"on":""}" data-a="rev:${e.id}" data-el="${e.id}">${gl(e.ty)}<span>${T(e.name)}</span></button>`).join("")}return o}
+const tree=()=>`<aside class="tree" aria-label="${T("Model tree")}"><div style="padding:8px 8px 2px"><input id="filter" value="${h(st.filter)}" placeholder="${T("Filter the tree")}" aria-label="${T("Filter the tree")}"></div><div class="scroll" id="treelist">${treeList()}</div></aside>`;
+function palette(){if(!canEdit()||isTool(st.view))return"";const on=x=>st.tool===x?'class="on"':"",b=(x,lab)=>`<button data-a="tool:${x}" ${on(x)} title="${h(TY[x][1])}" aria-label="${h(TY[x][1])}">${gl(x)}${lab?`<span class="lb">${h(TY[x][1].replace(/^(Business|Application|Technology) /,""))}</span>`:""}</button>`;
+ const s=l=>`<button data-a="tool:sel" ${on("sel")} title="${T("Select")}" aria-label="${T("Select")}">${ic("sel")}${l?T("Select"):""}</button><button data-a="tool:con" ${on("con")} title="${T("Connect")}" aria-label="${T("Connect")}">${ic("con")}${l?T("Connect"):""}</button>`;
+ const more=`<button data-a="types" title="${T("More types…")}" aria-label="${T("More types…")}">${ic("more")}</button>`;
+ if(V==="a"&&wide==="wide")return`<div class="pal list">${s(1)}${Object.keys(LAY).map(l=>`<h3>${T(l)}</h3>`+Object.keys(TY).filter(k=>TY[k][0]===l).map(k=>b(k,1)).join("")).join("")}</div>`;
+ if(V==="c")return`<div class="dock">${s(0)}${USED.map(k=>b(k)).join("")}${more}</div>`;
+ return`<div class="pal rail">${s(0)}<hr>${USED.map(k=>b(k)).join("")}<hr>${more}</div>`}
+function tabs(){if(!M)return"";const nm=id=>isTool(id)?TOOLS[id]:(M.V.find(v=>v.id===id)||{}).name;st.tabs=st.tabs.filter(nm);const e=canEdit()&&st.sel&&V!=="c"&&!isTool(st.view);
+ return`<div class="tabs"><div class="list">${st.tabs.map(id=>`<span class="row" style="gap:0"><button class="${st.view===id?"on":""}" data-a="tab:${id}">${T(nm(id))}</button>${st.tabs.length>1&&st.view===id?btn("ctab:"+id,"x","Close"):""}</span>`).join("")}</div>${canEdit()?btn("cmd:nv","plus","New view"):""}<span class="grow"></span>${e&&wide==="wide"?`<button data-a="arr">${T("Arrange")} ▾</button>`:""}${isTool(st.view)||wide==="phone"?"":`<button data-a="zo" aria-label="${T("Zoom out")}" title="${T("Zoom out")}">−</button><button data-a="zi" aria-label="${T("Zoom in")}" title="${T("Zoom in")}">+</button>`}${isTool(st.view)?"":btn("fit","fit","Fit")}</div>`}
+function comments(){const v=view(),on=st.sel&&M.E[st.sel],one=c=>`<div class="com ${c.done?"done":""}"><div class="small"><b>${T(c.by)}</b> ${c.e&&M.E[c.e]?`<button data-a="goel:${c.v}:${c.e}:com" style="padding:0 4px;color:var(--acc)">${T(M.E[c.e].name)}</button>`:""}</div><div>${T(c.tx)}</div><div><button class="out small" data-a="done:${c.id}">${T(c.done?"Reopen":"Done")}</button></div></div>`;
+ const groups=[...M.V].sort((a,b)=>(b===v)-(a===v)).map(w=>[w,M.C.filter(c=>c.v===w.id)]).filter(g=>g[1].length);
+ return(v?`<div class="fld"><textarea id="ctext" rows="2" aria-label="${T("Write a comment")}" placeholder="${T("Write a comment")}"></textarea><div class="row small"><span class="mut grow">${on?T("about")+" “"+T(on.name)+"”":T("the whole view")}</span><button class="pri" data-a="send">${T("Send")}</button></div></div>`:"")+(groups.map(([w,l])=>`<h3 class="mut small" style="margin-top:10px">${T(w.name)}</h3>${l.map(one).join("")}`).join("")||`<p class="mut" style="margin-top:10px">${T("No comments yet. Select an element to comment on it, or write about the whole view.")}</p>`)}
+const PL={Serving:["supports","is supported by","unterstützt","wird unterstützt von"],Triggering:["leads to","follows","führt zu","folgt auf"],Flow:["passes on to","receives from","gibt weiter an","erhält von"],Access:["works with","is used by","arbeitet mit","wird genutzt von"],Assignment:["carries out","is carried out by","führt aus","wird ausgeführt von"],Realization:["makes possible","is made possible by","ermöglicht","wird ermöglicht durch"],Composition:["consists of","is part of","besteht aus","ist Teil von"],Association:["relates to","relates to","hängt zusammen mit","hängt zusammen mit"]};
+const word=(r,out)=>role==="read"?PL[r.ty][(lang==="de"?2:0)+(out?0:1)]:(out?"→ ":"← ")+r.ty;
+const rels=e=>M.R.filter(r=>r.a===e.id||r.b===e.id).map(r=>{const o=M.E[r.a===e.id?r.b:r.a];return`<button class="rel" data-a="rev:${o.id}"><span class="mut">${word(r,r.a===e.id)}</span> ${T(o.name)}</button>`}).join("")||`<p class="mut">${T("Nothing yet.")}</p>`;
+const ins=e=>M.V.filter(v=>v.n.some(n=>n.id===e.id)).map(v=>`<button class="rel" data-a="goel:${v.id}:${e.id}">${ic("view")} ${T(v.name)}</button>`).join("")||`<p class="mut">${T("Nothing yet.")}</p>`;
+function props(cols){const r=st.selR&&M.R.find(x=>x.id===st.selR);if(r)return`<b>${r.ty}</b><p style="margin-top:6px">${T(M.E[r.a].name)} → ${T(M.E[r.b].name)}</p>`;const e=M.E[st.sel];if(!e)return`<p class="mut">${T("Select something in the view or the tree.")}</p>`;
+ const fr=role==="read"||!canEdit();
+ if(fr)return`<div class="${cols?"cols":"stack"}"><div class="stack"><div class="row">${gl(e.ty)}<h2>${T(e.name)}</h2></div><p>${e.doc?T(e.doc):`<span class="mut">${T("Documentation is missing")}</span>`}</p></div><div class="fld"><b>${T("What is this?")}</b><p>${h(TY[e.ty][1])}. ${h(EXPL[TY[e.ty][0]][lang])}</p>${e.props.length?`<table>${e.props.map(p=>`<tr><td class="mut">${p[2]?T(p[0]):h(p[0])}<td>${h(p[1])}`).join("")}</table>`:""}</div><div class="fld"><b>${T("Connected with")}</b><div>${rels(e)}</div></div><div class="fld"><b>${T("Shown in")}</b><div>${ins(e)}</div><div><button class="pri" data-a="comments">${ic("com")} ${T("Comment")}</button></div></div></div>`;
+ const A=`<div class="stack"><div class="row small mut">${gl(e.ty)} ${h(TY[e.ty][1])}</div><div class="fld"><label for="pn">${T("Name")}</label><input id="pn" data-f="name" value="${T(e.name)}"></div>${cols?"":`<div class="fld"><label for="pd">${T("Documentation")}</label><textarea id="pd" data-f="doc" rows="3">${T(e.doc)}</textarea></div>`}</div>`,
+ D=`<div class="fld"><label for="pd">${T("Documentation")}</label><textarea id="pd" data-f="doc" rows="5">${T(e.doc)}</textarea></div>`,
+ P=`<div class="fld"><b>${T("Properties")}</b><div>${e.props.map((p,i)=>`<div class="prop"><input id="k${i}" data-p="${i}:0" value="${p[2]?T(p[0]):h(p[0])}" placeholder="${T("Property")}" aria-label="${T("Property")}"><input id="w${i}" data-p="${i}:1" value="${h(p[1])}" placeholder="${T("Value")}" aria-label="${T("Value")}">${btn("dp:"+i,"x","Remove")}</div>`).join("")}<button class="out" data-a="ap">+ ${T("Add property")}</button></div></div>`,
+ C=`<div class="fld"><b>${T("Colour")}</b><div class="sws">${["",...["#ffffff","#ffe0e0","#dff3d8","#d9e6ff","#f7ecd4"]].map(c=>`<button data-a="col:${c}" aria-label="${T("Colour")} ${c}" style="background:${c||LAY[TY[e.ty][0]]}">${e.c===c?"✓":""}</button>`).join("")}</div></div>`;
+ return cols?`<div class="cols">${A}${D}${P}${C}</div>`:`<div class="stack">${A}${P}<div class="fld"><b>${T("Shown in")}</b><div>${ins(e)}</div></div>${C}</div>`}
+function tool(id){const E=Object.values(M.E);if(id==="checks"){const f=[];for(const e of E){if(!M.V.some(v=>v.n.some(n=>n.id===e.id)))f.push([e,"Element is in no view"]);if(!M.R.some(r=>r.a===e.id||r.b===e.id))f.push([e,"Element has no relationship"])}return`<h3>${T("{n} findings",{n:f.length})}</h3><table><tr><th>${T("Finding")}<th>${T("Element")}</tr>${f.map(([e,x])=>`<tr><td>${T(x)}<td><button data-a="rev:${e.id}" style="color:var(--acc);padding:0">${T(e.name)}</button>`).join("")}</table>`}
+ if(id==="comp")return`<h3>${T("Changes since release 1.2")}</h3><table><tr><th>${T("Change")}<th>${T("Element")}</tr><tr><td>${T("added")}<td>${T("Payment service")}<tr><td>${T("changed")}<td>${T("Order management")} · ${T("Documentation")}<tr><td>${T("added")}<td>${T("Technology overview")}</table>`;
+ if(id==="rele")return`<div class="row"><h3 class="grow">${T("Releases")}</h3>${canEdit()?`<button class="pri" data-a="cmd:nrel">${T("New release…")}</button>`:""}</div><table><tr><th>${T("Release")}<th>${T("Date")}<th></tr>${[["1.2","2026-12-04"],["1.1","2026-09-18"],["1.0","2026-06-02"]].map(r=>`<tr><td>${r[0]}<td>${r[1]}<td><button class="out" data-a="tool2:comp">${T("Compare")}</button>`).join("")}</table>`;
+ if(id==="quer")return`<div class="fld"><label for="q">${T("Query")}</label><textarea id="q" rows="3" style="font-family:ui-monospace,monospace">(a:ApplicationComponent)-[r]->(b)</textarea><div><button class="pri" data-a="cmd:vis2">${T("Run")}</button></div></div><table><tr><th>${T("From")}<th>${T("Relationship")}<th>${T("To")}</tr>${M.R.filter(r=>M.E[r.a].ty==="ApplicationComponent").map(r=>`<tr><td>${T(M.E[r.a].name)}<td>${r.ty}<td>${T(M.E[r.b].name)}`).join("")}</table>`;
+ if(id==="scri")return`<h3>${T("Scripts")}</h3>${["Count elements by type","List what has no owner"].map(x=>`<div class="com row"><span class="grow">${T(x)}</span><button class="out" data-a="no">${T("Run")}</button></div>`).join("")}`;
+ if(id==="ana"){const s=M.E[st.sel];if(!s)return`<p class="mut">${T("Select an element to see what it is connected with over several steps.")}</p>`;const seen=new Set([s.id]);let cur=[s.id],o=`<h3>${T("What depends on it")}: ${T(s.name)}</h3><div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:24px;margin-top:10px">`;for(let d=1;d<4;d++){const nx=[];for(const a of cur)for(const r of M.R){const x=r.a===a?r.b:r.b===a?r.a:"";if(x&&!seen.has(x)){seen.add(x);nx.push(x)}}if(!nx.length){if(d===1)o+=`<p class="mut">${T("Nothing yet.")}</p>`;break}o+=`<div><b class="mut small">${T("Step")} ${d}</b>${nx.map(x=>`<button class="rel" data-a="sel:${x}">${gl(M.E[x].ty)} ${T(M.E[x].name)}</button>`).join("")}</div>`;cur=nx}return o+"</div>"}return""}
+const body=(id,cols)=>id==="prop"?props(cols):id==="rel"?(M.E[st.sel]?`<div class="${cols?"cols":"stack"}"><div class="fld"><b>${T("Connected with")}</b><div>${rels(M.E[st.sel])}</div></div><div class="fld"><b>${T("Shown in")}</b><div>${ins(M.E[st.sel])}</div></div></div>`:`<p class="mut">${T("Select something in the view or the tree.")}</p>`):id==="com"?comments():tool(id);
+function ptabs(ids,cl){return`<div class="ptabs">${ids.map(([id,l])=>`<button class="${st.pt===id?"on":""}" data-a="pt:${id}">${T(l)}${id==="com"&&open()?" "+open():""}</button>`).join("")}${V==="a"&&wide==="wide"?`<span class="grow"></span><button class="${/checks|comp|rele/.test(st.pt)?"on":""}" data-a="mm:Model">${T("Model")}${/checks|comp|rele/.test(st.pt)?": "+T(TOOLS[st.pt]):""} ▾</button><button class="${/ana|quer|scri/.test(st.pt)?"on":""}" data-a="mm:Tools">${T("Tools")}${/ana|quer|scri/.test(st.pt)?": "+T(TOOLS[st.pt]):""} ▾</button>`:""}${cl?`<span class="grow"></span>${btn(cl,"x","Close")}`:""}</div>`}
+const OBJ=()=>role==="read"?[["prop","Info"],["com","Comments"]]:[["prop","Properties"],["rel","Relations"],["com","Comments"]];
+function side(){const nar=wide!=="wide";if(nar&&!st.sheet)return"";if(V==="c"&&!nar&&!st.sel&&!st.selR&&st.pt!=="com")return"";let ids=OBJ();if(nar&&TOOLS[st.pt])ids=[...ids,[st.pt,TOOLS[st.pt]]];else if(!nar&&!ids.some(i=>i[0]===st.pt))st.pt="prop";return`<aside class="right">${ptabs(ids,nar||V==="c"?"csheet":"")}<div class="pbody">${body(st.pt)}</div></aside>`}
+const mini=v=>`<svg viewBox="0 0 880 400" aria-hidden="true">${v.n.map(n=>`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="${LAY[TY[M.E[n.id].ty][0]]}" stroke="#66757c"/>`).join("")}</svg>`;
+const gallery=()=>`<div class="page"><h2>${T(M.name)}</h2><div class="cards">${M.V.map(v=>`<button data-a="go:${v.id}">${mini(v)}<span>${T(v.name)}</span></button>`).join("")}</div></div>`;
+const centre=()=>`<section class="centre">${tabs()}${isTool(st.view)?`<div class="page">${tool(st.view)}</div>`:`<div id="stage"></div>`}${V==="c"?palette():""}${V==="b"&&wide==="wide"&&st.panel&&!isTool(st.view)?`<div class="bottom" style="height:190px"><div class="ptabs"><b style="padding:4px 8px">${T(TOOLS[st.panel])}</b><span class="grow"></span>${btn("cpanel","x","Close")}</div><div class="pbody">${tool(st.panel)}</div></div>`:""}</section>`;
+function wsbar(){return`<aside class="ws">${[["model",role==="read"?"view":"edit","Model"],["ana","ana","Analyse"],["ver","ver","Versions"]].map(([i,c,l])=>`<button class="${st.ws===i?"on":""}" data-a="ws:${i}">${ic(c)}${T(role==="read"&&i==="model"?"Views":l)}</button>`).join("")}</aside>`}
+function start(){return`<div class="start"><div><section><h2>${T("Begin")}</h2>${canEdit()?`<button class="big pri" data-a="cmd:new">${T("New model")}<small>${T("starts with an empty view")}</small></button>`:""}<button class="big out" data-a="cmd:open">${T("Open…")}<small>${T("from this computer")}</small></button><button class="big out" data-a="sample">${T("Try the sample")}<small>${T("an online shop with three views")}</small></button></section><section><h2>${T("Recent")}</h2><button class="big" data-a="sample">${T("Online shop")}<small>2026-12-30</small></button><h2 style="margin-top:18px">${T("Shared with me")}</h2><button class="big" data-a="sample">${T("Online shop")}<small>Anna Berger · ${T("can edit")}</small></button></section></div></div>`}
+function render(){const app=$("#app"),W=app.clientWidth;wide=W<620?"phone":W<1000?"narrow":"wide";app.className=wide==="wide"?"":wide==="phone"?"narrow phone":"narrow";
+ const f=document.activeElement?.id,sc=$(".pbody")?.scrollTop,ts=$("#treelist")?.scrollTop;let o=head();
+ if(!M)o+=start();else{const showTree=wide==="wide"?true:st.treeOpen;let inner;
+  if(V==="c"&&wide!=="phone"&&st.ws!=="model"){const l=st.ws==="ver"?["comp","rele"]:["ana","checks","quer","scri"].filter(x=>role==="edit"||x!=="scri");if(!l.includes(st.panel))st.panel=l[0];inner=wsbar()+(wide==="wide"&&st.panel==="ana"?tree():"")+`<section class="centre"><div class="tabs"><div class="list">${l.map(x=>`<button class="${st.panel===x?"on":""}" data-a="panel:${x}">${T(TOOLS[x])}</button>`).join("")}</div></div><div class="page">${tool(st.panel)}</div></section>`}
+  else if(st.view==="gallery")inner=(V==="c"&&wide!=="phone"?wsbar():"")+gallery();
+  else inner=(V==="c"&&wide!=="phone"?wsbar():"")+(V==="c"&&wide==="narrow"&&!st.treeOpen?"":"")+(showTree?tree():"")+(V==="b"||(V==="a"&&wide!=="wide")?palette():"")+centre()+(V==="a"&&wide==="wide"?palette():"")+(V==="a"&&wide==="wide"?"":side());
+  o+=`<main>${inner}</main>`;
+  if(V==="a"&&wide==="wide"){if(!TOOLS[st.pt]&&!OBJ().some(i=>i[0]===st.pt))st.pt="prop";o+=`<div class="bottom">${ptabs(OBJ())}<div class="pbody">${body(st.pt,1)}</div></div>`}
+  if(wide==="phone")o+=`<nav class="nav"><button data-a="gal" class="${st.view==="gallery"?"on":""}">${ic("grid")}${T("Views")}</button><button data-a="search">${ic("find")}${T("Search")}</button><button data-a="info" class="${st.sheet&&st.pt==="prop"?"on":""}">${ic("info")}${T("Info")}</button><button data-a="comments" class="${st.sheet&&st.pt==="com"?"on":""}">${ic("com")}${T("Comments")} ${open()||""}</button></nav>`}
+ const msg=$(".toast");app.innerHTML=o;if(msg)app.append(msg);see=true;draw();if(f&&document.getElementById(f))document.getElementById(f).focus({preventScroll:true});if(sc&&$(".pbody"))$(".pbody").scrollTop=sc;if(ts&&$("#treelist"))$("#treelist").scrollTop=ts;bar()}
+function bar(){const lock=test?`disabled title="${T("Stop the test first")}"`:"",s=(a,l,on)=>`<button data-a="${a}" class="${on?"on":""}" aria-pressed="${on}" ${a[0]==="L"?"":lock}>${T(l)}</button>`,g=$("#stage")?.getBoundingClientRect(),a=$("#app").getBoundingClientRect();
+ $("#proto").innerHTML=`<span class="lab">${T("Design")}</span><div class="seg">${["a","b","c"].map(x=>s("V:"+x,x.toUpperCase(),V===x)).join("")}</div><div class="seg">${s("R:edit","Modeller",role==="edit")}${s("R:read","Reader",role==="read")}</div><div class="seg dev">${s("D:full","Window",dev==="full")}${s("D:tablet","Tablet",dev==="tablet")}${s("D:phone","Phone",dev==="phone")}</div><div class="seg">${s("L:de","DE",lang==="de")}${s("L:en","EN",lang==="en")}</div><span class="share">${g?T("The view has {n} % of the window",{n:Math.round(g.width*g.height/a.width/a.height*100)}):""}</span><span class="grow"></span><button data-a="reset" ${lock}>${T("Reset")}</button>${test?"":`<button data-a="test" style="background:#f7ecd4;color:#1e2d35">${T("Start test")}</button>`}`;document.documentElement.lang=lang}
+/* drawing */
+let see=false;
+function zoom(){const v=view(),s=$("#stage");if(!st.z){const W=s.clientWidth,H=s.clientHeight,b=v.n.length?[Math.min(...v.n.map(n=>n.x)),Math.min(...v.n.map(n=>n.y)),Math.max(...v.n.map(n=>n.x+n.w)),Math.max(...v.n.map(n=>n.y+n.h))]:[0,0,600,400];const k=Math.min(1.15,(W-50)/(b[2]-b[0]),(H-(V==="c"&&canEdit()?110:50))/(b[3]-b[1]));st.z={k,x:v.n.length?(W-(b[2]-b[0])*k)/2-b[0]*k:40,y:v.n.length?Math.max(24,(H-(b[3]-b[1])*k)/2*.6)-b[1]*k:40}}return st.z}
+function clip(a,b){const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy,k=Math.min(Math.abs(a.w/2/(dx||1e-6)),Math.abs(a.h/2/(dy||1e-6)));return[cx+dx*k,cy+dy*k]}
+function wrap(s,w){const o=[""];for(const x of s.split(" ")){const l=o[o.length-1];if(l&&(l+" "+x).length*7>w){if(o.length===2){o[1]+="…";break}o.push(x)}else o[o.length-1]=l?l+" "+x:x}return o}
+function draw(){const s=$("#stage"),v=view();if(!s||!v)return;const z=zoom(),by=Object.fromEntries(v.n.map(n=>[n.id,n]));if(see&&by[st.sel]){const n=by[st.sel],W=s.clientWidth,g=s.getBoundingClientRect(),sh=wide!=="wide"&&$(".right")?.getBoundingClientRect(),H=sh?Math.max(120,sh.top-g.top):g.height,l=n.x*z.k+z.x,t0=n.y*z.k+z.y,w=n.w*z.k,hh=n.h*z.k;if(l<8)z.x+=8-l;else if(l+w>W-24)z.x-=l+w-W+24;if(t0<56)z.y+=56-t0;else if(t0+hh>H-16)z.y-=t0+hh-H+16}see=false;
+ const con=M.R.filter(r=>by[r.a]&&by[r.b]).map(r=>{const p=clip(by[r.a],by[r.b]),q=clip(by[r.b],by[r.a]),[d,e,b]=RT[r.ty],on=st.selR===r.id;return`<g data-rel="${r.id}" style="cursor:pointer"><path d="M${p}L${q}" stroke="transparent" stroke-width="16"/><path d="M${p}L${q}" stroke="${on?"#2f7377":"#333"}" stroke-width="${on?2.5:1.2}" ${d?`stroke-dasharray="${d}"`:""} ${e?`marker-end="url(#${e})"`:""} ${b?`marker-start="url(#${b})"`:""}/>${on?`<text class="rt" x="${(p[0]+q[0])/2}" y="${(p[1]+q[1])/2-6}">${r.ty}</text>`:""}</g>`}).join("");
+ const nod=v.n.map(n=>{const e=M.E[n.id],on=st.sel===e.id,src=st.src===e.id,l=wrap(t(e.name),n.w-34),c=M.C.filter(c=>c.v===v.id&&c.e===e.id&&!c.done).length;return`<g data-n="${e.id}" transform="translate(${n.x} ${n.y})" style="cursor:${role==="edit"?"move":"pointer"}"><rect width="${n.w}" height="${n.h}" rx="${/Service|Process/.test(e.ty)?9:1}" fill="${e.c||LAY[TY[e.ty][0]]}" stroke="${on||src?"#2f7377":"#5b6468"}" stroke-width="${on||src?3:1}"/><path transform="translate(${n.w-18} 6)" d="${TY[e.ty][2]}" fill="none" stroke="#333"/>${l.map((x,i)=>`<text x="${n.w/2}" y="${n.h/2+5+(i-(l.length-1)/2)*16}">${h(x)}</text>`).join("")}${c?`<g transform="translate(${n.w-8} -14)"><path d="M0 0h26v18H10l-6 6v-6H0z" fill="#8f57a0"/><text x="13" y="13" style="fill:#fff">${c}</text></g>`:""}</g>`}).join("");
+ let o=`<svg class="v" role="group" aria-label="${T(v.name)}"><defs>${[["ao","M1 1 9 5 1 9","none"],["af","M1 1 9 5 1 9z","#333"],["ah","M1 1 9 5 1 9z","#fff"]].map(([i,d,f])=>`<marker id="${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="${d}" fill="${f}" stroke="#333"/></marker>`).join("")}<marker id="dm" viewBox="0 0 16 10" refX="0" refY="5" markerWidth="16" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 5 8 1 16 5 8 9z" fill="#333"/></marker></defs><g transform="translate(${z.x} ${z.y}) scale(${z.k})">${con}${nod}</g></svg>`;
+ if(!v.n.length)o+=`<div class="empty"><h2>${T("This view is empty")}</h2>${canEdit()?`<p class="mut">${T("Choose an element in the palette, or double-click here.")}</p><button class="pri" data-a="types">${T("Add the first element")}</button>`:""}</div>`;
+ const hint=!canEdit()?"":st.tool==="con"?t(st.src?"Now click the element it leads to.":"Click the element where the connection starts."):st.tool!=="sel"?t("Click where the element goes."):"";if(hint)o+=`<div class="hintline">${h(hint)} ${T("Press Esc to stop.")}</div>`;
+ const n=by[st.sel];if(n&&st.tool==="sel"&&!drag){const top=n.y*z.k+z.y-50;o+=`<div class="float" style="left:${Math.max(4,Math.min(n.x*z.k+z.x,s.clientWidth-190))}px;top:${top<4?(n.y+n.h)*z.k+z.y+10:top}px">${canEdit()?btn("from","con","Connect from here")+btn("ren","edit","Rename"):""}${btn("comments","com","Comment")}${canEdit()?btn("delv","bin","Delete from view")+btn("ctx","more","Menu"):""}</div>`}
+ s.className=st.tool==="sel"?"":"place";s.innerHTML=o;if(st.rename)renameBox()}
+function renameBox(){const id=st.rename,v=view(),n=v.n.find(n=>n.id===id),z=st.z,vw=M.V.find(x=>x.id===id),i=document.createElement("input");const mk=st.mk;st.rename="";st.mk=0;i.className="edit";i.id="ren";i.setAttribute("aria-label",t("Name"));i.value=t(vw?vw.name:M.E[id].name);if(n){i.style.cssText=`left:${n.x*z.k+z.x}px;top:${(n.y+n.h/2)*z.k+z.y-17}px;width:${Math.max(130,n.w*z.k)}px`}else i.style.cssText="left:8px;top:8px;width:230px;text-align:left";
+ let fin=false;const was=i.value;const end=ok=>{if(fin)return;fin=true;const s=i.value.trim();if(ok&&s&&s!==was){if(mk)mark();if(vw)vw.name=s;else M.E[id].name=s}setTimeout(render,ok==="blur"?150:0)};i.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter")end(1);if(e.key==="Escape")end(0)};i.onblur=()=>end("blur");$("#stage").append(i);setTimeout(()=>{i.focus();i.select()})}
+/* popups */
+function pop(html,x,y){closePop();const a=$("#app"),d=document.createElement("div");d.className="menu";d.innerHTML=html;a.append(d);const r=a.getBoundingClientRect();d.style.maxHeight=r.height-16+"px";const w=d.offsetWidth,hh=d.offsetHeight;d.style.left=Math.max(6,Math.min(x-r.left,r.width-w-6))+"px";d.style.top=Math.max(8,Math.min(y-r.top,r.height-hh-8))+"px";d.querySelector("button")?.focus({preventScroll:true})}
+const closePop=()=>{$(".menu")?.remove();$(".shade")?.remove()};
+const under=(b,html)=>{const r=b.getBoundingClientRect();pop(html,r.left,r.bottom+3)};
+const mi=([id,,l,k])=>`<button data-a="cmd:${id}">${T(l)}<kbd>${k}</kbd></button>`;
+const avail=()=>CMD.filter(c=>canEdit()||c[5]);
+function dlg(html){closePop();const d=document.createElement("div");d.className="shade";d.innerHTML=`<div class="dlg" role="dialog" aria-modal="true">${html}</div>`;$("#app").append(d);d.querySelector("input,textarea,button.pri,button")?.focus()}
+function toast(s){$(".toast")?.remove();const d=document.createElement("div");d.className="toast";d.setAttribute("role","status");d.textContent=s;$("#app").append(d);setTimeout(()=>d.remove(),3200)}
+function search(){dlg(`<input id="sq" aria-label="${T("Search")}" placeholder="${T("Search or run a command")}" autocomplete="off"><div class="res" id="sr"></div>`);const up=()=>{const q=$("#sq").value.trim().toLowerCase(),m=s=>t(s).toLowerCase().includes(q)||s.toLowerCase().includes(q),sec=(l,x)=>x.length?`<h3 class="mut small" style="padding:8px 8px 2px">${T(l)}</h3>${x.join("")}`:"";
+ $("#sr").innerHTML=sec("Views",M.V.filter(v=>m(v.name)).map(v=>`<button data-a="go:${v.id}">${ic("view")}${T(v.name)}</button>`))+sec("Elements",q?Object.values(M.E).filter(e=>m(e.name)||m(TY[e.ty][1])).slice(0,8).map(e=>`<button data-a="rev:${e.id}">${gl(e.ty)}${T(e.name)} <span class="mut small">${h(TY[e.ty][1])}</span></button>`):[])+sec("Commands",avail().filter(c=>m(c[2])).slice(0,q?8:4).map(mi))||`<p class="mut" style="padding:8px">${T("Nothing found.")}</p>`;$("#sr button")?.classList.add("cur")};
+ up();$("#sq").oninput=up;$("#sq").onkeydown=e=>{const l=[...$("#sr").querySelectorAll("button")],c=l.findIndex(b=>b.classList.contains("cur"));if(/ArrowDown|ArrowUp/.test(e.key)){e.preventDefault();l[c]?.classList.remove("cur");const n=l[(c+(e.key==="ArrowDown"?1:-1)+l.length)%l.length];n?.classList.add("cur");n?.scrollIntoView({block:"nearest"})}if(e.key==="Enter")l[c]?.click()}}
+function types(at){dlg(`<h2>${T("Which element?")}</h2><input id="tq" aria-label="${T("Filter the tree")}" placeholder="${T("Types")}" autocomplete="off"><div class="res" id="tr"></div>`);const up=()=>{const q=$("#tq").value.toLowerCase();$("#tr").innerHTML=Object.keys(TY).filter(k=>TY[k][1].toLowerCase().includes(q)).map(k=>`<button data-a="${at?`put:${k}:${at.x|0}:${at.y|0}`:"tool:"+k}">${gl(k)}${h(TY[k][1])}</button>`).join("")};up();$("#tq").oninput=up;$("#tq").onkeydown=e=>{if(e.key==="Enter")$("#tr button")?.click()}}
+function put(ty,x,y){mark();const id="n"+Date.now();M.E[id]={id,ty,name:TY[ty][1],doc:"",props:[],c:""};view().n.push({id,x:Math.round((x-75)/10)*10,y:Math.round((y-30)/10)*10,w:150,h:60});st.sel=id;st.selR="";st.tool="sel";st.rename=id}
+function ctx(x,y){const e=st.sel&&M.E[st.sel];if(!canEdit()){if(e)pop(`<button data-a="comments">${T("Comment")}</button><button data-a="pt:prop">${T("Info")}</button>`,x,y);return}
+ pop(e?`<button data-a="ren">${T("Rename")}<kbd>F2</kbd></button><button data-a="from">${T("Connect from here")}</button><button data-a="comments">${T("Comment")}</button><hr><button data-a="intree">${T("Show in tree")}</button><button data-a="tool2:ana">${T("Analysis")}</button><hr><button data-a="delv">${T("Delete from view")}<kbd>Del</kbd></button><button data-a="delm">${T("Delete from model")}<kbd>Shift+Del</kbd></button>`:`<button data-a="types">${T("New element")}…</button><button data-a="cmd:nv">${T("New view")}</button><button data-a="fit">${T("Fit")}</button><button data-a="cmd:img">${T("View as image…")}</button>`,x,y)}
+/* actions */
+const A={menu:(a,b)=>{let o="";for(const g of["File","Model","Tools","Other"]){const l=avail().filter(c=>c[1]===g);if(l.length)o+=(g==="Other"?"<hr>":`<h3>${T(g)}</h3>`)+l.map(mi).join("")}under(b,o);return 1},
+mm:(a,b)=>{const r=b.getBoundingClientRect();pop(avail().filter(c=>c[1]===a[0]).map(mi).join(""),r.left,r.bottom+3);if(V==="a"){const m=$(".menu");m.style.top=r.top-$("#app").getBoundingClientRect().top-m.offsetHeight-3+"px"}return 1},
+cmd:a=>{closePop();const c=CMD.find(c=>c[0]===a[0]);c?c[4]():0},tool2:a=>{closePop();openTool(a[0])},no,
+tree:()=>{st.treeOpen=!st.treeOpen;st.sheet=false},search:()=>{search();return 1},share:()=>{dlg(`<h2>${T("Share")} “${T(M.name)}”</h2><div><b>${T("People")}</b><div class="row" style="padding:8px 0"><span class="av">AB</span><span class="grow">Anna Berger</span><span class="mut">${T("can edit")}</span></div><div class="row"><span class="av" style="background:#3f7b3a">${lang==="de"?"Du":"You"}</span><span class="grow">${T("You")}</span><span class="mut">${T("Owner")}</span></div></div><div class="fld"><label for="srole">${T("Invite by link")}</label><div class="row"><select id="srole" style="padding:7px;border:1px solid #b9c4c7;border-radius:5px;background:#fff"><option>${T("can read and comment")}</option><option>${T("can edit")}</option></select><button class="pri" data-a="clink">${T("Copy link")}</button></div></div><div><button class="out" data-a="cdlg">${T("Close")}</button></div>`);return 1},clink:()=>{closePop();toast(t("Link copied (only in this dummy)."))},cdlg:()=>{closePop();return 1},
+comments:()=>{closePop();st.pt="com";st.sheet=true;st.treeOpen=false;if(st.view==="gallery"||isTool(st.view))go(M.V[0].id);if(V==="c")st.ws="model";focus="ctext"},info:()=>{if(st.view==="gallery")go(M.V[0].id);st.sheet=!(st.sheet&&st.pt==="prop");st.pt="prop"},gal:()=>{st.view="gallery";st.sheet=false;st.treeOpen=false},
+go:a=>{closePop();go(a[0]);st.sheet=false},goel:a=>{go(a[0],a[1]);if(a[2])st.pt=a[2]},tab:a=>{st.view=a[0];st.z=null;st.sel="";st.selR=""},ctab:a=>{st.tabs=st.tabs.filter(x=>x!==a[0]);st.view=st.tabs[st.tabs.length-1];st.z=null},
+rev:a=>{closePop();st.filter="";reveal(a[0])},sel:a=>{st.sel=a[0]},fold:a=>{st.fold[a[0]]=!st.fold[a[0]]},
+tool:a=>{closePop();st.tool=a[0];st.src="";st.sheet=false;if(a[0]!=="sel")st.sel=""},types:()=>{types();return 1},put:a=>{closePop();put(a[0],+a[1],+a[2])},
+from:()=>{closePop();st.tool="con";st.src=st.sel},rt:a=>{closePop();mark();const r={id:"r"+Date.now(),a:a[1],b:a[2],ty:a[0]};M.R.push(r);st.selR=r.id;st.sel="";st.src="";st.tool="sel"},ren:()=>{closePop();st.rename=st.sel;st.mk=1},
+ctx:(a,b)=>{const r=b.getBoundingClientRect();ctx(r.left,r.bottom+4);return 1},intree:()=>{closePop();st.treeOpen=true;setTimeout(()=>$(`#treelist [data-el="${st.sel}"]`)?.scrollIntoView({block:"center"}))},
+delv:()=>{closePop();if(st.selR)return A.delm();mark();const v=view();v.n=v.n.filter(n=>n.id!==st.sel);st.sel="";toastLater=t("Delete from view")+" · Ctrl+Z"},delm:()=>{closePop();mark();if(st.selR){M.R=M.R.filter(r=>r.id!==st.selR);st.selR="";return}const id=st.sel;M.V.forEach(v=>v.n=v.n.filter(n=>n.id!==id));M.R=M.R.filter(r=>r.a!==id&&r.b!==id);delete M.E[id];st.sel=""},
+undo:()=>{if(!undo.length)return;redo.push(JSON.stringify(M));M=JSON.parse(undo.pop());fix()},redo:()=>{if(!redo.length)return;undo.push(JSON.stringify(M));M=JSON.parse(redo.pop());fix()},
+pt:a=>{closePop();st.pt=a[0];st.sheet=true},csheet:()=>{st.sheet=false;if(V==="c"){st.pt="prop";st.sel="";st.selR=""}},cpanel:()=>{st.panel=""},panel:a=>{st.panel=a[0]},ws:a=>{st.ws=a[0];st.sheet=false;if(a[0]==="model"&&wide!=="wide"){st.treeOpen=role==="edit"&&!st.treeOpen;if(role==="read")st.view="gallery"}else if(a[0]==="model"&&role==="read")st.view="gallery"},
+ap:()=>{mark();const p=M.E[st.sel].props;p.push(["",""]);focus="k"+(p.length-1)},dp:a=>{mark();M.E[st.sel].props.splice(+a[0],1)},col:a=>{mark();M.E[st.sel].c=a[0]||""},
+send:()=>{const s=$("#ctext").value.trim();if(!s||!view())return 1;M.C.push({id:"c"+Date.now(),v:st.view,e:st.sel,by:"You",tx:s,done:false})},done:a=>{const c=M.C.find(c=>c.id===a[0]);c.done=!c.done},
+zi:()=>zm(1.2),zo:()=>zm(1/1.2),fit:()=>{closePop();st.z=null},arr:(a,b)=>{under(b,`<button data-a="al">${T("Align left")}</button><button data-a="no">${T("Snap to grid")}</button>`);return 1},al:no,
+sample:()=>{M=sample();st=fresh();undo=[];redo=[];if(role==="read"&&(V==="c"||wide==="phone"))st.view="gallery"},
+V:a=>{V=a[0];fresher()},R:a=>{role=a[0];fresher()},D:a=>{dev=a[0];fresher()},L:a=>{lang=a[0]},reset:()=>{M=sample();undo=[];redo=[];fresher()},
+test:()=>{test={r:role,i:0,log:[],t0:Date.now(),c:0,d:V,w:dev};A.reset();test.ph="do"},tend:a=>{test.ok=a[0]==="1";test.s=Math.round((Date.now()-test.t0)/1000);test.ph="rate";test.e=0},te:a=>{test.e=+a[0];test.n=$("#tn")?.value||""},tnext:()=>{test.log.push({ok:test.ok,s:test.s,c:test.c,e:test.e,n:$("#tn").value});test.n="";test.i++;if(test.i>=TASK[test.r].length)test.ph="end";else{test.ph="do";test.t0=Date.now();test.c=0}},tstop:()=>{test=null},
+tcopy:async()=>{test.all=$("#tall").value;const s=report();try{await navigator.clipboard.writeText(s);toast(t("Copied"))}catch{dlg(`<textarea rows="14" aria-label="${T("Result")}">${h(s)}</textarea><button class="out" data-a="cdlg">${T("Close")}</button>`)}return 1}};
+let focus="",toastLater="";
+const fix=()=>{if(!isTool(st.view)&&!view())st.view=M.V[0]?.id;if(!M.E[st.sel])st.sel="";if(!M.R.some(r=>r.id===st.selR))st.selR=""};
+function fresher(){const a=$("#frame");a.className=dev;st=fresh();const W=$("#app").clientWidth;wide=W<620?"phone":W<1000?"narrow":"wide";if(M){st.view=M.V[0]?.id;st.tabs=[st.view];if(role==="read"&&(V==="c"||wide==="phone"))st.view="gallery"}hash=`#${V}-${role}-${dev}`;try{history.replaceState(null,"",hash)}catch{}}
+let hash="";
+function zm(f,cx,cy){const s=$("#stage");if(!s||!view())return;const z=zoom();cx??=s.clientWidth/2;cy??=s.clientHeight/2;const k=Math.max(.2,Math.min(4,z.k*f));z.x=cx-(cx-z.x)*k/z.k;z.y=cy-(cy-z.y)*k/z.k;z.k=k}
+/* the test */
+const TASK={edit:["Find the element “Payment service” and show it in a view.","Create a new view.","Put two elements of your choice on it and give them names.","Connect the two with a relationship.","Give one of them a property “Responsible” with a value.","Find out whether the model has problems.","Find out what has changed since the last release."],read:["Open the view “Application landscape”.","Find out what the element “Order management” is for and what it is connected with.","Comment on “Order management”: who is responsible for it?","Find the comment about the payment service and answer that it is settled by marking it as done.","Find the element “Database”."]};
+function testbar(){const b=$("#test");if(!test){b.innerHTML="";return}const L=TASK[test.r],q=`<button class="small" data-a="tstop">${T("Stop test")}</button>`;
+ b.innerHTML=test.ph==="do"?`<b>${T("Task {a} of {b}",{a:test.i+1,b:L.length})}</b><span class="grow" style="min-width:220px">${T(L[test.i])}</span><button class="pri" data-a="tend:1">${T("I did it")}</button><button class="out" data-a="tend:0">${T("I give up")}</button>${q}`
+ :test.ph==="rate"?`<b>${T("How easy was it?")}</b><span class="row" title="${T("1 = very hard, 5 = very easy")}">${[1,2,3,4,5].map(n=>`<button class="out ${test.e===n?"on":""}" data-a="te:${n}" aria-pressed="${test.e===n}">${n}</button>`).join("")}</span><span class="small">${T("1 = very hard, 5 = very easy")}</span><input id="tn" style="flex:1;min-width:200px" value="${h(test.n||"")}" aria-label="${T("What did you look for, and where?")}" placeholder="${T("What did you look for, and where?")}"><button class="pri" data-a="tnext" ${test.e?"":"disabled"}>${T("Next")}</button>${q}`
+ :`<b>${T("Thank you")}.</b><input id="tall" style="flex:1;min-width:220px" value="${h(test.all||"")}" aria-label="${T("What did you like, what was in the way?")}" placeholder="${T("What did you like, what was in the way?")}"><button class="pri" data-a="tcopy">${T("Copy result")}</button>${q}<span class="small" style="width:100%">${T("Copy the result and send it back.")} ${T("Your answers stay in this browser until you copy them.")}</span>`}
+const report=()=>`Beam EA · design ${test.d.toUpperCase()} · ${test.r} · ${test.w} · ${innerWidth}×${innerHeight} · ${lang}\n`+test.log.map((l,i)=>`${i+1}. ${t(TASK[test.r][i])}\n   ${l.ok?"done":"gave up"} · ${l.s} s · clicks: ${l.c} · ease ${l.e}/5${l.n?" · "+l.n:""}`).join("\n")+`\n\n${test.all||""}`;
+function all(){render();testbar();if(focus){const f=$("#"+focus);f?.focus();focus=""}if(toastLater){toast(toastLater);toastLater=""}}
+/* events */
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b){if(!e.target.closest(".menu,.dlg"))closePop();return}if(!b.closest(".menu,.dlg"))$(".menu")?.remove();const[k,...a]=b.dataset.a.split(":");if(!A[k]){closePop();return}const r=A[k](a,b);if(r instanceof Promise||r===1)return;all()});
+document.addEventListener("input",e=>{const el=e.target,d=el.dataset;if(test&&el.id==="tn"){test.n=el.value;return}if(test&&el.id==="tall"){test.all=el.value;return}if(el.id==="filter"){st.filter=el.value;$("#treelist").innerHTML=treeList();return}const x=M?.E[st.sel];if(!x||!(d.f||d.p))return;if(!el.dirty){mark();el.dirty=1}if(d.f)x[d.f]=el.value;else{const[i,j]=d.p.split(":");x.props[i][j]=el.value;if(j==="0")x.props[i][2]=0}draw();if(d.f==="name")$("#treelist")&&($("#treelist").innerHTML=treeList())});
+let drag=null;const pts=new Map();
+const at=e=>{const r=$("#stage").getBoundingClientRect(),z=zoom();return{x:(e.clientX-r.left-z.x)/z.k,y:(e.clientY-r.top-z.y)/z.k,sx:e.clientX-r.left,sy:e.clientY-r.top}};
+document.addEventListener("pointerdown",e=>{const s=$("#stage");if(!s||!s.contains(e.target)||e.target.closest("button,input")||e.button===2||!view())return;$(".menu")?.remove();document.activeElement?.blur?.();pts.set(e.pointerId,e);if(pts.size===2){const[a,b]=[...pts.values()];drag={pinch:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};return}
+ const p=at(e),n=e.target.closest("[data-n]")?.dataset.n,r=e.target.closest("[data-rel]")?.dataset.rel;
+ if(st.tool==="con"&&canEdit()){if(!n)return;if(!st.src||st.src===n){st.src=n;draw();return}const a=st.src,l=allowed(M.E[a].ty,M.E[n].ty);drag={then:()=>pop(`<h3>${T("Which relationship?")}</h3>`+l.map(x=>`<button data-a="rt:${x}:${a}:${n}">${x}</button>`).join(""),e.clientX,e.clientY)};return}
+ if(st.tool!=="sel"&&canEdit()){drag={then:()=>{put(st.tool,p.x,p.y);all()}};return}
+ const nn=n&&view().n.find(q=>q.id===n);drag={n:nn,r,p,x:nn?nn.x:st.z.x,y:nn?nn.y:st.z.y,cx:e.clientX,cy:e.clientY,mv:false}});
+let swallow=false;const eat=()=>{swallow=true;setTimeout(()=>swallow=false,60)};
+document.addEventListener("click",e=>{if(test?.ph==="do"&&$("#app").contains(e.target))test.c++;if(swallow){swallow=false;e.stopPropagation()}},true);
+document.addEventListener("pointermove",e=>{if(!drag||drag.then)return;if(pts.has(e.pointerId))pts.set(e.pointerId,e);if(drag.pinch){if(pts.size<2)return;const[a,b]=[...pts.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),r=$("#stage").getBoundingClientRect();zm(d/drag.pinch,(a.clientX+b.clientX)/2-r.left,(a.clientY+b.clientY)/2-r.top);drag.pinch=d;draw();return}
+ const dx=e.clientX-drag.cx,dy=e.clientY-drag.cy;if(!drag.mv&&Math.hypot(dx,dy)<4)return;if(drag.n&&canEdit()){if(!drag.mv)mark();drag.n.x=Math.round((drag.x+dx/st.z.k)/10)*10;drag.n.y=Math.round((drag.y+dy/st.z.k)/10)*10}else{const o=view().n,z=st.z;z.x=drag.x+(drag.n?0:dx);z.y=drag.y+(drag.n?0:dy);if(drag.n){drag={p:drag.p,x:(st.z.x=zx),y:(st.z.y=zy),cx:drag.cx,cy:drag.cy,mv:true}}}drag.mv=true;draw()});
+let zx=0,zy=0;document.addEventListener("pointerdown",()=>{if(st.z){zx=st.z.x;zy=st.z.y}},true);
+let last={t:0};
+const up=e=>{pts.delete(e.pointerId);const d=drag;if(!d)return;if(d.then){drag=null;eat();d.then();return}if(d.pinch){if(!pts.size)drag=null;return}drag=null;if(d.mv){draw();return}const id=d.n?.id||"",dbl=Date.now()-last.t<400&&last.id===id;last={t:Date.now(),id};
+ const keep=st.sel===id&&st.selR===(d.r||"");st.sel=id;st.selR=id?"":d.r||"";if(id&&wide!=="wide"&&!canEdit()){st.sheet=true;if(st.pt!=="com")st.pt="prop"}if(!id&&!d.r&&st.pt!=="com")st.sheet=false;
+ if(dbl&&canEdit()){if(id){st.rename=id;st.mk=1}else if(!d.r){last.t=0;eat();types(d.p);return}}if(!keep||st.rename)all();else draw()};
+document.addEventListener("pointerup",up);document.addEventListener("pointercancel",e=>{pts.delete(e.pointerId);drag=null});
+document.addEventListener("wheel",e=>{const s=$("#stage");if(!s?.contains(e.target)||!view())return;e.preventDefault();if(e.ctrlKey){const p=at(e);zm(e.deltaY<0?1.1:1/1.1,p.sx,p.sy)}else{const z=zoom();z.x-=e.shiftKey?e.deltaY:e.deltaX;z.y-=e.shiftKey?0:e.deltaY}draw()},{passive:false});
+document.addEventListener("contextmenu",e=>{const s=$("#stage");if(!M||!s?.contains(e.target))return;e.preventDefault();st.sel=e.target.closest("[data-n]")?.dataset.n||"";st.selR="";all();ctx(e.clientX,e.clientY)});
+document.addEventListener("keydown",e=>{const typ=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName),c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(e.key==="Escape"){if($(".menu,.shade"))closePop();else if(st.tool!=="sel"){st.tool="sel";st.src="";all()}else if(!typ){st.sel="";st.selR="";all()}return}if(!M)return;
+ if(c&&(k==="k"||k==="f")){e.preventDefault();return search()}if(c&&k==="s"){e.preventDefault();return toast(t("Saved"))}if(c&&e.altKey&&k==="n"){e.preventDefault();newView();return all()}if(typ||$(".shade,.menu"))return;
+ if(!canEdit())return;if(c&&k==="z"&&!e.shiftKey){e.preventDefault();A.undo();all()}else if(c&&(k==="y"||k==="z")){e.preventDefault();A.redo();all()}else if(!$("#stage")||!view())return;else if(/^(Delete|Backspace)$/.test(e.key)&&(st.sel||st.selR)){e.shiftKey?A.delm():A.delv();all()}else if(e.key==="F2"&&st.sel){A.ren();all()}});
+document.addEventListener("click",e=>{if(e.target.classList.contains("shade"))closePop()});
+const fromHash=()=>{const m=/^#([abc])(?:-(edit|read))?(?:-(full|tablet|phone))?$/.exec(location.hash);if(m){V=m[1];role=m[2]||"edit";dev=m[3]||"full"}};
+addEventListener("hashchange",()=>{if(test||location.hash===hash)return;fromHash();fresher();all()});
+let lw=0;const ro=new ResizeObserver(()=>{const a=$("#app"),w=a.clientWidth+"x"+a.clientHeight;if(w!==lw){lw=w;st.z=null;if(!/INPUT|TEXTAREA/.test(document.activeElement?.tagName))render();else draw()}});
+fromHash();M=sample();fresher();all();ro.observe($("#app"));
+}
+</script>
+</body>
+</html>

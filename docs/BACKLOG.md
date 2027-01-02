@@ -19,7 +19,7 @@ label or milestone, the fields below as labels).
 - **Priority:** `P1` next (in "Next up" below), `P2` soon, `P3` later. Order within P1 is "Next up".
 - **Status:** `[ ]` open, `[~]` in progress or partly done, `[x]` done, `[?]` waiting for a decision by
   the user.
-- **New ideas** get the next free number (now: 222) in the epic they belong to. A part split off a
+- **New ideas** get the next free number (now: 224) in the epic they belong to. A part split off a
   story keeps its number with a letter (`38b`); phases of a story use a dot (`19.3`).
 - **Definition of done:** implemented; tested in Rust and/or Playwright (screenshots looked at);
   checked against real Archi where Archi has the feature (oracle); the affected non-functional
@@ -50,10 +50,11 @@ label or milestone, the fields below as labels).
 **The MVP = release 0.3.0 is done** (2026-12-23). Next, in this order until the user says otherwise:
 
 1. Release 0.5.0 is out (2026-12-25). Left from it: the check of saving (63) by hand in Chrome and Edge.
-2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; branches move to 0.7.0.
+2. Release 0.6.0: the user interface (epic **E13**, begins with **201**), decided by the user on 2026-12-25; with comments (**85**, decided 2027-01-02); branches move to 0.7.0.
 
 ## Waiting for the user
 
+- **201** which of the three designs: click through the dummy, then who takes part in the user tests (`docs/design/designs.md`).
 - **D4** versioning per folder: a short design session on the real use case before story 58.
 - **14b** feedback on the Property Workbench prototype (https://claude.ai/artifact/AMdjxC7Lk5hThxYurenFYZ).
 - **35** how a colour scheme is stored and applied; **37** EDGY's licence for icons and texts;
@@ -166,7 +167,7 @@ label or milestone, the fields below as labels).
 | 82 | Connect tool after a connection is created | E1 | F | P1 | [x] |
 | 83 | Accessibility | E2 | NF | P2 | [ ] |
 | 84 | Graph index and query engine foundation | E5 | NF | P2 | [x] |
-| 85 | Comments and threads | E8 | F | P3 | [ ] |
+| 85 | Comments and threads | E8 | F | P1 | [ ] |
 | 86 | Architecture documentation | E12 | NF | P2 | [ ] |
 | 87 | Archi oracle in CI | E12 | NF | P3 | [ ] |
 | 88 | WebMCP in the browser (experiment) | E10 | F | P3 | [ ] |
@@ -243,7 +244,7 @@ label or milestone, the fields below as labels).
 | 159 | Bug: a file with an id twice can stop editing | E3 | Bug | P2 | [x] |
 | 160 | Programs of `beam` with a release | E10 | F | P2 | [x] |
 | 161 | Pictures of views without a browser | E10 | F | P3 | [ ] |
-| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P2 | [ ] |
+| 163 | The workbench in windows narrower than about 800 pixels | E2 | F | P1 | [ ] |
 | 164 | SQL, ideas (`graph_table`, charts, scripts, letters beyond A to Z) | E5 | F | P3 | [ ] |
 | 166 | Lost ids that references still name | E3 | F | P3 | [ ] |
 | 170 | An alarm when backups fall behind | E11 | NF | P2 | [x] |
@@ -267,7 +268,7 @@ label or milestone, the fields below as labels).
 | 195 | Work on a model in a Git repository from the browser | E3 | F | P2 | [ ] |
 | 196 | Leave nothing behind in this browser | E3 | F | P2 | [ ] |
 | 200 | A position as `base` of a change over the REST API | E10 | F | P3 | [ ] |
-| 201 | Interface review and designs to choose from | E13 | F | P1 | [ ] |
+| 201 | Interface review and designs to choose from | E13 | F | P1 | [~] |
 | 202 | Header and view toolbar: what is needed often comes first | E13 | F | P1 | [ ] |
 | 203 | The panel at the bottom: fewer things side by side | E13 | F | P1 | [ ] |
 | 204 | A start that helps | E13 | F | P1 | [ ] |
@@ -280,3 +281,5 @@ label or milestone, the fields below as labels).
 | 219 | Bug: in a low window the view lies over the tabs below | E2 | Bug | P1 | [x] |
 | 220 | Ids with as much randomness as Archi's | E7 | NF | P2 | [ ] |
 | 221 | Queries over several models | E5 | F | P3 | [ ] |
+| 222 | Bug: a context menu higher than the window cannot be reached to its end | E13 | Bug | P1 | [ ] |
+| 223 | Viewers of a shared model get a screen for reading | E13 | F | P1 | [ ] |
