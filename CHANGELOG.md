@@ -24,6 +24,13 @@ starts with one or two sentences saying what it is about.
 ### Fixed
 - In a low window, or with a tall panel at the bottom, the view lay over the tabs below it (Properties, Scripts, …) and they could not
   be clicked. The view now ends at its area, and the panel gives way when there is little room.
+- Keys no longer reach the model behind an open dialog. Delete could remove the selected figures unseen when the dialog's focused button
+  had just gone or was switched off, as Merge is while it works.
+- Merge Versions ends also when others change the shared model all the time: after three attempts Beam says so, and nothing is merged.
+  Cancel and Esc work while it merges.
+- Merge and Save… says so when another merge is open already, instead of doing nothing.
+- Server: the names for live events are read beside the other work and once for all listeners, and a page of `/transactions` reads
+  the history once instead of twice.
 
 ## [0.5.0] - 2026-12-25
 

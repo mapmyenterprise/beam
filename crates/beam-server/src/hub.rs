@@ -25,7 +25,7 @@ use archimate_core::index::{Indexed, ModelIndex};
 use archimate_core::sync::{Applied, Authority, Peer, PeerState, Presence, Role, ServerMsg};
 use archimate_core::Model;
 use base64::Engine;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch, OnceCell};
 
 use crate::auth::random_hex;
 use crate::metrics::{self, Metrics};
@@ -106,7 +106,7 @@ pub type News = Option<Arc<Stored>>;
 /// A stored transaction, and its text for the event streams, which the first of them writes.
 pub struct Stored {
     pub transaction: Arc<LoggedTransaction>,
-    pub text: OnceLock<axum::body::Bytes>,
+    pub text: OnceCell<axum::body::Bytes>,
 }
 
 /// The open models.
@@ -237,7 +237,7 @@ impl Hub {
 
     fn tell(&self, model: &str, transaction: Arc<LoggedTransaction>) {
         if let Some(l) = self.listeners().get(model) {
-            l.send_replace(Some(Arc::new(Stored { transaction, text: OnceLock::new() })));
+            l.send_replace(Some(Arc::new(Stored { transaction, text: OnceCell::new() })));
         }
     }
 

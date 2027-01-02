@@ -43,6 +43,7 @@ test("the inspector shows the referenced view; a rename names the view everywher
   await expect(insp.locator(".insp-appear")).toBeVisible();
 
   await page.keyboard.press("F2");
+  await expect(page.locator(".inline-edit")).toBeFocused();
   await page.keyboard.type("Customer Details");
   await page.keyboard.press("Enter");
   await expect(node(page, "Customer Details")).toHaveCount(3);

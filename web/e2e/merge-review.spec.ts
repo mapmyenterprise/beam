@@ -2,6 +2,7 @@
 // by one, for an object, a kind or everywhere, and the merge goes in as one step, also in a shared model.
 // How the core merges: crates/archimate-core/tests/merge3.rs; the decisions: unit/merge-decisions.test.mjs.
 import { readFileSync } from "node:fs";
+import { ANNA as PEER, MockServer } from "./collab-mock";
 import { ADMIN, ANNA, BOB, ensureUsers, newSharedModel, openAs, SERVER, signIn } from "./server";
 import { expect, test, type APIRequestContext, type Page } from "./test";
 
@@ -178,6 +179,84 @@ test("a file of another model, a damaged one, and names that look like markup", 
   await page.keyboard.press("Escape");
   await expect(review(page)).toHaveCount(0);
   await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("keys do nothing to the model behind the dialog, also when nothing in it has the focus", async ({ page }) => {
+  await open(page, OURS);
+  const figures = page.locator("#canvas svg g.node");
+  await page.locator('#canvas svg g.node[data-name="Client"]').click();
+  const before = await figures.count();
+  await pick(page, THEIRS, { xml: BASE });
+  await settled(page);
+  // As when the focused button is switched off or drawn anew.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  for (const key of ["Delete", "Shift+Delete", "Control+x", "F2"]) await page.keyboard.press(key);
+  await expect(review(page)).toBeVisible();
+  await expect(figures).toHaveCount(before);
+  await expect(page.locator("#undo")).toBeDisabled();
+  // Without the dialog they work again.
+  await page.keyboard.press("Escape");
+  await expect(review(page)).toHaveCount(0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Delete");
+  await expect(page.locator('#canvas svg g.node[data-name="Client"]')).toHaveCount(0);
+  await expect(page.locator("#undo")).toBeEnabled();
+});
+
+test("others change the model all the time: the merge can be cancelled, gives up by itself, and works when it is quiet", async ({ page }) => {
+  // Every merge takes longer than the time between two changes, as with a large model.
+  await page.addInitScript(() => {
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      postMessage(message: unknown, transfer?: unknown) {
+        const slow = ["plan", "changes"].includes((message as { type?: string } | null)?.type ?? "");
+        setTimeout(() => super.postMessage(message, (transfer ?? []) as Transferable[]), slow ? 400 : 0);
+      }
+    };
+  });
+  const server = new MockServer(page);
+  await server.install();
+  await page.goto(`/m/${server.o.model}`);
+  await expect(page.locator("#sync-status")).toHaveText(/Synced/);
+  let version = server.o.version;
+  const change = () => {
+    version++;
+    const ops = [{ op: "setName" as const, id: "id-b303bbbee93d49c5ba2003301b5d7325", name: `Order ${version}` }];
+    server.send({ type: "applied", applied: { version, tx: `tx-${version}`, author: PEER.user, time: Date.now(), label: "Rename", ops } });
+  };
+  const busy = setInterval(change, 100);
+  try {
+    // The review shows what there is, although the model never stands still.
+    await pick(page, BASE.replace('name="Buyer"', 'name="Purchaser"'), { xml: BASE });
+    await settled(page);
+    await action(page, "apply").click();
+    await expect(review(page)).toHaveAttribute("aria-busy", "true");
+    await expect(action(page, "cancel")).toBeEnabled();
+    const problem = review(page).locator(".q-error");
+    await expect(problem).toContainText("The open model is being changed all the time", { timeout: 15_000 });
+    await expect(action(page, "apply")).toBeEnabled();
+    await page.screenshot({ path: `${SCREENS}/177-too-busy.png` });
+    expect(server.of("submit")).toHaveLength(0);
+
+    // Cancelled in the middle: nothing comes after it.
+    await action(page, "apply").click();
+    await expect(review(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("Escape");
+    await expect(review(page)).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    expect(server.of("submit")).toHaveLength(0);
+    await expect(page.locator("dialog")).toHaveCount(0);
+
+    await pick(page, BASE.replace('name="Buyer"', 'name="Purchaser"'), { xml: BASE });
+    await settled(page);
+    clearInterval(busy);
+    await action(page, "apply").click();
+    await expect(page.locator("dialog.status-dialog")).toContainText("was merged: 1 changed");
+    await expect.poll(() => server.of("submit").length).toBe(1);
+  } finally {
+    clearInterval(busy);
+  }
 });
 
 test("in German and in a narrow window", async ({ page }) => {
