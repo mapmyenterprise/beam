@@ -2188,3 +2188,11 @@
 - **Fix / rule:** handles are in a database of their own (`beam-files`) that is read only when a kept copy is opened, never for a list.
   Tests that read one use `launchPersistentContext`.
 - **Tags:** #browser #indexeddb #playwright
+
+### 2027-01-02 — A UI test typed into the name field before it was open
+- **Context:** `web/e2e/view-references.spec.ts`, renaming a view with F2; failed in CI on Windows, and here in about one run of ten.
+- **Error:** `toHaveCount(3)` received 0; the view was named "tomer Details" instead of "Customer Details".
+- **Cause:** F2 opens the field once the key event is done (`afterPress` in `web/src/inline-edit.ts`, a `setTimeout`). Playwright
+  types without a pause, so the first letters went to the page.
+- **Fix / rule:** after F2, wait for the field before typing: `await expect(page.locator(".inline-edit")).toBeFocused()`.
+- **Tags:** #playwright #flaky #rename
